@@ -334,9 +334,23 @@ describe('launch tokens', () => {
     expect(token).toMatch(/^[0-9a-f-]{36}$/);
     expect(sessionArea._data.get(KEY.LAUNCH)).toEqual({ token, t: NOW, context: launchContext });
     const launch = await store.consumeLaunch(token);
-    expect(launch).toEqual({ sourceTab: 4, sourceWindow: 2, sourceState: 'maximized', direction: -1, hold: true, mode: 'overlay', via: 'icon', palette: false, released: false });
+    expect(launch).toEqual({ sourceTab: 4, sourceWindow: 2, sourceState: 'maximized', direction: -1, hold: true, mode: 'overlay', via: 'icon', palette: false, released: false, shot: false, shotBy: 0, resume: false, token, at: NOW });
     expect(Object.isFrozen(launch)).toBe(true);
     expect(await store.consumeLaunch(token)).toBeNull();
+  });
+
+  it('createLaunch takes a token made ahead (the background hands it on without waiting for the write)', async () => {
+    expect(await store.createLaunch(launchContext, 'made-ahead')).toBe('made-ahead');
+    expect(await store.consumeLaunch('made-ahead')).toMatchObject({ sourceTab: 4, token: 'made-ahead' });
+  });
+
+  it('cleanLaunch checks a context the background sent straight, as consumeLaunch does a stored one', () => {
+    expect(store.cleanLaunch({ ...launchContext, shot: true, shotBy: NOW + 150, resume: true, released: true }, 'tok', NOW - 5)).toEqual({
+      sourceTab: 4, sourceWindow: 2, sourceState: 'maximized', direction: -1, hold: true, mode: 'overlay', via: 'icon', palette: false, released: true,
+      shot: true, shotBy: NOW + 150, resume: true, token: 'tok', at: NOW - 5,
+    });
+    expect(store.cleanLaunch({ ...launchContext, shot: 'yes', shotBy: 'soon', resume: 1 }, 5, 'then')).toMatchObject({ shot: false, shotBy: 0, resume: false, token: '', at: NOW });
+    for (const bad of [null, undefined, 'x', {}, { sourceTab: 1 }, { sourceTab: -1, window: 1 }]) expect(store.cleanLaunch(bad, 'tok', NOW)).toBeNull();
   });
 
   it('each launch gets a new token, and only the latest is valid', async () => {
@@ -368,7 +382,7 @@ describe('launch tokens', () => {
 
   it('defaults bad optional fields', async () => {
     const token = await store.createLaunch({ sourceTab: 0, window: 0, state: 'minimized', direction: 7, hold: 'yes', mode: 'popup', via: 'evil' });
-    expect(await store.consumeLaunch(token)).toEqual({ sourceTab: 0, sourceWindow: 0, sourceState: 'normal', direction: 1, hold: false, mode: 'window', via: 'key', palette: false, released: false });
+    expect(await store.consumeLaunch(token)).toEqual({ sourceTab: 0, sourceWindow: 0, sourceState: 'normal', direction: 1, hold: false, mode: 'window', via: 'key', palette: false, released: false, shot: false, shotBy: 0, resume: false, token, at: NOW });
     const secondToken = await store.createLaunch({ sourceTab: 1, window: 1, direction: 0, via: 'startup' });
     expect(await store.consumeLaunch(secondToken)).toMatchObject({ direction: 0, via: 'startup' });
   });

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.20.2] - 2026-11-15
+
+### Changed
+
+- Opening over a page is close to instant, also while the computer is at full load. In tests with 60 tabs the cards were on screen about 55 ms after the key on an idle machine (it was about 480 ms), about 125 ms with every processor core busy (about 570 ms), and between 130 and 230 ms when Chrome had put Tabazing's background to sleep as well (about 400 ms). Tabazing's invisible copy in the page you are looking at is now also painted ahead, so a shortcut only has to put it on screen; the background tells it of the key press itself instead of through the page (a busy page no longer holds it up); and nothing is asked of the browser one thing after the other before it shows.
+- The current page's preview is refreshed as Tabazing opens only when the browser can take the screenshot quickly (about a tenth of a second, counted from when Alt went down). On a computer too busy for that, Tabazing opens at once and the page keeps the preview it has, until the next time you look at that tab. Before, opening waited for the screenshot, up to 0.4 s.
+- A switcher prepared in a page is brought up to date each time its tab is shown again, so it opens with the tabs as they are now more often, instead of redrawing a moment after it shows.
+
 ## [6.20.1] - 2026-10-27
 
 ### Changed
@@ -832,7 +840,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.20.1]: https://github.com/maxiikk/tabazing/compare/58444ce...HEAD
+[6.20.2]: https://github.com/maxiikk/tabazing/compare/28df31c...HEAD
+[6.20.1]: https://github.com/maxiikk/tabazing/compare/58444ce...28df31c
 [6.20.0]: https://github.com/maxiikk/tabazing/compare/5874644...58444ce
 [6.19.0]: https://github.com/maxiikk/tabazing/compare/50a3861...5874644
 [6.18.2]: https://github.com/maxiikk/tabazing/compare/f099e17...50a3861

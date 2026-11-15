@@ -91,34 +91,21 @@ const keyOf = (url) => {
 
 // Previews have no expiry on read: cleanupPreviews() is the only thing that
 // deletes them, and it never touches a URL an open tab still has.
-export async function getPreview(url) {
-  const key = keyOf(url);
-  if (!key) return null;
-  const stored = (await localArea.get(previewKey(key)))[previewKey(key)];
-  return isPreview(stored) ? stored : null;
-}
-
 // When each page's preview was taken: url -> time (0: none). One read of the index, not of the images.
 export async function previewTimes() {
   const index = cleanIndex((await localArea.get(KEY.PREVIEW_INDEX))[KEY.PREVIEW_INDEX]);
   return (url) => { const entry = index[keyOf(url)]; return entry ? entry.t : 0; };
 }
 
-// Is the page's preview at most `ms` old? Asked on every Alt+Q, so it is answered from the saves this
-// context made itself (only the worker saves previews) rather than by reading a ~40 KB image. Only a
-// context younger than `ms` can have missed a save that recent: that one reads storage.
+// Is the page's preview at most `ms` old? Asked on every Alt+Q, so it is answered at once, from the saves this
+// context made itself (only the worker saves previews), never by reading storage. (A worker that has only just
+// started may have missed a save that recent: the page is then captured once more.)
 // A time "in the future" (the system clock was set back since) counts as long ago: not fresh.
-const loadedAt = Date.now();
 const savedAt = new Map(); // normalized url -> capture time, latest saves only
 const within = (age, milliseconds) => age >= 0 && age <= milliseconds;
-export async function previewFresh(url, milliseconds) {
+export function previewFresh(url, milliseconds) {
   const key = keyOf(url);
-  if (!key) return false;
-  const now = Date.now();
-  if (savedAt.has(key)) return within(now - savedAt.get(key), milliseconds);
-  if (!within(now - loadedAt, milliseconds)) return false;
-  const preview = await getPreview(url);
-  return !!preview && within(now - preview.t, milliseconds);
+  return !!key && savedAt.has(key) && within(Date.now() - savedAt.get(key), milliseconds);
 }
 function noteSaved(key, capturedAt) {
   savedAt.delete(key);
@@ -1033,10 +1020,35 @@ export async function checkStandby(token) {
   return { tabId: entry.tabId, windowId: entry.windowId };
 }
 
-export async function createLaunch(launchContext) {
-  const token = crypto.randomUUID();
+// `token`: one made ahead (the background hands it to the page without waiting for this write: the browser carries
+// out a context's calls in the order it made them, so the launch is stored before the page can pass it on).
+export async function createLaunch(launchContext, token = crypto.randomUUID()) {
   await sessionArea.set({ [KEY.LAUNCH]: { token, t: Date.now(), context: launchContext } });
   return token;
+}
+
+/**
+ * A launch context as the background wrote it, checked, as the switcher uses it; null if it names no tab or window.
+ * `token`: the launch's name; `at`: when it was made (epoch milliseconds).
+ */
+export function cleanLaunch(launchContext, token, at) {
+  if (!launchContext || typeof launchContext !== 'object' || !isId(launchContext.sourceTab) || !isId(launchContext.window)) return null;
+  return Object.freeze({
+    sourceTab: launchContext.sourceTab,
+    sourceWindow: launchContext.window,
+    sourceState: WINDOW_STATES.includes(launchContext.state) ? launchContext.state : 'normal',
+    direction: launchContext.direction === -1 ? -1 : launchContext.direction === 0 ? 0 : 1, // 0: Alt+E (open on the current tab and stay)
+    hold: launchContext.hold === true, // opened by Alt+Q / Alt+W: letting go of Alt switches to the selected tab
+    mode: MODES.includes(launchContext.mode) ? launchContext.mode : 'window',
+    via: ['key', 'icon', 'startup'].includes(launchContext.via) ? launchContext.via : 'key', // how it was opened
+    palette: launchContext.palette === true, // Alt+R: open straight into the command palette
+    released: launchContext.released === true, // Alt+Q / Alt+W: Alt was already let go when it was opened (a quick tap)
+    shot: launchContext.shot === true, // the page's screenshot is being taken: stay unseen until MESSAGE.SHOT says it is
+    shotBy: isTime(launchContext.shotBy) ? launchContext.shotBy : 0, // ...or until then (epoch milliseconds): the background stops waiting for it then too
+    resume: launchContext.resume === true, // back after capturing one tab's preview: a note says what was shown (takeResume)
+    token: typeof token === 'string' ? token : '', // this launch's name, between the switcher, its page and the background
+    at: isTime(at) ? at : Date.now(),
+  });
 }
 
 // Returns the launch context if `token` is the current, unexpired token, and
@@ -1045,20 +1057,8 @@ export function consumeLaunch(token) {
   return serial(async () => {
     const launch = (await sessionArea.get(KEY.LAUNCH))[KEY.LAUNCH];
     if (!launch || typeof token !== 'string' || typeof launch.token !== 'string' || launch.token !== token) return null;
-    await sessionArea.remove(KEY.LAUNCH);
-    if (!isTime(launch.t) || Date.now() - launch.t > LIMITS.LAUNCH_TIME_TO_LIVE_MILLISECONDS || !launch.context) return null;
-    const launchContext = launch.context;
-    if (!isId(launchContext.sourceTab) || !isId(launchContext.window)) return null;
-    return Object.freeze({
-      sourceTab: launchContext.sourceTab,
-      sourceWindow: launchContext.window,
-      sourceState: WINDOW_STATES.includes(launchContext.state) ? launchContext.state : 'normal',
-      direction: launchContext.direction === -1 ? -1 : launchContext.direction === 0 ? 0 : 1, // 0: Alt+E (open on the current tab and stay)
-      hold: launchContext.hold === true, // opened by Alt+Q / Alt+W: letting go of Alt switches to the selected tab
-      mode: MODES.includes(launchContext.mode) ? launchContext.mode : 'window',
-      via: ['key', 'icon', 'startup'].includes(launchContext.via) ? launchContext.via : 'key', // how it was opened
-      palette: launchContext.palette === true, // Alt+R: open straight into the command palette
-      released: launchContext.released === true, // Alt+Q / Alt+W: Alt was already let go when it was opened (a quick tap)
-    });
+    sessionArea.remove(KEY.LAUNCH).catch(() => {}); // (not waited for: the next read comes after it, in the order asked)
+    if (!isTime(launch.t) || Date.now() - launch.t > LIMITS.LAUNCH_TIME_TO_LIVE_MILLISECONDS) return null;
+    return cleanLaunch(launch.context, token, launch.t);
   });
 }

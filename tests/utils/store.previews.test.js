@@ -30,21 +30,19 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
-describe('getPreview / getPreviews / getSharpPreview', () => {
+describe('getPreviews / getSharpPreview', () => {
   it('reads by normalized URL and ignores the fragment and trailing slash', async () => {
     localArea._data.set(previewKey('https://a.com/x'), { img: image(), t: 5 });
-    expect(await store.getPreview('https://a.com/x/#top')).toEqual({ img: image(), t: 5 });
-    expect(await store.getPreview('https://a.com/y')).toBeNull();
+    expect(await store.getPreviews(['https://a.com/x/#top'])).toEqual({ 'https://a.com/x': { img: image(), t: 5 } });
+    expect(await store.getPreviews(['https://a.com/y'])).toEqual({});
   });
 
   it('rejects bad stored values and unusable URLs', async () => {
     localArea._data.set(previewKey('https://a.com/'), { img: 'data:image/png;base64,AA', t: 5 });
     localArea._data.set(previewKey('https://b.com/'), { img: image(), t: 0 });
     localArea._data.set(previewKey('https://c.com/'), 'nope');
-    for (const url of ['https://a.com', 'https://b.com', 'https://c.com', '', 'not a url', 'https://d.com/' + 'x'.repeat(LIMITS.MAX_URL_KEY)]) {
-      expect(await store.getPreview(url)).toBeNull();
-    }
-    expect(localArea.get).toHaveBeenCalledTimes(3); // the unusable URLs never reach storage
+    expect(await store.getPreviews(['https://a.com', 'https://b.com', 'https://c.com', '', 'not a url', 'https://d.com/' + 'x'.repeat(LIMITS.MAX_URL_KEY)])).toEqual({});
+    expect(localArea.get).toHaveBeenCalledWith(['pv:https://a.com/', 'pv:https://b.com/', 'pv:https://c.com/']); // the unusable URLs never reach storage
   });
 
   it('getPreviews returns only valid ones, keyed by normalized URL, deduplicated', async () => {
@@ -84,36 +82,30 @@ describe('previewTimes / previewFresh', () => {
     expect(localArea.get).toHaveBeenCalledWith(KEY.PREVIEW_INDEX);
   });
 
-  it('previewFresh answers from the saves this context made, without reading the image', async () => {
-    vi.setSystemTime(NOW + 5000); // the context is older than the window asked about
+  it('previewFresh answers at once, from the saves this context made: nothing is read', async () => {
+    vi.setSystemTime(NOW + 5000);
     await store.savePreview('https://a.com/x', { img: image(), t: NOW + 4000 });
     localArea.get.mockClear();
-    expect(await store.previewFresh('https://a.com/x#y', 1500)).toBe(true);
+    expect(store.previewFresh('https://a.com/x#y', 1500)).toBe(true);
     vi.setSystemTime(NOW + 5501);
-    expect(await store.previewFresh('https://a.com/x', 1500)).toBe(false);
+    expect(store.previewFresh('https://a.com/x', 1500)).toBe(false);
     localArea._data.set(previewKey('https://b.com/'), { img: image(), t: NOW + 5500 }); // saved by no one in this context
-    expect(await store.previewFresh('https://b.com/', 1500)).toBe(false);
-    expect(await store.previewFresh('', 1500)).toBe(false);
+    expect(store.previewFresh('https://b.com/', 1500)).toBe(false);
+    expect(store.previewFresh('', 1500)).toBe(false);
     expect(localArea.get).not.toHaveBeenCalled();
   });
 
-  it('previewFresh reads storage while the context is younger than the window (a restarted worker)', async () => {
+  it('previewFresh: a context that has just started knows of no save (a restarted worker: the page is captured once more)', () => {
     localArea._data.set(previewKey('https://b.com/'), { img: image(), t: NOW - 1000 });
-    expect(await store.previewFresh('https://b.com/', 1500)).toBe(true);
-    expect(await store.previewFresh('https://c.com/', 1500)).toBe(false);
-    vi.setSystemTime(NOW + 600);
-    expect(await store.previewFresh('https://b.com/', 1500)).toBe(false);
+    expect(store.previewFresh('https://b.com/', 1500)).toBe(false);
+    expect(localArea.get).not.toHaveBeenCalled();
   });
 
   it('previewFresh: a preview "from the future" (the clock was set back) is not fresh', async () => {
     vi.setSystemTime(NOW + 5000);
     await store.savePreview('https://a.com/x', { img: image(), t: NOW + 4000 });
     vi.setSystemTime(NOW + 1000); // the clock goes back 4 s
-    expect(await store.previewFresh('https://a.com/x', 1500)).toBe(false);
-    localArea._data.set(previewKey('https://b.com/'), { img: image(), t: NOW + 3000 });
-    expect(await store.previewFresh('https://b.com/', 1500)).toBe(false); // read from storage: the same
-    vi.setSystemTime(NOW - 1000); // back past the moment this context started
-    expect(await store.previewFresh('https://b.com/', 1500)).toBe(false);
+    expect(store.previewFresh('https://a.com/x', 1500)).toBe(false);
   });
 });
 

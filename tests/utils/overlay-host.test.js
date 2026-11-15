@@ -8,7 +8,7 @@ const queryTestId = (id, root = document) => root.querySelector(`[data-testid="$
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
 afterEach(() => {
   if (window.__tabazingOverlay) window.__tabazingOverlay.cleanup();
-  for (const id of ['overlay-shade', 'overlay-frame']) document.querySelectorAll(`[data-testid="${id}"]`).forEach((element) => element.remove());
+  document.querySelectorAll('[data-testid="overlay-frame"]').forEach((element) => element.remove());
   for (const propertyName of ['__tabazingOverlay', '__tabazingHotkey']) delete window[propertyName];
   delete document.hidden;
   vi.clearAllTimers();
@@ -35,28 +35,46 @@ describe('self-contained', () => {
 describe('overlayHost', () => {
   const SOURCE = 'chrome-extension://abc/markup/switcher.html';
   const ORIGIN = 'chrome-extension://abc';
-  const host = (mode, token = null, hold = false, shotPending = false) => overlayHost(SOURCE, ORIGIN, FRAME_MESSAGE, mode, token, hold, 60000, 'Tabazing', shotPending);
+  const host = (mode, token = null, hold = false, wait = false) => overlayHost(SOURCE, ORIGIN, FRAME_MESSAGE, mode, token, hold, 60000, 'Tabazing', wait);
   const frame = () => queryTestId('overlay-frame');
-  const shade = () => queryTestId('overlay-shade');
   const fromFrame = (data, source = frame().contentWindow) => window.dispatchEvent(new MessageEvent('message', { data, source }));
   const spyPost = () => vi.spyOn(frame().contentWindow, 'postMessage').mockImplementation(() => {});
-  const shown = () => frame().style.visibility === 'visible' && frame().style.opacity === '1' && frame().style.pointerEvents === 'auto';
+  const shown = () => frame().style.opacity === '1' && frame().style.pointerEvents === 'auto';
+  // A frame that has loaded (STANDBY) and drawn the tabs ahead (PREPARED).
+  const prepared = () => { host('standby', 'stok'); fromFrame({ tabazing: FRAME_MESSAGE.STANDBY }); fromFrame({ tabazing: FRAME_MESSAGE.PREPARED }); };
 
   it('names the frame for screen readers with the label it is given', () => {
     overlayHost(SOURCE, ORIGIN, FRAME_MESSAGE, 'standby', null, false, 60000, 'Selector de pestañas Tabazing');
     expect(frame().getAttribute('aria-label')).toBe('Selector de pestañas Tabazing');
   });
 
-  it('standby: an invisible, inert frame on the switcher page', () => {
+  it('standby: an invisible, inert frame on the switcher page, the only element it adds', () => {
+    const before = document.documentElement.children.length;
     host('standby');
-    expect(shade()).not.toBeNull();
+    expect(document.documentElement.children.length).toBe(before + 1);
     expect(frame().src).toMatch(new RegExp('^' + SOURCE + '\\?standby=\\d+$'));
     expect(frame().inert).toBe(true);
     expect(frame().tabIndex).toBe(-1);
     expect(frame().getAttribute('aria-hidden')).toBe('true');
-    expect(frame().style.visibility).toBe('hidden');
     expect(frame().style.pointerEvents).toBe('none');
-    expect(window.__tabazingOverlay).toMatchObject({ ready: false, active: false });
+    expect(window.__tabazingOverlay).toMatchObject({ ready: false, prepared: false, active: false });
+  });
+
+  it('standby: kept drawn (Chrome paints it ahead) but at no opacity, so it is not in the page\'s picture', () => {
+    host('standby');
+    expect(frame().style.opacity).toBe('0');
+    expect(frame().style.visibility).not.toBe('hidden');
+    expect(frame().style.display).toBe('block');
+    expect(shown()).toBe(false);
+  });
+
+  it('a host left by an older Tabazing (before an update) is replaced', () => {
+    const cleanup = vi.fn();
+    window.__tabazingOverlay = { launch() {}, cleanup, frame: document.createElement('iframe') };
+    document.documentElement.append(window.__tabazingOverlay.frame);
+    host('standby');
+    expect(cleanup).toHaveBeenCalled();
+    expect(window.__tabazingOverlay.version).toBe(2);
   });
 
   it('standby again keeps the frame that is there', () => {
@@ -110,56 +128,71 @@ describe('overlayHost', () => {
     expect(post).toHaveBeenCalledWith({ tabazing: FRAME_MESSAGE.LAUNCH, token: 'tok' }, ORIGIN);
   });
 
-  it('while the page\'s screenshot is being taken, stays invisible after READY until told it is taken (that launch only)', () => {
-    host('launch', 'tok', false, true);
-    fromFrame({ tabazing: FRAME_MESSAGE.READY });
+  it('a prepared frame is on screen in the launch call itself, with the keyboard', () => {
+    prepared();
+    expect(window.__tabazingOverlay.prepared).toBe(true);
     expect(shown()).toBe(false);
-    host('shot-taken', 'other');
+    host('launch', 'tok');
+    expect(shown()).toBe(true);
+    expect(frame().inert).toBe(false);
+    expect(document.activeElement).toBe(frame());
+  });
+
+  it('PREPARED without a launch shows nothing; one that comes during a launch shows it', () => {
+    host('standby', 'stok');
+    fromFrame({ tabazing: FRAME_MESSAGE.STANDBY });
+    host('launch', 'tok');
     expect(shown()).toBe(false);
-    host('shot-taken', 'tok');
+    fromFrame({ tabazing: FRAME_MESSAGE.PREPARED });
     expect(shown()).toBe(true);
   });
 
-  it('told the screenshot is taken before READY: shows on READY', () => {
+  it('while the page\'s screenshot is being taken, a prepared frame too waits for the switcher to show itself (READY)', () => {
+    prepared();
     host('launch', 'tok', false, true);
-    host('shot-taken', 'tok');
+    expect(shown()).toBe(false);
+    fromFrame({ tabazing: FRAME_MESSAGE.PREPARED });
     expect(shown()).toBe(false);
     fromFrame({ tabazing: FRAME_MESSAGE.READY });
     expect(shown()).toBe(true);
   });
 
-  it('never told: shows 500 ms after the launch anyway (a slower screenshot is thrown away)', () => {
-    vi.useFakeTimers();
-    host('launch', 'tok', false, true);
-    fromFrame({ tabazing: FRAME_MESSAGE.READY });
-    vi.advanceTimersByTime(499);
+  it('a frame loaded afresh (after a close) is not prepared until it says so again', () => {
+    prepared();
+    host('launch', 'tok');
+    fromFrame({ tabazing: FRAME_MESSAGE.CLOSE });
+    expect(window.__tabazingOverlay.prepared).toBe(false);
+    host('launch', 'next');
     expect(shown()).toBe(false);
-    vi.advanceTimersByTime(1);
-    expect(shown()).toBe(true);
-    vi.useRealTimers();
   });
 
-  it('shows and hides at once: no fade', () => {
+  it('a launch its frame has already closed (it was told of it straight, before this page ran it) is not shown', () => {
+    prepared();
+    const post = spyPost();
+    fromFrame({ tabazing: FRAME_MESSAGE.CLOSE, token: 'tok' });
+    host('launch', 'tok');
+    expect(window.__tabazingOverlay.active).toBe(false);
+    expect(shown()).toBe(false);
+    expect(post).not.toHaveBeenCalledWith({ tabazing: FRAME_MESSAGE.LAUNCH, token: 'tok' }, ORIGIN);
+    fromFrame({ tabazing: FRAME_MESSAGE.STANDBY });
+    fromFrame({ tabazing: FRAME_MESSAGE.PREPARED });
+    host('launch', 'next'); // (the next one is)
+    expect(shown()).toBe(true);
+  });
+
+  it('shows and hides at once: no fade, and no effect on the frame', () => {
     host('launch', 'tok');
     fromFrame({ tabazing: FRAME_MESSAGE.READY });
     expect(frame().style.transition || 'none').toBe('none');
-    expect(shade().style.transition || 'none').toBe('none');
+    expect(frame().style.backdropFilter || '').toBe('');
+    expect(frame().style.filter || '').toBe('');
   });
 
-  it('stays invisible until the switcher says READY, then shows', () => {
+  it('a frame that is not prepared stays invisible until the switcher says READY, then shows', () => {
     host('launch', 'tok');
     expect(shown()).toBe(false);
     fromFrame({ tabazing: FRAME_MESSAGE.READY });
     expect(shown()).toBe(true);
-    expect(shade().style.visibility).toBe('visible');
-  });
-
-  it('a light switcher gets a light shade; the shade is a plain colour, never a blur of the page', () => {
-    host('launch', 'tok');
-    expect(shade().style.backdropFilter || '').toBe('');
-    fromFrame({ tabazing: FRAME_MESSAGE.READY, light: true });
-    expect(shade().style.background).toBe('rgba(255, 255, 255, 0.35)');
-    expect(shade().style.backdropFilter || '').toBe('');
   });
 
   it('ignores messages from anything but its frame, and malformed ones', () => {
@@ -207,6 +240,14 @@ describe('overlayHost', () => {
     host('standby');
     expect(frame()).not.toBeNull();
     expect(window.__tabazingOverlay.frame.isConnected).toBe(true);
+  });
+
+  it('hold: a quick tap already over is passed on at once to a prepared frame (which keeps it for its launch)', () => {
+    window.__tabazingHotkey = { altState: () => 'up' };
+    prepared();
+    const post = spyPost();
+    host('launch', 'tok', true);
+    expect(post).toHaveBeenCalledWith({ tabazing: FRAME_MESSAGE.RELEASED }, ORIGIN);
   });
 
   it('hold: a quick tap already over is passed on once the switcher has drawn', () => {
@@ -280,7 +321,6 @@ describe('overlayHost', () => {
     expect(shown()).toBe(false);
     vi.advanceTimersByTime(60000);
     expect(frame()).toBeNull();
-    expect(shade()).toBeNull();
     expect(window.__tabazingOverlay).toBeUndefined();
   });
 
@@ -301,7 +341,6 @@ describe('overlayHost', () => {
     const overlay = window.__tabazingOverlay;
     removeOverlay();
     expect(frame()).toBeNull();
-    expect(shade()).toBeNull();
     expect(window.__tabazingOverlay).toBeUndefined();
     expect(overlay.active).toBe(false);
     expect(() => removeOverlay()).not.toThrow(); // nothing there

@@ -27,7 +27,7 @@ import { loadLang, isRtl, uiLang } from './utils/i18n.js';
 import { translate, addDictionaries } from './utils/translations.js';
 import BACKGROUND_MESSAGES from './utils/background-messages.js';
 import { runSweep, cancelSweep, isSweeping, sweepJobs } from './utils/sweep.js';
-import { scheduleCapture, cancelCapture, grabForOpen, storeShot } from './utils/capture.js';
+import { scheduleCapture, cancelCapture, grabForOpen, grabAffordable, storeShot } from './utils/capture.js';
 import { isOwnUrl } from './utils/extension.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
 import { IS_FIREFOX, EXTENSION_ORIGIN } from './utils/browser.js';
@@ -53,6 +53,19 @@ const ownPage = (url) => isOwnUrl(url);
 // First worker start of a browser session: remember when it began (see maybeCleanup in store.js).
 ensureBoot().catch(() => {});
 // Tabazing is a local, unlisted copy: no uninstall page is opened on removal.
+
+// What opening the switcher needs, kept in memory and read again whenever it changes: it asks the browser for nothing
+// this worker already knows (every question is a round trip, and on a busy computer each one is a wait). The
+// settings, and the tabs' order of use (handed to the switcher with its launch).
+let preferencesKnown = null;
+const readPreferences = () => getPreferences().then((preferences) => (preferencesKnown = preferences), () => ({}));
+let mruKnown = null;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[KEY.PREFERENCES]) { preferencesKnown = null; readPreferences(); }
+  if (area === 'session' && changes[KEY.MRU]) mruKnown = Array.isArray(changes[KEY.MRU].newValue) ? changes[KEY.MRU].newValue : null;
+});
+readPreferences();
+chrome.storage.session.get(KEY.MRU).then((stored) => { if (!mruKnown && Array.isArray(stored[KEY.MRU])) mruKnown = stored[KEY.MRU]; }).catch(() => {});
 
 // ---------------------------------------------------------- tab count on the toolbar icon
 let badgeTimer = null;
@@ -139,7 +152,7 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
     offerFlyout(tab);
   }
 });
-chrome.windows.onRemoved.addListener(updateBadge);
+chrome.windows.onRemoved.addListener((windowId) => { updateBadge(); openedStates.delete(windowId); });
 
 // Previews are keyed by URL, so a closed or replaced tab keeps its preview
 // (it's what "Recently closed" shows); old ones expire in cleanupPreviews().
@@ -416,13 +429,22 @@ function trigger(direction, tab, via = 'key', hold = false, palette = false) {
   openSwitcher(direction, tab, via, hold, palette).catch((error) => console.warn('[Tabazing] could not open the switcher:', error && error.message));
 }
 
-async function openSwitcher(direction, fromTab, via = 'key', hold = false, palette = false) {
-  // 1. Already open anywhere? Just move its selection (or show its palette).
+// Opening is one straight run when the worker is warm: nothing is awaited between the key and the calls that show
+// the switcher. The launch is stored and told to the tab's prepared frame straight (MESSAGE.LAUNCH: it shows itself
+// without waiting for its page), and the page is told to put the frame on screen, all at once.
+// `resume`: opened again after stepping aside to take screenshots (the switcher left a note of what it showed).
+async function openSwitcher(direction, fromTab, via = 'key', hold = false, palette = false, resume = false) {
+  // 1. Already open anywhere? Just move its selection (or show its palette). Asked only while one may be: every
+  //    launch is known here, and so is every close (MESSAGE.CLOSED).
   // `palette` is only added when set, so every other message and launch stays exactly as it was.
   const paletteOption = palette ? { palette: true } : {};
-  const cycle = { type: MESSAGE.CYCLE, direction, hold, ...paletteOption };
-  const answers = await Promise.all([chrome.runtime.sendMessage(cycle).catch(() => null), askBridged(cycle)]); // (no switcher open: none answers)
-  if (answers.some((response) => response && response.ok)) return;
+  if (switcherMayBeOpen) {
+    const launchBefore = lastLaunch;
+    const cycle = { type: MESSAGE.CYCLE, direction, hold, ...paletteOption };
+    const answers = await Promise.all([chrome.runtime.sendMessage(cycle).catch(() => null), askBridged(cycle)]); // (no switcher open: none answers)
+    if (answers.some((response) => response && response.ok)) return;
+    if (lastLaunch === launchBefore) switcherMayBeOpen = false; // (none was launched while this was asked)
+  }
 
   // 2. Still loading from a press a moment ago? Queue the move for it, and an Alt+R (palette) or Alt+E
   //    (stay open), which move nothing: READY hands them all over.
@@ -439,78 +461,116 @@ async function openSwitcher(direction, fromTab, via = 'key', hold = false, palet
   if (!tab || !tab.active) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab || tab.incognito) { opening = null; return; }
 
-  // 3. Refresh the current tab's screenshot, alongside opening (not before it: it took up to 400 ms). Usually it
-  //    is already under way, started as Alt went down (grabOnAlt). The overlay stays invisible until the switcher
-  //    has drawn AND the page is told the screenshot is taken ('shot-taken'); a grab that takes longer than
-  //    SHOT_WAIT_MILLISECONDS is thrown away, and the page shows the overlay then anyway, so the screenshot can
-  //    never picture it. Shrinking and saving it run while the switcher opens, which shows it once saved
-  //    (storage.onChanged in switcher.js).
+  // 3. Refresh the current tab's screenshot, alongside opening. Usually it is already taken, or under way: started
+  //    as Alt went down (grabOnAlt). Over a page, the switcher stays unseen until it is taken (MESSAGE.SHOT), and no
+  //    longer than SHOT_WAIT_MILLISECONDS after it was started: one that comes later is thrown away, so the
+  //    screenshot can never picture the switcher. On a computer too busy to take one that quickly (grabAffordable)
+  //    none is started: the switcher shows at once, and the page keeps the preview it has. Shrinking and saving it
+  //    run while the switcher opens, which shows it once saved (storage.onChanged in switcher.js).
   cancelCapture(tab.windowId);
-  const [browserWindow, fresh, preferences] = await Promise.all([
-    chrome.windows.get(tab.windowId).catch(() => ({})),
-    previewFresh(tab.url, LIMITS.PREVIEW_FRESH_MILLISECONDS).catch(() => false),
-    getPreferences().catch(() => ({})),
-  ]);
+  const windowRead = chrome.windows.get(tab.windowId).catch(() => ({}));
+  windowRead.then((browserWindow) => { openedIn = Number.isInteger(browserWindow.id) ? { id: browserWindow.id, state: stateOf(browserWindow) } : null; });
+  const preferences = preferencesKnown || await readPreferences();
+  const inPage = INJECTABLE.test(tab.url || '') && !preferences.ownWindow; // Settings: "always in its own window"
+  const grab = preferences.lite || previewFresh(tab.url, LIMITS.PREVIEW_FRESH_MILLISECONDS) ? null
+    : currentGrab(tab.windowId, tab.id) || (!inPage || grabAffordable() ? startGrab(tab, windowRead) : null);
+  // The window's state (for putting it back after Alt+Esc: restoreWindow): as it was at the last open here, or
+  // asked for now; when the switcher closes, what the browser answers to this open is what counts (openedIn).
   const launchContext = {
     sourceTab: tab.id, window: tab.windowId, direction, via, hold,
-    state: WINDOW_STATES.includes(browserWindow.state) ? browserWindow.state : 'normal', ...paletteOption,
+    state: openedStates.get(tab.windowId) || stateOf(await windowRead), ...paletteOption, ...(resume ? { resume: true } : {}),
   };
-  const inPage = INJECTABLE.test(tab.url || '') && !preferences.ownWindow; // Settings: "always in its own window"
-  const preparation = inPage ? Promise.all([createLaunch({ ...launchContext, mode: 'overlay' }), setOverlayTab(tab.id)]) : null;
-  if (preparation) preparation.catch(() => {}); // awaited below; this only keeps an early failure from counting as unhandled
-  let shotTaken = Promise.resolve();
-  if (!fresh) {
-    const grab = currentGrab(tab.windowId, tab.id) || startGrab(tab.windowId, tab.id);
-    shotTaken = Promise.race([
-      grab.done,
-      new Promise((resolve) => setTimeout(() => { grab.late = true; resolve(); }, LIMITS.SHOT_WAIT_MILLISECONDS)),
-    ]).then(() => grab);
-  }
+  windowRead.then((browserWindow) => { if (Number.isInteger(browserWindow.id)) openedStates.set(browserWindow.id, stateOf(browserWindow)); });
 
   // 4. Show it inside the page; fall back to a popup window where extensions can't inject (chrome://, Chrome's
   //    own New Tab, Web Store), where the overlay fails, or where the page is frozen (too busy to run the
-  //    overlay's code within PAGE_FROZEN_MILLISECONDS: it couldn't show it anyway). The popup's launch replaces
-  //    the overlay's (one launch at a time), so an overlay the page runs late finds its token gone, and stays hidden.
+  //    overlay's code within PAGE_FROZEN_MILLISECONDS: it couldn't show it anyway). The overlay's launch is then
+  //    called off (MESSAGE.CANCEL, and the popup's launch replaces it), so an overlay the page runs late stays hidden.
   if (inPage) {
+    const token = crypto.randomUUID();
+    // The switcher waits for a screenshot that is still being taken, until `shotBy`; one that has taken too long
+    // already is not waited for, nor kept.
+    const shotBy = grab && !grab.settled ? grab.at + LIMITS.SHOT_WAIT_MILLISECONDS : 0;
+    const waits = shotBy > Date.now();
+    if (grab && !grab.settled && !waits) grab.late = true;
     try {
-      const [token] = await preparation;
-      armWatchdog(token, tab.id, browserWindow, launchContext); // before injecting: READY can arrive very quickly
-      overlayOpen = { tabId: tab.id, window: browserWindow, context: launchContext };
+      const context = { ...launchContext, mode: 'overlay', ...(waits ? { shot: true, shotBy } : {}) };
+      const stored = Promise.all([storeLaunch(context, token), setOverlayTab(tab.id)]);
+      stored.catch(() => {}); // awaited below; this only keeps an early failure from counting as unhandled
+      tellSwitcher({ type: MESSAGE.LAUNCH, tabId: tab.id, launch: token, context, ...(mruKnown ? { mru: mruKnown } : {}) }); // (no prepared frame: no one takes it)
+      armWatchdog(token, tab.id, windowRead, launchContext); // before injecting: READY can arrive very quickly
+      overlayOpen = { tabId: tab.id, window: windowRead, context: launchContext };
+      const shown = injectInto(tab.id, token, hold, waits);
+      if (waits) {
+        const timer = setTimeout(() => { grab.late = true; tellSwitcher({ type: MESSAGE.SHOT, launch: token }); }, shotBy - Date.now());
+        grab.done.then(() => {
+          if (grab.late) return;
+          clearTimeout(timer);
+          if (Date.now() > shotBy) grab.late = true; // (by the clock too: a busy worker can get here before its own timer)
+          tellSwitcher({ type: MESSAGE.SHOT, launch: token });
+          keepGrab(tab.windowId, grab);
+        });
+      } else if (grab && grab.settled) keepGrab(tab.windowId, grab); // taken before anything covered the page
       await Promise.race([
-        injectInto(tab.id, token, hold, !fresh),
+        Promise.all([stored, shown]),
         new Promise((resolve, reject) => setTimeout(() => reject(new Error('page frozen')), LIMITS.PAGE_FROZEN_MILLISECONDS)),
       ]);
-      shotTaken.then((grab) => { tellShotTaken(tab.id, token); if (grab) keepGrab(tab.windowId, grab); });
       if (hold) altLetGo(tab.id).then((letGo) => { if (letGo) tellAltLetGo(tab.id, token); });
       return;
     } catch {
       disarmWatchdog();
       overlayOpen = null;
+      tellSwitcher({ type: MESSAGE.CANCEL, launch: token });
+      dropOverlay(tab.id); // (a frozen page runs it when it can, right after the launch it was sent)
       await clearOverlayTab();
     }
   }
   // A quick tap is over by the time the window opens, which never hears that key-up: it is told.
   const released = hold && (await altLetGo(tab.id));
-  await openPopupWindow(browserWindow, await createLaunch({ ...launchContext, mode: 'window', ...(released ? { released: true } : {}) }));
+  await openPopupWindow(windowRead, await storeLaunch({ ...launchContext, mode: 'window', ...(released ? { released: true } : {}) }));
 }
+
+// Every launch goes through here: the last one's token names the switcher that may be open (MESSAGE.CLOSED).
+let switcherMayBeOpen = true; // false once it is known that none is (a worker that has just started can't know)
+let lastLaunch = null;
+function storeLaunch(launchContext, token = crypto.randomUUID()) {
+  lastLaunch = token;
+  switcherMayBeOpen = true;
+  return createLaunch(launchContext, token);
+}
+// To the switcher, straight: an extension page hears a broadcast; Firefox's switcher framed in a page is told through
+// its port (utils/api-bridge.js).
+function tellSwitcher(message) {
+  chrome.runtime.sendMessage(message).catch(() => {});
+  askBridged(message).catch(() => {});
+}
+// The state of the window the switcher opens in: the browser's answer at this open (openedIn), and at the last open
+// in each window (openedStates: what a launch says without waiting for the answer).
+const stateOf = (browserWindow) => (WINDOW_STATES.includes(browserWindow && browserWindow.state) ? browserWindow.state : 'normal');
+const openedStates = new Map(); // windowId -> state
+let openedIn = null; // { id, state }
 
 // The page's screenshot, taken as Alt goes down: every shortcut starts with it, and the page hears it before the
 // letter, so by the time Alt+Q / W / E / R reaches here the screenshot is (nearly) taken, and opening hardly waits
-// for it. Not while Tabazing is opening or over the page (it would picture it), nor when the last one is fresh.
-const grabs = new Map(); // windowId -> { tabId, at, late, shot, done } of the screenshot taken or being taken in that window
+// for it. Not while Tabazing is opening or over the page (it would picture it), nor when the last one is fresh, nor
+// on a computer too busy to take one quickly (opening would not wait for it: grabAffordable).
+const grabs = new Map(); // windowId -> { tabId, at, late, settled, shot, done } of the screenshot taken or being taken in that window
 // The one of `tabId`: still under way for less than GRAB_STALE_MILLISECONDS (a longer one is given up on), or taken
 // and not yet kept.
 const currentGrab = (windowId, tabId) => {
   const grab = grabs.get(windowId);
   return grab && grab.tabId === tabId && (grab.shot || within(Date.now() - grab.at, LIMITS.GRAB_STALE_MILLISECONDS)) ? grab : null;
 };
-function startGrab(windowId, tabId) {
-  const grab = { tabId, at: Date.now(), late: false, shot: null };
-  grab.done = grabForOpen(windowId).catch(() => null).then((shot) => { grab.shot = shot; });
-  grabs.set(windowId, grab);
+// `windowRead`: chrome.windows.get of the tab's window, under way (the browser is asked for the screenshot at once).
+function startGrab(tab, windowRead) {
+  const grab = { tabId: tab.id, at: Date.now(), late: false, settled: false, shot: null };
+  const taking = grabForOpen(tab, windowRead);
+  if (!taking) grab.settled = true; // none to take (the rate limit, one of Tabazing's own pages): nothing to wait for
+  grab.done = Promise.resolve(taking).catch(() => null).then((shot) => { grab.shot = shot; grab.settled = true; });
+  grabs.set(tab.windowId, grab);
   // Shrinking and saving it holds this worker up, and a shortcut waits behind it: so not while one may be coming.
   // A switcher that opens over the page keeps it once it no longer waits for it; otherwise it is kept a moment later.
-  grab.done.then(() => setTimeout(() => keepGrab(windowId, grab), LIMITS.GRAB_STALE_MILLISECONDS));
+  grab.done.then(() => setTimeout(() => keepGrab(tab.windowId, grab), LIMITS.GRAB_STALE_MILLISECONDS));
   return grab;
 }
 // Saved once, unless it was `late`: the switcher may have shown before it was taken (opening stopped waiting for
@@ -523,12 +583,10 @@ function keepGrab(windowId, grab) {
 }
 async function grabOnAlt(tab) {
   const busy = () => opening || currentGrab(tab.windowId, tab.id);
-  if (busy() || !tab.active || tab.incognito) return;
-  const [fresh, covered] = await Promise.all([
-    previewFresh(tab.url, LIMITS.PREVIEW_FRESH_MILLISECONDS).catch(() => true),
-    isOverlayTab(tab.id).catch(() => true),
-  ]);
-  if (!fresh && !covered && !busy()) startGrab(tab.windowId, tab.id);
+  if (busy() || !tab.active || tab.incognito || !grabAffordable() || previewFresh(tab.url, LIMITS.PREVIEW_FRESH_MILLISECONDS)) return;
+  const windowRead = chrome.windows.get(tab.windowId).catch(() => null);
+  const [preferences, covered] = await Promise.all([preferencesKnown || readPreferences(), isOverlayTab(tab.id).catch(() => true)]);
+  if (!preferences.lite && !covered && !busy() && grabAffordable()) startGrab(tab, windowRead); // (asked again: a worker that has just started knows by now)
 }
 
 // Some pages block the overlay's scripts (e.g. a "Content-Security-Policy:
@@ -536,6 +594,8 @@ async function grabOnAlt(tab) {
 // time, remove the overlay and use the popup window instead.
 // Put the overlay into the page right away: injectImmediately, so a page that is still loading (just
 // switched to, or being reloaded after Chrome unloaded it) doesn't make it wait for the whole page.
+// `shotPending`: the page's screenshot is being taken: the frame goes on screen only once the switcher says it
+// shows itself (it waits for the screenshot: MESSAGE.SHOT), not at once.
 function injectInto(tabId, token, hold, shotPending = false) {
   return chrome.scripting.executeScript({
     target: { tabId },
@@ -543,15 +603,6 @@ function injectInto(tabId, token, hold, shotPending = false) {
     args: [SWITCHER_URL, EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'launch', token, hold, LIMITS.STANDBY_DROP_MILLISECONDS, translate('overlayLabel'), shotPending],
     injectImmediately: true,
   });
-}
-// The page's screenshot is taken: the overlay it launched with `token` may show once drawn.
-function tellShotTaken(tabId, token) {
-  return chrome.scripting.executeScript({
-    target: { tabId },
-    func: overlayHost,
-    args: [SWITCHER_URL, EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'shot-taken', token, false, LIMITS.STANDBY_DROP_MILLISECONDS],
-    injectImmediately: true,
-  }).catch(() => {});
 }
 
 // Alt+Q / Alt+W: had the page already seen Alt let go, in any of its frames (the focus may be in an embedded one,
@@ -671,7 +722,7 @@ function armWatchdog(token, tabId, browserWindow, launchContext, tries = 0) {
         if (!watchdog || watchdog.token !== token) return; // READY came meanwhile
         if (scriptResult && scriptResult.result === false) {
           try {
-            const fresh = await createLaunch({ ...launchContext, mode: 'overlay' });
+            const fresh = await storeLaunch({ ...launchContext, mode: 'overlay' });
             armWatchdog(fresh, tabId, browserWindow, launchContext, tries + 1);
             await injectInto(tabId, fresh, launchContext.hold);
             return;
@@ -685,7 +736,7 @@ function armWatchdog(token, tabId, browserWindow, launchContext, tries = 0) {
       await dropOverlay(tabId);
       await clearOverlayTab();
       opening = null;
-      await openPopupWindow(browserWindow, await createLaunch({ ...launchContext, mode: 'window' })).catch(() => {});
+      await openPopupWindow(browserWindow, await storeLaunch({ ...launchContext, mode: 'window' })).catch(() => {});
     }, tries ? LIMITS.OVERLAY_WATCHDOG_MILLISECONDS : WATCH_FIRST_MILLISECONDS),
   };
 }
@@ -700,7 +751,8 @@ function disarmWatchdog() {
 // window (a narrow, snapped or app window) would give a cramped Tabazing, barely wider than the command
 // palette: the popup is then at least POPUP_MIN_WIDTH x POPUP_MIN_HEIGHT, centred on that window.
 const POPUP_MIN_WIDTH = 1000, POPUP_MIN_HEIGHT = 680;
-async function openPopupWindow(browserWindow, token) {
+async function openPopupWindow(windowRead, token) {
+  const browserWindow = await windowRead; // (the window itself, or the browser's answer on its way)
   const url = SWITCHER_URL + '?t=' + token;
   try {
     if (browserWindow.state === 'maximized' || browserWindow.state === 'fullscreen') {
@@ -836,7 +888,7 @@ async function reopenOver(tabId) {
   try {
     const tab = await chrome.tabs.get(tabId);
     opening = null;
-    await openSwitcher(1, tab);
+    await openSwitcher(1, tab, 'key', false, false, true); // (the note the switcher left says what it was showing)
   } catch {}
 }
 
@@ -1006,7 +1058,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       (async () => {
         await dropOverlay(tabId);
         await clearOverlayTab();
-        await openPopupWindow(browserWindow, await createLaunch({ ...launchContext, hold: false, mode: 'window' }));
+        await openPopupWindow(browserWindow, await storeLaunch({ ...launchContext, hold: false, mode: 'window' }));
       })().catch(() => {});
       return;
     }
@@ -1015,9 +1067,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       disarmWatchdog();
       opening = null;
       clearOverlayTab();
+      // The switcher of the last launch (or of a worker before this one) has closed: none is open now.
+      if (lastLaunch === null || message.launch === lastLaunch) switcherMayBeOpen = false;
       quietAt = Date.now(); // the switch Tabazing just made isn't the user cycling with Ctrl+Tab
       if (message.reason === 'cancel' && Number.isInteger(message.window)) {
-        const state = WINDOW_STATES.includes(message.state) ? message.state : 'normal';
+        const state = openedIn && openedIn.id === message.window ? openedIn.state : WINDOW_STATES.includes(message.state) ? message.state : 'normal';
         restoreWindow(message.window, state);
         setTimeout(() => restoreWindow(message.window, state), 250); // after the OS acts on Alt+Esc
       } else if (!CLOSE_REASONS.includes(message.reason)) {
@@ -1031,7 +1085,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 export {
   SWITCHER_URL, EXTENSION_REAL_ORIGIN, INJECTABLE, badgeTimer, updateBadge, quietAt, steps, watchCycling,
   settleTimer, onCyclingRun, injectNudge, checkShortcut, setup, opening, watchdog, overlayOpen, lastTrigger,
-  trigger, openSwitcher, grabs, currentGrab, startGrab, keepGrab, grabOnAlt, injectInto, dropOverlay, ownPage, standbyTimers, prepareSwitcher, prepareActiveTabs, wakeSnoozed, wakeOne, lastNormalWindow,
+  trigger, openSwitcher, storeLaunch, tellSwitcher, switcherMayBeOpen, lastLaunch, stateOf, openedStates, openedIn, preferencesKnown, readPreferences, mruKnown,
+  grabs, currentGrab, startGrab, keepGrab, grabOnAlt, injectInto, dropOverlay, ownPage, standbyTimers, prepareSwitcher, prepareActiveTabs, wakeSnoozed, wakeOne, lastNormalWindow,
   WATCH_FIRST_MILLISECONDS, altLetGo, tellAltLetGo, callBridged, askBridged, bridgePorts, armWatchdog, disarmWatchdog, openPopupWindow, overlayHost, removeOverlay, restoreWindow,
   flyoutOver, offerFlyout, injectFlyout, injectPageScripts, mediaResync, resyncMedia, checkMedia, pageMediaState, CHECK_MILLISECONDS, captureOne, reopenOver, fromContentScript, fromSwitcher,
 };

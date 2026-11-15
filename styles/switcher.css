@@ -92,7 +92,14 @@ html, body {
   font: 400 14px/1.43 'Roboto', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: var(--foreground); background: transparent; user-select: none; -webkit-font-smoothing: antialiased;
 }
+/* Unseen until the switcher shows itself (switcher.js reveal): over a page, the frame can be put on screen before
+   that (the moment a key is pressed), and what is drawn in it ahead must not show. will-change keeps what is at no
+   opacity painted, so showing it is only that; nothing animates until then (a frame prepared ahead stays still). */
+html:not(.revealed) { opacity: 0; will-change: opacity; }
+html:not(.revealed) *, html:not(.revealed) *::before, html:not(.revealed) *::after { animation-play-state: paused !important; }
 html.window body { background: var(--md-surface); }
+/* Over a page, the page behind is dimmed: a plain shade (a blur of the whole page cost a full repaint of it). */
+html.overlay.revealed { background: rgba(0, 0, 0, .55); }
 html.overlay body {
   /* Mostly opaque on purpose: the page underneath (which may be hostile and can remove our shade layer)
      shouldn't be able to show misleading content through the switcher. The dark background, a touch see-through. */
@@ -1278,6 +1285,7 @@ html.light {
   --focus: color-mix(in srgb, var(--accent-ink) 45%, transparent);
   --halo: color-mix(in srgb, var(--accent) 30%, transparent);
 }
+html.light.overlay.revealed { background: rgba(255, 255, 255, .35); }
 html.light.overlay body { background: rgba(246, 247, 249, .93); }
 html.light .search input::-webkit-search-cancel-button { filter: grayscale(1); }
 html.light .flags .tag, html.light .flags .badge, html.light .pill { background: rgba(12, 16, 24, .74); color: #fff; }

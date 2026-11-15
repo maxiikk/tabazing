@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadPage, waitFor, tick, key, stopSwitcher } from '../helpers/switcher.js';
 import { byTestId, titles, selectedTitle } from '../helpers/switcher-ui.js';
 import { createStandby } from '../../utils/store.js';
-import { MESSAGE } from '../../utils/constants.js';
+import { MESSAGE, LIMITS } from '../../utils/constants.js';
 
 let switcher = null;
 afterEach(() => {
@@ -46,9 +46,21 @@ async function loadPrepared({ tabs = ['Alpha', 'Bravo', 'Charlie'], grouped = []
     fromParent({ tabazing: 'launch', token: launchToken });
     await waitFor(() => readyPosted(parent));
   };
-  return { parent, made, launch };
+  // The launch as the background also tells it, straight to the frame prepared for the tab (not through the page).
+  const WORKER = { id: chrome.runtime.id };
+  const direct = (context = {}, { tabId = made[0].id, sender = WORKER, launchToken = 'direct-' + Math.random().toString(36).slice(2) } = {}) => {
+    chrome.runtime.onMessage._emit({
+      type: MESSAGE.LAUNCH, tabId, launch: launchToken,
+      context: { sourceTab: made[0].id, window: 1, direction: 1, via: 'key', hold: false, state: 'normal', mode: 'overlay', ...context },
+    }, sender, () => {});
+    return launchToken;
+  };
+  const fromWorker = (message) => chrome.runtime.onMessage._emit(message, WORKER, () => {});
+  return { parent, made, launch, direct, fromWorker, fromParent };
 }
-const readyPosted = (parent) => parent.postMessage.mock.calls.some(([message]) => message && message.tabazing === 'ready');
+const posted = (parent, type) => parent.postMessage.mock.calls.some(([message]) => message && message.tabazing === type);
+const readyPosted = (parent) => posted(parent, 'ready');
+const revealed = () => document.documentElement.classList.contains('revealed');
 
 describe('prepared frame', () => {
   it('reads and draws the tabs before any launch, but does not say READY (so the page never shows it)', async () => {
@@ -56,6 +68,17 @@ describe('prepared frame', () => {
     expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
     expect(readyPosted(parent)).toBe(false);
     expect(switcher.timings().prepare).toBeGreaterThanOrEqual(0);
+  });
+
+  it('once it has drawn it tells its page (PREPARED: a launch may put it on screen at once), and still shows nothing of itself', async () => {
+    const { parent } = await loadPrepared();
+    await waitFor(() => posted(parent, 'prepared'));
+    expect(revealed()).toBe(false);
+  });
+
+  it('without a standby token that checks out it never says PREPARED', async () => {
+    const { parent } = await loadPrepared({ token: 'guess' });
+    expect(posted(parent, 'prepared')).toBe(false);
   });
 
   it('without a standby token that checks out it reads nothing', async () => {
@@ -151,6 +174,50 @@ describe('prepared frame', () => {
     expect(titles()).toContain('Delta');
   });
 
+  it('the tabs were used in another order since it prepared: the card selected is the one a fresh read gives', async () => {
+    const { made, launch } = await loadPrepared();
+    await chrome.storage.session.set({ mru: [made[0].id, made[2].id, made[1].id] }); // Charlie was used before Alpha, not Bravo
+    await launch();
+    await waitFor(() => selectedTitle() === 'Charlie');
+    expect(selectedTitle()).toBe('Charlie');
+  });
+
+  it('...also when the cards stay as they are drawn (sorted by their order in the window)', async () => {
+    await chrome.storage.local.set({ view: { sort: 'order' } });
+    const { made, launch } = await loadPrepared();
+    await chrome.storage.session.set({ mru: [made[0].id, made[2].id, made[1].id] });
+    await launch();
+    await waitFor(() => selectedTitle() === 'Charlie');
+    expect(titles()).toEqual(['Alpha', 'Bravo', 'Charlie']);
+  });
+
+  it('a quick Alt+W tap (Alt let go before it had read the tabs again) switches to the tab a fresh read gives', async () => {
+    const { made, direct, fromParent } = await loadPrepared();
+    await chrome.storage.session.set({ mru: [made[0].id, made[2].id, made[1].id] });
+    direct({ direction: 1, hold: true });
+    fromParent({ tabazing: 'released' });
+    await waitFor(() => chrome.tabs.update.mock.calls.length > 0);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(made[2].id, { active: true });
+  });
+
+  it('its tab shown again (a new standby token for it): it reads and draws again, still unseen', async () => {
+    const { parent, made, fromParent } = await loadPrepared();
+    await waitFor(() => posted(parent, 'prepared'));
+    chrome._addTab({ windowId: 1, title: 'Delta', url: 'https://delta.example/' });
+    const queries = chrome.tabs.query.mock.calls.length;
+    fromParent({ tabazing: 'prepare', token: 'a-guess' });
+    await tick(30);
+    expect(chrome.tabs.query.mock.calls.length).toBe(queries); // a token that doesn't check out reads nothing
+    fromParent({ tabazing: 'prepare', token: await createStandby(made[0].id, 1) });
+    await waitFor(() => titles().includes('Delta'));
+    expect(revealed()).toBe(false);
+    expect(readyPosted(parent)).toBe(false);
+    const again = chrome.tabs.query.mock.calls.length;
+    fromParent({ tabazing: 'prepare', token: await createStandby(made[1].id, 1) }); // another tab's token: not this frame's
+    await tick(30);
+    expect(chrome.tabs.query.mock.calls.length).toBe(again);
+  });
+
   it('settings changed meanwhile are applied after the launch', async () => {
     const { launch } = await loadPrepared();
     await chrome.storage.local.set({ prefs: { theme: 'light' } });
@@ -195,5 +262,126 @@ describe('prepared frame', () => {
     answerReady({ extra: 1 }); // the background kept the second W, pressed before the switcher could take it
     await waitFor(() => chrome.tabs.update.mock.calls.length > 0);
     expect(chrome.tabs.update).toHaveBeenCalledWith(made[2].id, { active: true });
+  });
+});
+
+describe('prepared frame: the launch the background tells it straight', () => {
+  it('shows it at once, without the page: selected, shown, READY said', async () => {
+    const { parent, direct } = await loadPrepared();
+    const token = direct({ direction: 0 });
+    await waitFor(() => readyPosted(parent));
+    expect(switcher.CONTEXT).toMatchObject({ mode: 'overlay', token, direction: 0 });
+    expect(selectedTitle()).toBe('Alpha');
+    expect(revealed()).toBe(true);
+  });
+
+  it('the stored launch is used up: the token its page passes on later opens nothing again', async () => {
+    const { parent, made, direct, fromParent } = await loadPrepared();
+    await chrome.storage.session.set({ launch: { token: 'both-ways', t: Date.now(), context: { sourceTab: made[0].id, window: 1, direction: 0, mode: 'overlay' } } });
+    direct({ direction: 0 }, { launchToken: 'both-ways' });
+    await waitFor(() => readyPosted(parent));
+    await tick(10);
+    expect(chrome.storage.session._data.has('launch')).toBe(false);
+    const context = switcher.CONTEXT;
+    fromParent({ tabazing: 'launch', token: 'both-ways' });
+    await tick(20);
+    expect(switcher.CONTEXT).toBe(context);
+  });
+
+  it('one for another tab, or not from the service worker (a sender with a tab is a page or another frame), is ignored', async () => {
+    const { parent, made, direct } = await loadPrepared();
+    direct({}, { tabId: made[0].id + 50 });
+    direct({}, { sender: { id: chrome.runtime.id, tab: { id: made[0].id } } });
+    direct({}, { sender: { id: 'another-extension' } });
+    await tick(30);
+    expect(readyPosted(parent)).toBe(false);
+    expect(switcher.CONTEXT.token).toBeUndefined(); // (still the one it prepared with)
+    expect(revealed()).toBe(false);
+  });
+
+  it('one that names no tab, or a popup window, opens nothing', async () => {
+    const { parent, made } = await loadPrepared();
+    const emit = (context) => chrome.runtime.onMessage._emit({ type: MESSAGE.LAUNCH, tabId: made[0].id, launch: 'x', context }, { id: chrome.runtime.id }, () => {});
+    emit(null);
+    emit({ sourceTab: -1, window: 1, mode: 'overlay' });
+    emit({ sourceTab: made[0].id, window: 1, mode: 'window' });
+    await tick(30);
+    expect(readyPosted(parent)).toBe(false);
+  });
+
+  it('a frame that is not prepared for a tab (no standby token) takes none', async () => {
+    const { parent, direct } = await loadPrepared({ token: 'guess' });
+    direct();
+    await tick(30);
+    expect(readyPosted(parent)).toBe(false);
+    expect(byTestId('app').hidden).toBe(true);
+  });
+});
+
+describe('prepared frame: showing itself', () => {
+  it('while the page\'s screenshot is being taken it stays unseen, and says READY only once told it is taken', async () => {
+    const { parent, direct, fromWorker } = await loadPrepared();
+    const token = direct({ direction: 0, shot: true });
+    await waitFor(() => switcher.CONTEXT.token === token && selectedTitle() === 'Alpha');
+    await tick(20);
+    expect(revealed()).toBe(false);
+    expect(readyPosted(parent)).toBe(false);
+    fromWorker({ type: MESSAGE.SHOT, launch: 'another-launch' });
+    expect(revealed()).toBe(false);
+    fromWorker({ type: MESSAGE.SHOT, launch: token });
+    expect(revealed()).toBe(true);
+    expect(readyPosted(parent)).toBe(true);
+  });
+
+  it('told the screenshot is taken before it has drawn: shows as soon as it has', async () => {
+    const { parent, direct, fromWorker } = await loadPrepared();
+    fromWorker({ type: MESSAGE.SHOT, launch: 'early' }); // (it can come before the launch has got here)
+    direct({ direction: 0, shot: true }, { launchToken: 'early' });
+    await waitFor(() => readyPosted(parent));
+    expect(switcher.CONTEXT).toMatchObject({ token: 'early', shot: true });
+    expect(revealed()).toBe(true);
+  });
+
+  it('never told: shows anyway once the background has stopped waiting too (it throws a later screenshot away)', async () => {
+    const { direct } = await loadPrepared();
+    const token = direct({ direction: 0, shot: true });
+    await waitFor(() => switcher.CONTEXT.token === token && selectedTitle() === 'Alpha');
+    await tick(LIMITS.SHOT_WAIT_MILLISECONDS - 60);
+    expect(revealed()).toBe(false);
+    await waitFor(() => revealed(), { timeout: 400 });
+    expect(Date.now() - switcher.CONTEXT.at).toBeGreaterThanOrEqual(LIMITS.SHOT_WAIT_MILLISECONDS);
+  });
+
+  it('a launch called off (its page was too busy to show it: the popup window opens instead) ends it unseen and silent', async () => {
+    const { parent, direct, fromWorker } = await loadPrepared();
+    const token = direct({ direction: 0, shot: true });
+    await waitFor(() => switcher.CONTEXT.token === token && selectedTitle() === 'Alpha');
+    fromWorker({ type: MESSAGE.CANCEL, launch: token });
+    expect(switcher.state.done).toBe(true);
+    await tick(LIMITS.SHOT_WAIT_MILLISECONDS + 80);
+    expect(revealed()).toBe(false);
+    expect(readyPosted(parent)).toBe(false);
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: MESSAGE.CLOSED }));
+    const respond = vi.fn();
+    chrome.runtime.onMessage._emit({ type: MESSAGE.CYCLE, direction: 1, hold: false }, { id: chrome.runtime.id }, respond);
+    expect(respond).not.toHaveBeenCalled(); // (the popup answers from now on)
+  });
+
+  it('Alt let go before the launch got here (the page says so first): the quick tap still switches', async () => {
+    const { made, direct, fromParent } = await loadPrepared();
+    await chrome.storage.session.set({ mru: [made[0].id, made[1].id, made[2].id] });
+    fromParent({ tabazing: 'released' });
+    direct({ direction: 1, hold: true });
+    await waitFor(() => chrome.tabs.update.mock.calls.length > 0);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(made[1].id, { active: true });
+  });
+
+  it('closing names the launch that is over, to the background and to its page', async () => {
+    const { parent, direct } = await loadPrepared();
+    const token = direct({ direction: 0 });
+    await waitFor(() => readyPosted(parent));
+    await switcher.finish('cancel');
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: MESSAGE.CLOSED, reason: 'cancel', launch: token }));
+    expect(parent.postMessage).toHaveBeenCalledWith({ tabazing: 'close', token }, '*');
   });
 });

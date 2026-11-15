@@ -6,8 +6,15 @@ import { environment, flush, freshWorker, seed, launch, fromSwitcherPage, fromPa
 freshWorker();
 const background = () => environment.background;
 const launchInjections = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.func === background().overlayHost && options.args[3] === 'launch');
-const shotTakenCalls = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.func === background().overlayHost && options.args[3] === 'shot-taken');
-const cycleCalls = () => chrome.runtime.sendMessage.mock.calls.map(([message]) => message).filter((message) => message.type === MESSAGE.CYCLE);
+// What the worker sent of one type (to the switcher: runtime messages).
+const sent = (type) => chrome.runtime.sendMessage.mock.calls.map(([message]) => message).filter((message) => message.type === type);
+const cycleCalls = () => sent(MESSAGE.CYCLE);
+// The switcher of the last launch says it closed: the worker then knows none is open.
+const closeSwitcher = (reason = 'switch') => send({ type: MESSAGE.CLOSED, reason, launch: launch().token }, fromSwitcherPage());
+// Whether the worker went on to keep a screenshot (shrinking it fails here: jsdom decodes no images, which it notes).
+const keptScreenshot = () => (chrome.storage.session._data.get(KEY.CAPTURE_DIAGNOSIS) || {}).message === 'could not shrink the screenshot';
+// Chrome's next screenshot takes this long.
+const slowScreenshot = (milliseconds) => chrome.tabs.captureVisibleTab.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve('data:image/jpeg;base64,AAAA'), milliseconds)));
 
 describe('constants', () => {
   it('points at the switcher page and the real extension origin', () => {
@@ -30,7 +37,7 @@ describe('commands and the toolbar icon', () => {
     chrome.commands.onCommand._emit(command, tab);
     await flush();
     expect(cycleCalls()).toEqual([{ type: MESSAGE.CYCLE, direction, hold }]);
-    expect(launch().context).toEqual({ sourceTab: tab.id, window: chromeWindow.id, direction, via: 'key', hold, state: 'normal', mode: 'overlay' });
+    expect(launch().context).toEqual({ sourceTab: tab.id, window: chromeWindow.id, direction, via: 'key', hold, state: 'normal', mode: 'overlay', shot: true, shotBy: expect.any(Number) });
   });
 
   it('open-palette (Alt+R) opens on the current tab, to stay, straight into the command palette', async () => {
@@ -38,7 +45,7 @@ describe('commands and the toolbar icon', () => {
     chrome.commands.onCommand._emit('open-palette', tab);
     await flush();
     expect(cycleCalls()).toEqual([{ type: MESSAGE.CYCLE, direction: 0, hold: false, palette: true }]);
-    expect(launch().context).toEqual({ sourceTab: tab.id, window: chromeWindow.id, direction: 0, via: 'key', hold: false, state: 'normal', mode: 'overlay', palette: true });
+    expect(launch().context).toEqual({ sourceTab: tab.id, window: chromeWindow.id, direction: 0, via: 'key', hold: false, state: 'normal', mode: 'overlay', palette: true, shot: true, shotBy: expect.any(Number) });
   });
 
   it('a switcher already open is asked to show its palette', async () => {
@@ -143,7 +150,9 @@ describe('openSwitcher', () => {
     const { tab, w: chromeWindow } = seed('https://example.com/a');
     await background().openSwitcher(-1, tab, 'key', true);
     const launchDetails = launch();
-    expect(launchDetails.context).toEqual({ sourceTab: tab.id, window: chromeWindow.id, direction: -1, via: 'key', hold: true, state: 'normal', mode: 'overlay' });
+    expect(launchDetails.context).toEqual({ sourceTab: tab.id, window: chromeWindow.id, direction: -1, via: 'key', hold: true, state: 'normal', mode: 'overlay', shot: true, shotBy: expect.any(Number) });
+    // The tab's prepared frame is told straight, with the same launch (it does not wait for its page).
+    expect(sent(MESSAGE.LAUNCH)).toEqual([{ type: MESSAGE.LAUNCH, tabId: tab.id, launch: launchDetails.token, context: launchDetails.context }]);
     expect(chrome.scripting.executeScript).toHaveBeenCalledWith({
       target: { tabId: tab.id }, func: background().overlayHost,
       args: [background().SWITCHER_URL, background().EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'launch', launchDetails.token, true, LIMITS.STANDBY_DROP_MILLISECONDS, 'Tabazing tab switcher', true], // (its screenshot is being taken)
@@ -207,13 +216,84 @@ describe('openSwitcher', () => {
   });
 
   it('keeps the window state, unless it is one the switcher cannot restore', async () => {
-    const { tab, w: chromeWindow } = seed('https://example.com/', { state: 'maximized' });
+    const { tab } = seed('https://example.com/', { state: 'maximized' });
     await background().openSwitcher(1, tab);
     expect(launch().context.state).toBe('maximized');
-    chromeWindow.state = 'minimized';
+    closeSwitcher();
+    const minimized = seed('https://example.com/b', { state: 'minimized' });
+    vi.advanceTimersByTime(LIMITS.OPENING_LOCK_MILLISECONDS);
+    await background().openSwitcher(1, minimized.tab);
+    expect(launch().context.state).toBe('normal');
+    expect(background().stateOf({ state: 'fullscreen' })).toBe('fullscreen');
+    expect(background().stateOf({})).toBe('normal');
+    expect(background().stateOf(null)).toBe('normal');
+  });
+
+  it('the window state is asked for at the first open in a window; later launches say the one last known, without waiting for Chrome', async () => {
+    const { tab, w: chromeWindow } = seed('https://example.com/', { state: 'maximized' });
+    await background().openSwitcher(1, tab);
+    closeSwitcher();
+    chromeWindow.state = 'normal'; // (restored since)
     vi.advanceTimersByTime(LIMITS.OPENING_LOCK_MILLISECONDS);
     await background().openSwitcher(1, tab);
-    expect(launch().context.state).toBe('normal');
+    expect(launch().context.state).toBe('maximized'); // as it was at the last open here...
+    await flush();
+    expect(background().openedIn).toEqual({ id: chromeWindow.id, state: 'normal' }); // ...and Chrome's answer to this open
+    expect(background().openedStates.get(chromeWindow.id)).toBe('normal');
+    // A cancel puts the window back in the state Chrome answered, not the launch's (Alt+Esc minimised it).
+    chromeWindow.state = 'minimized';
+    send({ type: MESSAGE.CLOSED, reason: 'cancel', window: chromeWindow.id, state: 'maximized', launch: launch().token }, fromSwitcherPage());
+    await flush();
+    expect(chrome.windows.update).toHaveBeenCalledWith(chromeWindow.id, { state: 'normal' });
+  });
+
+  it('once warm, nothing is awaited between the key and what shows the switcher: the screenshot, the launch, the frame and the page are all asked in the same turn', async () => {
+    const { tab } = seed('https://example.com/a');
+    await background().openSwitcher(1, tab); // the first open: the worker learns the settings, the window, that none is open
+    closeSwitcher();
+    vi.advanceTimersByTime(LIMITS.OPENING_LOCK_MILLISECONDS + 1);
+    vi.clearAllMocks();
+    const opened = background().openSwitcher(-1, tab, 'key', true); // (not awaited)
+    expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
+    expect(sent(MESSAGE.LAUNCH)).toHaveLength(1);
+    expect(launchInjections()).toHaveLength(1);
+    expect(sent(MESSAGE.CYCLE)).toEqual([]); // none is open: not asked
+    expect(chrome.storage.local.get).not.toHaveBeenCalled(); // the settings are known
+    const order = (mock) => mock.mock.invocationCallOrder[0];
+    expect(order(chrome.tabs.captureVisibleTab)).toBeLessThan(order(chrome.scripting.executeScript)); // the page is pictured before anything covers it
+    await opened;
+    expect(launch().token).toBe(sent(MESSAGE.LAUNCH)[0].launch);
+    expect(launchInjections()[0][0].args[4]).toBe(launch().token);
+  });
+
+  it('asks an open switcher to move only while one may be open: not after the last one said it closed', async () => {
+    const { tab } = seed('https://example.com/a');
+    await background().openSwitcher(1, tab);
+    expect(cycleCalls()).toHaveLength(1); // a worker that has just started can't know
+    expect(background().switcherMayBeOpen).toBe(true); // launched: it may answer from now on
+    vi.advanceTimersByTime(LIMITS.OPENING_LOCK_MILLISECONDS + 1);
+    await background().openSwitcher(1, tab);
+    expect(cycleCalls()).toHaveLength(2);
+    send({ type: MESSAGE.CLOSED, reason: 'switch', launch: 'an-older-launch' }, fromSwitcherPage()); // not the one that is open
+    expect(background().switcherMayBeOpen).toBe(true);
+    closeSwitcher();
+    expect(background().switcherMayBeOpen).toBe(false);
+    vi.advanceTimersByTime(LIMITS.OPENING_LOCK_MILLISECONDS + 1);
+    await background().openSwitcher(1, tab);
+    expect(cycleCalls()).toHaveLength(2);
+  });
+
+  it('the settings are kept in memory, and read again when they change', async () => {
+    const { tab } = seed('https://example.com/a');
+    await flush();
+    expect(background().preferencesKnown).toMatchObject({ ownWindow: false });
+    await chrome.storage.local.set({ [KEY.PREFERENCES]: { ownWindow: true } });
+    await flush();
+    expect(background().preferencesKnown).toMatchObject({ ownWindow: true });
+    chrome.storage.local.get.mockClear();
+    await background().openSwitcher(1, tab);
+    expect(chrome.storage.local.get).not.toHaveBeenCalledWith(KEY.PREFERENCES);
+    expect(launch().context.mode).toBe('window');
   });
 
   it('screenshots the page first unless its preview is fresh', async () => {
@@ -235,42 +315,89 @@ describe('openSwitcher', () => {
     expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
   });
 
-  it('injects the overlay at once, while the screenshot is taken; the page may show it once told the screenshot is taken', async () => {
+  it('injects the overlay at once, while the screenshot is taken; the switcher is told when it is, and shows itself then', async () => {
     const { tab } = seed();
     let shoot;
     chrome.tabs.captureVisibleTab.mockReturnValueOnce(new Promise((resolve) => { shoot = resolve; }));
     await background().openSwitcher(1, tab);
-    expect(launch().context).toMatchObject({ sourceTab: tab.id, mode: 'overlay' });
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, mode: 'overlay', shot: true, shotBy: expect.any(Number) });
     expect(launchInjections()).toHaveLength(1); // not waiting for the screenshot...
     expect(launchInjections()[0][0].args[4]).toBe(launch().token);
-    expect(launchInjections()[0][0].args[8]).toBe(true); // ...but the page keeps it hidden until told
-    expect(shotTakenCalls()).toHaveLength(0);
+    expect(launchInjections()[0][0].args[8]).toBe(true); // ...but the page puts the frame on screen only once the switcher shows itself
+    expect(sent(MESSAGE.SHOT)).toEqual([]);
     shoot('data:image/jpeg;base64,AAAA');
     await flush();
-    expect(shotTakenCalls()).toHaveLength(1);
-    expect(shotTakenCalls()[0][0]).toMatchObject({ target: { tabId: tab.id } });
-    expect(shotTakenCalls()[0][0].args[4]).toBe(launch().token);
+    expect(sent(MESSAGE.SHOT)).toEqual([{ type: MESSAGE.SHOT, launch: launch().token }]);
+    await flush();
+    expect(keptScreenshot()).toBe(true); // taken before the switcher showed
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_WAIT_MILLISECONDS);
+    expect(sent(MESSAGE.SHOT)).toHaveLength(1); // (told once)
   });
 
-  it('a screenshot that takes over 400 ms is not waited for (nor kept): the page is told after 400 ms', async () => {
+  it('a screenshot that takes longer than SHOT_WAIT_MILLISECONDS is not waited for, nor kept (it could picture the switcher): the switcher is told then', async () => {
     const { tab } = seed();
-    chrome.tabs.captureVisibleTab.mockReturnValueOnce(new Promise(() => {})); // never settles
+    slowScreenshot(LIMITS.SHOT_WAIT_MILLISECONDS + 50);
     await background().openSwitcher(1, tab);
     expect(launchInjections()).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(399);
-    expect(shotTakenCalls()).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_WAIT_MILLISECONDS - 1);
+    expect(sent(MESSAGE.SHOT)).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
+    expect(sent(MESSAGE.SHOT)).toEqual([{ type: MESSAGE.SHOT, launch: launch().token }]);
+    await vi.advanceTimersByTimeAsync(100);
     await flush();
-    expect(shotTakenCalls()).toHaveLength(1);
+    expect(sent(MESSAGE.SHOT)).toHaveLength(1);
+    expect(keptScreenshot()).toBe(false);
   });
 
-  it('a fresh screenshot is not taken again: the overlay may show as soon as it has drawn', async () => {
+  it('a fresh screenshot is not taken again: the page shows the overlay at once', async () => {
     const { tab } = seed('https://example.com/');
     const { savePreview } = await import('../utils/store.js');
     await savePreview('https://example.com/', { img: PREVIEW_PREFIX + 'AAAA', t: Date.now() });
     await background().openSwitcher(1, tab);
     expect(chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
     expect(launchInjections()[0][0].args[8]).toBe(false);
+    expect(launch().context.shot).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_WAIT_MILLISECONDS);
+    expect(sent(MESSAGE.SHOT)).toEqual([]);
+  });
+
+  it('on a busy computer (Chrome\'s last screenshot was slow) none is taken over a page: the switcher shows at once', async () => {
+    const { tab } = seed('https://example.com/');
+    slowScreenshot(LIMITS.SHOT_BUDGET_MILLISECONDS + 1);
+    await background().openSwitcher(1, tab); // (this one is waited for, and shows how slow they are now)
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_BUDGET_MILLISECONDS + 1);
+    await flush();
+    closeSwitcher();
+    vi.advanceTimersByTime(LIMITS.OPENING_LOCK_MILLISECONDS + 1);
+    chrome.tabs.captureVisibleTab.mockClear();
+    await background().openSwitcher(1, tab);
+    expect(chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
+    expect(launch().context.shot).toBeUndefined();
+    expect(launchInjections()[1][0].args[8]).toBe(false);
+  });
+
+  it('...but the popup window covers no page: the screenshot is taken however slow, and kept whenever it comes', async () => {
+    const { tab } = seed('https://example.com/');
+    await chrome.storage.local.set({ [KEY.PREFERENCES]: { ownWindow: true } });
+    slowScreenshot(LIMITS.SHOT_WAIT_MILLISECONDS * 3);
+    await background().openSwitcher(1, tab);
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_WAIT_MILLISECONDS * 3);
+    await vi.advanceTimersByTimeAsync(LIMITS.GRAB_STALE_MILLISECONDS); // (kept a moment later: keeping it holds the worker up)
+    await flush();
+    expect(keptScreenshot()).toBe(true);
+    closeSwitcher();
+    vi.advanceTimersByTime(LIMITS.OPENING_LOCK_MILLISECONDS + 1);
+    await background().openSwitcher(1, tab);
+    expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(2);
+    expect(sent(MESSAGE.SHOT)).toEqual([]);
+  });
+
+  it('Lite mode (Settings): no screenshot as Tabazing opens', async () => {
+    const { tab } = seed('https://example.com/');
+    await chrome.storage.local.set({ [KEY.PREFERENCES]: { lite: true } });
+    await background().openSwitcher(1, tab);
+    expect(chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
+    expect(launch().context.shot).toBeUndefined();
   });
 
   it('a page too busy to run the overlay\'s code (frozen) gets the popup window instead, after PAGE_FROZEN_MILLISECONDS', async () => {
@@ -286,6 +413,9 @@ describe('openSwitcher', () => {
     expect(launch().context.mode).toBe('window'); // the overlay's launch is gone: if the page runs it late, it stays hidden
     expect(chrome.storage.session._data.get(KEY.OVERLAY)).toBeUndefined();
     expect(background().watchdog).toBeNull();
+    // The frame was told of that launch straight: it is called off, and the page takes the overlay away when it can.
+    expect(sent(MESSAGE.CANCEL)).toEqual([{ type: MESSAGE.CANCEL, launch: sent(MESSAGE.LAUNCH)[0].launch }]);
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: tab.id }, func: background().removeOverlay, injectImmediately: true });
   });
 
   it('queues presses made while a switcher is still loading, and READY hands them over', async () => {
@@ -351,12 +481,46 @@ describe('the screenshot taken as Alt goes down', () => {
     expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
     await background().openSwitcher(1, tab);
     expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
-    expect(launchInjections()[0][0].args[8]).toBe(true); // the page waits for it...
-    expect(shotTakenCalls()).toHaveLength(0);
+    expect(launchInjections()[0][0].args[8]).toBe(true); // the switcher waits for it...
+    expect(launch().context).toMatchObject({ shot: true, shotBy: Date.now() + LIMITS.SHOT_WAIT_MILLISECONDS }); // ...counted from when it was started
+    expect(sent(MESSAGE.SHOT)).toHaveLength(0);
     shoot();
     await flush();
-    expect(shotTakenCalls()).toHaveLength(1); // ...and is told once it is taken; then it is kept
+    expect(sent(MESSAGE.SHOT)).toEqual([{ type: MESSAGE.SHOT, launch: launch().token }]); // ...and is told once it is taken; then it is kept
     expect(decode).toHaveBeenCalledTimes(1);
+  });
+
+  it('started so long before the shortcut that it should have been taken by now: not waited for, nor kept', async () => {
+    const decode = decoded();
+    const { tab } = seed();
+    const shoot = deferredShot();
+    altDown(tab);
+    await flush();
+    vi.advanceTimersByTime(LIMITS.SHOT_WAIT_MILLISECONDS);
+    await background().openSwitcher(1, tab);
+    expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
+    expect(launchInjections()[0][0].args[8]).toBe(false); // shown at once
+    expect(launch().context.shot).toBeUndefined();
+    shoot();
+    await flush(10);
+    await vi.advanceTimersByTimeAsync(LIMITS.GRAB_STALE_MILLISECONDS);
+    await flush();
+    expect(sent(MESSAGE.SHOT)).toEqual([]);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('none is started as Alt goes down on a busy computer (the browser\'s last screenshot was slow), nor in Lite mode', async () => {
+    const { tab } = seed();
+    slowScreenshot(LIMITS.SHOT_BUDGET_MILLISECONDS + 1);
+    altDown(tab);
+    await flush();
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_BUDGET_MILLISECONDS + 1);
+    await flush();
+    expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1); // (this one shows how slow they are now)
+    await vi.advanceTimersByTimeAsync(LIMITS.GRAB_STALE_MILLISECONDS + LIMITS.PREVIEW_FRESH_MILLISECONDS);
+    altDown(tab);
+    await flush();
+    expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
   });
 
   it('taken before the shortcut came, it isn’t waited for, and is kept only then (keeping it holds the worker up)', async () => {
@@ -368,7 +532,8 @@ describe('the screenshot taken as Alt goes down', () => {
     await background().openSwitcher(1, tab);
     await flush();
     expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
-    expect(shotTakenCalls()).toHaveLength(1);
+    expect(launchInjections()[0][0].args[8]).toBe(false); // (the page shows the switcher at once)
+    expect(sent(MESSAGE.SHOT)).toEqual([]);
     expect(decode).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(LIMITS.GRAB_STALE_MILLISECONDS);
     await flush();
@@ -398,7 +563,7 @@ describe('the screenshot taken as Alt goes down', () => {
     await background().openSwitcher(1, tab);
     await vi.advanceTimersByTimeAsync(LIMITS.SHOT_WAIT_MILLISECONDS);
     await flush();
-    expect(shotTakenCalls()).toHaveLength(1);
+    expect(sent(MESSAGE.SHOT)).toHaveLength(1);
     shoot();
     await flush(10);
     await vi.advanceTimersByTimeAsync(LIMITS.GRAB_STALE_MILLISECONDS);
@@ -659,7 +824,13 @@ describe('captureOne / reopenOver', () => {
     await background().openSwitcher(-1, tab);
     await background().reopenOver(tab.id);
     expect(chrome.windows.create).toHaveBeenCalledTimes(2);
-    expect(launch().context).toMatchObject({ sourceTab: tab.id, direction: 1 });
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, direction: 1, resume: true }); // (the switcher reads the note it left)
+  });
+
+  it('only a reopen says there is a note to resume from', async () => {
+    const { tab } = seed('chrome://newtab/');
+    await background().openSwitcher(-1, tab);
+    expect(launch().context.resume).toBeUndefined();
   });
 
   it('reopenOver ignores a tab that is gone', async () => {

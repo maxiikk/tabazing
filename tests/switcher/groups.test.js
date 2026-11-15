@@ -527,7 +527,7 @@ describe('group views with filters, scopes, undo and captures', () => {
 
   it('back from capturing a tab’s preview inside a group: in the group view again, with the quick filter on', async () => {
     const audible = () => TABS().map((x) => ({ ...x, audible: x.title !== 'W3' }));
-    const switcher = await boot({ tabs: audible(), overlay: true, beforeImport: async () => {
+    const switcher = await boot({ tabs: audible(), overlay: true, context: { resume: true }, beforeImport: async () => {
       await withGroup().beforeImport();
       await session.set({ group: { id: GROUP, t: Date.now() }, resume: { query: '', scope: 'all', starred: false, filter: 'audio', key: 't2', t: Date.now() } });
     } });

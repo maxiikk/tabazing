@@ -21,7 +21,7 @@
 // First: in Firefox's overlay the APIs this page lacks are put in place before any module uses them (utils/api-bridge.js).
 import { onBackgroundMessage, onStorageChange } from './utils/api-bridge.js';
 import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, REVIEW_URL, REPO_URL, siteUrl } from './utils/constants.js';
-import { getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, getFavicons } from './utils/store.js';
+import { getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, cleanLaunch, getFavicons } from './utils/store.js';
 import { reviewPrompt, dayOf } from './utils/review.js';
 import { timeAgo, localizePage, setLang, languageLoaded, uiLang, isRtl } from './utils/i18n.js';
 import { translate, getLocale, setLocale } from './utils/translations.js';
@@ -45,7 +45,7 @@ import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js
 //   tabazing:cards     launched -> the first cards drawn (an overlay is prepared ahead and waits for its launch)
 //   tabazing:prepare   a prepared frame reading and drawing everything ahead (before any launch)
 //   tabazing:render    the first draw itself (building the cards and laying them out), launched or not
-//   tabazing:visible   launched -> the first frame after the switcher said it is ready (on screen from then)
+//   tabazing:visible   launched -> the first frame after the switcher showed itself (on screen from then)
 //   tabazing:previews  launched -> every open tab's preview drawn
 //   tabazing:search    a keystroke in the search box -> its results drawn (the last one)
 const mark = (name) => { try { performance.clearMarks('tabazing:' + name); performance.mark('tabazing:' + name); } catch {} };
@@ -1770,12 +1770,12 @@ async function finish(reason) {
   state.done = true;
   if (state.toSleep.size) chrome.runtime.sendMessage({ type: MESSAGE.SLEEP, tabIds: [...state.toSleep] }).catch(() => {});
   chrome.runtime.sendMessage({
-    type: MESSAGE.CLOSED, reason, sourceTab: CONTEXT.sourceTab, window: CONTEXT.sourceWindow, state: CONTEXT.sourceState,
+    type: MESSAGE.CLOSED, reason, sourceTab: CONTEXT.sourceTab, window: CONTEXT.sourceWindow, state: CONTEXT.sourceState, launch: CONTEXT.token,
   }).catch(() => {});
   if (CONTEXT.mode === 'overlay') {
-    // Target '*': the host page's origin isn't known here, and the message
-    // carries nothing but "close".
-    parent.postMessage({ tabazing: FRAME_MESSAGE.CLOSE }, '*');
+    // Target '*': the host page's origin isn't known here, and the message carries nothing but "close" and the
+    // name of the launch that is over (used up by now), so a page that runs that launch late doesn't show it.
+    parent.postMessage({ tabazing: FRAME_MESSAGE.CLOSE, token: CONTEXT.token }, '*');
   } else {
     if (reason === 'cancel') {
       try { await chrome.windows.update(CONTEXT.sourceWindow, { focused: true }); } catch {}
@@ -6874,12 +6874,11 @@ function applyTheme(value) {
   document.documentElement.classList.toggle('light', themePreference === 'light' || (themePreference === 'system' && lightMediaQuery.matches));
 }
 lightMediaQuery.addEventListener('change', () => applyTheme(themePreference));
-// Settings -> Theme (or the palette): apply, keep, and tell the page hosting the overlay, whose shade follows it.
+// Settings -> Theme (or the palette): apply and keep.
 function setTheme(value) {
   applyTheme(value);
   state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), theme: themePreference };
   updatePreferences({ theme: themePreference }).catch(() => {});
-  if (CONTEXT.mode === 'overlay') parent.postMessage({ tabazing: FRAME_MESSAGE.READY, light: document.documentElement.classList.contains('light') }, '*'); // the page's shade
 }
 // Settings -> Title lines: two lines of title on the default-size cards (html.lines2), else one.
 function applyLines() {
@@ -7806,9 +7805,12 @@ function listen() {
     }
     if (hit.length) drawLater(hit); // just those cards (and the window list's pictures)
   });
-  // The page saw Alt let go before we had the focus (see injectOverlay in background.js).
+  // The page saw Alt let go before we had the focus (utils/overlay-host.js). A prepared frame's page can say so
+  // before the launch has got here: kept for it (releaseWaiting: acted on once it has opened, handOver).
   window.addEventListener('message', (event) => {
-    if (!state.done && launched && CONTEXT.mode === 'overlay' && event.source === window.parent && event.data && event.data.tabazing === FRAME_MESSAGE.RELEASED) whenCurrent(altReleased);
+    if (state.done || event.source !== window.parent || !event.data || event.data.tabazing !== FRAME_MESSAGE.RELEASED) return;
+    if (!launched) releaseWaiting = true;
+    else if (CONTEXT.mode === 'overlay') whenCurrent(altReleased);
   });
 }
 
@@ -7823,36 +7825,98 @@ function getLaunch() {
     return urlToken ? consumeLaunch(urlToken).then((launch) => (launch && launch.mode === 'window' ? launch : null)) : Promise.resolve(null);
   }
   // In a page: a prepared frame, loaded ahead and invisible. Say so to the page's overlay host, then wait
-  // (for as long as it takes) for the launch it passes on when a shortcut is pressed.
+  // (for as long as it takes) for the launch of a shortcut being pressed. It comes two ways, and the first one
+  // counts: straight from the background (MESSAGE.LAUNCH, to the frame prepared for that tab: fromBackground), and
+  // as a token the page passes on, checked against the launch the background stored.
   return new Promise((resolve) => {
-    let attempts = 0, prepareAttempts = 0;
+    let attempts = 0, prepareMisses = 0, standbyToken = null;
+    const take = (launch) => { takeLaunch = null; window.removeEventListener('message', onMessage); resolve(launch); };
     const onMessage = async (event) => {
       const data = event.data;
       if (event.source !== window.parent || !data || typeof data.token !== 'string') return;
       if (data.tabazing === FRAME_MESSAGE.PREPARE) {
-        if (preparing || ++prepareAttempts > 5) return;
+        if (!takeLaunch || data.token === standbyToken || prepareMisses > 5) return;
         const standby = await checkStandby(data.token);
+        if (!standby) { prepareMisses++; return; } // (someone is guessing)
+        if (!takeLaunch || data.token === standbyToken) return;
+        standbyToken = data.token;
         // When the computer has a moment: preparing ahead must not slow down what is being done now.
         const whenIdle = (done) => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 0));
-        if (standby && !preparing) preparing = new Promise((start) => { hurryPrepare = start; whenIdle(start); }).then(() => prepare(standby));
+        if (!preparing) {
+          preparedFor = standby;
+          preparing = new Promise((start) => { hurryPrepare = start; whenIdle(start); }).then(() => prepare(standby));
+        } else if (standby.tabId === preparedFor.tabId && standby.windowId === preparedFor.windowId) {
+          // A new token for the same tab: the tab is shown again (the background prepares it each time), and what
+          // was drawn here may be old by now: read and drawn again once the first time is done, when the computer
+          // has a moment. A launch never waits for it (it reads everything again itself: showPrepared).
+          preparing.then((preferences) => { if (preferences && takeLaunch) whenIdle(() => prepareAgain(preferences)); }, () => {});
+        }
         return;
       }
-      if (data.tabazing !== FRAME_MESSAGE.LAUNCH) return;
-      if (++attempts > 5) { window.removeEventListener('message', onMessage); return resolve(null); } // someone is guessing
+      if (data.tabazing !== FRAME_MESSAGE.LAUNCH || !takeLaunch) return;
+      if (++attempts > 5) return take(null); // someone is guessing
       refreshing = true; // (keys pressed while its token is checked wait for it, and act once it is open)
       const launch = await consumeLaunch(data.token);
-      if (launch && launch.mode === 'overlay') { launchToken = data.token; window.removeEventListener('message', onMessage); resolve(launch); }
+      if (!takeLaunch) return; // (the background's own word of it got here first)
+      if (launch && launch.mode === 'overlay') { launchToken = data.token; take(launch); }
       else { refreshing = false; waiting.length = 0; }
     };
+    takeLaunch = take;
     window.addEventListener('message', onMessage);
+    onBackgroundMessage(fromBackground);
     parent.postMessage({ tabazing: FRAME_MESSAGE.STANDBY }, '*');
   });
 }
 
-// Drawn: the overlay may show now (its page reveals it on READY). `visible` marks the first frame after that.
+// What the background says straight to a switcher frame in a page (never through the page: only the background
+// sends without a tab). Listened for from the moment the frame has loaded: each can come before the frame has got
+// as far as needing it.
+let takeLaunch = null;          // takes a launch while the frame waits for one (getLaunch)
+let launchMru = null;           // the tabs' order of use, as the background knew it at the launch (else it is read)
+const shotsTaken = new Set();   // launches whose page's screenshot is taken (or given up)
+const cancelled = new Set();    // launches called off
+function fromBackground(message, sender) {
+  if (sender.id !== chrome.runtime.id || sender.tab || !message || typeof message.launch !== 'string') return;
+  if (message.type === MESSAGE.LAUNCH) {
+    // To the frame prepared for that tab (its standby token checked out: preparedFor), and only while it waits.
+    if (!takeLaunch || !preparedFor || message.tabId !== preparedFor.tabId) return;
+    const launch = cleanLaunch(message.context, message.launch, Date.now());
+    if (!launch || launch.mode !== 'overlay') return;
+    consumeLaunch(message.launch).catch(() => {}); // used: the token its page passes on later opens nothing
+    launchToken = message.launch;
+    if (Array.isArray(message.mru)) launchMru = message.mru.filter((id) => Number.isInteger(id) && id >= 0);
+    refreshing = true; // (keys wait until it is open, as while a token is checked)
+    takeLaunch(launch);
+  } else if (message.type === MESSAGE.SHOT) {
+    shotsTaken.add(message.launch);
+    if (drawn && CONTEXT && CONTEXT.token === message.launch) reveal();
+  } else if (message.type === MESSAGE.CANCEL) {
+    // Its page didn't show it in time, and the popup window opens instead: this one is over, unseen and silent.
+    cancelled.add(message.launch);
+    if (launched && CONTEXT.token === message.launch && !state.done) { state.done = true; clearTimeout(revealTimer); document.documentElement.classList.remove('revealed'); }
+  }
+}
+
+// Drawn: the switcher shows itself. Until then nothing of it is seen (switcher.css html:not(.revealed)), so its
+// page can put a prepared frame on screen the moment a key is pressed, before the launch has got here. Where the
+// page's screenshot is being taken (CONTEXT.shot) it first waits for the background to say it is (MESSAGE.SHOT): no
+// longer than the background waits itself (CONTEXT.shotBy: a screenshot that comes after that is thrown away
+// there). The page puts a frame that isn't on screen yet there on READY.
+let drawn = false;
+let revealTimer = 0;
 function tellReady() {
-  if (readyAt) return;
-  if (CONTEXT.mode === 'overlay') parent.postMessage({ tabazing: FRAME_MESSAGE.READY, light: document.documentElement.classList.contains('light') }, '*');
+  if (drawn) return;
+  drawn = true;
+  const longest = LIMITS.SHOT_WAIT_MILLISECONDS + 40;
+  const wait = CONTEXT.shot && !shotsTaken.has(CONTEXT.token) ? Math.min(longest, (CONTEXT.shotBy || CONTEXT.at + LIMITS.SHOT_WAIT_MILLISECONDS) + 40 - Date.now()) : 0;
+  if (wait > 0) revealTimer = setTimeout(reveal, wait); else reveal();
+}
+// On screen from the next frame (`visible` marks it).
+function reveal() {
+  if (readyAt || state.done) return;
+  clearTimeout(revealTimer);
+  document.documentElement.classList.add('revealed');
+  if (CONTEXT.mode === 'overlay') parent.postMessage({ tabazing: FRAME_MESSAGE.READY }, '*');
   readyAt = performance.now();
   requestAnimationFrame(() => markEnd('visible', 'launched'));
 }
@@ -7866,7 +7930,7 @@ function tellReady() {
 // (launched), and the background's "is one open?" goes unanswered.
 let launched = false;   // the launch token checked out: it may show now, and act
 let preparing = null;   // prepare() under way or done (resolves to the settings it drew with), or null
-let preparedFor = null; // { tabId, windowId } it was prepared for
+let preparedFor = null; // { tabId, windowId } it is prepared for (its standby token checked out)
 let hurryPrepare = null; // starts prepare() now, if it is still waiting for an idle moment
 let refreshing = false; // showing a prepared frame, while it reads the tabs again: keys wait for it (waiting)
 const waiting = [];
@@ -7885,7 +7949,6 @@ function decorate() { if (decorated) return; decorated = true; fancySelect(eleme
 
 async function prepare({ tabId, windowId }) {
   mark('prepare-start');
-  preparedFor = { tabId, windowId };
   CONTEXT = Object.freeze({ sourceTab: tabId, sourceWindow: windowId, sourceState: 'normal', direction: 1, hold: false, mode: 'overlay', via: 'key', palette: false });
   const preferences = await getPreferences().catch(() => PREFERENCES_FALLBACK);
   await applySettings(preferences);
@@ -7902,11 +7965,30 @@ async function prepare({ tabId, windowId }) {
   render();
   markEnd('render', 'render-start');
   markEnd('prepare', 'prepare-start');
+  if (takeLaunch) parent.postMessage({ tabazing: FRAME_MESSAGE.PREPARED }, '*'); // its page may put it on screen the moment a key is pressed
   // The rest of the previews and "Recently closed" afterwards: a launch meanwhile doesn't wait for them (it reads
   // everything again itself).
   loadPreviews(state.tabs).then((ids) => { if (ids.length && !launched) drawLater(ids); }).catch(() => {});
   loadExtras().then(() => { if (!launched) drawLater(); }).catch(() => {});
   return preferences;
+}
+
+// A prepared frame whose tab is shown again: the tabs are read again and, where they differ, drawn again (still
+// unseen), so a launch finds them as they are now. It stops the moment a launch arrives (takeLaunch is taken):
+// the launch shows what is drawn and reads everything again itself. One at a time.
+let preparingAgain = false;
+async function prepareAgain(preferences) {
+  if (preparingAgain || !takeLaunch) return;
+  preparingAgain = true;
+  try {
+    const before = drawnSignature();
+    await load(preferences);
+    if (!takeLaunch) return;
+    derive();
+    if (drawnSignature() !== before) refresh();
+    await loadExtras();
+    if (takeLaunch) drawLater();
+  } catch { /* what was drawn stays */ } finally { preparingAgain = false; }
 }
 
 // Opened from a tab outside the group Tabazing was inside of (you went elsewhere, in Chrome itself or by picking
@@ -7954,8 +8036,9 @@ async function showPrepared(preparedPreferences) {
   watchVisibility();
   refreshing = true;
   const drawn = drawnSignature();
-  // The order of use as it is now: switching to this tab since it was drawn changed it, and Alt+Q / Alt+W start from it.
-  const mru = await getMru().catch(() => null);
+  // The order of use as it is now: switching to this tab since it was drawn changed it, and Alt+Q / Alt+W start from
+  // it. The background says it with the launch it tells straight (nothing to ask for then).
+  const mru = launchMru || await getMru().catch(() => null);
   if (mru) { sortByUse(state.tabs, mru); derive(); }
   leaveGroupIfElsewhere();
   const at = firstSelection(); // (may open a section, to select a card in it)
@@ -8068,7 +8151,8 @@ async function boot(resume) {
   mark('launched');
   if (hurryPrepare) hurryPrepare();
   const preparedPreferences = preparing ? await preparing.catch(() => null) : null;
-  const resume = await takeResume().catch(() => null);
+  const resume = launch.resume ? await takeResume().catch(() => null) : null; // (only a launch that says there is a note reads it)
+  if (cancelled.has(launch.token)) return;
   CONTEXT = launch;
   launched = true;
   if (preparedPreferences && !resume && preparedFor && launch.sourceTab === preparedFor.tabId && launch.sourceWindow === preparedFor.windowId) return showPrepared(preparedPreferences);
@@ -8105,7 +8189,7 @@ export {
   plainCaptureError, healthCheck, lightMediaQuery, themePreference, applyTheme, openSettings, closeSettings, settingsOpen, settingsSelect, settingsTabKey, settingsLayout, settingsKey, settingsPanes,
   settingsCommands, settingsDetach, commandRow, keyCaps, COMMANDS, BROWSER_PAGES, browserPage, openShortcutSettings, SETTINGS_NARROW_WIDTH, SETTINGS_CATEGORIES, shortcutSections, firstRun, dialogKey, MODIFIERS,
   browserTracksVisibility, launchToken, altDown, trackAlt, onKeyDown, cyclePress, altReleased, stopHolding, onKeyUp, visibleSince, everVisible, bootedAt,
-  timings, prepare, showPrepared, sortByUse, rangeIds, pageTier, paletteMedia, showDropdownAgain, movePage, dialogSubtitle, ACCENT_NAMES, boot, firstSelection, drawnSignature, applySettings, isLite, applyLite, readPreviews, MANY_CARDS, MANY_CARDS_WIDTH, watchVisibility, pointerAllowed, readyAt, stuckFallback, keysAllowed, listen, getLaunch, syncCombo, focusMark,
+  timings, prepare, prepareAgain, showPrepared, reveal, tellReady, shotsTaken, cancelled, fromBackground, sortByUse, rangeIds, pageTier, paletteMedia, showDropdownAgain, movePage, dialogSubtitle, ACCENT_NAMES, boot, firstSelection, drawnSignature, applySettings, isLite, applyLite, readPreviews, MANY_CARDS, MANY_CARDS_WIDTH, watchVisibility, pointerAllowed, readyAt, stuckFallback, keysAllowed, listen, getLaunch, syncCombo, focusMark,
   refocus, mouseOnly, toastAction, toastUndo, tipHide, hideTipSoon, updateInert, TABBABLE, tabbables, focusLayer,
   keepFocusIn, menuKeyAt, cardMenu, dialogBack, svgTemplates, svgOf, PREFERENCES_FALLBACK, loadPreviews, FIRST_PREVIEWS,
   firstShown, loadSnoozePreviews, shots, shotImage, redrawCards, redraw, topOf, cardList, selectedCard, cardAt,

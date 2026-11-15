@@ -49,6 +49,8 @@ function page(overrides = {}) {
   const tab = chrome._addTab({ windowId: testWindow.id, url: 'https://a.com/x', active: true, ...overrides.tab });
   return { w: testWindow, t: tab };
 }
+// As the background calls it when a shortcut is pressed: the tab, and its question about the window, under way.
+const grabForOpen = ({ w: testWindow, t: tab }) => capture.grabForOpen(tab, chrome.windows.get(testWindow.id).catch(() => null));
 
 describe('captureWindow', () => {
   it('screenshots the active tab and stores a card copy and a sharp copy', async () => {
@@ -169,10 +171,10 @@ describe('capture failures and the no-capture list', () => {
   });
 
   it('a failed capture still counts towards the rate gap', async () => {
-    const { w: testWindow } = page();
+    const opened = page();
     chrome.tabs.captureVisibleTab.mockRejectedValueOnce(new Error('nope'));
-    await capture.captureWindow(testWindow.id);
-    expect(await capture.grabForOpen(testWindow.id)).toBeNull();
+    await capture.captureWindow(opened.w.id);
+    expect(grabForOpen(opened)).toBeNull();
   });
 });
 
@@ -208,11 +210,10 @@ describe('scheduleCapture / cancelCapture', () => {
 });
 
 describe('Lite mode (Settings)', () => {
-  it('takes no screenshot: not after a tab switch, not as Tabazing opens', async () => {
+  it('takes no screenshot after a tab switch (nor as Tabazing opens: tests/background.open.test.js)', async () => {
     const { w: testWindow } = page();
     localData().set('prefs', { lite: true });
     await capture.captureWindow(testWindow.id);
-    expect(await capture.grabForOpen(testWindow.id)).toBe(null);
     expect(chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
     expect(localData().has(previewKey('https://a.com/x'))).toBe(false);
   });
@@ -220,32 +221,86 @@ describe('Lite mode (Settings)', () => {
 
 describe('grabForOpen', () => {
   it('returns the tab and the raw screenshot without storing it', async () => {
-    const { w: testWindow, t: tab } = page();
-    const got = await capture.grabForOpen(testWindow.id);
-    expect(got).toEqual({ tab: expect.objectContaining({ id: tab.id }), dataUrl: 'data:image/jpeg;base64,AAAA' });
+    const opened = page();
+    const got = await grabForOpen(opened);
+    expect(got).toEqual({ tab: expect.objectContaining({ id: opened.t.id }), dataUrl: 'data:image/jpeg;base64,AAAA' });
     expect(localData().has(previewKey('https://a.com/x'))).toBe(false);
     expect(createImageBitmap).not.toHaveBeenCalled();
   });
 
-  it('is null inside the rate gap, without waiting', async () => {
-    const { w: testWindow } = page();
-    await capture.grabForOpen(testWindow.id);
+  it('asks Chrome for the screenshot at once: before the window is known, before anything is awaited', () => {
+    const opened = page();
+    let known;
+    const grab = capture.grabForOpen(opened.t, new Promise((resolve) => { known = resolve; }));
+    expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledWith(opened.w.id, { format: 'jpeg', quality: 80 });
+    known(opened.w);
+    return expect(grab).resolves.toMatchObject({ dataUrl: 'data:image/jpeg;base64,AAAA' });
+  });
+
+  it('is null (no promise: nothing to wait for) inside the rate gap', async () => {
+    const opened = page();
+    await grabForOpen(opened);
     vi.advanceTimersByTime(LIMITS.CAPTURE_GAP_MILLISECONDS - 1);
-    expect(await capture.grabForOpen(testWindow.id)).toBeNull();
+    expect(grabForOpen(opened)).toBeNull();
     vi.advanceTimersByTime(1);
-    expect(await capture.grabForOpen(testWindow.id)).not.toBeNull();
+    expect(await grabForOpen(opened)).not.toBeNull();
     expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(2);
   });
 
-  it('is null for own pages, odd windows, a missing window, or a refused capture', async () => {
-    expect(await capture.grabForOpen(99)).toBeNull();
-    expect(await capture.grabForOpen(page({ tab: { url: chrome.runtime.getURL('markup/sweep.html') } }).w.id)).toBeNull();
-    expect(await capture.grabForOpen(page({ window: { state: 'minimized' } }).w.id)).toBeNull();
-    expect(await capture.grabForOpen(page({ window: { incognito: true } }).w.id)).toBeNull();
+  it('is null for own pages, and nothing is asked of Chrome', () => {
+    expect(grabForOpen(page({ tab: { url: chrome.runtime.getURL('markup/sweep.html') } }))).toBeNull();
+    expect(capture.grabForOpen(null, Promise.resolve(null))).toBeNull();
     expect(chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
+  });
+
+  it('resolves to null for odd windows, a missing window, or a refused capture', async () => {
+    const wait = () => vi.advanceTimersByTime(LIMITS.CAPTURE_GAP_MILLISECONDS);
+    expect(await grabForOpen(page({ window: { state: 'minimized' } }))).toBeNull();
+    wait();
+    expect(await grabForOpen(page({ window: { incognito: true } }))).toBeNull();
+    wait();
+    const gone = page();
+    expect(await capture.grabForOpen(gone.t, Promise.resolve(null))).toBeNull();
+    wait();
     chrome.tabs.captureVisibleTab.mockRejectedValueOnce(new Error('denied'));
-    expect(await capture.grabForOpen(page().w.id)).toBeNull();
+    expect(await grabForOpen(page())).toBeNull();
     expect(note()).toMatchObject({ stage: 'error', message: 'denied' });
+  });
+});
+
+describe('grabAffordable: opening waits for a screenshot only while Chrome takes them quickly', () => {
+  // Chrome answers after `milliseconds`.
+  const slowGrab = (milliseconds) => chrome.tabs.captureVisibleTab.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve('data:image/jpeg;base64,AAAA'), milliseconds)));
+
+  it('is true before any was taken, and after a quick one', async () => {
+    expect(capture.grabAffordable()).toBe(true);
+    const { w: testWindow } = page();
+    slowGrab(LIMITS.SHOT_BUDGET_MILLISECONDS);
+    const captured = capture.captureWindow(testWindow.id);
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_BUDGET_MILLISECONDS);
+    await captured;
+    expect(capture.grabAffordable()).toBe(true);
+  });
+
+  it('is false after a slow one (a busy computer), and true again after the next quick one', async () => {
+    const { w: testWindow } = page();
+    slowGrab(LIMITS.SHOT_BUDGET_MILLISECONDS + 1);
+    const captured = capture.captureWindow(testWindow.id);
+    await vi.advanceTimersByTimeAsync(LIMITS.SHOT_BUDGET_MILLISECONDS + 1);
+    await captured;
+    expect(capture.grabAffordable()).toBe(false);
+    expect(sessionData().get(KEY.GRAB)).toBe(LIMITS.SHOT_BUDGET_MILLISECONDS + 1);
+    vi.advanceTimersByTime(LIMITS.CAPTURE_GAP_MILLISECONDS);
+    await capture.captureWindow(testWindow.id, { force: true });
+    expect(capture.grabAffordable()).toBe(true);
+  });
+
+  it('a worker that starts again knows how long the last one took', async () => {
+    sessionData().set(KEY.GRAB, LIMITS.SHOT_BUDGET_MILLISECONDS + 50);
+    vi.resetModules();
+    const restarted = await import('../../utils/capture.js');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restarted.grabAffordable()).toBe(false);
   });
 });
 

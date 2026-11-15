@@ -20,6 +20,9 @@ export const MESSAGE = Object.freeze({
   FALLBACK: 'tabazing:fallback', // overlay -> background: Chrome never saw it as visible (clicks would be ignored): use the popup window
   MEDIA: 'tabazing:media',   // content script (media-relay.js) -> background: a frame's playing media changed: { state: JSON string }
   MEDIA_CHECK: 'tabazing:media-check', // switcher -> background, as it opens: ask the tabs with media what they play now
+  LAUNCH: 'tabazing:launch', // background -> the prepared switcher frame of a tab, straight (not through its page): show now ({ tabId, launch: token, context, mru })
+  SHOT: 'tabazing:shot',     // background -> switcher: the page's screenshot is taken (or given up), so it may show itself ({ launch: token })
+  CANCEL: 'tabazing:cancel', // background -> switcher: its launch is called off (its page didn't show it in time: the popup window is used): { launch: token }
   LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), or the weather ({ what: 'weather', place, lang })
 });
 
@@ -29,7 +32,8 @@ export const MESSAGE = Object.freeze({
 // PREPARE: the host passes on its standby token: with it, the frame reads and draws the tabs ahead, still invisible.
 // VISIBLE: the host says whether the frame is really what the page shows (with the launch token), where the browser can't
 // tell the frame itself (Firefox has no IntersectionObserver v2): the switcher's clickjacking guard goes by it there.
-export const FRAME_MESSAGE = Object.freeze({ LAUNCH: 'launch', READY: 'ready', CLOSE: 'close', RELEASED: 'released', STANDBY: 'standby', PREPARE: 'prepare', VISIBLE: 'visible' });
+// PREPARED: the frame has drawn the tabs ahead: at a launch the host puts it on screen at once, without waiting for READY.
+export const FRAME_MESSAGE = Object.freeze({ LAUNCH: 'launch', READY: 'ready', CLOSE: 'close', RELEASED: 'released', STANDBY: 'standby', PREPARE: 'prepare', VISIBLE: 'visible', PREPARED: 'prepared' });
 
 export const KEY = Object.freeze({
   MRU: 'mru',                 // number[] tab ids, most recent first
@@ -59,6 +63,7 @@ export const KEY = Object.freeze({
   RESUME: 'resume',           // storage.session: { t, query, scope, sort, starred, filter, key } reopen the switcher where it was (after a one-tab capture)
   OVERLAY: 'overlay',         // { tabId, t } tab currently covered by the overlay
   LAUNCH: 'launch',           // { token, t, ctx } one-time launch for the next switcher
+  GRAB: 'grab',               // storage.session: how many milliseconds Chrome's last screenshot took (utils/capture.js grabAffordable)
   STANDBY: 'standby',         // storage.session: { [token]: { tabId, windowId, t } } what lets a prepared frame read and draw the tabs ahead (one per tab)
   PALETTE_RECENT: 'palRecent', // storage.local: string[] ids of the command palette's actions, most recently run first
   GROUP: 'group',             // storage.session: { id, t } the tab group the switcher is inside of (group ids last one browser session)
@@ -100,7 +105,8 @@ export const LIMITS = Object.freeze({
   FAVICON_MAX_LENGTH: 24 * 1024,          // ...each a data: URL this long at most (a 32 px PNG is 1-3 KB)
   CAPTURE_GAP_MILLISECONDS: 520,          // Chrome allows ~2 captureVisibleTab calls per second
   PREVIEW_FRESH_MILLISECONDS: 1500,       // a page's screenshot this recent isn't taken again when Tabazing opens over it
-  SHOT_WAIT_MILLISECONDS: 400,            // opening waits this long at most for the page's screenshot (a later one is thrown away)
+  SHOT_BUDGET_MILLISECONDS: 120,          // opening takes the page's screenshot first only while Chrome's last one took at most this long (on a busy computer: none, it opens at once)
+  SHOT_WAIT_MILLISECONDS: 200,            // ...and the switcher shows itself this long after the screenshot was started at the latest (one that comes later is thrown away: it could picture the switcher)
   GRAB_STALE_MILLISECONDS: 1000,          // a screenshot under way this long is given up on (opening takes a new one); one taken is saved this long after, unless a switcher opened over it first
   LAUNCH_TIME_TO_LIVE_MILLISECONDS: 15000,         // how long a launch token stays valid
   STANDBY_TIME_TO_LIVE_MILLISECONDS: 30 * 60 * 1000, // ...and a standby token (renewed each time its tab is prepared again)

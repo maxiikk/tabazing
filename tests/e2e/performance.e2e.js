@@ -2,12 +2,14 @@
 // an idle machine; a loaded one (every CPU core busy with threads spinning in this process, and the page and the
 // switcher's frame slowed down 4x, as on a weak or overloaded computer); and loaded with the background service
 // worker asleep (Chrome stops it after half a minute idle, and the next press has to start it again).
-// Each open is timed from the key press to the moment it is on screen: the page shows the overlay (which waits for
-// the switcher to have drawn AND for the page's screenshot), or the first frame after the switcher in its own window
-// said it is ready; along with the switcher's own timings (switcher.js "timings"). Keys are pressed as a person
-// does: Alt, a moment, then the letter (the page's screenshot is started as Alt goes down). The numbers are printed for
-// comparison between versions; the budgets are loose, to catch a change that makes opening much slower, not to
-// time the machine.
+// Each open is timed from the key press twice over: to the moment the page puts the overlay on screen (`shown`; or
+// the first frame after the switcher in its own window said it is ready), and to the first picture of the page Chrome
+// really drew with the cards in it (`onScreen`: what the eye sees); along with the switcher's own timings (switcher.js
+// "timings"). Keys are pressed as a person does: Alt, a moment, then the letter (the page's screenshot is started as
+// Alt goes down). The numbers are printed for comparison between versions; the budgets are loose, to catch a change
+// that makes opening much slower, not to time the machine.
+// (Before 6.20.2 the cards were on screen about 480 ms after the key here on an idle machine, 570 on a loaded one: it
+// waited for the page's screenshot and asked the browser a dozen things one after the other. Now about 55 and 125.)
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Worker } from 'node:worker_threads';
 import { cpus } from 'node:os';
@@ -15,8 +17,8 @@ import { startServers, launch, sleep } from './helpers/harness.js';
 
 const TABS = 60;
 const OPENS = 3;
-const IDLE_BUDGET = { module: 1500, render: 600, search: 150, shown: 1500 }; // milliseconds
-const LOADED_BUDGET = 10000; // press -> on screen, however busy the machine: it must still open
+const IDLE_BUDGET = { module: 1500, render: 600, search: 150, shown: 300, onScreen: 300 }; // milliseconds
+const LOADED_BUDGET = 3000; // press -> on screen, however busy the machine: it must still open
 
 // Everything goes through an extension page, never the service worker itself: a DevTools session on the worker makes
 // Chrome hold it, waiting for the debugger, when it starts again after being stopped (the "background asleep" case).
@@ -103,6 +105,16 @@ async function measureOpens({ load = false, coldWorker = false, search = false }
   await page.goto(`${server.main}/p/Start`);
   await page.bringToFront();
   await sleep(1500);
+  // What Chrome really shows: every picture of the page it draws, with its time. The page is blank, and so is a
+  // switcher that is on screen but has not shown itself yet: a picture with the cards in it is several times the
+  // size (as JPEG) of the smallest one seen.
+  const frames = [];
+  const cast = await page.createCDPSession();
+  cast.on('Page.screencastFrame', (frame) => {
+    frames.push({ at: frame.metadata.timestamp * 1000, size: frame.data.length });
+    cast.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
+  });
+  await cast.send('Page.startScreencast', { format: 'jpeg', quality: 30, everyNthFrame: 1 });
   const runs = [];
   for (let open = 0; open < OPENS; open++) {
     await sleep(3000); // reading the page a while: its screenshot is no longer fresh
@@ -122,6 +134,10 @@ async function measureOpens({ load = false, coldWorker = false, search = false }
       if (frame) times = await measures(frame).catch(() => ({}));
       onScreen = popup ? times.visibleAt : await revealedAt(page);
     }
+    await sleep(150); // (the picture of it may come a moment after the page shows it)
+    const blank = Math.min(...frames.map((frame) => frame.size));
+    const drawn = frames.find((frame) => frame.at > pressed && frame.size > blank * 3);
+    times.onScreen = drawn ? Math.round(drawn.at - pressed) : Infinity;
     if (stop) { await stop(); await speedUp(); }
     if (search && frame) { for (const character of 'page4') { await page.keyboard.type(character); await sleep(120); } times = { ...times, ...(await measures(frame)) }; }
     runs.push({ ...times, shown: onScreen ? Math.round(onScreen - pressed) : Infinity, popup: !!popup });
@@ -129,9 +145,10 @@ async function measureOpens({ load = false, coldWorker = false, search = false }
     else { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); }
     await sleep(1200);
   }
+  await cast.detach().catch(() => {});
   await page.close();
   const pick = (name) => median(runs.map((times) => times[name] ?? Infinity));
-  return { shown: pick('shown'), module: pick('module'), render: pick('render'), search: search ? pick('search') : undefined, each: runs.map((times) => times.shown + (times.popup ? ' (window)' : '')) };
+  return { shown: pick('shown'), onScreen: pick('onScreen'), module: pick('module'), render: pick('render'), search: search ? pick('search') : undefined, each: runs.map((times) => times.shown + '/' + times.onScreen + (times.popup ? ' (window)' : '')) };
 }
 
 describe('performance', () => {
@@ -148,6 +165,7 @@ describe('performance', () => {
     const result = await measureOpens({ load: true });
     console.log('Tabazing, loaded (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
     expect(result.shown).toBeLessThan(LOADED_BUDGET);
+    expect(result.onScreen).toBeLessThan(LOADED_BUDGET);
   }, 180_000);
 
   it('still opens on a loaded machine with the background asleep', async () => {

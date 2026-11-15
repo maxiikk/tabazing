@@ -45,7 +45,7 @@ describe('finish', () => {
     const switcher = await boot({ tabs: THREE_TABS, overlay: true });
     
     await switcher.finish('cancel');
-    expect(frame().postMessage).toHaveBeenCalledWith({ tabazing: 'close' }, '*');
+    expect(frame().postMessage).toHaveBeenCalledWith({ tabazing: 'close', token: switcher.CONTEXT.token }, '*');
     expect(window.close).not.toHaveBeenCalled();
   });
 });

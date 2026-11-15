@@ -10,77 +10,76 @@
 // and the switcher refuses clicks while it's hidden or covered.
 // Re-running it replaces the previous overlay cleanly.
 // Runs inside the page (isolated world, shared with hotkey.js). One overlay host per page:
-//   'standby': prepare an invisible, inert switcher frame ahead of time, so opening only has to read the
-//              tabs: its page, code, language and styles are already loaded (switcher.js getLaunch);
-//   'launch':  show the switcher with launch `token`, in the prepared frame (or a new one, used as soon as
-//              it has loaded). Closing hides it at once and loads a fresh prepared frame for next time.
-//              `shotPending`: the background is still taking the page's screenshot (for its card): the frame
-//              stays invisible until it says it has ('shot-taken', same token), or SHOT_WAIT ms at most
-//              (the background throws away a screenshot that took longer, so it can never picture the overlay).
+//   'standby': prepare an invisible, inert switcher frame ahead of time, so opening only has to show it: its
+//              page, code, language and styles are loaded, and with its standby token it has read and drawn the
+//              tabs (switcher.js prepare), which it says with PREPARED;
+//   'launch':  show the switcher with launch `token`. A prepared frame is put on screen in this very call (the
+//              background has told it of the launch itself, straight: MESSAGE.LAUNCH, so it is showing its cards,
+//              or about to); any other as soon as it has loaded, taken the token and shown itself (READY), and so
+//              is a prepared one while the page's screenshot is being taken (`wait`: the frame is not see-through,
+//              and must not be in the picture). Closing hides it at once and loads a fresh prepared frame for
+//              next time.
+//   'released': the background saw Alt let go in one of the page's frames (told to the switcher as the page's own).
+// A prepared frame is kept drawn, at no opacity: the browser has laid it out and painted it before any key is pressed
+// (showing it is then only putting it on screen), and leaves it out of the page's picture until then, so it costs
+// the page nothing to scroll or draw. What is in it stays unseen until the switcher shows itself (switcher.js reveal).
 // A page hidden for STANDBY_DROP_MILLISECONDS drops its prepared frame (memory); the background prepares one again
-// when the tab is shown. The frame stays invisible and click-through until the switcher reports it has
-// drawn (READY), so a page that blocks it is never left covered by an empty frame.
-export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold, dropMilliseconds, label = 'Tabazing', shotPending = false) {
-  const SHOT_WAIT = 500;
+// when the tab is shown. A frame that isn't prepared stays invisible and click-through until the switcher reports
+// it has drawn (READY), so a page that blocks it is never left covered by an empty frame.
+export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold, dropMilliseconds, label = 'Tabazing', wait = false) {
+  const VERSION = 2; // of the handle kept on the page: one left by an older Tabazing (before an update) is replaced
   let host = window.__tabazingOverlay;
-  if (host && (!host.launch || !host.frame.isConnected)) { host.cleanup(); host = null; } // an older host, or removed by the page
-  if (mode === 'shot-taken') { if (host && host.shotTaken) host.shotTaken(token); return; }
-  if (mode === 'released') { if (host && host.altLetGo) host.altLetGo(token); return; }
+  if (host && (host.version !== VERSION || !host.frame.isConnected)) { host.cleanup(); host = null; } // an older host, or removed by the page
+  if (mode === 'released') { if (host) host.altLetGo(token); return; }
   if (mode === 'standby') { if (!host) host = create(); host.setStandby(token); return; }
+  if (host && host.closed === token) return; // this launch is over: its frame was told of it straight, and has closed since
   if (!host || host.active) { if (host) host.cleanup(); host = create(); }
-  host.launch(token, hold, shotPending);
+  host.launch(token, hold, wait);
 
   function create() {
-    // The shade dims the page behind the switcher: a plain colour (a blur of the whole page cost a full repaint of
-    // it on every open, under a switcher that is 90% opaque anyway). It is a separate element *behind* the iframe:
-    // a visual effect on the iframe itself would make Chrome report the frame as "not visible", which disables the
-    // switcher's clickjacking guard.
-    const base = [
-      'all:initial', 'display:block', 'position:fixed', 'inset:0', 'width:100vw', 'height:100vh',
-      'border:0', 'margin:0', 'padding:0', 'z-index:2147483647', 'opacity:0', 'pointer-events:none',
-    ];
-    const shade = document.createElement('div');
-    shade.dataset.testid = 'overlay-shade';
-    shade.style.cssText = [...base, 'background:rgba(0,0,0,.55)'].join(';');
+    // One element. (What dims the page is drawn by the switcher itself, inside the frame: a visual effect on the
+    // iframe would make Chrome report the frame as "not visible", which disables the switcher's clickjacking guard.)
     const frame = document.createElement('iframe');
     frame.dataset.testid = 'overlay-frame';
     frame.setAttribute('allowtransparency', 'true');
     frame.setAttribute('allow', 'clipboard-write'); // "Copy links" (the page's own policy can still refuse; the switcher falls back)
     frame.setAttribute('aria-label', label); // what screen readers call the switcher (in the user's language)
-    frame.style.cssText = [...base, 'background:transparent', 'color-scheme:normal'].join(';');
+    frame.style.cssText = [
+      'all:initial', 'display:block', 'position:fixed', 'inset:0', 'width:100vw', 'height:100vh',
+      'border:0', 'margin:0', 'padding:0', 'z-index:2147483647', 'opacity:0', 'pointer-events:none',
+      'background:transparent', 'color-scheme:normal',
+    ].join(';');
 
-    let session = null; // { token, hold, previousFocus, sent, shown, released } while open
+    let session = null; // { token, hold, wait, previousFocus, sent, shown, released } while open
     let dropTimer = null;
     let standbyToken = null; // lets each freshly loaded frame read and draw the tabs ahead (still invisible)
-    const hostHandle = { frame, ready: false, active: false, launch, cleanup, shotTaken, setStandby, altLetGo };
+    const hostHandle = { version: VERSION, frame, ready: false, prepared: false, active: false, closed: null, launch, cleanup, setStandby, altLetGo };
 
     const post = (message) => { try { frame.contentWindow.postMessage(message, extensionOrigin); } catch {} };
     const sendPrepare = () => { if (standbyToken && hostHandle.ready) post({ tabazing: FRAME.PREPARE, token: standbyToken }); };
     function setStandby(token) { if (typeof token !== 'string' || token === standbyToken) return; standbyToken = token; sendPrepare(); }
     const sendLaunch = () => { if (session && hostHandle.ready && !session.sent) { session.sent = true; post({ tabazing: FRAME.LAUNCH, token: session.token }); } };
     // Alt+Q / Alt+W work like Alt+Tab: letting go of Alt switches to the selected tab. Until the switcher
-    // has the focus that key-up reaches this page, so it is passed on once the switcher has drawn.
+    // has the focus that key-up reaches this page, so it is passed on (the switcher keeps one that comes early).
     const tellReleased = () => { if (session && session.hold && session.shown && session.released) post({ tabazing: FRAME.RELEASED }); };
-    // Hidden means not rendered at all (visibility), so a prepared frame and its shade cost the page nothing.
+    // Shown: on the top layer, taking clicks. Not shown: still drawn (so Chrome keeps it painted, ready), but at no
+    // opacity, which it leaves out of the page's picture altogether, and click-through. (In Firefox, where that is
+    // not known to hold, a frame that isn't shown is not drawn at all, as before.)
+    const keepDrawn = !String(extensionOrigin).startsWith('moz-extension:');
     const setShown = (on) => {
-      for (const element of [shade, frame]) { // the top layer: shade first, so the frame is above it
-        try { if (on && !element.matches(':popover-open')) element.showPopover(); else if (!on && element.matches(':popover-open')) element.hidePopover(); } catch {}
-      }
-      for (const element of [shade, frame]) { // at once both ways: no fade (it only made opening look slower)
-        element.style.visibility = on ? 'visible' : 'hidden';
-        element.style.opacity = on ? '1' : '0';
-      }
+      try { if (on && !frame.matches(':popover-open')) frame.showPopover(); else if (!on && frame.matches(':popover-open')) frame.hidePopover(); } catch {} // the top layer
+      frame.style.visibility = on ? 'visible' : keepDrawn ? '' : 'hidden';
+      frame.style.opacity = on ? '1' : '0'; // at once both ways: no fade (it only made opening look slower)
       frame.style.pointerEvents = on ? 'auto' : 'none';
     };
     const dormant = () => { frame.inert = true; frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true'); };
-    const freshFrame = () => { hostHandle.ready = false; frame.src = sourceUrl + '?standby=' + Date.now(); };
+    const freshFrame = () => { hostHandle.ready = false; hostHandle.prepared = false; frame.src = sourceUrl + '?standby=' + Date.now(); };
 
-    function launch(token, hold, shotPending) {
+    function launch(token, hold, wait) {
       clearTimeout(dropTimer);
       const hotkey = window.__tabazingHotkey;
       session = {
-        token, hold: !!hold, previousFocus: document.activeElement, sent: false, shown: false, drawn: false, light: false,
-        shotPending: !!shotPending, shotTimer: shotPending ? setTimeout(() => shotTaken(token), SHOT_WAIT) : null,
+        token, hold: !!hold, wait: !!wait, previousFocus: document.activeElement, sent: false, shown: false,
         released: !!hold && !!hotkey && typeof hotkey.altState === 'function' && hotkey.altState() === 'up', // a quick tap already over
       };
       hostHandle.active = true;
@@ -88,12 +87,12 @@ export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold
       frame.tabIndex = 0;
       frame.removeAttribute('aria-hidden');
       frame.focus();
+      if (hostHandle.prepared && !session.wait) reveal(); // drawn ahead: on screen now
       sendLaunch();
     }
-    // Shown once the switcher has drawn (READY) and the page's screenshot is taken.
+    // On screen, with the keyboard: a prepared frame at its launch, any other once the switcher shows itself (READY).
     function reveal() {
-      if (!session || session.shown || !session.drawn || session.shotPending) return;
-      shade.style.background = session.light ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.55)';
+      if (!session || session.shown) return;
       session.shown = true; setShown(true); frame.focus(); tellReleased();
       watchShown();
     }
@@ -128,16 +127,9 @@ export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold
       session.released = true;
       tellReleased();
     }
-    function shotTaken(forToken) {
-      if (!session || session.token !== forToken) return;
-      clearTimeout(session.shotTimer);
-      session.shotPending = false;
-      reveal();
-    }
     // Closed (or the tab was hidden): hide at once, give the page its focus back, prepare a fresh frame.
     function finishSession() {
       clearInterval(shownTimer);
-      if (session) clearTimeout(session.shotTimer);
       const previousFocus = session && session.previousFocus;
       session = null;
       hostHandle.active = false;
@@ -150,8 +142,13 @@ export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold
       if (event.source !== frame.contentWindow || !event.data || typeof event.data.tabazing !== 'string') return;
       const messageType = event.data.tabazing;
       if (messageType === FRAME.STANDBY) { hostHandle.ready = true; sendPrepare(); sendLaunch(); }
-      else if (messageType === FRAME.READY && session) { session.drawn = true; session.light = !!event.data.light; reveal(); }
-      else if (messageType === FRAME.CLOSE) finishSession();
+      else if (messageType === FRAME.PREPARED) { hostHandle.prepared = true; if (session && !session.wait) reveal(); }
+      else if (messageType === FRAME.READY) reveal();
+      else if (messageType === FRAME.CLOSE) {
+        // (Closed before this page ran its launch: that launch, when it comes, is not shown.)
+        if (!session && typeof event.data.token === 'string') hostHandle.closed = event.data.token;
+        finishSession();
+      }
     };
     const onKeyUp = (event) => { if (event.isTrusted && event.key === 'Alt' && session && session.hold) { session.released = true; tellReleased(); } };
     const onVisibilityChange = () => {
@@ -168,7 +165,6 @@ export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold
       window.removeEventListener('keyup', onKeyUp, true);
       document.removeEventListener('visibilitychange', onVisibilityChange, true);
       frame.remove();
-      shade.remove();
       if (window.__tabazingOverlay === hostHandle) delete window.__tabazingOverlay;
       if (session) { try { if (session.previousFocus && session.previousFocus.focus) session.previousFocus.focus({ preventScroll: true }); } catch {} }
       session = null;
@@ -181,8 +177,8 @@ export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold
     setShown(false);
     dormant();
     freshFrame();
-    shade.popover = frame.popover = 'manual';
-    document.documentElement.append(shade, frame);
+    frame.popover = 'manual';
+    document.documentElement.append(frame);
     window.__tabazingOverlay = hostHandle;
     return hostHandle;
   }

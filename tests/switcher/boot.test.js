@@ -90,7 +90,7 @@ describe('opening selection', () => {
   });
   it('a resume note (back from capturing one tab): search, scope, star filter and selection come back; no first-run', async () => {
     const switcher = await boot({
-      tabs: ABC(), context: { direction: 1 },
+      tabs: ABC(), context: { direction: 1, resume: true },
       beforeImport: () => chrome.storage.session.set({ resume: { t: Date.now(), query: 'char', scope: 'all', starred: false, key: 't3' } }),
     });
     expect(switcher.state.query).toBe('char');
@@ -99,9 +99,17 @@ describe('opening selection', () => {
     expect(chrome.storage.session._data.has('resume')).toBe(false); // taken once
     expect(chrome.storage.local.get).not.toHaveBeenCalledWith('rv'); // firstRun skipped (no review counting)
   });
-  it('a stale resume note is ignored', async () => {
+  it('a launch that says nothing of a note reads none (every other open: one question less)', async () => {
     await boot({
       tabs: ABC(), context: { direction: 0 },
+      beforeImport: () => chrome.storage.session.set({ resume: { t: Date.now(), query: 'char', key: 't3' } }),
+    });
+    expect(byTestId('search').value).toBe('');
+    expect(chrome.storage.session.get).not.toHaveBeenCalledWith('resume');
+  });
+  it('a stale resume note is ignored', async () => {
+    await boot({
+      tabs: ABC(), context: { direction: 0, resume: true },
       beforeImport: () => chrome.storage.session.set({ resume: { t: Date.now() - 60000, query: 'char', key: 't3' } }),
     });
     expect(byTestId('search').value).toBe('');
@@ -133,7 +141,8 @@ describe('clickjacking guard', () => {
     expect(parent.postMessage).toHaveBeenCalledWith({ tabazing: 'standby' }, '*');
     expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ tabazing: 'ready' }), '*');
     await switcher.finish('cancel');
-    expect(parent.postMessage).toHaveBeenCalledWith({ tabazing: 'close' }, '*');
+    expect(parent.postMessage).toHaveBeenCalledWith({ tabazing: 'close', token: switcher.CONTEXT.token }, '*'); // (the launch that is over)
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'tabazing:closed', reason: 'cancel', launch: switcher.CONTEXT.token }));
     expect(window.close).not.toHaveBeenCalled();
   });
 
@@ -197,7 +206,7 @@ describe('clickjacking guard', () => {
     key('Enter');
     expect(chrome.tabs.update).not.toHaveBeenCalled();
     expect(switcher.state.done).toBe(true);
-    expect(parent.postMessage).toHaveBeenCalledWith({ tabazing: 'close' }, '*');
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ tabazing: 'close' }), '*');
   });
 
   it('overlay never seen visible: a blocked click falls back to the popup window', async () => {

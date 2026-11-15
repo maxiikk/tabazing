@@ -4,11 +4,17 @@
 // Images never leave the device: they go straight into storage.local (on disk,
 // keyed by URL, deleted after 7 days) and are never sent anywhere.
 
-import { LIMITS, PREVIEW_PREFIX } from './constants.js';
+import { KEY, LIMITS, PREVIEW_PREFIX } from './constants.js';
 import { savePreview, isOverlayTab, noteCapture, getPreferences } from './store.js';
 import { isOwnUrl, normalizeUrl } from './extension.js';
 
 let lastCaptureAt = 0;
+// How long the browser's last screenshot took, in milliseconds (0: none taken yet). Opening the switcher waits for
+// one only while they are quick: on a busy computer it opens at once, and the page's preview is the one already kept.
+// Kept for a worker that starts again (storage.session), so its first open knows it too.
+let grabMilliseconds = 0;
+export const grabAffordable = () => grabMilliseconds <= LIMITS.SHOT_BUDGET_MILLISECONDS;
+chrome.storage.session.get(KEY.GRAB).then((stored) => { if (!grabMilliseconds && stored[KEY.GRAB] > 0) grabMilliseconds = stored[KEY.GRAB]; }).catch(() => {});
 // Settings -> Lite mode: the switcher shows the pages' icons instead of screenshots, so none are taken.
 const isLite = () => getPreferences().then((preferences) => preferences.lite === true, () => false);
 const timers = new Map(); // windowId -> timeout id (debounce per window)
@@ -56,29 +62,29 @@ export async function captureTab(windowId, tab) {
   if (dataUrl) await storeShot(tab, dataUrl);
 }
 
-// Opening the switcher: grab the current tab's screenshot before anything covers the page, without
-// waiting (null if Chrome's rate limit says not now). Storing it (storeShot) is slower and can follow.
-export async function grabForOpen(windowId) {
-  if (await isLite()) return null;
-  if (Date.now() - lastCaptureAt < LIMITS.CAPTURE_GAP_MILLISECONDS) return null;
-  let tab, browserWindow;
-  try {
-    [tab] = await chrome.tabs.query({ active: true, windowId });
-    browserWindow = await chrome.windows.get(windowId);
-  } catch {
-    return null;
-  }
-  if (!tab || !tab.url || isOwnUrl(tab.url) || browserWindow.type !== 'normal' || browserWindow.state === 'minimized' || browserWindow.incognito) return null;
-  const dataUrl = await grabTab(windowId, tab);
-  return dataUrl ? { tab, dataUrl } : null;
+// Opening the switcher (or Alt going down, which starts every shortcut): grab the screenshot of `tab` (the one its
+// window shows) before anything covers the page. The browser is asked at once: nothing is read or awaited first (the
+// caller knows whether Lite mode is on). Null when there is none to take, so nothing to wait for (one of Tabazing's
+// own pages, or the rate limit says not now); else a promise of { tab, dataUrl }, or of null when the browser refused,
+// the tab changed meanwhile, or the window turns out not to be an ordinary one (`windowRead`: the caller's
+// chrome.windows.get, under way). Storing it (storeShot) is slower and can follow.
+export function grabForOpen(tab, windowRead) {
+  if (!tab || !tab.url || isOwnUrl(tab.url) || Date.now() - lastCaptureAt < LIMITS.CAPTURE_GAP_MILLISECONDS) return null;
+  const grabbed = grabTab(tab.windowId, tab);
+  return Promise.all([grabbed, windowRead]).then(([dataUrl, browserWindow]) => {
+    if (!dataUrl || !browserWindow || browserWindow.type !== 'normal' || browserWindow.state === 'minimized' || browserWindow.incognito) return null;
+    return { tab, dataUrl };
+  });
 }
 
 // The screenshot itself: quick. Null (and a note) if Chrome refused or the tab changed meanwhile.
 async function grabTab(windowId, tab) {
-  lastCaptureAt = Date.now();
+  const startedAt = lastCaptureAt = Date.now();
   let dataUrl;
   try {
     dataUrl = await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 80 });
+    grabMilliseconds = Math.max(1, Date.now() - startedAt);
+    chrome.storage.session.set({ [KEY.GRAB]: grabMilliseconds }).catch(() => {});
   } catch (error) {
     // chrome:// pages, the Web Store and the PDF viewer can't be captured; so can nothing at all if
     // Chrome withholds the extension's site access ("On click" in chrome://extensions).
