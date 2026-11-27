@@ -4,7 +4,7 @@
 
 Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.20.3** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.20.4** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 

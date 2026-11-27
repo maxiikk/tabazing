@@ -15,7 +15,7 @@ import { Worker } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { startServers, launch, sleep } from './helpers/harness.js';
 
-const TABS = 60;
+const TABS = Number(process.env.PERF_TABS) || 60; // (PERF_TABS=300 npm run test:e2e -- performance: the same with more tabs)
 const OPENS = 3;
 const IDLE_BUDGET = { module: 1500, render: 600, search: 150, shown: 300, onScreen: 300 }; // milliseconds
 const LOADED_BUDGET = 3000; // press -> on screen, however busy the machine: it must still open

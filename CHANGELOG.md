@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.20.4] - 2026-11-27
+
+### Changed
+
+- Snappier with many tabs: closing a tab, sorting, filtering and every other change now redraw only the cards that changed, instead of building every card again (twice, after a close). With 200 tabs, closing one used to rebuild all 200 cards; now about ten.
+- Snappier motion: the selected card, menus, the search's results, dialogs, the menu drawer and messages now animate in about two thirds of the time.
+
 ## [6.20.3] - 2026-11-27
 
 ### Changed
@@ -847,7 +854,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.20.3]: https://github.com/maxiikk/tabazing/compare/425fb43...HEAD
+[6.20.4]: https://github.com/maxiikk/tabazing/compare/e958c06...HEAD
+[6.20.3]: https://github.com/maxiikk/tabazing/compare/425fb43...e958c06
 [6.20.2]: https://github.com/maxiikk/tabazing/compare/28df31c...425fb43
 [6.20.1]: https://github.com/maxiikk/tabazing/compare/58444ce...28df31c
 [6.20.0]: https://github.com/maxiikk/tabazing/compare/5874644...58444ce

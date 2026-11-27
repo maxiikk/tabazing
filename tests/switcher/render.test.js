@@ -1164,11 +1164,11 @@ describe('the Material look (styles/switcher.css)', () => {
   it('menus, the search\'s results and the small cards drop down (revealed from the top edge), or up (.up), not grow', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync('styles/switcher.css', 'utf8');
-    expect(css).toMatch(/\.menu \{[^}]*animation: drop \.2s/);
+    expect(css).toMatch(/\.menu \{[^}]*animation: drop \.14s/);
     expect(css).toMatch(/\.menu\.up \{ animation-name: drop-up; \}/);
-    expect(css).toMatch(/\.popover \{[^}]*animation: drop \.2s/);
+    expect(css).toMatch(/\.popover \{[^}]*animation: drop \.14s/);
     expect(css).toMatch(/\.popover\.up \{ animation-name: drop-up; \}/);
-    expect(css).toMatch(/\.dropdown \{[^}]*animation: drop \.2s/);
+    expect(css).toMatch(/\.dropdown \{[^}]*animation: drop \.14s/);
     expect(css).toMatch(/@keyframes drop \{ from \{[^}]*clip-path: inset\(-24px -24px 100% -24px\)/);
     expect(css).not.toMatch(/scaleY/);
   });

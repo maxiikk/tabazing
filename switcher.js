@@ -679,6 +679,15 @@ function sectionsFor(open) {
   return [...sections.values()];
 }
 
+// A tab's entry, the same object from one derive() to the next while its tab is (load() reads new ones): a full draw
+// keeps the card of an entry it has drawn before when it shows the same (cardFor).
+const tabEntries = new WeakMap();
+function entryOf(tab) {
+  let entry = tabEntries.get(tab);
+  if (!entry) { entry = { kind: 'tab', key: 't' + tab.id, tab, preview: null }; tabEntries.set(tab, entry); }
+  entry.preview = state.previews[tab.id] || null;
+  return entry;
+}
 // The search's results, for the dropdown: open tabs that match (where they matched first: note, title,
 // address; then how well; then recent use), and recently closed ones (the last 7 days). `q`: trimmed, lower case.
 function searchFor(query) {
@@ -687,7 +696,7 @@ function searchFor(query) {
   const found = state.tabs
     .filter((x) => { const tabScore = searchScore(query, x.title, urlOf(x), noteOf(urlOf(x)), tabStatus(x)); if (tabScore > 0) { score.set(x.id, tabScore); tier.set(x.id, matchTier(query, x)); } return tabScore > 0; })
     .sort((firstTab, secondTab) => tier.get(secondTab.id) - tier.get(firstTab.id) || score.get(secondTab.id) - score.get(firstTab.id)) // stable: recent use within
-    .map((tab) => ({ kind: 'tab', key: 't' + tab.id, tab, preview: state.previews[tab.id] || null }));
+    .map(entryOf);
   return { found, foundClosed: closedFor(query) };
 }
 function deriveSearch() {
@@ -742,7 +751,7 @@ function derive() {
     .filter((tab) => duplicateKeys || (inGroup !== null ? tab.groupId === inGroup : state.scope === 'all' || tab.windowId === state.scope))
     .filter((tab) => !state.starOnly || isStarred(urlOf(tab)))
     .filter((tab) => !state.filter || FILTERS[state.filter].test(tab))
-    .map((tab) => ({ kind: 'tab', key: 't' + tab.id, tab, preview: state.previews[tab.id] || null }));
+    .map(entryOf);
   state.mruOrder = open.slice(); // what Alt+Q cycles through: always recent use
   if (SORTERS[state.sort]) open.sort(SORTERS[state.sort]);
   // Pinned tabs first (Settings), then the rest, each in the chosen sort ([pinned, pinned, current, ...] by recent use).
@@ -943,6 +952,7 @@ function shotImage(entry) {
     image.decoding = 'async';
     image.src = preview.img;
     image.alt = '';
+    image._cacheKey = cacheKey;
     if (shots.size > 1000) shots.clear();
     shots.set(cacheKey, image);
   }
@@ -1027,7 +1037,36 @@ function tabAge(tab) {
   return days >= 1 ? makeElement('span', 'tag age', translate('ageDays', { count: days }), 'card-age') : null;
 }
 
+// Everything a tab's card shows, as text: a full draw keeps a card whose tab and text are the same as when it was
+// built (cardFor), instead of building it again. Anything new a card shows must be in here.
+function cardSignature(entry, index) {
+  const tab = entry.tab, url = urlOf(tab), group = tab.groupId >= 0 ? state.groups.get(tab.groupId) : null;
+  const windowEntry = state.scope === 'all' && state.windows.length > 1 && state.windows.find((x) => x.id === tab.windowId);
+  return [index < 9 ? index : -1, tab.title, url, favicon(url), tab.pinned, tab.discarded, state.slept.has(tab.id), tab.audible, isMuted(tab),
+    tab.groupId, group ? group.title + '|' + group.color : '', state.inGroup, tab.lastAccessed > 0 ? Math.floor((Date.now() - tab.lastAccessed) / DAY_MILLISECONDS) : 0, windowEntry ? windowEntry.label : '',
+    state.woken[tab.id] || 0, state.picked.has(tab.id), state.toSleep.has(tab.id), !!state.hits && !state.hits.has(entry.key),
+    entry.preview ? (entry.preview.t || 0) + ':' + (entry.preview.img || '').length : 0, state.previewPending.has(tab.id), isStarred(url), noteOf(url),
+    state.cardWidth >= 300, state.cardSize, state.duplicatesView, state.duplicatesView && duplicateIds().has(tab.id), canCapture(tab), state.capturing === tab.id,
+    getLocale(), isLite()].join('\u0001');
+}
+// A card for `entry` at `index`: the one on screen when nothing it shows has changed (`reusable`: tab entry -> its
+// card, render()), else a new one.
+function cardFor(entry, index, reusable) {
+  const old = reusable && entry.kind === 'tab' ? reusable.get(entry) : null;
+  if (!old || old._preferences !== state.preferences || old._signature !== cardSignature(entry, index)) return renderCard(entry, index);
+  old._i = index;
+  old.setAttribute('aria-selected', String(index === state.selected));
+  if (index === state.selected) selectedCard = old;
+  const shot = old.querySelector('img.shot');
+  if (shot && shot._cacheKey && shotsNext) shotsNext.set(shot._cacheKey, shot); // (its picture stays cached)
+  return old;
+}
 function renderCard(entry, index) {
+  const card = buildCard(entry, index);
+  if (entry.kind === 'tab') { card._entry = entry; card._preferences = state.preferences; card._signature = cardSignature(entry, index); }
+  return card;
+}
+function buildCard(entry, index) {
   if (entry.kind === 'group') return renderGroupCard(entry, index);
   // "Sleeping" is only for tabs Chrome unloaded while we were watching (Memory Saver
   // etc.): discarded now AND seen being discarded in this browser session. A tab that
@@ -1319,7 +1358,7 @@ function mouseOnly(card) {
   });
 }
 
-function renderSection(section, startIndex) {
+function renderSection(section, startIndex, reusable = null) {
   const box = makeElement('div', 'group-section' + (section.collapsed ? ' collapsed' : ''), null, 'section');
   box.setAttribute('role', 'group');
   if (!section.plain) {
@@ -1355,7 +1394,7 @@ function renderSection(section, startIndex) {
     grid.setAttribute('role', 'listbox'); // one list per section: its header button stays outside the list
     grid.setAttribute('aria-labelledby', section.plain ? 'open-heading' : 'section-' + hashOf(section.key));
     grid.style.setProperty('--card-width', state.cardWidth + 'px');
-    grid.append(...section.entries.map((entry, i) => renderCard(entry, startIndex + i)));
+    grid.append(...section.entries.map((entry, i) => cardFor(entry, startIndex + i, reusable)));
     box.append(grid);
   }
   return box;
@@ -1420,9 +1459,13 @@ function render(only) {
   if (only) redrawCards(only);
   else {
     shotsNext = new Map();
+    // The tabs' cards on screen, by their entry: those whose tab shows the same as before are kept (cardFor), so a
+    // close, a sort or a filter builds only what changed.
+    const reusable = new Map();
+    for (const card of document.querySelectorAll('#scroller .card')) if (card._entry) reusable.set(card._entry, card);
     elements.openGrid.classList.toggle('has-groups', state.sections.some((x) => !x.plain));
     let at = 0;
-    elements.openGrid.replaceChildren(...state.sections.map((section) => { const box = renderSection(section, at); if (!section.collapsed) at += section.entries.length; return box; }));
+    elements.openGrid.replaceChildren(...state.sections.map((section) => { const box = renderSection(section, at, reusable); if (!section.collapsed) at += section.entries.length; return box; }));
     elements.closedGrid.className = elements.snoozedGrid.className = state.cardSize === 'list' ? 'grid list' : 'grid small';
     elements.snoozedGrid.replaceChildren(...snoozedPart.map((entry, i) => renderCard(entry, i + state.openCount)));
     elements.closedGrid.replaceChildren(...closed.map((entry, i) => renderCard(entry, i + state.openCount + state.snoozeCount)));
@@ -8165,7 +8208,7 @@ export {
   loadClosed, closedFor, fieldIndex, fieldOf, typoDistance, typoMemo, typoNear, inOrder, wordScore, scoreWord,
   searchScore, matches, queryWords, fieldHit, matchTier, highlight, highlightSpan, isStarred, siteOf, byTitle,
   windowRank, FILTERS, SORTERS, STATUS, statusText, tabStatus, pageStatus, sectionsFor, deriveSearch, derive, GRID_GAP, CARD_SIZES, cardWidth, renderWindows,
-  windowTag, thumbFor, starButton, canCapture, captureButton, DAY_MILLISECONDS, tabAge, renderCard, finishCard,
+  windowTag, thumbFor, starButton, canCapture, captureButton, DAY_MILLISECONDS, tabAge, renderCard, buildCard, cardFor, cardSignature, entryOf, finishCard,
   onMiddleClick, dropdownMiddleClick, renderSection, renderTools, render, renderCount, tipTruncated, setTop, toTop, refresh, select, stepKey,
   cycle, selectKey, moveSpatial, cardToward, toggleSection, setSort, setFilter, toggleStarFilter, star,
   captureOne, setScope, cycleScope, finish, choose, closeTab, forgetTab, pickBox, pick, pickPool,

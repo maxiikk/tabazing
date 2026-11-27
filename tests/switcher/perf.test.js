@@ -89,12 +89,34 @@ describe('redraws', () => {
     const image = byTestId('card-preview', before);
     expect(image).not.toBe(null);
     switcher.refresh();
-    expect(card('Bravo')).not.toBe(before); // a new card...
+    expect(card('Bravo')).toBe(before); // nothing it shows changed: the card itself is kept
+    switcher.state.notes = { ...switcher.state.notes, 'https://bravo.example/': { u: 'https://bravo.example/', n: 'later', t: 1 } };
+    switcher.refresh();
+    expect(card('Bravo')).not.toBe(before); // a note now: a new card...
     expect(byTestId('card-preview', card('Bravo'))).toBe(image); // ...with the same picture
     await chrome.storage.local.set({ 'pv:https://bravo.example/': { img: IMAGE + 'B', t: 2 } });
     const now = byTestId('card-preview', card('Bravo'));
     expect(now).not.toBe(image);
     expect(now.getAttribute('src')).toBe(IMAGE + 'B');
+  });
+
+  it('a full draw keeps the cards that show the same: closing a tab builds again only the numbered ones that moved', async () => {
+    const switcher = await boot({ tabs: many(14) });
+    const before = new Map(openCards().map((tabCard) => [titleOf(tabCard), tabCard]));
+    const goes = entry(switcher, 'Tab 3');
+    switcher.forgetTab(goes.tab.id);
+    const after = openCards();
+    expect(after.length).toBe(13);
+    const kept = after.filter((tabCard) => before.get(titleOf(tabCard)) === tabCard).map(titleOf);
+    // The cards after the 9th keep their place in the list and their look: the same elements. The numbered ones whose
+    // number changed are new; each card knows its new place.
+    expect(kept).toEqual(expect.arrayContaining(['Tab 11', 'Tab 12', 'Tab 13', 'Tab 14']));
+    after.forEach((tabCard, i) => expect(tabCard._i).toBe(i));
+    expect(after.filter((tabCard) => tabCard.getAttribute('aria-selected') === 'true').length).toBe(1);
+    // Kept cards still act on their own tab: a click on one switches to it.
+    after[after.length - 1].click();
+    await tick(0);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(entry(switcher, 'Tab 14').tab.id, { active: true });
   });
 
   it('a tick, a star or mute builds again only the cards it changes', async () => {
