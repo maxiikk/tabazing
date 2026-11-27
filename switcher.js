@@ -21,7 +21,7 @@
 // First: in Firefox's overlay the APIs this page lacks are put in place before any module uses them (utils/api-bridge.js).
 import { onBackgroundMessage, onStorageChange } from './utils/api-bridge.js';
 import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, REVIEW_URL, REPO_URL, siteUrl } from './utils/constants.js';
-import { SEARCH_LIMITS, AUTO_SLEEP_MINUTES, AUTO_ARCHIVE_DAYS, getChanged, getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, cleanLaunch, getFavicons } from './utils/store.js';
+import { THEMES, SEARCH_LIMITS, AUTO_SLEEP_MINUTES, AUTO_ARCHIVE_DAYS, getChanged, getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, cleanLaunch, getFavicons } from './utils/store.js';
 import { reviewPrompt, dayOf } from './utils/review.js';
 import { timeAgo, localizePage, setLang, languageLoaded, uiLang, isRtl } from './utils/i18n.js';
 import { translate, getLocale, setLocale } from './utils/translations.js';
@@ -270,6 +270,7 @@ const PREFERENCES_FALLBACK = {
   showAge: true, ownWindow: false, titleLines: 2, searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
   searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
   markUpdated: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
+  pageKeys: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
 };
 // Settings -> Lite mode: each card shows its page's icon, never a screenshot (none are read, or taken), and
 // nothing animates. For slow computers and windows with hundreds of tabs.
@@ -947,6 +948,7 @@ function gridColumns(availableWidth) {
 // The window list on the left: "Merge all into this window", "All windows", then each window with a small
 // picture of the tab it shows.
 function renderWindows() {
+  if (preference('showWindowList') === false) { elements.windows.hidden = true; return; }
   const hasMultipleWindows = state.windows.length > 1 && state.inGroup === null; // (a group is in one window)
   elements.windows.hidden = !hasMultipleWindows;
   elements.body.classList.toggle('with-windows', hasMultipleWindows);
@@ -3996,6 +3998,7 @@ function paintToggle(button, playing) {
 // Drawn with every render(), so only a change touches the page.
 let playerSignature = '';
 function renderPlayer() {
+  if (preference('showPlayer') === false) { elements.player.hidden = true; playerSignature = ''; return; }
   const mediaItem = currentMedia();
   if (!mediaItem) {
     if (elements.player.contains(document.activeElement)) elements.search.focus({ preventScroll: true });
@@ -6628,6 +6631,9 @@ const PALETTE_ACTIONS = [
   { id: 'theme-dark', group: 'tabazing', icon: 'moon', after: 'switcher', when: () => preference('theme') !== 'dark', title: () => translate('paletteThemeDark'), keywords: () => translate('paletteKeywordsTheme'), run: () => setTheme('dark') },
   { id: 'theme-light', group: 'tabazing', icon: 'sun', after: 'switcher', when: () => preference('theme') !== 'light', title: () => translate('paletteThemeLight'), keywords: () => translate('paletteKeywordsTheme'), run: () => setTheme('light') },
   { id: 'theme-system', group: 'tabazing', icon: 'sun', after: 'switcher', when: () => preference('theme') !== 'system', title: () => translate('paletteThemeSystem'), keywords: () => translate('paletteKeywordsTheme'), run: () => setTheme('system') },
+  ...[['midnight', 'settingsThemeMidnight'], ['ocean', 'settingsThemeOcean'], ['forest', 'settingsThemeForest'], ['paper', 'settingsThemePaper'], ['contrast', 'settingsThemeContrast']].map(([theme, label]) => ({
+    id: 'theme-' + theme, group: 'tabazing', icon: theme === 'paper' ? 'sun' : 'moon', after: 'switcher', when: () => preference('theme') !== theme,
+    title: () => translate('paletteThemeNamed', { name: translate(label) }), keywords: () => translate('paletteKeywordsTheme'), run: () => setTheme(theme) })),
   { id: 'sort-recent', group: 'tabazing', icon: 'sort', after: 'switcher', when: () => state.sort !== 'recent', title: () => translate('paletteSortRecent'), keywords: () => translate('paletteKeywordsSort'), run: () => setSort('recent') },
   { id: 'sort-order', group: 'tabazing', icon: 'sort', after: 'switcher', when: () => state.sort !== 'order', title: () => translate('paletteSortOrder'), keywords: () => translate('paletteKeywordsSort'), run: () => setSort('order') },
   { id: 'sort-name', group: 'tabazing', icon: 'sort', after: 'switcher', when: () => state.sort !== 'name', title: () => translate('paletteSortName'), keywords: () => translate('paletteKeywordsSort'), run: () => setSort('name') },
@@ -7029,6 +7035,8 @@ const TOUR_ALL = [
   { id: 'search', title: () => translate('tour3Title'), highlight: '.search', body: () => [paragraph(translate('tour3Body')), keyRows([[keyLabel('Ctrl+F', '⌘F')], translate('keySearch')])] },
   { id: 'palette', title: () => translate('tourPaletteTitle'), highlight: '.search', body: () => [paragraph(translate('tourPaletteBody', { key: PALETTE_KEY })), keyRows([[keyLabel('>'), keyLabel('Ctrl+K', '⌘K')], translate('keyPaletteIn')])] },
   { id: 'groups', title: () => translate('tourGroupsTitle'), highlight: '.group-tile', when: () => !!document.querySelector('.group-tile'), body: () => [paragraph(translate('tourGroupsBody'))] },
+  { id: 'work', title: () => translate('tourWorkTitle'), highlight: '#workspaces', body: () => [paragraph(translate('tourWorkBody')),
+    keyRows([[keyLabel('Alt+Shift+1', '⌥⇧1'), keyLabel('…'), keyLabel('Alt+Shift+9', '⌥⇧9')], translate('keyWorkspace')], [[keyLabel('Alt+↓', '⌥↓')], translate('keySearchSource')], [[keyLabel('Alt+L', '⌥L')], translate('keyRelated')])] },
   { id: 'cards', title: () => translate('tourCardsTitle'), highlight: '.card[aria-selected="true"]', body: () => [paragraph(translate('tourCardsBody')), paragraph(translate('tourCardsMouse', { key: IS_MAC ? '⌘' : 'Ctrl' }))] },
   { id: 'later', title: () => translate('tourLaterTitle'), highlight: '#menu-button', body: () => [paragraph(translate('tourLaterBody'))] },
   { id: 'views', title: () => translate('tourViewsTitle'), highlight: '#menu-button', body: () => [paragraph(translate('tourViewsBody')), keyRows([[keyLabel('Ctrl+H', '⌘Y')], translate('keyHistory')], [[keyLabel('Ctrl+Shift+O', '⌘⌥B')], translate('keyBookmarks')])] },
@@ -7371,10 +7379,18 @@ const lightMediaQuery = matchMedia('(prefers-color-scheme: light)');
 let themePreference = 'system';
 // Lite mode on the page: html.lite turns off the animations and the shadows (switcher.css).
 function applyLite(on = isLite()) { document.documentElement.classList.toggle('lite', on); }
+// The dark ones are html as it is, or with html.theme-<name> (midnight, ocean, forest, contrast: their own surfaces); light
+// and paper are html.light (paper with html.theme-paper's warmer paper).
+const LIGHT_THEMES = ['light', 'paper'];
 function applyTheme(value) {
-  themePreference = ['light', 'dark'].includes(value) ? value : 'system';
-  document.documentElement.classList.toggle('light', themePreference === 'light' || (themePreference === 'system' && lightMediaQuery.matches));
+  themePreference = THEMES.includes(value) ? value : 'system';
+  document.documentElement.classList.toggle('light', LIGHT_THEMES.includes(themePreference) || (themePreference === 'system' && lightMediaQuery.matches));
+  for (const theme of THEMES) document.documentElement.classList.toggle('theme-' + theme, theme === themePreference && !['system', 'dark', 'light'].includes(theme));
 }
+// Settings -> Appearance -> Animations off: html.still, nothing moves or fades (switcher.css).
+const applyMotion = (on = preference('animations') !== false) => document.documentElement.classList.toggle('still', !on);
+// Settings -> Cards -> the numbers 1-9 on the first cards: html.no-numbers hides them (Alt+1-9 still work).
+const applyNumbers = (on = preference('showNumbers') !== false) => document.documentElement.classList.toggle('no-numbers', !on);
 lightMediaQuery.addEventListener('change', () => applyTheme(themePreference));
 // Settings -> Theme (or the palette): apply and keep.
 function setTheme(value) {
@@ -7634,7 +7650,8 @@ function settingsPanes(preferences, anchor) {
   custom.addEventListener('change', () => { asking = false; pickAccent(custom.value); window.focus(); }); // ...keep it when chosen
   accents.append(custom);
   pickAccent(preferences.accent, false);
-  const theme = select('theme', translate('settingsTheme'), [['dark', translate('settingsThemeDark')], ['light', translate('settingsThemeLight')], ['system', translate('settingsThemeSystem')]], preferences.theme);
+  const theme = select('theme', translate('settingsTheme'), [['system', translate('settingsThemeSystem')], ['dark', translate('settingsThemeDark')], ['light', translate('settingsThemeLight')],
+    ['midnight', translate('settingsThemeMidnight')], ['ocean', translate('settingsThemeOcean')], ['forest', translate('settingsThemeForest')], ['paper', translate('settingsThemePaper')], ['contrast', translate('settingsThemeContrast')]], preferences.theme);
   theme.addEventListener('change', () => setTheme(theme.value));
   const size = select('card-size', translate('settingsSize'), [['default', translate('settingsSizeDefault')], ['small', translate('settingsSizeSmall')], ['list', translate('settingsSizeList')]], preferences.cardSize);
   size.addEventListener('change', () => {
@@ -7689,12 +7706,15 @@ function settingsPanes(preferences, anchor) {
   return {
     look: pane('look', field(translate('settingsLanguage'), 'settings-language-label', lang), field(translate('settingsTheme'), 'settings-theme-label', theme),
       field(translate('settingsAccent'), 'settings-accent-label', accents), field(translate('settingsSize'), 'settings-card-size-label', size),
-      field(translate('settingsLines'), 'settings-title-lines-label', lines)),
+      field(translate('settingsLines'), 'settings-title-lines-label', lines),
+      check('animations', translate('settingsAnimations'), 'animations', () => applyMotion()), fine(translate('settingsAnimationsNote'), 'settings-animations-note'),
+      check('showPlayer', translate('settingsShowPlayer'), 'show-player', () => renderPlayer())),
     cards: pane('cards', check('lite', translate('settingsLite'), 'lite', async () => { applyLite(); await reload(); }), fine(translate('settingsLiteNote'), 'settings-lite-note'),
       check('pinnedFirst', translate('settingsPinnedFirst'), 'pinned-first', () => refresh()), shows('showAge', translate('settingsShowAge'), 'show-age'),
       shows('showClosed', translate('settingsShowClosed'), 'show-closed'), shows('showSnoozed', translate('settingsShowSnoozed'), 'show-snoozed'),
       shows('showSiteTags', translate('settingsShowSiteTags'), 'show-site-tags'), fine(translate('settingsShowSiteTagsNote'), 'settings-show-site-tags-note'),
       shows('markUpdated', translate('settingsMarkUpdated'), 'mark-updated'), fine(translate('settingsMarkUpdatedNote'), 'settings-mark-updated-note'),
+      check('showNumbers', translate('settingsShowNumbers'), 'show-numbers', () => applyNumbers()), shows('showWindowList', translate('settingsShowWindowList'), 'show-window-list'),
       // Off: out of the group view too, for good (turned on again later, it doesn't jump back into a group).
       check('showGroups', translate('settingsShowGroups'), 'show-groups', async () => { if (state.group !== null) { state.group = null; await setGroup(null).catch(() => {}); } refresh(); }),
       fine(translate('settingsShowGroupsNote'), 'settings-show-groups-note'),
@@ -8563,6 +8583,8 @@ async function applySettings(preferences) {
   applyAccent(preferences.accent);
   applyTheme(preferences.theme);
   applyLite(preferences.lite === true);
+  applyMotion(preferences.animations !== false);
+  applyNumbers(preferences.showNumbers !== false);
   localizePage();
 }
 let decorated = false;

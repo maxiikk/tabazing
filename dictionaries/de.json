@@ -879,5 +879,18 @@
   "pageToastAllTabs": "Alle Tabs",
   "pageToastNoWorkspace": "Noch kein Arbeitsbereich hat Alt+Shift+{key}: Gib einem dieses Tastenkürzel unter Einstellungen → Arbeitsbereiche.",
   "pageToastWorkspace": "Arbeitsbereich {name}",
-  "backupKindWorkspaces": "Arbeitsbereiche"
+  "backupKindWorkspaces": "Arbeitsbereiche",
+  "settingsThemeMidnight": "Mitternacht (echtes Schwarz)",
+  "settingsThemeOcean": "Ozean (tiefes Blau)",
+  "settingsThemeForest": "Wald (tiefes Grün)",
+  "settingsThemePaper": "Papier (warmes Hell)",
+  "settingsThemeContrast": "Hoher Kontrast",
+  "paletteThemeNamed": "Design: {name}",
+  "settingsAnimations": "Animationen",
+  "settingsAnimationsNote": "Aus: Nichts bewegt sich oder blendet über, alles erscheint sofort (wie im Lite-Modus, aber mit den Vorschauen).",
+  "settingsShowPlayer": "Medienplayer anzeigen",
+  "settingsShowNumbers": "Die Nummern 1–9 auf den ersten Karten anzeigen",
+  "settingsShowWindowList": "Fensterliste anzeigen (mit Tabs aus allen Fenstern)",
+  "tourWorkTitle": "Viele Tabs für die Arbeit",
+  "tourWorkBody": "Arbeitsbereiche halten die Tabs eines Projekts zusammen: + macht aus einer Website einen, und Alt+Shift mit seiner Ziffer wechselt hinein, hier und auf jeder Seite. Die Suche findet Tabs auch an dem Text, den sie zeigen, und Alt+↓ behält nur eine Art von Ergebnis. Alt+L zeigt die Tabs, die mit dem ausgewählten verwandt sind."
 }

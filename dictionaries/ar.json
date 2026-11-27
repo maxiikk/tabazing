@@ -879,5 +879,18 @@
   "pageToastAllTabs": "كل علامات التبويب",
   "pageToastNoWorkspace": "لا توجد مساحة عمل لها Alt+Shift+{key} بعد: امنح هذا الاختصار لإحداها في الإعدادات ← مساحات العمل.",
   "pageToastWorkspace": "مساحة العمل {name}",
-  "backupKindWorkspaces": "مساحات العمل"
+  "backupKindWorkspaces": "مساحات العمل",
+  "settingsThemeMidnight": "منتصف الليل (أسود حقيقي)",
+  "settingsThemeOcean": "المحيط (أزرق عميق)",
+  "settingsThemeForest": "الغابة (أخضر عميق)",
+  "settingsThemePaper": "الورق (فاتح دافئ)",
+  "settingsThemeContrast": "تباين عالٍ",
+  "paletteThemeNamed": "السمة: {name}",
+  "settingsAnimations": "الرسوم المتحركة",
+  "settingsAnimationsNote": "عند الإيقاف: لا شيء يتحرك أو يتلاشى، ويظهر كل شيء دفعة واحدة (كما في الوضع الخفيف، لكن مع المعاينات).",
+  "settingsShowPlayer": "إظهار مشغّل الوسائط",
+  "settingsShowNumbers": "إظهار الأرقام 1–9 على البطاقات الأولى",
+  "settingsShowWindowList": "إظهار قائمة النوافذ (مع علامات التبويب من كل النوافذ)",
+  "tourWorkTitle": "علامات تبويب كثيرة للعمل",
+  "tourWorkBody": "تجمع مساحات العمل علامات تبويب المشروع معًا: ينشئ + مساحة عمل من موقع، وينقلك Alt+Shift مع رقمها إليها، هنا وفي أي صفحة. ويعثر البحث أيضًا على علامات التبويب من خلال النص الذي تعرضه، ويُبقي Alt+↓ نوعًا واحدًا من النتائج. ويعرض Alt+L علامات التبويب المرتبطة بالعلامة المختارة."
 }

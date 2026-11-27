@@ -879,5 +879,18 @@
   "pageToastAllTabs": "Toate filele",
   "pageToastNoWorkspace": "Niciun spațiu de lucru nu are încă Alt+Shift+{key}: dă-i unuia această comandă rapidă în Setări → Spații de lucru.",
   "pageToastWorkspace": "Spațiul de lucru {name}",
-  "backupKindWorkspaces": "Spații de lucru"
+  "backupKindWorkspaces": "Spații de lucru",
+  "settingsThemeMidnight": "Miezul nopții (negru pur)",
+  "settingsThemeOcean": "Ocean (albastru adânc)",
+  "settingsThemeForest": "Pădure (verde adânc)",
+  "settingsThemePaper": "Hârtie (luminos cald)",
+  "settingsThemeContrast": "Contrast ridicat",
+  "paletteThemeNamed": "Temă: {name}",
+  "settingsAnimations": "Animații",
+  "settingsAnimationsNote": "Dezactivat: nimic nu se mișcă sau se estompează, totul apare dintr-odată (ca în Modul ușor, dar cu previzualizări).",
+  "settingsShowPlayer": "Afișează playerul media",
+  "settingsShowNumbers": "Afișează numerele 1–9 pe primele carduri",
+  "settingsShowWindowList": "Afișează lista ferestrelor (cu file din toate ferestrele)",
+  "tourWorkTitle": "Multe file pentru lucru",
+  "tourWorkBody": "Spațiile de lucru țin împreună filele unui proiect: + creează unul dintr-un site, iar Alt+Shift cu cifra lui comută la el, aici și pe orice pagină. Căutarea găsește file și după textul pe care îl afișează, iar Alt+↓ păstrează un singur tip de rezultat. Alt+L afișează filele asociate cu cea selectată."
 }

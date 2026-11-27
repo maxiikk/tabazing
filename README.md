@@ -4,7 +4,7 @@
 
 Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.23.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.24.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -85,7 +85,7 @@ While you hold Alt after Alt+Q or Alt+W:
 
 **"Looking for a tab?"** If you often click through tabs one by one (Ctrl+Tab, Ctrl+PgDn), a small note may suggest Alt+Q instead. It appears at most once a day and three times in total. It stops once you are using Windowful tabs, and **Don't show again** turns it off for good.
 
-**First-run tour.** The first time you open Windowful tabs, a short tour walks through switching (hold Alt and press Q; let go to switch), moving around, search, the command palette, the buttons on each card (notes among them), snooze and archive, selecting many tabs (every card shows its tick box for that step), sorting, the window list and the media player (when they are on screen) and settings. Use **Next**, **Back** or **Skip**, or the ← → arrow keys. Esc closes it. **Settings → Replay the tour** shows it again.
+**First-run tour.** The first time you open Windowful tabs, a short tour walks through switching (hold Alt and press Q; let go to switch), moving around, search, the command palette, workspaces and the other tools for many work tabs (search inside pages, its filter, related tabs), the buttons on each card (notes among them), snooze and archive, selecting many tabs (every card shows its tick box for that step), sorting, the window list and the media player (when they are on screen) and settings. Use **Next**, **Back** or **Skip**, or the ← → arrow keys. Esc closes it. **Settings → Replay the tour** shows it again.
 
 ---
 
@@ -288,7 +288,7 @@ After an action, Windowful tabs gives you the page back when the action was abou
 |---|---|
 | Chrome | New tab · New window · New Incognito window · Reopen the last closed tab · Chrome settings · Windowful tabs in Chrome's extension settings · Extensions · Extension keyboard shortcuts · Chrome history · Downloads · Bookmarks manager · Clear browsing data · Passwords |
 | This tab (the one Windowful tabs was opened over) | Reload · Duplicate · Pin / Unpin · Mute / Unmute · Close tab · Close the other tabs in this window (not pinned ones) · Move this tab to a new window · Zoom in / Zoom out / Reset zoom (Chrome's own steps, 25 % to 500 %) · Full screen / Exit full screen · Copy link · Copy title and link (Markdown) · Bookmark this page · Related tabs · Group / Close the tabs of this site or project |
-| Windowful tabs | Close duplicate tabs · Merge all into this window · Put tabs not used for a week to sleep · Close / Archive the tabs not used for a week · Snooze this tab… · Archive this tab · Open the archive · Windowful tabs settings · Keyboard and mouse shortcuts · Theme: dark / light / match system · Sort by recently used / order / name / site · Capture all previews · Replay the tour · Media: play, pause, next, previous |
+| Windowful tabs | Close duplicate tabs · Merge all into this window · Put tabs not used for a week to sleep · Close / Archive the tabs not used for a week · Snooze this tab… · Archive this tab · Open the archive · Windowful tabs settings · Keyboard and mouse shortcuts · Theme: dark / light / match system / midnight / ocean / forest / paper / high contrast · Sort by recently used / order / name / site · Capture all previews · Replay the tour · Media: play, pause, next, previous |
 
 Closing, moving and archiving tabs keep their usual **Undo**.
 
@@ -589,10 +589,12 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | Category | Setting | Options |
 |---|---|---|
 | Appearance | **Language** | Auto (Chrome's language), English, Ελληνικά, Deutsch, Italiano, Français, Español, Русский, العربية, עברית, Română. |
-| | **Theme** | Match system (default), Dark, Light. In the light theme the selected card's edge, focus rings and other outlines use a darkened accent so they stay visible. |
+| | **Theme** | Match system (default), Dark, Light, **Midnight** (true black, for OLED screens), **Ocean** (deep blue), **Forest** (deep green), **Paper** (a warm light one) and **High contrast** (black and white, every edge light and solid, the focus a full ring of the accent). In the light ones the selected card's edge, focus rings and other outlines use a darkened accent so they stay visible. The command palette switches to any of them ("Theme: Ocean"). |
 | | **Accent colour** | A set of colour swatches, or **Pick any colour**. |
 | | **Card size** | Default, Small, List (one line per tab, no screenshot). |
 | | **Title lines** | Two lines (default) or one line, on the default-size cards. |
+| | **Animations** | On (default). Off: nothing moves or fades, everything shows at once (as Lite mode, but with the previews). |
+| | **Show the media player** | On (default): the player in the header while something plays. |
 | Cards | **Pinned tabs first** | On (default): pinned tabs lead every sort order. |
 | | **Show "days ago" tags** | On (default): the "3 days ago" tags on cards. |
 | | **Show Recently closed** | On (default): the Recently closed section below the open tabs. |
@@ -600,6 +602,8 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **Show tabs from all windows** | Off: only the window you open Windowful tabs in. On: every window, with the window list on the left. |
 | | **Show what Azure DevOps, GitHub, GitLab, Jira and Wrike pages are** | On (default): the "PR 42", "#4567", "Build 901" tags. |
 | | **Mark tabs that change in the background** | On (default): the "Updated" tag and filter. |
+| | **Show the numbers 1–9 on the first cards** | On (default). Off: Alt+1–9 still switch to them. |
+| | **Show the window list (with tabs from all windows)** | On (default): the list of windows on the left. |
 | Search | **Search inside pages** | On (default): find open tabs by the text they show (see [Searching inside pages](#searching-inside-pages)). |
 | | **Include history** | On (default): search your browsing history. |
 | | **Include bookmarks** | On (default): search your bookmarks. |

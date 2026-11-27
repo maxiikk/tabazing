@@ -63,7 +63,7 @@ describe('the tour', () => {
     const switcher = await boot({ tabs: defaultTabs });
     switcher.tourStep(0);
     const stepCount = switcher.TOUR.length; // the steps for what is on screen (one window, nothing playing: no windows or media step)
-    expect(switcher.TOUR.map((step) => step.id)).toEqual(['switch', 'move', 'search', 'palette', 'cards', 'later', 'views', 'many', 'sort', 'settings']);
+    expect(switcher.TOUR.map((step) => step.id)).toEqual(['switch', 'move', 'search', 'palette', 'work', 'cards', 'later', 'views', 'many', 'sort', 'settings']);
     expect(switcher.state.modal).toBe('tour');
     expect(byTestId('dialog-title').textContent).toBe(translate('tourSwitchTitle'));
     expect(byTestId('tour-step-number').textContent).toBe('1');

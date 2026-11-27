@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.24.0] - 2026-11-27
+
+### Added
+
+- Five more themes: Midnight (true black), Ocean (deep blue), Forest (deep green), Paper (a warm light one) and High contrast; in Settings → Theme and the command palette (“Theme: Ocean”).
+- Settings: Animations (off: nothing moves or fades), Show the media player, Show the numbers 1–9 on the first cards (Alt+1–9 work either way), Show the window list.
+- The first-run tour has a step for the tools for many work tabs: workspaces, searching inside pages and its filter, related tabs.
+
 ## [6.23.0] - 2026-11-27
 
 ### Added
@@ -892,7 +900,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.23.0]: https://github.com/maxiikk/tabazing/compare/fea6f44...HEAD
+[6.24.0]: https://github.com/maxiikk/tabazing/compare/167c68b...HEAD
+[6.23.0]: https://github.com/maxiikk/tabazing/compare/fea6f44...167c68b
 [6.22.0]: https://github.com/maxiikk/tabazing/compare/e8f2dfc...fea6f44
 [6.21.0]: https://github.com/maxiikk/tabazing/compare/e331702...e8f2dfc
 [6.20.4]: https://github.com/maxiikk/tabazing/compare/e958c06...e331702

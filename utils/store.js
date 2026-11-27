@@ -824,6 +824,7 @@ export function hideClosed(keys, show = false) {
 }
 
 // ---------- settings (storage.local) ----------
+export const THEMES = Object.freeze(['system', 'dark', 'light', 'midnight', 'ocean', 'forest', 'paper', 'contrast']); // Settings -> Theme (paper is a light one)
 export const SEARCH_LIMITS = Object.freeze([8, 14, 24]); // Settings -> Search: how many results the list shows
 export const AUTO_SLEEP_MINUTES = Object.freeze([0, 60, 240, 1440, 4320, 10080]); // Settings -> Put tabs to sleep: never, 1 h, 4 h, 1, 3, 7 days
 export const AUTO_ARCHIVE_DAYS = Object.freeze([0, 7, 14, 30]); // Settings -> Archive tabs: never, after 7, 14, 30 days
@@ -846,7 +847,7 @@ function cleanPreferences(raw) {
   return {
     lang: raw.lang === 'auto' || LANGS.includes(raw.lang) ? raw.lang : 'auto', startup: raw.startup === true,
     cardSize: ['small', 'list'].includes(raw.cardSize) ? raw.cardSize : 'default', accent: isAccent(raw.accent) ? raw.accent.toUpperCase() : DEFAULT_ACCENT,
-    allWindows: raw.allWindows === true, theme: ['dark', 'light'].includes(raw.theme) ? raw.theme : 'system',
+    allWindows: raw.allWindows === true, theme: THEMES.includes(raw.theme) ? raw.theme : 'system',
     pinnedFirst: on(raw.pinnedFirst), showClosed: on(raw.showClosed), showSnoozed: on(raw.showSnoozed), showAge: on(raw.showAge), showGroups: on(raw.showGroups), groupWrap: raw.groupWrap === true,
     ownWindow: raw.ownWindow === true, titleLines: raw.titleLines === 1 ? 1 : 2,
     searchHistory: on(raw.searchHistory), searchBookmarks: on(raw.searchBookmarks),
@@ -859,6 +860,10 @@ function cleanPreferences(raw) {
     autoArchive: AUTO_ARCHIVE_DAYS.includes(raw.autoArchive) ? raw.autoArchive : 0, // move tabs not used for this many days into the archive (0: never)
     noDuplicates: raw.noDuplicates === true, // a new tab whose page is open already: switch to that tab instead
     pageKeys: on(raw.pageKeys), // the shortcuts on web pages (Alt+Shift+C, S, Z, F, P, M, D, 0-9: hotkey.js)
+    animations: on(raw.animations), // off: nothing moves or fades (Lite mode without leaving out the previews)
+    showNumbers: on(raw.showNumbers), // the 1-9 on the first cards (Alt+1-9 work either way)
+    showPlayer: on(raw.showPlayer), // the media player in the header
+    showWindowList: on(raw.showWindowList), // the window list on the left, with the tabs of every window shown
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
   };

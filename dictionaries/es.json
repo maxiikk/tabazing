@@ -879,5 +879,18 @@
   "pageToastAllTabs": "Todas las pestañas",
   "pageToastNoWorkspace": "Ningún espacio de trabajo tiene aún Alt+Shift+{key}: asigna este atajo a uno en Ajustes → Espacios de trabajo.",
   "pageToastWorkspace": "Espacio de trabajo {name}",
-  "backupKindWorkspaces": "Espacios de trabajo"
+  "backupKindWorkspaces": "Espacios de trabajo",
+  "settingsThemeMidnight": "Medianoche (negro puro)",
+  "settingsThemeOcean": "Océano (azul profundo)",
+  "settingsThemeForest": "Bosque (verde profundo)",
+  "settingsThemePaper": "Papel (claro cálido)",
+  "settingsThemeContrast": "Contraste alto",
+  "paletteThemeNamed": "Tema: {name}",
+  "settingsAnimations": "Animaciones",
+  "settingsAnimationsNote": "Desactivado: nada se mueve ni se desvanece, todo aparece de golpe (como en el Modo ligero, pero con las vistas previas).",
+  "settingsShowPlayer": "Mostrar el reproductor multimedia",
+  "settingsShowNumbers": "Mostrar los números 1–9 en las primeras tarjetas",
+  "settingsShowWindowList": "Mostrar la lista de ventanas (con pestañas de todas las ventanas)",
+  "tourWorkTitle": "Muchas pestañas para trabajar",
+  "tourWorkBody": "Los espacios de trabajo mantienen juntas las pestañas de un proyecto: + crea uno a partir de un sitio, y Alt+Shift con su dígito cambia a él, aquí y en cualquier página. La búsqueda también encuentra pestañas por el texto que muestran, y Alt+↓ deja un solo tipo de resultado. Alt+L muestra las pestañas relacionadas con la elegida."
 }

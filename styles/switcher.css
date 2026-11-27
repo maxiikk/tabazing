@@ -1354,6 +1354,37 @@ html.light [data-group-color="grey"] { --group-color: #5f6368; } html.light [dat
 html.light [data-group-color="yellow"] { --group-color: #e37400; } html.light [data-group-color="green"] { --group-color: #188038; } html.light [data-group-color="pink"] { --group-color: #d01884; }
 html.light [data-group-color="purple"] { --group-color: #9334e6; } html.light [data-group-color="cyan"] { --group-color: #007b83; } html.light [data-group-color="orange"] { --group-color: #c26401; }
 
+/* ---------- Settings -> Animations off (html.still): nothing moves or fades ---------- */
+html.still *, html.still *::before, html.still *::after { animation: none !important; transition: none !important; }
+html.still .card[aria-selected="true"] { translate: none; }
+/* ---------- Settings -> Cards -> the numbers on the first cards off (html.no-numbers; Alt+1-9 still work) ---------- */
+html.no-numbers .key-number { display: none; }
+
+/* ---------- more themes (Settings -> Theme): their own surfaces, over the dark one or (paper) the light one ---------- */
+html.theme-midnight {
+  --md-surface: #000; --md-surface-container-lowest: #000; --md-surface-container-low: #070708; --md-surface-container: #0c0c0e; --md-surface-container-high: #121215; --md-surface-container-highest: #1b1b20;
+  --md-on-surface: #f5f5f7; --md-on-surface-variant: #a6a6b0; --md-outline: #33333b; --md-outline-variant: #1f1f25; --md-scrim: rgba(0, 0, 0, .72);
+}
+html.theme-ocean {
+  --md-surface: #06121f; --md-surface-container-lowest: #040d17; --md-surface-container-low: #0a1828; --md-surface-container: #0d1e31; --md-surface-container-high: #11243a; --md-surface-container-highest: #183049;
+  --md-on-surface: #e8f1fb; --md-on-surface-variant: #9fb6ce; --md-outline: #2d4c6b; --md-outline-variant: #1b3249; --md-scrim: rgba(2, 8, 16, .62);
+}
+html.theme-forest {
+  --md-surface: #07120d; --md-surface-container-lowest: #050d09; --md-surface-container-low: #0b1912; --md-surface-container: #0f2018; --md-surface-container-high: #13271d; --md-surface-container-highest: #1b3427;
+  --md-on-surface: #eaf5ee; --md-on-surface-variant: #a5c1b0; --md-outline: #30503f; --md-outline-variant: #1e3529; --md-scrim: rgba(2, 10, 6, .62);
+}
+html.theme-paper {
+  --md-surface: #f4eee2; --md-surface-container-lowest: #fffdf8; --md-surface-container-low: #fffaf0; --md-surface-container: #fbf5ea; --md-surface-container-high: #fffcf5; --md-surface-container-highest: #ebe3d3;
+  --md-on-surface: #2a2317; --md-on-surface-variant: #645843; --md-outline: #c7b9a0; --md-outline-variant: #e2d7c3; --foreground-3: #6f6450;
+}
+/* High contrast: black and white, every edge solid and light, the focus a full ring of the accent */
+html.theme-contrast {
+  --md-surface: #000; --md-surface-container-lowest: #000; --md-surface-container-low: #000; --md-surface-container: #050505; --md-surface-container-high: #0a0a0a; --md-surface-container-highest: #161616;
+  --md-on-surface: #fff; --md-on-surface-variant: #e6e6e6; --md-outline: #f0f0f0; --md-outline-variant: #a8a8a8; --foreground-3: #d6d6d6; --md-scrim: rgba(0, 0, 0, .82);
+  --focus: var(--accent); --fill: rgba(255, 255, 255, .14);
+}
+html.theme-contrast .grid .card:not([aria-selected="true"]):not(.dragging) .thumb { opacity: 1; }
+
 /* ---------- Settings -> Lite mode (html.lite): nothing animates, and only the rings mark hover and selection ---------- */
 html.lite *, html.lite *::before, html.lite *::after { animation: none !important; transition: none !important; }
 html.lite .card:hover, html.lite .card.no-match { box-shadow: none; }

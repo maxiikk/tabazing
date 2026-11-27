@@ -295,8 +295,9 @@ describe('prefs', () => {
     searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
     searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
     markUpdated: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false, pageKeys: true,
+    animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
   };
-  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'learnSearch', 'pageKeys']; // on unless set to false
+  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'learnSearch', 'pageKeys', 'animations', 'showNumbers', 'showPlayer', 'showWindowList']; // on unless set to false
 
   it('defaults', async () => {
     expect(await store.getPreferences()).toEqual(defaults);
@@ -305,7 +306,7 @@ describe('prefs', () => {
   it('accepts every valid value', async () => {
     for (const lang of ['auto', 'en', 'el', 'de', 'it', 'fr', 'es', 'ru', 'ar', 'he', 'ro']) { localArea._data.set(KEY.PREFERENCES, { lang }); expect((await store.getPreferences()).lang).toBe(lang); }
     for (const cardSize of ['small', 'list']) { localArea._data.set(KEY.PREFERENCES, { cardSize }); expect((await store.getPreferences()).cardSize).toBe(cardSize); }
-    for (const theme of ['dark', 'light', 'system']) { localArea._data.set(KEY.PREFERENCES, { theme }); expect((await store.getPreferences()).theme).toBe(theme); }
+    for (const theme of ['dark', 'light', 'system', 'midnight', 'ocean', 'forest', 'paper', 'contrast']) { localArea._data.set(KEY.PREFERENCES, { theme }); expect((await store.getPreferences()).theme).toBe(theme); }
     for (const searchLimit of store.SEARCH_LIMITS) { localArea._data.set(KEY.PREFERENCES, { searchLimit }); expect((await store.getPreferences()).searchLimit).toBe(searchLimit); }
     for (const autoSleep of store.AUTO_SLEEP_MINUTES) { localArea._data.set(KEY.PREFERENCES, { autoSleep }); expect((await store.getPreferences()).autoSleep).toBe(autoSleep); }
     for (const autoArchive of store.AUTO_ARCHIVE_DAYS) { localArea._data.set(KEY.PREFERENCES, { autoArchive }); expect((await store.getPreferences()).autoArchive).toBe(autoArchive); }

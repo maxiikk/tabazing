@@ -879,5 +879,18 @@
   "pageToastAllTabs": "All tabs",
   "pageToastNoWorkspace": "No workspace has Alt+Shift+{key} yet: give one this shortcut in Settings → Workspaces.",
   "pageToastWorkspace": "Workspace {name}",
-  "backupKindWorkspaces": "Workspaces"
+  "backupKindWorkspaces": "Workspaces",
+  "settingsThemeMidnight": "Midnight (true black)",
+  "settingsThemeOcean": "Ocean (deep blue)",
+  "settingsThemeForest": "Forest (deep green)",
+  "settingsThemePaper": "Paper (warm light)",
+  "settingsThemeContrast": "High contrast",
+  "paletteThemeNamed": "Theme: {name}",
+  "settingsAnimations": "Animations",
+  "settingsAnimationsNote": "Off: nothing moves or fades, everything shows at once (as in Lite mode, but with the previews).",
+  "settingsShowPlayer": "Show the media player",
+  "settingsShowNumbers": "Show the numbers 1–9 on the first cards",
+  "settingsShowWindowList": "Show the window list (with tabs from all windows)",
+  "tourWorkTitle": "Many tabs for work",
+  "tourWorkBody": "Workspaces keep a project’s tabs together: + makes one of a site, and Alt+Shift and its digit switches to it, here and on any page. Search also finds tabs by the text they show, and Alt+↓ keeps one kind of result. Alt+L shows the tabs related to the selected one."
 }

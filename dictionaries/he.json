@@ -879,5 +879,18 @@
   "pageToastAllTabs": "כל הכרטיסיות",
   "pageToastNoWorkspace": "לאף סביבת עבודה אין עדיין Alt+Shift+{key}: אפשר לתת את קיצור הדרך הזה לאחת מהן בהגדרות ← סביבות עבודה.",
   "pageToastWorkspace": "סביבת העבודה {name}",
-  "backupKindWorkspaces": "סביבות עבודה"
+  "backupKindWorkspaces": "סביבות עבודה",
+  "settingsThemeMidnight": "חצות (שחור מוחלט)",
+  "settingsThemeOcean": "אוקיינוס (כחול עמוק)",
+  "settingsThemeForest": "יער (ירוק עמוק)",
+  "settingsThemePaper": "נייר (בהיר וחמים)",
+  "settingsThemeContrast": "ניגודיות גבוהה",
+  "paletteThemeNamed": "עיצוב: {name}",
+  "settingsAnimations": "אנימציות",
+  "settingsAnimationsNote": "כבוי: שום דבר לא זז או דוהה, הכול מופיע מיד (כמו במצב קל, אבל עם התצוגות המקדימות).",
+  "settingsShowPlayer": "הצגת נגן המדיה",
+  "settingsShowNumbers": "הצגת המספרים 1–9 על הכרטיסים הראשונים",
+  "settingsShowWindowList": "הצגת רשימת החלונות (עם כרטיסיות מכל החלונות)",
+  "tourWorkTitle": "הרבה כרטיסיות לעבודה",
+  "tourWorkBody": "סביבות עבודה שומרות יחד את הכרטיסיות של פרויקט: + יוצר סביבה מאתר, ו־Alt+Shift עם הספרה שלה עובר אליה, כאן ובכל דף. החיפוש מוצא כרטיסיות גם לפי הטקסט שהן מציגות, ו־Alt+↓ משאיר סוג אחד של תוצאות. Alt+L מציג את הכרטיסיות הקשורות לזו שנבחרה."
 }

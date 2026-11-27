@@ -879,5 +879,18 @@
   "pageToastAllTabs": "Tous les onglets",
   "pageToastNoWorkspace": "Aucun espace de travail n’a encore Alt+Shift+{key} : attribuez ce raccourci à l’un d’eux dans Paramètres → Espaces de travail.",
   "pageToastWorkspace": "Espace de travail {name}",
-  "backupKindWorkspaces": "Espaces de travail"
+  "backupKindWorkspaces": "Espaces de travail",
+  "settingsThemeMidnight": "Minuit (noir pur)",
+  "settingsThemeOcean": "Océan (bleu profond)",
+  "settingsThemeForest": "Forêt (vert profond)",
+  "settingsThemePaper": "Papier (clair chaud)",
+  "settingsThemeContrast": "Contraste élevé",
+  "paletteThemeNamed": "Thème : {name}",
+  "settingsAnimations": "Animations",
+  "settingsAnimationsNote": "Désactivé : rien ne bouge ni ne s’estompe, tout s’affiche d’un coup (comme en Mode léger, mais avec les aperçus).",
+  "settingsShowPlayer": "Afficher le lecteur multimédia",
+  "settingsShowNumbers": "Afficher les numéros 1–9 sur les premières cartes",
+  "settingsShowWindowList": "Afficher la liste des fenêtres (avec les onglets de toutes les fenêtres)",
+  "tourWorkTitle": "Beaucoup d’onglets pour le travail",
+  "tourWorkBody": "Les espaces de travail regroupent les onglets d’un projet : + en crée un à partir d’un site, et Alt+Shift avec son chiffre y bascule, ici et sur n’importe quelle page. La recherche trouve aussi les onglets par le texte qu’ils affichent, et Alt+↓ ne garde qu’un type de résultat. Alt+L affiche les onglets liés à celui qui est sélectionné."
 }

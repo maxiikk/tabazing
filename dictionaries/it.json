@@ -879,5 +879,18 @@
   "pageToastAllTabs": "Tutte le schede",
   "pageToastNoWorkspace": "Nessuna area di lavoro ha ancora Alt+Shift+{key}: assegna questa scorciatoia a una in Impostazioni → Aree di lavoro.",
   "pageToastWorkspace": "Area di lavoro {name}",
-  "backupKindWorkspaces": "Aree di lavoro"
+  "backupKindWorkspaces": "Aree di lavoro",
+  "settingsThemeMidnight": "Mezzanotte (nero puro)",
+  "settingsThemeOcean": "Oceano (blu profondo)",
+  "settingsThemeForest": "Foresta (verde profondo)",
+  "settingsThemePaper": "Carta (chiaro caldo)",
+  "settingsThemeContrast": "Contrasto elevato",
+  "paletteThemeNamed": "Tema: {name}",
+  "settingsAnimations": "Animazioni",
+  "settingsAnimationsNote": "Disattivato: niente si muove o sfuma, tutto appare subito (come nella Modalità leggera, ma con le anteprime).",
+  "settingsShowPlayer": "Mostra il lettore multimediale",
+  "settingsShowNumbers": "Mostra i numeri 1–9 sui primi riquadri",
+  "settingsShowWindowList": "Mostra l’elenco delle finestre (con le schede di tutte le finestre)",
+  "tourWorkTitle": "Tante schede per lavoro",
+  "tourWorkBody": "Le aree di lavoro tengono insieme le schede di un progetto: + ne crea una da un sito, e Alt+Shift con la sua cifra ci passa, qui e in qualsiasi pagina. La ricerca trova le schede anche dal testo che mostrano, e Alt+↓ tiene un solo tipo di risultato. Alt+L mostra le schede correlate a quella selezionata."
 }
