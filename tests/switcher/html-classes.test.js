@@ -1,4 +1,4 @@
-// The classes Tabazing puts on <html> to switch whole-page modes (palette-open, light, intro...) must not also
+// The classes Windowful tabs puts on <html> to switch whole-page modes (palette-open, light, intro...) must not also
 // be classes of elements in the page: a rule written for the element (".palette { position: fixed; width:
 // 660px }") would then lay out the whole document. That happened once: opening the command palette shrank
 // the switcher to the palette's width. jsdom doesn't apply CSS, so this checks the names themselves.

@@ -1,4 +1,4 @@
-// What Tabazing relies on in Chrome's tab groups, in real Chrome (the unit tests' fake follows these rules):
+// What Windowful tabs relies on in Chrome's tab groups, in real Chrome (the unit tests' fake follows these rules):
 // moving tabs one by one to another window takes them out of their group (so Merge and "Move to new window" move
 // groups as groups, or put the tabs back in one); chrome.tabGroups.move moves a group as one block, its index
 // counted among the other tabs (moveGroup's arithmetic); a group moves into a new window whole; a tab restored from

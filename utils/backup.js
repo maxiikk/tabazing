@@ -1,4 +1,4 @@
-// Backup & Restore: everything Tabazing keeps, as one zip ("tabazing-backup-<date>.zip") with a "backup" folder of JSON
+// Backup & Restore: everything Windowful tabs keeps, as one zip ("windowful-tabs-backup-<date>.zip") with a "backup" folder of JSON
 // files, and back. A restore only ever adds: nothing there is deleted, and nothing is made twice.
 //
 //   backup/info.json            what this is: { app, version, made, files }
@@ -38,12 +38,12 @@ const isUrlAllowed = (url) => typeof url === 'string' && url.length > 0 && url.l
 const text = (value, maxLength = 1000) => (typeof value === 'string' ? value.slice(0, maxLength) : '');
 const canonical = (url) => { try { return new URL(url).href; } catch { return url; } }; // as Chrome keeps it ("https://x.com" is "https://x.com/")
 const day = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-export const backupName = (date = new Date()) => `tabazing-backup-${day(date)}`;
+export const backupName = (date = new Date()) => `windowful-tabs-backup-${day(date)}`;
 
 /**
  * The backup's JSON files by kind ({ notes: [...], ... }) from a Map(path -> text): the zip's, or a chosen folder's.
  * They are one folder's files: a folder holding several backups gives the newest one (by its info.json, else the
- * name that sorts last: tabazing-backup-<date>), never a mix of them; a folder named "backup" before any other.
+ * name that sorts last: windowful-tabs-backup-<date>), never a mix of them; a folder named "backup" before any other.
  */
 export function readBackup(files) {
   const directories = new Map(); // folder ("" or "…/") -> { kind: data }
@@ -65,7 +65,7 @@ export function readBackup(files) {
 }
 
 // ---------------------------------------------------------------- export
-/** Everything Tabazing keeps, as the backup's files ([{ name, data }], their paths in the zip). */
+/** Everything Windowful tabs keeps, as the backup's files ([{ name, data }], their paths in the zip). */
 export async function makeBackup({ version = '' } = {}) {
   const [preferences, notes, bookmarkNotes, stars, snoozed, archived, tree] = await Promise.all([
     getPreferences(), getNotes(), getBookmarkNotes(), getStars(), getSnoozed(), chrome.bookmarks ? getArchived().catch(() => []) : [],
@@ -92,7 +92,7 @@ export async function makeBackup({ version = '' } = {}) {
     archive: archived.map((x) => ({ url: x.url, title: x.title, t: x.t })),
     snoozed: snoozed.map((x) => ({ url: x.url, title: x.title, at: x.at, pinned: x.pinned, group: x.group })),
   };
-  const info = { app: 'Tabazing', version, made: new Date().toISOString(), files: Object.keys(data).map((key) => key + '.json') };
+  const info = { app: 'Windowful tabs', version, made: new Date().toISOString(), files: Object.keys(data).map((key) => key + '.json') };
   const files = [{ name: `${BACKUP_DIRECTORY}/info.json`, data: JSON.stringify(info, null, 2) }];
   for (const [key, value] of Object.entries(data)) files.push({ name: `${BACKUP_DIRECTORY}/${key}.json`, data: JSON.stringify(value, null, 2) });
   const counts = { notes: data.notes.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, bookmarks: 0 };
@@ -107,7 +107,7 @@ const empty = () => ({ added: 0, updated: 0, skipped: 0 });
  * Add a backup's data to what is here (readBackup's output). Resolves to what happened, per kind:
  * { bookmarks, folders, archive, notes, bmNotes, stars, snoozed: { added, updated, skipped }, settings: boolean }.
  */
-// One restore at a time, in every Tabazing page: two at once would each find the other's bookmarks missing and make
+// One restore at a time, in every Windowful tabs page: two at once would each find the other's bookmarks missing and make
 // them too (a second Backup & Restore dialog, or another window's, waits for the first). Its own queue where there
 // are no Web Locks: store.js's single queue would have it wait for the merges it starts itself.
 let restoring = Promise.resolve();

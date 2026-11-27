@@ -27,7 +27,7 @@ beforeEach(() => { document.title = ''; });
 describe('sweep page', () => {
   it('localizes the page and draws Y-bit', async () => {
     await open();
-    expect(document.title).toBe('Tabazing: capturing previews');
+    expect(document.title).toBe('Windowful tabs: capturing previews');
     const svg = byTestId('ybit');
     expect(svg.tagName).toBe('svg');
     expect(byTestId('ybit-slot').contains(svg)).toBe(true);

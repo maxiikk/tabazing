@@ -1,4 +1,4 @@
-// Tabazing switcher UI. Runs as an extension page, either in an iframe on
+// Windowful tabs switcher UI. Runs as an extension page, either in an iframe on
 // top of the current web page (mode "overlay") or in a small popup window on
 // pages extensions can't touch (mode "window").
 //
@@ -104,7 +104,7 @@ const state = {
   sections: [],    // derived: [{ key, title, entries }] for the open tabs (one plain list, or one per page in the duplicates view)
   mruOrder: [],    // derived: open entries in most-recently-used order (what Alt+Q cycles through)
   savedCount: 0,
-  hostAllowed: true,   // does Tabazing have access to all sites (not withheld by Chrome's Site access setting)?
+  hostAllowed: true,   // does Windowful tabs have access to all sites (not withheld by Chrome's Site access setting)?
   modal: null,     // 'tour' | 'ask' while a dialog is open
   sort: 'recent',  // the Sort dropdown: 'recent' | 'order' | 'name' (Alt+Q always cycles by recent use)
   cardSize: 'default', // Settings: 'default' | 'small' | 'list' cards
@@ -112,7 +112,7 @@ const state = {
   stars: {},       // normalized URL -> { u, ti, t } starred pages
   favicons: {},    // Firefox: host -> its icon, a data: URL (utils/favicons.js)
   notes: {},       // normalized URL -> { u, n, t } notes on tabs
-  allWindows: false, // Settings: show the tabs of every window (else only the one Tabazing was opened in)
+  allWindows: false, // Settings: show the tabs of every window (else only the one Windowful tabs was opened in)
   otherWindows: [], // ids of the other normal windows ("Merge" pulls their tabs in)
   filter: null,    // quick filter: null | 'audio' | 'pinned' | 'asleep' | 'note'
   snoozed: [],     // [{ id, url, title, at, windowId, pinned }] closed for now, reopened later
@@ -309,7 +309,7 @@ async function load(preferences = null, { previews = true } = {}) {
     state.sort = view.sort;
     state.collapsed = new Set(view.collapsed);
   }
-  // This window, or all of them (Settings); Tabazing's own pages left out.
+  // This window, or all of them (Settings); Windowful tabs' own pages left out.
   const tabs = sortByUse(allTabs.filter((tab) => !isOwnUrl(urlOf(tab))), mru);
   state.tabs = tabs;
 
@@ -993,7 +993,7 @@ function thumbFor(entry, { label, subtitle, icon, action, loading = false, bare 
   return thumb;
 }
 
-// Star / unstar the page a card shows. Stars live only in Tabazing (not Chrome's bookmarks).
+// Star / unstar the page a card shows. Stars live only in Windowful tabs (not Chrome's bookmarks).
 function starButton(entry) {
   const on = isStarred(entry.url);
   const button = makeElement('button', 'star' + (on ? ' on' : ''), null, 'card-star-button');
@@ -1129,7 +1129,7 @@ function renderCard(entry, index) {
 
 // ---- tab groups: Chrome's groups as tiles among the cards (derive: groupTiles). A tile's picture is its first
 // tabs (up to four), in the group's colour; opening it (click, Enter, its number) shows only that group's tabs
-// (the group view), and every open of Tabazing shows them until the group is left (its "All tabs" button, or
+// (the group view), and every open of Windowful tabs shows them until the group is left (its "All tabs" button, or
 // Backspace in the empty search box).
 const groupColor = (group) => (group && GROUP_COLORS.includes(group.color) ? group.color : 'grey');
 // A group without a name is called by its colour ("Blue group"), as Chrome shows it: by its colour only.
@@ -1296,7 +1296,7 @@ function finishCard(card, entry) {
   if ((entry.kind === 'tab' || entry.kind === 'group') && !state.duplicatesView) dragToMove(card, entry);
   else if (entry.kind === 'closed' || entry.kind === 'snoozed' || entry.kind === 'star') dragToOpen(card, entry);
   // Middle-click (the mouse wheel): what Del does - a tab (or a tile's tabs) closes, a recently closed page leaves the
-  // list, a snoozed one its snooze; a starred page that isn't open opens behind Tabazing, as a link would.
+  // list, a snoozed one its snooze; a starred page that isn't open opens behind Windowful tabs, as a link would.
   onMiddleClick(card, () => (entry.kind === 'star' ? historyBehind(entry.item).catch((error) => toast(translate('actionFailed'), error)) : closeTab(entry)));
   // Hovering doesn't select: the selection (the lifted card, what Enter opens) stays where the keyboard put it;
   // a click switches to the tab.
@@ -1701,7 +1701,7 @@ function toggleStarFilter() {
   toTop();
 }
 
-// Whether Tabazing can keep a star or a note for this address (it keeps them by address, up to a length).
+// Whether Windowful tabs can keep a star or a note for this address (it keeps them by address, up to a length).
 const canKeep = (url) => { const key = normalizeUrl(url); return !!key && key.length <= LIMITS.MAX_URL_KEY; };
 async function star(entry) {
   if (!entry || !entry.url || (entry.item && entry.item.kind === 'window')) return;
@@ -1787,7 +1787,7 @@ async function finish(reason) {
 async function choose(i) {
   const entry = state.entries[i];
   if (state.done || !entry) return;
-  if (entry.kind === 'group') return enterGroup(entry.group.id); // its tabs, and Tabazing stays
+  if (entry.kind === 'group') return enterGroup(entry.group.id); // its tabs, and Windowful tabs stays
   try {
     if (entry.kind === 'snoozed') { // wake it now, pinned or in its group as it was (as its alarm would)
       const snooze = entry.item.snooze;
@@ -1810,7 +1810,7 @@ async function choose(i) {
     else await reopenPage(item, { active: true }); // from our own log: reopen the page (in its group)
     return finish('restore');
   } catch (error) {
-    console.warn('[Tabazing] could not open entry:', error && error.message);
+    console.warn('[Windowful tabs] could not open entry:', error && error.message);
     finish('cancel');
   }
 }
@@ -2083,7 +2083,7 @@ let toastAction = null; // the shown toast's button action (Undo), while it show
 let toastLeft = 0;   // how long the shown toast still stays (paused while hovered or focused)
 let toastFrom = 0;
 function toast(text, error, action) {
-  if (error) console.warn('[Tabazing]', error && error.message);
+  if (error) console.warn('[Windowful tabs]', error && error.message);
   elements.toast.textContent = text;
   elements.live.textContent = action ? text + '. ' + action.label : text;
   toastAction = action ? action.run : null;
@@ -2162,10 +2162,10 @@ async function undoLast() {
   await reload(() => { const back = closed ? state.tabs.find((x) => !known.has(x.id)) : undoEntry.tabs[0]; return back && 't' + back.id; });
 }
 // Reopen closed tabs (undoRecord) where they were. One Chrome still lists as recently closed, closed within
-// UNDO_SESSION_MILLISECONDS of `at` (when Tabazing closed it), comes back through Chrome, with its back/forward history.
+// UNDO_SESSION_MILLISECONDS of `at` (when Windowful tabs closed it), comes back through Chrome, with its back/forward history.
 // Chrome shows a tab it restores, so each window then shows the tab it showed before. The others are opened
 // afresh, in the background. Over a page (the overlay) a tab of its own window is too: Chrome showing it would hide
-// the page, and Tabazing with it. Chrome's entry for it is then taken off "Recently closed" (the tab is open again).
+// the page, and Windowful tabs with it. Chrome's entry for it is then taken off "Recently closed" (the tab is open again).
 const UNDO_SESSION_MILLISECONDS = 10000;
 async function reopenAt(group, at = 0) {
   const sessions = at ? await chrome.sessions.getRecentlyClosed({ maxResults: 25 }).catch(() => []) : [];
@@ -2210,12 +2210,12 @@ async function regroup(made) {
   }
   for (const { g: group, window: windowId, ids: tabIds } of byGroup.values()) {
     try { out.set(group.id, await putInGroup(tabIds, group, windowId)); }
-    catch (error) { console.warn('[Tabazing] could not put tabs back in their group:', error && error.message); }
+    catch (error) { console.warn('[Windowful tabs] could not put tabs back in their group:', error && error.message); }
   }
   return out;
 }
 // Put moved tabs (undoRecord) back in their windows and places: the undo of a merge or of "Move to new window".
-// A window that closed meanwhile (a merge empties it) is made again, behind Tabazing.
+// A window that closed meanwhile (a merge empties it) is made again, behind Windowful tabs.
 async function moveBack(tabs) {
   const open = new Set((await chrome.windows.getAll({ windowTypes: ['normal'] }).catch(() => [])).map((browserWindow) => browserWindow.id));
   const tabsByWindow = new Map();
@@ -2284,8 +2284,8 @@ async function copyLinks(tabs, format) {
   toast((await copyText(text)) ? translate('copiedCount', { count: tabs.length }) : translate('copyFailed'));
 }
 
-// Move tabs to a new window, in their order. It opens behind Tabazing, which stays, so the move can be undone;
-// in an overlay, with the tab Tabazing is drawn over among them, Tabazing goes along to the new window and closes.
+// Move tabs to a new window, in their order. It opens behind Windowful tabs, which stays, so the move can be undone;
+// in an overlay, with the tab Windowful tabs is drawn over among them, Windowful tabs goes along to the new window and closes.
 async function moveToNewWindow(tabs) {
   const undo = undoRecord(tabs);
   const includesOwnTab = CONTEXT.mode === 'overlay' && tabs.some((x) => x.id === CONTEXT.sourceTab);
@@ -2303,7 +2303,7 @@ async function moveToNewWindow(tabs) {
   pushUndo(undo, 'move');
 }
 
-// The header's "New tab" (and the palette's): a new tab in the window Tabazing was opened from. In the group view
+// The header's "New tab" (and the palette's): a new tab in the window Windowful tabs was opened from. In the group view
 // the header's goes into that group (and its window).
 async function openNewTab({ group = null } = {}) {
   const targetGroup = group !== null ? state.groups.get(group) : null;
@@ -2316,7 +2316,7 @@ async function openNewTab({ group = null } = {}) {
   finish('switch');
 }
 // "Capture all previews" (the camera in the toolbar, or the palette): the background shows each tab without a
-// preview for a moment, then opens Tabazing again; with nothing to capture, a note says so.
+// preview for a moment, then opens Windowful tabs again; with nothing to capture, a note says so.
 function captureAll() {
   const tabIds = missingPreviews().map((x) => x.id).slice(0, LIMITS.SWEEP_MAX_TABS);
   asking = true; // the progress window takes focus: that is not the user leaving
@@ -2340,7 +2340,7 @@ async function openFromBox(text) {
   try {
     if (CONTEXT.mode === 'window') await chrome.windows.update(CONTEXT.sourceWindow, { focused: true }).catch(() => {});
     await chrome.tabs.create({ url: url || googleUrl(text), windowId: CONTEXT.sourceWindow, active: true });
-  } catch (error) { console.warn('[Tabazing] could not open from the search box:', error && error.message); }
+  } catch (error) { console.warn('[Windowful tabs] could not open from the search box:', error && error.message); }
   finish('switch');
 }
 
@@ -2728,7 +2728,7 @@ async function dropdownActivate(row, text = state.query.trim()) {
 
 }
 // A middle-click on a result: as on its card, a tab (or a group's tabs) closes and a recently closed page leaves the
-// list; a bookmark or a visited page opens behind Tabazing, which stays.
+// list; a bookmark or a visited page opens behind Windowful tabs, which stays.
 function dropdownMiddleClick(row) {
   if (state.done) return;
   if (row.kind === 'tab') return closeTab(row.entry);
@@ -2737,7 +2737,7 @@ function dropdownMiddleClick(row) {
   const url = row.kind === 'mark' ? row.bookmark.url : row.kind === 'visit' ? row.visit.url : null;
   if (url) historyBehind({ url }).catch((error) => toast(translate('actionFailed'), error));
 }
-// A recently closed page from Tabazing's own log (no history to restore): a new tab in the window Tabazing was
+// A recently closed page from Windowful tabs' own log (no history to restore): a new tab in the window Windowful tabs was
 // opened from, back in the tab group it was in (Chrome's own restore does that itself).
 async function reopenPage(closedEntry, { active }) {
   const tab = await chrome.tabs.create({ url: closedEntry.url, windowId: CONTEXT.sourceWindow, active });
@@ -2747,7 +2747,7 @@ async function reopenPage(closedEntry, { active }) {
 // The group a tab is in, as kept for it to come back to (a snooze, the closed-tabs log): { id, title, color } or null.
 const groupFor = (tab) => (tab.groupId >= 0 ? groupOf(state.groups.get(tab.groupId)) : null);
 
-// Reopen a recently closed tab (or window), into the window Tabazing was opened from; Chrome's own
+// Reopen a recently closed tab (or window), into the window Windowful tabs was opened from; Chrome's own
 // entries come back with their history.
 async function restoreClosed(closedEntry) {
   try {
@@ -2756,11 +2756,11 @@ async function restoreClosed(closedEntry) {
     else await reopenPage(closedEntry, { active: true });
     finish('restore');
   } catch (error) {
-    console.warn('[Tabazing] could not reopen:', error && error.message);
+    console.warn('[Windowful tabs] could not reopen:', error && error.message);
     finish('cancel');
   }
 }
-// A page by address: its tab if one is open, else a new tab in the window Tabazing was opened from.
+// A page by address: its tab if one is open, else a new tab in the window Windowful tabs was opened from.
 async function openPage(url) {
   const key = normalizeUrl(url);
   const tab = state.tabs.find((x) => normalizeUrl(urlOf(x)) === key);
@@ -2800,7 +2800,7 @@ async function mergeWindows(windowIds) {
       await flush();
       for (const x of tabs) if (x.pinned) await chrome.tabs.update(x.id, { pinned: true }).catch(() => {});
       undo.push(...record);
-    } catch (error) { console.warn('[Tabazing] could not merge a window:', error && error.message); }
+    } catch (error) { console.warn('[Windowful tabs] could not merge a window:', error && error.message); }
   }
   if (state.scope !== 'all') state.scope = 'all';
   await reload();
@@ -2923,7 +2923,7 @@ async function reopenInWindow(closedEntry) {
   await chrome.windows.create({ url: closedEntry.url, focused: true });
   finish('restore');
 }
-// Reopen behind Tabazing, which stays: the tab joins the open ones, and the entry leaves the list.
+// Reopen behind Windowful tabs, which stays: the tab joins the open ones, and the entry leaves the list.
 async function reopenBehind(closedEntry) {
   await reopenPage(closedEntry, { active: false });
   await hideClosed({ [closedKey(closedEntry)]: closedEntry.timestamp || Date.now() }).catch(() => {}); // Chrome's own entry would stay
@@ -2969,7 +2969,7 @@ async function ungroup(entry) {
 }
 
 // ---- what can be done to tab groups (a tab's menu, the ticked tabs' More, a tile's menu, the palette)
-// The group the tab Tabazing was opened over is in, or null.
+// The group the tab Windowful tabs was opened over is in, or null.
 const sourceGroup = () => { const tab = sourceTab(); return tab && tab.groupId >= 0 ? state.groups.get(tab.groupId) || null : null; };
 // A group as a tile's entry has it ({ group, tabs }), for what takes one.
 const groupEntry = (group) => ({ kind: 'group', key: 'g' + group.id, group, tabs: state.tabs.filter((x) => x.groupId === group.id) });
@@ -3076,8 +3076,8 @@ async function ungroupTabs(tabs) {
   toast(translate('groupRemovedCount', { count: tabs.length }));
   await reload();
 }
-// "Move group to new window": the whole group, as a group (Undo puts its tabs back, in it). With the tab Tabazing is
-// drawn over among them, Tabazing goes along and closes.
+// "Move group to new window": the whole group, as a group (Undo puts its tabs back, in it). With the tab Windowful tabs is
+// drawn over among them, Windowful tabs goes along and closes.
 async function groupToWindow(entry) {
   const undo = undoRecord(entry.tabs);
   const includesOwnTab = CONTEXT.mode === 'overlay' && entry.tabs.some((x) => x.id === CONTEXT.sourceTab);
@@ -3146,9 +3146,9 @@ function openBigGroup(entry) {
 // What can be dragged: open tabs (a card, or the ticked cards), a group's tile, a page that isn't open (a recently
 // closed tab, a snoozed one, a starred page: its card), or a link from elsewhere (another window, another app).
 // Where it goes, and what that does:
-//   - a tab's card, By order: before or after it (tabs and groups move there; a page opens there, behind Tabazing);
+//   - a tab's card, By order: before or after it (tabs and groups move there; a page opens there, behind Windowful tabs);
 //   - a group's tile: into the group (tabs join it at its end; a page opens at its end);
-//   - the open tabs (anywhere on their list): a page opens there, at the end, behind Tabazing, which stays (in the
+//   - the open tabs (anywhere on their list): a page opens there, at the end, behind Windowful tabs, which stays (in the
 //     group view: in that group);
 //   - a window in the list on the left: tabs and groups move to it (Undo moves them back); a page opens in it;
 //   - Snoozed: the snooze choices open for the tabs (or the closed tab, the starred page);
@@ -3248,8 +3248,8 @@ function dragToOpen(card, entry) {
   card.addEventListener('dragstart', (event) => startDrag({ page: entry }, card, event, entry.item.url));
   card.addEventListener('dragend', endDrag);
 }
-// Open what was dropped (a page's card entry, or links), behind Tabazing, which stays: next to a tab (`near`, `after`),
-// at the end of a group, or at the end of a window (`windowId`, else the one Tabazing was opened from). A recently
+// Open what was dropped (a page's card entry, or links), behind Windowful tabs, which stays: next to a tab (`near`, `after`),
+// at the end of a group, or at the end of a window (`windowId`, else the one Windowful tabs was opened from). A recently
 // closed tab then leaves that list, a snoozed one its snooze.
 async function openDropped(what, { near = null, after = true, group = null, windowId = null } = {}) {
   const urls = Array.isArray(what) ? what : [what.item.url];
@@ -3280,7 +3280,7 @@ async function openDropped(what, { near = null, after = true, group = null, wind
   await reload();
 }
 // Tabs (or a group) dropped on a window in the list on the left: to the end of that window. Undo moves them back. The
-// tab Tabazing is drawn over, among them: it goes along, to that window, and Tabazing closes.
+// tab Windowful tabs is drawn over, among them: it goes along, to that window, and Windowful tabs closes.
 async function moveToWindow(what, windowId) {
   const tabs = what.group !== undefined ? state.tabs.filter((x) => x.groupId === what.group) : state.tabs.filter((x) => what.ids.includes(x.id));
   const moving = tabs.filter((x) => x.windowId !== windowId).sort((firstTab, secondTab) => firstTab.windowId - secondTab.windowId || firstTab.index - secondTab.index);
@@ -3371,7 +3371,7 @@ async function addToGroup(tabIds, group) {
 }
 
 // Unloading a tab makes Chrome swap it out for a moment, which would jolt the switcher. So a tab put to
-// sleep here is only marked (a moon on its card); it is unloaded as Tabazing closes. Clicking again unmarks.
+// sleep here is only marked (a moon on its card); it is unloaded as Windowful tabs closes. Clicking again unmarks.
 async function sleepTabs(tabs) {
   const sleepableTabs = tabs.filter((x) => !x.active && !x.discarded); // Chrome won't unload the tab you're looking at
   if (!sleepableTabs.length) return toast(translate('sleptNone'));
@@ -3467,13 +3467,13 @@ async function toggleMute(tab) {
   else redraw((entry) => entry.kind === 'tab' && entry.tab.id === tab.id, { keepKey: 't' + tab.id });
 }
 
-// Reload a tab (a sleeping one wakes up). The page Tabazing is drawn over (overlay) reloads with it gone.
+// Reload a tab (a sleeping one wakes up). The page Windowful tabs is drawn over (overlay) reloads with it gone.
 async function reloadTab(tab) {
   await chrome.tabs.reload(tab.id);
   if (CONTEXT.mode === 'overlay' && tab.id === CONTEXT.sourceTab) return finish('cancel');
   toast(translate('reloadingOne', { title: tab.title || siteOf(urlOf(tab)) }));
 }
-// Duplicate a tab: the copy opens right after it, in the background, so Tabazing stays open and shows it. In its group
+// Duplicate a tab: the copy opens right after it, in the background, so Windowful tabs stays open and shows it. In its group
 // too, as Chrome's own Duplicate does (Chrome leaves a tab opened after a group's last one outside it).
 async function duplicateTab(tab) {
   const copy = await chrome.tabs.create({ url: urlOf(tab), windowId: tab.windowId, index: tab.index + 1, active: false, pinned: !!tab.pinned, openerTabId: tab.id });
@@ -3592,7 +3592,7 @@ function pickMedia(mediaItem) {
 }
 async function goToMedia(mediaItem) {
   if (state.done) return;
-  try { await switchToTab(mediaItem.tab); } catch (error) { console.warn('[Tabazing] could not open the tab:', error && error.message); finish('cancel'); }
+  try { await switchToTab(mediaItem.tab); } catch (error) { console.warn('[Windowful tabs] could not open the tab:', error && error.message); finish('cancel'); }
 }
 
 // The chevron's list: like Settings, a card that takes the focus, keeps Tab inside, and closes with Esc,
@@ -3734,7 +3734,7 @@ async function unarchive(added, group, closedAt) {
   toast(translate('reopenedCount', { count: group.length }));
   await reload();
 }
-// Open an archived page: out of the archive, into a new tab in the window Tabazing was opened from.
+// Open an archived page: out of the archive, into a new tab in the window Windowful tabs was opened from.
 async function openArchived(item) {
   if (state.done) return;
   try {
@@ -3743,7 +3743,7 @@ async function openArchived(item) {
     await chrome.tabs.create({ url: item.url, windowId: CONTEXT.sourceWindow, active: true });
     finish('switch');
   } catch (error) {
-    console.warn('[Tabazing] could not open an archived tab:', error && error.message);
+    console.warn('[Windowful tabs] could not open an archived tab:', error && error.message);
     finish('cancel');
   }
 }
@@ -3797,7 +3797,7 @@ async function openArchive(selectedIndex = 0) {
 }
 // An archived page as a row: its preview (or its icon), its title, its site and when it was archived, and its button
 // that takes it out of the archive. A click (Enter) opens it, and takes it out; a middle-click (Ctrl+Enter) the same,
-// behind Tabazing, which stays.
+// behind Windowful tabs, which stays.
 function archiveCard(item, i) {
   const entry = { kind: 'archived', item, url: item.url, preview: state.archivePreviews[normalizeUrl(item.url)] || null };
   const title = item.title || hostOf(item.url) || translate('untitled');
@@ -3825,7 +3825,7 @@ function archiveCard(item, i) {
   onMiddleClick(row, () => archivedBehind(item, i).catch((error) => toast(translate('actionFailed'), error)));
   return row;
 }
-// Open an archived page in a new tab behind Tabazing, which stays (a middle-click, Ctrl+Enter): it leaves the archive,
+// Open an archived page in a new tab behind Windowful tabs, which stays (a middle-click, Ctrl+Enter): it leaves the archive,
 // as when it is opened. Undo puts it back there and closes that tab.
 async function archivedBehind(item, i) {
   const tab = await chrome.tabs.create({ url: item.url, windowId: CONTEXT.sourceWindow, active: false });
@@ -3883,7 +3883,7 @@ function archiveKey(event) {
   }
   if (key === 'Enter') {
     if (!keysAllowed()) return finish('cancel');
-    if (event.ctrlKey || event.metaKey) { if (!event.repeat) archivedBehind(state.archived[state.archiveSelected], state.archiveSelected).catch((error) => toast(translate('actionFailed'), error)); return; } // behind, Tabazing stays
+    if (event.ctrlKey || event.metaKey) { if (!event.repeat) archivedBehind(state.archived[state.archiveSelected], state.archiveSelected).catch((error) => toast(translate('actionFailed'), error)); return; } // behind, Windowful tabs stays
     return openArchived(state.archived[state.archiveSelected]);
   }
   if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(key)) return archiveSelect(state.archiveSelected + (key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : ahead(key))); // a list: one row at a time
@@ -3939,7 +3939,7 @@ function viewDialog(className, testid, labelledby, close) {
   return { back, panel };
 }
 
-// ---- Backup & Restore (in the menu): everything Tabazing keeps, downloaded as one zip (utils/backup.js), and back
+// ---- Backup & Restore (in the menu): everything Windowful tabs keeps, downloaded as one zip (utils/backup.js), and back
 // from the backup folder (or the zip). A restore only adds: what is here stays, nothing is made twice; the backup's
 // notes go on the same pages and bookmarks. A dialog like Settings; after a restore it says what it did, per kind.
 const backupOpen = () => !!document.querySelector('.backup-view');
@@ -3981,7 +3981,7 @@ function openBackup() {
   zip.type = 'file';
   zip.accept = '.zip,application/zip';
   zip.tabIndex = -1;
-  // The system's file dialog takes the focus: that is not the user leaving Tabazing (asking), until it closes.
+  // The system's file dialog takes the focus: that is not the user leaving Windowful tabs (asking), until it closes.
   const choose = (input) => { asking = true; input.value = ''; input.click(); };
   for (const input of [folder, zip]) {
     input.addEventListener('cancel', () => { asking = false; window.focus(); });
@@ -4058,7 +4058,7 @@ async function importBackup(input) {
     if (done.settings) { const preferences = await getPreferences(); state.preferences = preferences; await applySettings(preferences); render(); } // (all of them at once, as in Settings: the language, colours, Lite mode)
   } catch (error) {
     if (state.backup === backup) backup.report.replaceChildren(makeElement('p', 'popover-error', translate('backupError'), 'backup-error'));
-    console.warn('[Tabazing] restore failed:', error && error.message);
+    console.warn('[Windowful tabs] restore failed:', error && error.message);
   } finally { backup.busy = false; }
 }
 function backupKey(event) {
@@ -4073,7 +4073,7 @@ function backupKey(event) {
 
 // ---- the browsing history (in the menu, Ctrl+H): Chrome's history over the switcher, newest
 // first and by day, 50 pages at a time ("Show 50 more" at the bottom, or ↓ past the last one). A list of rows (or
-// cards: the bar's layout button), each with its preview when Tabazing has one, else its icon. A click (Enter) opens
+// cards: the bar's layout button), each with its preview when Windowful tabs has one, else its icon. A click (Enter) opens
 // a page (its tab, when one is open), a middle-click (Ctrl+Enter) opens it behind, Shift+click (Space) shows it big,
 // its trash (Del) removes it from Chrome's history (Undo puts it back, as a visit now). Tick boxes (Ctrl+click,
 // Ctrl+Space, Shift+click for a range, Ctrl+A) pick pages for the bar: open, copy, remove. ⋯ (a right-click, Shift+F10)
@@ -4087,7 +4087,7 @@ const RANGES = { all: 0, today: 'today', week: 7, month: 30 };
 const rangeStart = (range) => { const rangeValue = RANGES[range]; if (!rangeValue) return 0; if (rangeValue === 'today') { const date = new Date(); date.setHours(0, 0, 0, 0); return date.getTime(); } return Date.now() - rangeValue * DAY; };
 let historySequence = 0; // the rows' ids
 let historyPool = null; // { start, list } the newest visits a search looks through, read once per open (and range)
-// The newest `limit` pages Chrome has that Tabazing can open (chrome://… left out: a few more are asked for, so a page of
+// The newest `limit` pages Chrome has that Windowful tabs can open (chrome://… left out: a few more are asked for, so a page of
 // the list is still 50), since `start`, and whether it has more. `text`: only the pages it finds, newest first, matched
 // as the search box matches (typos forgiven) on their title, site, address and note (the note left on the page as a
 // tab: a closed tab keeps it). `capped`: the search looked through its 5000 visits and there are more.
@@ -4525,7 +4525,7 @@ async function unremoveHistory(pages) {
   toast(translate('historyRestoredCount', { count: pages.length }));
   if (historyOpen()) await refreshHistory();
 }
-// Open pages of the history behind Tabazing, which stays (the new tabs join the open ones).
+// Open pages of the history behind Windowful tabs, which stays (the new tabs join the open ones).
 async function historyBehind(item) {
   await reopenPage(item, { active: false });
   toast(translate('openedCount', { count: 1 }));
@@ -4638,7 +4638,7 @@ function historyKey(event) {
   }
   if (key === 'Enter') {
     if (!keysAllowed()) return finish('cancel');
-    if (ctrlPressed) return historyBehind(entry.item).catch((error) => toast(translate('actionFailed'), error)); // Ctrl+Enter: behind, Tabazing stays
+    if (ctrlPressed) return historyBehind(entry.item).catch((error) => toast(translate('actionFailed'), error)); // Ctrl+Enter: behind, Windowful tabs stays
     return openPage(entry.url);
   }
   if (key === ' ') return openBig(entry);
@@ -5277,7 +5277,7 @@ function webAddress(text) {
   try { return new URL(url).href; } catch { return ''; }
 }
 // Edit a bookmark (name, address, folder, note) or a folder (name, where it is); with no node, add one into
-// `parentId` (a new bookmark starts as the page Tabazing was opened over, and says where that page is bookmarked
+// `parentId` (a new bookmark starts as the page Windowful tabs was opened over, and says where that page is bookmarked
 // already). The note at the bottom has Undo.
 async function bookmarksViewEdit(node = null, { parentId = null, folder = false } = {}) {
   const bookmarksView = state.bookmarksView;
@@ -5448,7 +5448,7 @@ function bookmarksViewMenu(node, { anchor = null, at = null } = {}) {
   }
   menu(anchor, items, { back: bookmarksView.find, at });
 }
-// Open bookmarks: behind Tabazing, which stays (they join the open tabs), in a new window, or as a new tab group
+// Open bookmarks: behind Windowful tabs, which stays (they join the open tabs), in a new window, or as a new tab group
 // named after the folder. More than 15 at once asks first, and offers the other two ways.
 async function bookmarksViewOpenAll(marks, { where = 'here', name = '', asked = false } = {}) {
   marks = marks.filter((mark) => mark && openable(mark.url));
@@ -5477,8 +5477,8 @@ async function bookmarksViewOpenAll(marks, { where = 'here', name = '', asked = 
   toast(where === 'window' ? translate('bookmarksViewOpenedWindow', { count: marks.length }) : translate('openedCount', { count: marks.length }));
   await reload();
 }
-// Stars are Tabazing's own (on this computer); bookmarks are Chrome's (they sync). "Bookmark stars": every starred page
-// not bookmarked yet, into a "Tabazing stars" folder in Other bookmarks. Undo takes the folder out again.
+// Stars are Windowful tabs' own (on this computer); bookmarks are Chrome's (they sync). "Bookmark stars": every starred page
+// not bookmarked yet, into a "Windowful tabs stars" folder in Other bookmarks. Undo takes the folder out again.
 function bookmarksViewStarsToImport() {
   const bookmarksView = state.bookmarksView;
   const have = new Set([...bookmarksView.byId.values()].filter((node) => node.url).map((node) => normalizeUrl(node.url)));
@@ -5544,7 +5544,7 @@ function bookmarksViewKey(event) {
   if (key === 'Enter') {
     if (!row.n.url) return bookmarksViewToggle(row.n.id);
     if (!keysAllowed()) return finish('cancel');
-    if (ctrlOrMeta) return historyBehind(bookmarkEntry(row.n).item).catch((error) => toast(translate('actionFailed'), error)); // Ctrl+Enter: behind, Tabazing stays
+    if (ctrlOrMeta) return historyBehind(bookmarkEntry(row.n).item).catch((error) => toast(translate('actionFailed'), error)); // Ctrl+Enter: behind, Windowful tabs stays
     return openPage(row.n.url);
   }
   if (key === ' ' && ctrlOrMeta) return bookmarksViewPick(row.n.id);
@@ -5663,7 +5663,7 @@ function cardMenu(entry = state.entries[state.selected], { anchor = null, at = n
     const note = card.querySelector('.quick-button.note');
     const pages = closedItem.fields.map(([title, url]) => ({ title: title || '', url }));
     items.push({ icon: 'history', label: translate(isWindow ? 'closedReopenWindow' : 'closedReopen'), run: () => restoreClosed(closedItem) });
-    if (!isWindow) items.push({ icon: 'window', label: translate('closedNewWindow'), error: translate('actionFailed'), run: () => reopenInWindow(closedItem) }, { icon: 'tab', label: translate(closedItem.session ? 'closedBackgroundFresh' : 'closedBackground'), error: translate('actionFailed'), run: () => reopenBehind(closedItem) }); // (behind Tabazing it opens afresh: Chrome's restore, with the history, would show it)
+    if (!isWindow) items.push({ icon: 'window', label: translate('closedNewWindow'), error: translate('actionFailed'), run: () => reopenInWindow(closedItem) }, { icon: 'tab', label: translate(closedItem.session ? 'closedBackgroundFresh' : 'closedBackground'), error: translate('actionFailed'), run: () => reopenBehind(closedItem) }); // (behind Windowful tabs it opens afresh: Chrome's restore, with the history, would show it)
     items.push(null, { icon: 'link', label: translate(isWindow ? 'actionCopy' : 'copyLink'), error: translate('copyFailed'), run: () => copyLinks(pages, 'plain') });
     if (!isWindow) items.push(starItem());
     if (note) items.push({ icon: 'note', label: translate(noteOf(closedItem.url) ? 'noteEdit' : 'noteAdd'), run: () => notePopover(closedItem.url, note) });
@@ -5685,7 +5685,7 @@ function cardMenu(entry = state.entries[state.selected], { anchor = null, at = n
 const noteOf = (url) => ((url && state.notes[urlKey(url)]) || {}).n || '';
 function paintNote(button, text) {
   button.classList.toggle('on', !!text);
-  button.dataset.note = text; // shown by our own tooltip (noteTip), quicker than Chrome's and in Tabazing's style
+  button.dataset.note = text; // shown by our own tooltip (noteTip), quicker than Chrome's and in Windowful tabs' style
   button.title = ''; // no Chrome tooltip here, not even the card's
   button.setAttribute('aria-label', text ? translate('noteEdit') + ': ' + text : translate('noteAdd'));
 }
@@ -5747,7 +5747,7 @@ function hideTipSoon() {
 }
 // Click the note button: a small card with a text box opens below it. Closing it (click elsewhere,
 // Esc, or the button again) saves what is written; it is also saved while typing, because picking
-// a tab closes Tabazing straight away. An empty box removes the note.
+// a tab closes Windowful tabs straight away. An empty box removes the note.
 // `io`: whose note it is, for a bookmark's (kept by the bookmark: { get, set, label, hint }); else the page's (url).
 function notePopover(url, anchor, noteStore = null) {
   if (!noteStore && !canKeep(url)) { closePops(); return toast(translate('urlTooLong')); } // (what was written would be lost)
@@ -6016,17 +6016,17 @@ function fancySelect(select, { inPop = false } = {}) {
 }
 
 // ---------------------------------------------------------------- the command palette
-// Alt+R from any page (background.js: the 'open-palette' command), or inside Tabazing '>' as the
+// Alt+R from any page (background.js: the 'open-palette' command), or inside Windowful tabs '>' as the
 // first character in the search box, or Ctrl+K (⌘K). A panel at the top centre (html.palette-open: the rest is
 // dimmed and inert) with one box and one list, mixing a quick answer (utils/quick.js: sums, conversions,
-// colours, time zones, dates), actions (Chrome's and Tabazing's, matched like the search: searchScore on
+// colours, time zones, dates), actions (Chrome's and Windowful tabs', matched like the search: searchScore on
 // their titles and keywords, in this language and in English) and the very results the search dropdown shows
 // for the same text (dropdownRows / dropdownRowElement). ↑/↓ move, Enter runs, Shift+Enter runs and stays in the palette, Esc
-// goes back to the switcher (or closes Tabazing when the palette was opened straight from the shortcut).
+// goes back to the switcher (or closes Windowful tabs when the palette was opened straight from the shortcut).
 //
 // What an action does afterwards (`after`): 'close' gives the page back (it acts on the page or Chrome: reload,
 // zoom, media...), 'switcher' shows the switcher (its result, and the Undo of closing tabs, are there), 'stay'
-// keeps the palette (copying: the note says it worked). `ui`: it opens something of Tabazing's (Settings, the
+// keeps the palette (copying: the note says it worked). `ui`: it opens something of Windowful tabs' (Settings, the
 // archive...), so the palette goes first. A failure keeps the palette, with a note saying so.
 const PALETTE_SOURCES = {
   chrome: { icon: 'globe', label: 'paletteSourceChrome' },
@@ -6038,7 +6038,7 @@ const PALETTE_TYPED_MAX = 8; // actions shown while typing (the search results a
 const PALETTE_USEFUL = ['new-tab', 'new-window', 'incognito', 'reopen', 'dupes', 'settings']; // first with nothing typed
 // Chrome's own zoom steps (its menu's − and +).
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
-let sourceTabInformation = null; // the tab Tabazing was opened over, read when the palette opens before the tabs are
+let sourceTabInformation = null; // the tab Windowful tabs was opened over, read when the palette opens before the tabs are
 const sourceTab = () => state.tabs.find((x) => x.id === CONTEXT.sourceTab) || sourceTabInformation;
 const sourceEntry = (tab) => state.entries.find((entry) => entry.kind === 'tab' && entry.tab.id === tab.id) || { kind: 'tab', key: 't' + tab.id, tab };
 const tabName = (tab) => tab.title || siteOf(urlOf(tab)) || translate('untitled');
@@ -6049,7 +6049,7 @@ const otherTabs = () => state.tabs.filter((x) => x.windowId === CONTEXT.sourceWi
 const chromePage = (url) => () => openPage(url);
 // The browser's own pages, [Chrome's, Firefox's]. Firefox lets no extension open any of its own (about:preferences,
 // about:addons... are "illegal" addresses for one): its palette offers only what works there. The shortcuts have a
-// dialog of their own (openShortcutSettings), History and Bookmarks open Tabazing's views (paletteViewInstead).
+// dialog of their own (openShortcutSettings), History and Bookmarks open Windowful tabs' views (paletteViewInstead).
 const BROWSER_PAGES = {
   settings: ['chrome://settings', null],
   extension: ['chrome://extensions/?id=' + chrome.runtime.id, null],
@@ -6064,13 +6064,13 @@ const BROWSER_PAGES = {
 const browserPage = (name) => BROWSER_PAGES[name][IS_FIREFOX ? 1 : 0];
 // A palette action that opens one of them, its address as its second line; offered only where the browser lets it.
 const pageAction = (name, action) => ({ group: 'chrome', after: 'close', subtitle: () => browserPage(name), run: chromePage(browserPage(name)), when: () => !!browserPage(name), ...action });
-const paletteViewInstead = (name, open) => (browserPage(name) ? {} : { subtitle: () => 'Tabazing', run: open, after: 'switcher', opensView: true, when: () => true });
+const paletteViewInstead = (name, open) => (browserPage(name) ? {} : { subtitle: () => 'Windowful tabs', run: open, after: 'switcher', opensView: true, when: () => true });
 // Where the extension shortcuts are changed: Chrome's page; Firefox's dialog for them (about:addons, where it has none).
 function openShortcutSettings() {
   if (IS_FIREFOX && chrome.commands && typeof chrome.commands.openShortcutSettings === 'function') { chrome.commands.openShortcutSettings().catch(() => {}); return finish('switch'); }
   return openUrl(browserPage('shortcuts'));
 }
-const isFullscreen = () => CONTEXT.sourceState === 'fullscreen'; // the window Tabazing was opened from, as it opened
+const isFullscreen = () => CONTEXT.sourceState === 'fullscreen'; // the window Windowful tabs was opened from, as it opened
 
 // Every action. `title` and `kw` (words it is also found by) are messages; `when`: offered only then;
 // `sub`: a second line (which tab, which page). Each one calls the function its button or menu item calls.
@@ -6096,7 +6096,7 @@ const PALETTE_ACTIONS = [
   pageAction('bookmarks', { id: 'bookmarks', icon: 'bookmark', title: () => translate('paletteBookmarks'), keywords: () => translate('paletteKeywordsBookmarks'), ...paletteViewInstead('bookmarks', () => openBookmarks()) }),
   pageAction('clearData', { id: 'clear-data', icon: 'eraser', title: () => translate('paletteClearData'), keywords: () => translate('paletteKeywordsClearData') }),
   pageAction('passwords', { id: 'passwords', icon: 'key', title: () => translate('palettePasswords'), keywords: () => translate('paletteKeywordsPasswords') }),
-  // The tab Tabazing was opened over
+  // The tab Windowful tabs was opened over
   { id: 'reload', group: 'tab', icon: 'reload', after: 'close', tab: true, title: () => translate('reloadThis'), keywords: () => translate('paletteKeywordsReload'), error: () => translate('errorReload'), run: (tab) => reloadTab(tab) },
   { id: 'duplicate', group: 'tab', icon: 'duplicate', after: 'switcher', tab: true, title: () => translate('duplicateThis'), keywords: () => translate('paletteKeywordsDuplicate'), error: () => translate('errorDuplicate'), run: (tab) => duplicateTab(tab) },
   { id: 'pin', group: 'tab', icon: 'pin', after: 'switcher', tab: true, title: () => translate(sourceTab().pinned ? 'unpinThis' : 'pinThis'), keywords: () => translate('paletteKeywordsPin'), error: () => translate('errorPin'), run: (tab) => togglePin(tab) },
@@ -6113,7 +6113,7 @@ const PALETTE_ACTIONS = [
   { id: 'copy-link', group: 'tab', icon: 'link', after: 'stay', tab: true, title: () => translate('copyLink'), keywords: () => translate('paletteKeywordsCopyLink'), error: () => translate('copyFailed'), run: (tab) => copyLinks([tab], 'plain') },
   { id: 'copy-md', group: 'tab', icon: 'markdown', after: 'stay', tab: true, title: () => translate('paletteCopyMarkdown'), keywords: () => translate('paletteKeywordsCopyMarkdown'), error: () => translate('copyFailed'), run: (tab) => copyLinks([tab], 'markdown') },
   { id: 'bookmark', group: 'tab', icon: 'bookmark', opensView: true, tab: true, when: () => isWeb(sourceTab()), title: () => translate('paletteBookmarkThis'), keywords: () => translate('paletteKeywordsBookmark'), error: () => translate('paletteErrorBookmark'), run: (tab) => bookmarkDialog([pageOf(tab)]) },
-  // Tabazing
+  // Windowful tabs
   { id: 'dupes', group: 'tabazing', icon: 'duplicate', after: 'switcher', when: () => state.inGroup === null && duplicates().length > 0, title: () => translate('paletteDuplicates'), keywords: () => translate('paletteKeywordsDuplicates'), subtitle: () => translate('duplicatesButton', { count: duplicates().length }), error: () => translate('errorClose'), run: () => closeDuplicates() },
   { id: 'merge', group: 'tabazing', icon: 'merge', after: 'switcher', when: () => state.otherWindows.length > 0, title: () => translate('mergeAll'), keywords: () => translate('paletteKeywordsMerge'), subtitle: () => translate('mergeCount', { count: state.otherWindows.length }), error: () => translate('errorMerge'), run: () => mergeWindows(state.otherWindows) },
   { id: 'sleep-old', group: 'tabazing', icon: 'moon', after: 'switcher', when: () => staleTabs().length > 0, title: () => translate('paletteSleepOld'), keywords: () => translate('paletteKeywordsSleepOld'), subtitle: () => translate('tabs', { count: staleTabs().length }), error: () => translate('errorSleep'), run: () => sleepTabs(staleTabs()) },
@@ -6235,7 +6235,7 @@ function paletteQuickRow(result, on, id) {
   return row;
 }
 // ---- money and the weather: today's exchange rates and the weather now, which the background fetches (utils/lookups.js;
-// the only things Tabazing reads from the internet). Each is asked once per open (one that failed again on Enter), and
+// the only things Windowful tabs reads from the internet). Each is asked once per open (one that failed again on Enter), and
 // the palette is drawn again when the answer comes.
 const lookups = new Map(); // 'rates' | 'weather:<place>' -> { status: 'loading' | 'done' | 'failed', answer }
 const lookupKey = (asked) => (asked.kind === 'weather' ? 'weather:' + asked.place.toLowerCase() : 'rates');
@@ -6316,7 +6316,7 @@ function renderPalette() {
   });
   if (!palette.items.length) nodes.push(makeElement('p', 'palette-none', translate('paletteNothing'), 'palette-empty'));
   elements.paletteList.replaceChildren(...nodes);
-  const direct = palette.from === 'shortcut'; // Esc closes Tabazing (else it goes back to the switcher)
+  const direct = palette.from === 'shortcut'; // Esc closes Windowful tabs (else it goes back to the switcher)
   elements.paletteFoot.textContent = translate(direct ? 'paletteFootClose' : 'paletteFootBack');
   paletteHighlight();
 }
@@ -6340,7 +6340,7 @@ function paletteMove(delta) {
   paletteHighlight();
 }
 
-// Open it. `from`: 'shortcut' (Alt+R: Esc then closes Tabazing) or 'switcher' (Esc goes back to it);
+// Open it. `from`: 'shortcut' (Alt+R: Esc then closes Windowful tabs) or 'switcher' (Esc goes back to it);
 // `text`: what the box starts with; `saved`: the search box's text, put back on the way out.
 function openPalette({ from = 'switcher', text = '', saved = elements.search.value } = {}) {
   if (state.done) return;
@@ -6462,7 +6462,7 @@ async function zoomTab(tab, direction) {
   await chrome.tabs.setZoom(tab.id, next);
   toast(translate('paletteZoomed', { level: new Intl.NumberFormat(uiLang(), { style: 'percent' }).format(next) }));
 }
-// Full screen on or off for the window Tabazing was opened from.
+// Full screen on or off for the window Windowful tabs was opened from.
 async function toggleFullscreen() {
   const browserWindow = await chrome.windows.get(CONTEXT.sourceWindow);
   await chrome.windows.update(CONTEXT.sourceWindow, { state: browserWindow.state === 'fullscreen' ? 'normal' : 'fullscreen' });
@@ -6590,7 +6590,7 @@ function endTour() {
   closeDialog();
 }
 
-// ---- "How is Tabazing working for you?": two steps, at most twice (utils/review.js has the timing).
+// ---- "How is Windowful tabs working for you?": two steps, at most twice (utils/review.js has the timing).
 // Same rules for everyone, and every answer still offers the store review. The answer itself stays
 // on this computer; the buttons only open pages on the site, where people send what they choose.
 const openUrl = async (url) => { try { await chrome.tabs.create({ url, windowId: CONTEXT.sourceWindow, active: true }); } catch {} finish('switch'); };
@@ -6790,7 +6790,7 @@ async function bookmarkDialog(pages, { folder: newName = '' } = {}) {
 
 // ---- is capturing working? Say so when it isn't, and offer the fix.
 // Chrome lets users set an extension's "Site access" to "On click", which withholds the access
-// Tabazing needs to screenshot pages and to react to Alt+Q on them. Detect that, and say why a
+// Windowful tabs needs to screenshot pages and to react to Alt+Q on them. Detect that, and say why a
 // preview is missing when the screenshot itself failed.
 // `detail` (Chrome's own wording, for whoever wants it) goes in the tooltip, never on screen.
 function showAlert(text, label, action, detail = '') {
@@ -6900,7 +6900,7 @@ const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
   { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
-// Tabazing's commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
+// Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
 // fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command.
 const COMMANDS = [
   { name: 'open-switcher', label: 'settingsKeyPrevious', description: 'commandOpen', key: 'Q' },
@@ -7126,7 +7126,7 @@ function settingsPanes(preferences, anchor) {
   custom.value = preferences.accent.toLowerCase();
   custom.title = translate('settingsAccentCustom');
   custom.setAttribute('aria-label', translate('settingsAccentCustom'));
-  // Chrome's colour picker takes the focus for a moment: that is not the user leaving Tabazing.
+  // Chrome's colour picker takes the focus for a moment: that is not the user leaving Windowful tabs.
   custom.addEventListener('click', () => { asking = true; });
   custom.addEventListener('input', () => pickAccent(custom.value, false)); // try it live...
   custom.addEventListener('change', () => { asking = false; pickAccent(custom.value); window.focus(); }); // ...keep it when chosen
@@ -7148,7 +7148,7 @@ function settingsPanes(preferences, anchor) {
     applyLines();
     relayout();
   });
-  // Shortcuts: Chrome's (filled in by settingsCommands), then the keys inside Tabazing, as the ⓘ card has them.
+  // Shortcuts: Chrome's (filled in by settingsCommands), then the keys inside Windowful tabs, as the ⓘ card has them.
   const chromeH = makeElement('h3', '', translate('settingsKeysChrome'), 'settings-keys-chrome-title');
   chromeH.id = 'settings-keys-chrome';
   const chromeHead = makeElement('div', 'settings-section-head', null, 'settings-keys-chrome-header');
@@ -7508,11 +7508,11 @@ function onKeyDown(event) {
     case 'Escape':
       event.preventDefault();
       event.stopPropagation();
-      if (event.repeat) return; // one layer per press: a held Esc doesn't go on to close Tabazing
+      if (event.repeat) return; // one layer per press: a held Esc doesn't go on to close Windowful tabs
       if (elements.search.value) { elements.search.value = ''; state.query = ''; refresh(); }
       else if (state.duplicatesView) duplicatesView(false);
       else if (state.picked.size) clearPicks();
-      else if (state.inGroup !== null) leaveGroup(); // the group view, back to all the tabs (Esc again closes Tabazing)
+      else if (state.inGroup !== null) leaveGroup(); // the group view, back to all the tabs (Esc again closes Windowful tabs)
       else finish('cancel');
       return;
     case 'Enter':
@@ -7632,7 +7632,7 @@ function pointerAllowed() {
 let readyAt = 0;
 function stuckFallback() {
   if (!readyAt || everVisible || state.done || document.hidden || performance.now() - readyAt < LIMITS.OVERLAY_VISIBLE_MILLISECONDS) return;
-  console.warn('[Tabazing] the overlay is not visible to Chrome on this page: using the popup window');
+  console.warn('[Windowful tabs] the overlay is not visible to Chrome on this page: using the popup window');
   state.done = true;
   chrome.runtime.sendMessage({ type: MESSAGE.FALLBACK }).catch(() => {});
 }
@@ -7703,7 +7703,7 @@ function listen() {
   on(byId('history-button'), () => openHistory().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
   on(elements.keysButton, () => openShortcuts());
-  on(byId('github-button'), () => openUrl(REPO_URL)); // a new tab, beside the page Tabazing was opened from
+  on(byId('github-button'), () => openUrl(REPO_URL)); // a new tab, beside the page Windowful tabs was opened from
   on(elements.duplicatesButton, closeDuplicates);
   on(elements.mergeButton, () => mergeWindows(state.otherWindows));
   on(elements.closedMore, () => { state.closedMore = !state.closedMore; refresh(); });
@@ -7719,7 +7719,7 @@ function listen() {
   on(elements.playerToggle, () => playerCommand('toggle'));
   on(elements.playerNext, () => playerCommand('nexttrack'));
   on(elements.playerMore, openMediaList);
-  // A click on empty space never closes Tabazing (Esc does): it is too easy to hit between the cards and the
+  // A click on empty space never closes Windowful tabs (Esc does): it is too easy to hit between the cards and the
   // header's controls. Only the palette leaves on a click beside it, as a dialog does: with it up everything
   // else is inert (or, opened with Alt+R, not shown at all).
   elements.app.addEventListener('click', (event) => {
@@ -7747,7 +7747,7 @@ function listen() {
   elements.scroller.addEventListener('click', (event) => { if (event.detail > 1 && event.target instanceof Element && event.target.closest('.card')) { event.stopPropagation(); event.preventDefault(); } }, true);
   setupDropZones();
   document.addEventListener('dragend', endDrag); // (its card may be gone by then: a drop redraws the cards)
-  document.addEventListener('drop', (event) => { if (!event.defaultPrevented) { event.preventDefault(); endDrag(); } }); // (a link dropped anywhere else isn't opened as a page in Tabazing's frame)
+  document.addEventListener('drop', (event) => { if (!event.defaultPrevented) { event.preventDefault(); endDrag(); } }); // (a link dropped anywhere else isn't opened as a page in Windowful tabs' frame)
   for (const type of ['dragenter', 'dragover']) document.addEventListener(type, (event) => { const draggedItem = dragged(event); if (draggedItem && draggedItem.link) event.preventDefault(); });
   // Holding Alt after Alt+Q / Alt+W, the wheel steps through the tabs: down to the next card (like W), up to the one before (like Q); letting
   // go of Alt still switches. A mouse wheel moves one tab per notch; a touchpad's small scrolls add up.
@@ -7785,7 +7785,7 @@ function listen() {
   // (A prepared frame doesn't follow what changes meanwhile: its launch reads everything again.)
   chrome.tabs.onRemoved.addListener((id) => { if (!state.done && launched) forgetTab(id); });
   // Groups made, renamed, recoloured, collapsed or gone, and tabs moved into or out of one, in Chrome while
-  // Tabazing is open: read again (once for a burst).
+  // Windowful tabs is open: read again (once for a burst).
   let groupsTimer = 0;
   const groupsChanged = () => { if (!launched) return; clearTimeout(groupsTimer); groupsTimer = setTimeout(() => { if (!state.done) reload(); }, 150); };
   if (chrome.tabGroups) for (const eventName of ['onCreated', 'onUpdated', 'onRemoved']) if (chrome.tabGroups[eventName]) chrome.tabGroups[eventName].addListener(groupsChanged);
@@ -7991,7 +7991,7 @@ async function prepareAgain(preferences) {
   } catch { /* what was drawn stays */ } finally { preparingAgain = false; }
 }
 
-// Opened from a tab outside the group Tabazing was inside of (you went elsewhere, in Chrome itself or by picking
+// Opened from a tab outside the group Windowful tabs was inside of (you went elsewhere, in Chrome itself or by picking
 // a tab outside it here): the group is left, and every way of opening shows all the cards.
 function leaveGroupIfElsewhere() {
   if (state.inGroup !== null && !state.tabs.some((x) => x.id === CONTEXT.sourceTab && x.groupId === state.inGroup)) {

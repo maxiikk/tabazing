@@ -1,5 +1,5 @@
 // Drag and drop in real Chrome (jsdom only sends the events by hand): a recently closed tab dragged with the mouse
-// onto the open tabs opens in the background, Tabazing stays open over the page it was opened on, and the tab
+// onto the open tabs opens in the background, Windowful tabs stays open over the page it was opened on, and the tab
 // leaves Recently closed; dragged onto a group's tile, it opens at that group's end.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
@@ -35,7 +35,7 @@ const card = (frame, kind, title) => frame.evaluateHandle((kind, title) => [...d
   .find((element) => element.querySelector('[data-testid="card-title"]')?.textContent === title), kind, title);
 
 describe('drag and drop in Chrome', () => {
-  it('a recently closed tab dragged onto the open tabs opens in the background; Tabazing stays', async () => {
+  it('a recently closed tab dragged onto the open tabs opens in the background; Windowful tabs stays', async () => {
     await closeOne('Gone');
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 900 });
@@ -54,8 +54,8 @@ describe('drag and drop in Chrome', () => {
     const made = tabs.find((x) => x.url === `${server.main}/p/Gone`);
     expect(made).toBeTruthy();
     expect(made.active).toBe(false);
-    expect(tabs.find((x) => x.url === `${server.main}/p/Home`).active).toBe(true); // still on the page Tabazing is over
-    expect(frameOf(page)).toBeTruthy(); // and Tabazing is still open there
+    expect(tabs.find((x) => x.url === `${server.main}/p/Home`).active).toBe(true); // still on the page Windowful tabs is over
+    expect(frameOf(page)).toBeTruthy(); // and Windowful tabs is still open there
     expect(await frame.evaluate(() => [...document.querySelectorAll('[data-testid="card-closed"]')].map((element) => element.querySelector('[data-testid="card-title"]')?.textContent))).not.toContain('Gone');
     expect(await frame.evaluate(() => [...document.querySelectorAll('.drop-ok, .drop-zone, .dragging')].length)).toBe(0);
     await page.close();

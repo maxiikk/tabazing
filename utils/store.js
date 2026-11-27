@@ -659,7 +659,7 @@ export function mergeBookmarkNotes(changes) {
 
 // ---------- stars (storage.local) ----------
 // Pages the user starred, keyed by normalized URL (tab ids don't survive a restart).
-// Not bookmarks: they live only in Tabazing, on this computer.
+// Not bookmarks: they live only in Windowful tabs, on this computer.
 const isStar = (value) => !!value && typeof value === 'object' && typeof value.u === 'string' && value.u.length <= LIMITS.MAX_URL_KEY && isTime(value.t);
 // ---------- site icons (Firefox: storage.local) ----------
 // Firefox gives extensions no favicon service (Chrome's /_favicon/), and the switcher's pages show only their own and
@@ -873,7 +873,7 @@ export async function takeResume() {
 }
 
 // ---------- capture diagnostics (storage.session) ----------
-// The last thing that happened when Tabazing tried to take a preview, so the switcher can say
+// The last thing that happened when Windowful tabs tried to take a preview, so the switcher can say
 // why one is missing ("Chrome blocked the screenshot: ..."). Memory only; never contains page content.
 export async function noteCapture(stage, message = '', url = '') {
   let host = '';

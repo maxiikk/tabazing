@@ -1,4 +1,4 @@
-// Tabazing background service worker (ES module).
+// Windowful tabs background service worker (ES module).
 // Responsibilities:
 //   1. Track tab usage order (MRU) and screenshots  -> utils/store.js, utils/capture.js
 //   2. Open the switcher when the shortcut is pressed -> openSwitcher()
@@ -47,12 +47,12 @@ const SWITCHER_URL = chrome.runtime.getURL(SWITCHER_PAGE);
 // postMessage target so the launch token can only ever reach our own frame.
 const EXTENSION_REAL_ORIGIN = EXTENSION_ORIGIN;
 const INJECTABLE = /^(https?|file):/;
-// Tabazing's own pages (the switcher's window, the sweep window) aren't tabs the user works in.
+// Windowful tabs' own pages (the switcher's window, the sweep window) aren't tabs the user works in.
 const ownPage = (url) => isOwnUrl(url);
 
 // First worker start of a browser session: remember when it began (see maybeCleanup in store.js).
 ensureBoot().catch(() => {});
-// Tabazing is a local, unlisted copy: no uninstall page is opened on removal.
+// Windowful tabs is a local, unlisted copy: no uninstall page is opened on removal.
 
 // What opening the switcher needs, kept in memory and read again whenever it changes: it asks the browser for nothing
 // this worker already knows (every question is a round trip, and on a busy computer each one is a wait). The
@@ -189,9 +189,9 @@ if (chrome.tabGroups) chrome.tabGroups.onUpdated.addListener((group) => {
 // Chrome never tells extensions about Ctrl+Tab / Ctrl+PgDn. What it looks like from here: several
 // switches in a row, each to the tab right next to the previous one, each within a moment. When
 // that happens a second time in a day, a small note says Alt+Q shows every tab at once. Rare by
-// design: once a day at most, three times ever, never soon after using Tabazing, never again once
+// design: once a day at most, three times ever, never soon after using Windowful tabs, never again once
 // the habit is there (NUDGE in constants.js), and "Don't show again" ends it.
-let quietAt = 0;   // a tab was just opened or closed, or Tabazing just switched: the next activation isn't the user cycling
+let quietAt = 0;   // a tab was just opened or closed, or Windowful tabs just switched: the next activation isn't the user cycling
 const steps = new Map(); // windowId -> { index, t, n }
 async function watchCycling(tab) {
   const now = Date.now();
@@ -311,7 +311,7 @@ async function checkShortcut() {
   try {
     const commands = await chrome.commands.getAll();
     const main = commands.find((command) => command.name === 'open-switcher');
-    if (!main || !main.shortcut) console.warn('[Tabazing] The Alt+Q shortcut is not assigned. Set it at chrome://extensions/shortcuts (the in-page Alt+Q fallback still works on web pages).');
+    if (!main || !main.shortcut) console.warn('[Windowful tabs] The Alt+Q shortcut is not assigned. Set it at chrome://extensions/shortcuts (the in-page Alt+Q fallback still works on web pages).');
   } catch {}
 }
 
@@ -340,7 +340,7 @@ async function setup({ fresh = false } = {}) {
 chrome.runtime.onStartup.addListener(async () => {
   await markBoot().catch(() => {}); // start of a browser session: tab ids and the "slept" list are new
   await setup();
-  // Settings → "Open Tabazing when Chrome starts": once Chrome has put the tabs back, show them all.
+  // Settings → "Open Windowful tabs when Chrome starts": once Chrome has put the tabs back, show them all.
   const preferences = await getPreferences().catch(() => ({ startup: false }));
   if (preferences.startup) setTimeout(() => trigger(1, null, 'startup'), LIMITS.STARTUP_OPEN_MILLISECONDS);
 });
@@ -426,7 +426,7 @@ function trigger(direction, tab, via = 'key', hold = false, palette = false) {
   // this also rate-limits a misbehaving sender. A last press "in the future" (the clock was set back) is long ago.
   if (within(Date.now() - lastTrigger, 120)) return;
   lastTrigger = Date.now();
-  openSwitcher(direction, tab, via, hold, palette).catch((error) => console.warn('[Tabazing] could not open the switcher:', error && error.message));
+  openSwitcher(direction, tab, via, hold, palette).catch((error) => console.warn('[Windowful tabs] could not open the switcher:', error && error.message));
 }
 
 // Opening is one straight run when the worker is warm: nothing is awaited between the key and the calls that show
@@ -552,7 +552,7 @@ let openedIn = null; // { id, state }
 
 // The page's screenshot, taken as Alt goes down: every shortcut starts with it, and the page hears it before the
 // letter, so by the time Alt+Q / W / E / R reaches here the screenshot is (nearly) taken, and opening hardly waits
-// for it. Not while Tabazing is opening or over the page (it would picture it), nor when the last one is fresh, nor
+// for it. Not while Windowful tabs is opening or over the page (it would picture it), nor when the last one is fresh, nor
 // on a computer too busy to take one quickly (opening would not wait for it: grabAffordable).
 const grabs = new Map(); // windowId -> { tabId, at, late, settled, shot, done } of the screenshot taken or being taken in that window
 // The one of `tabId`: still under way for less than GRAB_STALE_MILLISECONDS (a longer one is given up on), or taken
@@ -565,7 +565,7 @@ const currentGrab = (windowId, tabId) => {
 function startGrab(tab, windowRead) {
   const grab = { tabId: tab.id, at: Date.now(), late: false, settled: false, shot: null };
   const taking = grabForOpen(tab, windowRead);
-  if (!taking) grab.settled = true; // none to take (the rate limit, one of Tabazing's own pages): nothing to wait for
+  if (!taking) grab.settled = true; // none to take (the rate limit, one of Windowful tabs' own pages): nothing to wait for
   grab.done = Promise.resolve(taking).catch(() => null).then((shot) => { grab.shot = shot; grab.settled = true; });
   grabs.set(tab.windowId, grab);
   // Shrinking and saving it holds this worker up, and a shortcut waits behind it: so not while one may be coming.
@@ -748,7 +748,7 @@ function disarmWatchdog() {
 
 // The popup covers the window it was opened from, as the overlay would: same bounds, or maximized
 // when that one is maximized or fullscreen (Chrome takes no bounds together with a state). A small source
-// window (a narrow, snapped or app window) would give a cramped Tabazing, barely wider than the command
+// window (a narrow, snapped or app window) would give a cramped Windowful tabs, barely wider than the command
 // palette: the popup is then at least POPUP_MIN_WIDTH x POPUP_MIN_HEIGHT, centred on that window.
 const POPUP_MIN_WIDTH = 1000, POPUP_MIN_HEIGHT = 680;
 async function openPopupWindow(windowRead, token) {
@@ -882,7 +882,7 @@ async function captureOne(tabId, reopenTab) {
   await reopenOver(reopenTab);
   return { ok: sweptCount > 0 };
 }
-// Open the switcher again over a tab (after Tabazing had to step aside to take screenshots).
+// Open the switcher again over a tab (after Windowful tabs had to step aside to take screenshots).
 async function reopenOver(tabId) {
   if (tabId === null) return;
   try {
@@ -974,7 +974,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (fromContentScript(sender)) grabOnAlt(sender.tab).catch(() => {});
       return;
     case MESSAGE.LOOKUP: {
-      // The command palette asks for today's exchange rates or the weather (the only things Tabazing fetches).
+      // The command palette asks for today's exchange rates or the weather (the only things Windowful tabs fetches).
       if (!fromSwitcher(sender)) return;
       const lookup = message.what === 'rates' ? exchangeRates()
         : message.what === 'weather' && typeof message.place === 'string' && message.place.length <= 80
@@ -1004,7 +1004,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         if (!jobs.length) return;
         setTimeout(() => runSweep({ only })
           .then(() => reopenOver(Number.isInteger(message.reopen) ? message.reopen : null))
-          .catch((error) => console.warn('[Tabazing] preview sweep failed:', error && error.message)), 150);
+          .catch((error) => console.warn('[Windowful tabs] preview sweep failed:', error && error.message)), 150);
       }, () => respond({ n: 0 }));
       return true;
     }
@@ -1069,13 +1069,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       clearOverlayTab();
       // The switcher of the last launch (or of a worker before this one) has closed: none is open now.
       if (lastLaunch === null || message.launch === lastLaunch) switcherMayBeOpen = false;
-      quietAt = Date.now(); // the switch Tabazing just made isn't the user cycling with Ctrl+Tab
+      quietAt = Date.now(); // the switch Windowful tabs just made isn't the user cycling with Ctrl+Tab
       if (message.reason === 'cancel' && Number.isInteger(message.window)) {
         const state = openedIn && openedIn.id === message.window ? openedIn.state : WINDOW_STATES.includes(message.state) ? message.state : 'normal';
         restoreWindow(message.window, state);
         setTimeout(() => restoreWindow(message.window, state), 250); // after the OS acts on Alt+Esc
       } else if (!CLOSE_REASONS.includes(message.reason)) {
-        console.warn('[Tabazing] unexpected close reason');
+        console.warn('[Windowful tabs] unexpected close reason');
       }
       return;
   }

@@ -1,4 +1,4 @@
-// Tabazing in real Firefox, as in Chrome: over a page (the overlay, whose frame Firefox gives only a content script's
+// Windowful tabs in real Firefox, as in Chrome: over a page (the overlay, whose frame Firefox gives only a content script's
 // APIs: utils/api-bridge.js), Alt+E / Alt+Q / Alt+W, clicks (the overlay's host vouches that it is visible), search,
 // closing and Undo, the command palette, and its own window on pages no extension may enter.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -43,7 +43,7 @@ const cardTitles = (frame) => frame.evaluate(() => [...document.querySelectorAll
 const selectedTitle = (frame) => frame.evaluate(() => document.querySelector('[data-testid="scroller"] [aria-selected="true"] [data-testid="card-title"]')?.textContent);
 const overlayShown = (page) => page.evaluate(() => document.querySelector('[data-testid="overlay-frame"]')?.style.visibility === 'visible');
 
-describe('Tabazing in Firefox', () => {
+describe('Windowful tabs in Firefox', () => {
   it('Alt+E opens it over the page: every tab a card, the current one selected; Esc closes it', async () => {
     const { page, frame } = await openOver();
     expect(frame).not.toBe(null);
@@ -108,7 +108,7 @@ describe('Tabazing in Firefox', () => {
     await sleep(800);
     const titlesAfter = await extension.run(() => chrome.tabs.query({}).then((tabs) => tabs.map((tab) => tab.title)));
     expect(titlesAfter).not.toContain(closing);
-    expect(await overlayShown(page)).toBe(true); // (Tabazing stays)
+    expect(await overlayShown(page)).toBe(true); // (Windowful tabs stays)
     await page.keyboard.down('Control'); await page.keyboard.press('KeyZ'); await page.keyboard.up('Control');
     await sleep(1500);
     expect(await extension.run(() => chrome.tabs.query({}).then((tabs) => tabs.map((tab) => tab.title)))).toContain(closing);

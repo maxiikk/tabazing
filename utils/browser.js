@@ -1,4 +1,4 @@
-// Which browser Tabazing runs in, and what differs between Chrome and Firefox where the code has to know. The same
+// Which browser Windowful tabs runs in, and what differs between Chrome and Firefox where the code has to know. The same
 // code runs in both (Firefox gets its own manifest: scripts/firefox.js); this module imports nothing, so every page,
 // the background and the tests can use it.
 

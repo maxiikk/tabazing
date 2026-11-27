@@ -483,7 +483,7 @@ describe('the search, as a person uses it', () => {
     expect(quiet.dropdownShown()).toBe(true);
   });
 
-  it('a held Esc clears the search and stops there (Tabazing stays)', async () => {
+  it('a held Esc clears the search and stops there (Windowful tabs stays)', async () => {
     const quiet = await quietBoot({ tabs: [tab('Alpha', 'https://alpha.example/'), tab('Bravo', 'https://bravo.example/')] });
     typeInSearch('bra'); await nextFrame();
     key('Escape');

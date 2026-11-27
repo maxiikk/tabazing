@@ -225,7 +225,7 @@ describe('editing and adding', () => {
     expect(chrome.bookmarks.update).not.toHaveBeenCalled();
   });
 
-  it('Add bookmark starts as the page Tabazing was opened over, says where it is bookmarked already; Undo takes it out', async () => {
+  it('Add bookmark starts as the page Windowful tabs was opened over, says where it is bookmarked already; Undo takes it out', async () => {
     const fixture = seed();
     chrome._addBookmark({ parentId: '2', title: 'A again', url: 'https://a.example/' });
     const switcher = await boot({ tabs: defaultTabs });
@@ -390,7 +390,7 @@ describe('moving and sorting', () => {
 });
 
 describe('opening many', () => {
-  it('a folder\'s Open all: behind Tabazing, in a new window, or as a tab group named after it', async () => {
+  it('a folder\'s Open all: behind Windowful tabs, in a new window, or as a tab group named after it', async () => {
     const fixture = seed();
     const switcher = await boot({ tabs: defaultTabs });
     await open(switcher);
@@ -439,7 +439,7 @@ describe('Duplicates and stars', () => {
     expect(switcher.bookmarksOpen()).toBe(true);
   });
 
-  it('starred pages not bookmarked yet go into a "Tabazing stars" folder; Undo takes it out', async () => {
+  it('starred pages not bookmarked yet go into a "Windowful tabs stars" folder; Undo takes it out', async () => {
     seed();
     await chrome.storage.local.set({ stars: {
       'https://starred.example/': { u: 'https://starred.example/', ti: 'Starred one', t: Date.now() },

@@ -1,4 +1,4 @@
-/* Tabazing, in the manner of today's Material UI (as MUI's own site and templates draw it): quiet neutral surfaces
+/* Windowful tabs, in the manner of today's Material UI (as MUI's own site and templates draw it): quiet neutral surfaces
    with thin borders and soft, diffuse shadows, gently rounded shapes, the accent (Settings -> Accent colour: --accent,
    utils/accent.js) for what is primary or selected, a translucent accent halo for focus, and menus that drop down
    from what opened them (switcher.js menu: switcher.css .menu / .up). */

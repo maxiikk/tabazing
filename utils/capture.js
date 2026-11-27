@@ -51,7 +51,7 @@ export async function captureWindow(windowId, { force = false } = {}) {
   }
   if (!tab || !tab.url || isOwnUrl(tab.url)) return noteCapture('skip', 'no page to capture');
   if (browserWindow.type !== 'normal' || browserWindow.state === 'minimized' || browserWindow.incognito) return noteCapture('skip', 'window is minimized or not a normal window');
-  if (await isOverlayTab(tab.id)) return noteCapture('skip', 'Tabazing was open over this tab');
+  if (await isOverlayTab(tab.id)) return noteCapture('skip', 'Windowful tabs was open over this tab');
   return captureTab(windowId, tab);
 }
 
@@ -64,7 +64,7 @@ export async function captureTab(windowId, tab) {
 
 // Opening the switcher (or Alt going down, which starts every shortcut): grab the screenshot of `tab` (the one its
 // window shows) before anything covers the page. The browser is asked at once: nothing is read or awaited first (the
-// caller knows whether Lite mode is on). Null when there is none to take, so nothing to wait for (one of Tabazing's
+// caller knows whether Lite mode is on). Null when there is none to take, so nothing to wait for (one of Windowful tabs'
 // own pages, or the rate limit says not now); else a promise of { tab, dataUrl }, or of null when the browser refused,
 // the tab changed meanwhile, or the window turns out not to be an ordinary one (`windowRead`: the caller's
 // chrome.windows.get, under way). Storing it (storeShot) is slower and can follow.

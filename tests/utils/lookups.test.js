@@ -1,4 +1,4 @@
-// utils/lookups.js: the only things Tabazing fetches. Exchange rates from open.er-api.com (kept, read again after six
+// utils/lookups.js: the only things Windowful tabs fetches. Exchange rates from open.er-api.com (kept, read again after six
 // hours, the last ones when they can't be read now) and the weather from Open-Meteo (the place found, then the weather
 // now there). fetch is a stand-in here: what is asked of it, and what it answers.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

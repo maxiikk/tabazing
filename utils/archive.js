@@ -1,6 +1,6 @@
 // The tab archive: a "Tabs Archive" folder in Chrome's "Other bookmarks". Archiving a tab bookmarks it
 // there and closes it; opening it from the archive removes the bookmark again. Being plain bookmarks,
-// archived tabs sync with Chrome and survive removing Tabazing.
+// archived tabs sync with Chrome and survive removing Windowful tabs.
 
 import { BOOKMARKS_ROOT, topFolder } from './browser.js';
 

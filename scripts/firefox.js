@@ -1,5 +1,5 @@
 // Builds the Firefox copy of the extension (`npm run firefox`): dist/firefox/, the folder to load in Firefox
-// (about:debugging → This Firefox → Load Temporary Add-on → its manifest.json), and dist/tabazing-firefox-<version>.zip,
+// (about:debugging → This Firefox → Load Temporary Add-on → its manifest.json), and dist/windowful-tabs-firefox-<version>.zip,
 // the file to upload to addons.mozilla.org. The code is the same as Chrome's; only the manifest differs:
 //   - the background runs as a script (Firefox has no extension service workers);
 //   - Firefox's own settings: the add-on's id, the oldest Firefox it runs in, what it collects (nothing);
@@ -38,7 +38,7 @@ export function build() {
   for (const part of PARTS) cpSync(join(ROOT, part), join(OUT, part), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
   writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(firefoxManifest(manifest), null, 2) + '\n');
-  const zipPath = join(ROOT, 'dist', `tabazing-firefox-${manifest.version}.zip`);
+  const zipPath = join(ROOT, 'dist', `windowful-tabs-firefox-${manifest.version}.zip`);
   const files = filesUnder(OUT).map((path) => ({ name: relative(OUT, path).split(sep).join('/'), data: readFileSync(path) }));
   writeFileSync(zipPath, zipFiles(files));
   return zipPath;

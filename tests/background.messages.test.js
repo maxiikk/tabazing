@@ -154,7 +154,7 @@ describe('CLOSED', () => {
   it('warns about a reason it does not know', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     send({ type: MESSAGE.CLOSED, reason: 'weird' }, fromSwitcherPage());
-    expect(warn).toHaveBeenCalledWith('[Tabazing] unexpected close reason');
+    expect(warn).toHaveBeenCalledWith('[Windowful tabs] unexpected close reason');
     warn.mockClear();
     for (const reason of ['switch', 'restore', 'blur']) send({ type: MESSAGE.CLOSED, reason }, fromSwitcherPage());
     expect(warn).not.toHaveBeenCalled();

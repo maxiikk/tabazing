@@ -59,7 +59,7 @@ describe('a recently closed card', () => {
     expect(switcher.state.closed.map((item) => item.title)).toEqual(['Gone']);
   });
 
-  it('Reopen in a new window: a window of its own, and Tabazing closes', async () => {
+  it('Reopen in a new window: a window of its own, and Windowful tabs closes', async () => {
     const switcher = await boot(withClosed());
     openMenu(switcher);
     menuItem(translate('closedNewWindow')).click();
@@ -68,7 +68,7 @@ describe('a recently closed card', () => {
     expect(closedMessage().reason).toBe('restore');
   });
 
-  it('Reopen in the background: a tab behind Tabazing, which stays; the entry leaves the list', async () => {
+  it('Reopen in the background: a tab behind Windowful tabs, which stays; the entry leaves the list', async () => {
     const switcher = await boot(withClosed());
     openMenu(switcher);
     menuItem(translate('closedBackgroundFresh')).click(); // (one Chrome remembers: a fresh tab, without its history)

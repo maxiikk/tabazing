@@ -5,121 +5,121 @@ export default {
   "ar": {
     "dismiss": "تجاهل",
     "flyoutBody": "اضغط {key} واستمر في الضغط على Alt لرؤية علامات التبويب؛ اتركه للتبديل.",
-    "flyoutSubtitle": "أو انقر على رمز Tabazing في شريط الأدوات.",
-    "flyoutTitle": "Tabazing جاهز",
+    "flyoutSubtitle": "أو انقر على رمز Windowful tabs في شريط الأدوات.",
+    "flyoutTitle": "Windowful tabs جاهز",
     "nudgeBody": "اضغط {key} واستمر في الضغط على Alt: كل علامات التبويب مع معايناتها. اترك Alt للتبديل.",
     "nudgeNever": "عدم الإظهار مجددًا",
     "nudgeOk": "فهمت",
     "nudgeTitle": "تبحث عن علامة تبويب؟",
     "nudgeTry": "جرّبه",
-    "overlayLabel": "مبدل علامات التبويب Tabazing"
+    "overlayLabel": "مبدل علامات التبويب Windowful tabs"
   },
   "de": {
     "dismiss": "Schließen",
     "flyoutBody": "Drücke {key} und halte Alt gedrückt, um deine Tabs zu sehen; lass los zum Wechseln.",
-    "flyoutSubtitle": "Oder klicke auf das Tabazing-Symbol in der Symbolleiste.",
-    "flyoutTitle": "Tabazing ist bereit",
+    "flyoutSubtitle": "Oder klicke auf das Windowful-tabs-Symbol in der Symbolleiste.",
+    "flyoutTitle": "Windowful tabs ist bereit",
     "nudgeBody": "Drücke {key} und halte Alt gedrückt: alle deine Tabs, mit Vorschau. Lass Alt los zum Wechseln.",
     "nudgeNever": "Nicht mehr anzeigen",
     "nudgeOk": "Verstanden",
     "nudgeTitle": "Suchst du einen Tab?",
     "nudgeTry": "Ausprobieren",
-    "overlayLabel": "Tabazing Tab-Wechsler"
+    "overlayLabel": "Windowful tabs Tab-Wechsler"
   },
   "el": {
     "dismiss": "Παράβλεψη",
     "flyoutBody": "Πατήστε {key} κρατώντας πατημένο το Alt για να δείτε τις καρτέλες σας· αφήστε το για εναλλαγή.",
-    "flyoutSubtitle": "Ή κάντε κλικ στο εικονίδιο του Tabazing στη γραμμή εργαλείων.",
-    "flyoutTitle": "Το Tabazing είναι έτοιμο",
+    "flyoutSubtitle": "Ή κάντε κλικ στο εικονίδιο του Windowful tabs στη γραμμή εργαλείων.",
+    "flyoutTitle": "Το Windowful tabs είναι έτοιμο",
     "nudgeBody": "Πατήστε {key} κρατώντας πατημένο το Alt: όλες οι καρτέλες σας, με προεπισκοπήσεις. Αφήστε το Alt για εναλλαγή.",
     "nudgeNever": "Να μην εμφανιστεί ξανά",
     "nudgeOk": "Το κατάλαβα",
     "nudgeTitle": "Ψάχνετε μια καρτέλα;",
     "nudgeTry": "Δοκιμάστε το",
-    "overlayLabel": "Εναλλαγή καρτελών Tabazing"
+    "overlayLabel": "Εναλλαγή καρτελών Windowful tabs"
   },
   "en": {
     "dismiss": "Dismiss",
     "flyoutBody": "Press {key} and keep holding Alt to see your tabs; let go to switch.",
-    "flyoutSubtitle": "Or click the Tabazing icon in the toolbar.",
-    "flyoutTitle": "Tabazing is ready",
+    "flyoutSubtitle": "Or click the Windowful tabs icon in the toolbar.",
+    "flyoutTitle": "Windowful tabs is ready",
     "nudgeBody": "Press {key} and keep holding Alt: all your tabs, with previews. Let go of Alt to switch.",
     "nudgeNever": "Don’t show again",
     "nudgeOk": "Got it",
     "nudgeTitle": "Looking for a tab?",
     "nudgeTry": "Try it",
-    "overlayLabel": "Tabazing tab switcher"
+    "overlayLabel": "Windowful tabs tab switcher"
   },
   "es": {
     "dismiss": "Cerrar",
     "flyoutBody": "Pulsa {key} y mantén Alt para ver tus pestañas; suelta para cambiar.",
-    "flyoutSubtitle": "O haz clic en el icono de Tabazing en la barra de herramientas.",
-    "flyoutTitle": "Tabazing está lista",
+    "flyoutSubtitle": "O haz clic en el icono de Windowful tabs en la barra de herramientas.",
+    "flyoutTitle": "Windowful tabs está lista",
     "nudgeBody": "Pulsa {key} y mantén Alt: todas tus pestañas, con vista previa. Suelta Alt para cambiar.",
     "nudgeNever": "No mostrar más",
     "nudgeOk": "Entendido",
     "nudgeTitle": "¿Buscas una pestaña?",
     "nudgeTry": "Probar",
-    "overlayLabel": "Selector de pestañas Tabazing"
+    "overlayLabel": "Selector de pestañas Windowful tabs"
   },
   "fr": {
     "dismiss": "Ignorer",
     "flyoutBody": "Appuyez sur {key} en maintenant Alt pour voir vos onglets ; relâchez pour basculer.",
-    "flyoutSubtitle": "Ou cliquez sur l’icône Tabazing dans la barre d’outils.",
-    "flyoutTitle": "Tabazing est prêt",
+    "flyoutSubtitle": "Ou cliquez sur l’icône Windowful tabs dans la barre d’outils.",
+    "flyoutTitle": "Windowful tabs est prêt",
     "nudgeBody": "Appuyez sur {key} en maintenant Alt : tous vos onglets, avec aperçus. Relâchez Alt pour basculer.",
     "nudgeNever": "Ne plus afficher",
     "nudgeOk": "Compris",
     "nudgeTitle": "Vous cherchez un onglet ?",
     "nudgeTry": "Essayer",
-    "overlayLabel": "Sélecteur d’onglets Tabazing"
+    "overlayLabel": "Sélecteur d’onglets Windowful tabs"
   },
   "he": {
     "dismiss": "סגירה",
     "flyoutBody": "{key} והחזקת Alt מציגים את הכרטיסיות; שחרור מעביר.",
-    "flyoutSubtitle": "או ללחוץ על הסמל של Tabazing בסרגל הכלים.",
-    "flyoutTitle": "Tabazing מוכן",
+    "flyoutSubtitle": "או ללחוץ על הסמל של Windowful tabs בסרגל הכלים.",
+    "flyoutTitle": "Windowful tabs מוכן",
     "nudgeBody": "{key} והחזקת Alt: כל הכרטיסיות, עם תצוגות מקדימות. שחרור Alt מעביר.",
     "nudgeNever": "לא להציג שוב",
     "nudgeOk": "הבנתי",
     "nudgeTitle": "מחפשים כרטיסייה?",
     "nudgeTry": "לנסות",
-    "overlayLabel": "מחליף הכרטיסיות Tabazing"
+    "overlayLabel": "מחליף הכרטיסיות Windowful tabs"
   },
   "it": {
     "dismiss": "Chiudi",
     "flyoutBody": "Premi {key} e tieni premuto Alt per vedere le schede; rilascia per cambiare.",
-    "flyoutSubtitle": "Oppure fai clic sull’icona di Tabazing nella barra degli strumenti.",
-    "flyoutTitle": "Tabazing è pronto",
+    "flyoutSubtitle": "Oppure fai clic sull’icona di Windowful tabs nella barra degli strumenti.",
+    "flyoutTitle": "Windowful tabs è pronto",
     "nudgeBody": "Premi {key} e tieni premuto Alt: tutte le tue schede, con le anteprime. Rilascia Alt per cambiare.",
     "nudgeNever": "Non mostrare più",
     "nudgeOk": "Ho capito",
     "nudgeTitle": "Cerchi una scheda?",
     "nudgeTry": "Prova",
-    "overlayLabel": "Selettore di schede Tabazing"
+    "overlayLabel": "Selettore di schede Windowful tabs"
   },
   "ro": {
     "dismiss": "Închide",
     "flyoutBody": "Apasă {key} și ține apăsat Alt ca să-ți vezi filele; eliberează pentru a comuta.",
-    "flyoutSubtitle": "Sau dă clic pe pictograma Tabazing din bara de instrumente.",
-    "flyoutTitle": "Tabazing e gata",
+    "flyoutSubtitle": "Sau dă clic pe pictograma Windowful tabs din bara de instrumente.",
+    "flyoutTitle": "Windowful tabs e gata",
     "nudgeBody": "Apasă {key} și ține apăsat Alt: toate filele, cu previzualizări. Eliberează Alt pentru a comuta.",
     "nudgeNever": "Nu mai afișa",
     "nudgeOk": "Am înțeles",
     "nudgeTitle": "Cauți o filă?",
     "nudgeTry": "Încearcă",
-    "overlayLabel": "Comutatorul de file Tabazing"
+    "overlayLabel": "Comutatorul de file Windowful tabs"
   },
   "ru": {
     "dismiss": "Закрыть",
     "flyoutBody": "Нажмите {key} и держите Alt, чтобы увидеть вкладки; отпустите, чтобы переключиться.",
-    "flyoutSubtitle": "Или нажмите на значок Tabazing на панели инструментов.",
-    "flyoutTitle": "Tabazing готова",
+    "flyoutSubtitle": "Или нажмите на значок Windowful tabs на панели инструментов.",
+    "flyoutTitle": "Windowful tabs готова",
     "nudgeBody": "Нажмите {key} и держите Alt: все вкладки сразу, с превью. Отпустите Alt, чтобы переключиться.",
     "nudgeNever": "Больше не показывать",
     "nudgeOk": "Понятно",
     "nudgeTitle": "Ищете вкладку?",
     "nudgeTry": "Попробовать",
-    "overlayLabel": "Переключатель вкладок Tabazing"
+    "overlayLabel": "Переключатель вкладок Windowful tabs"
   }
 };

@@ -1,4 +1,4 @@
-// Still more of Tabazing in real Firefox: the media player (what plays in a page, its buttons run in the page through the
+// Still more of Windowful tabs in real Firefox: the media player (what plays in a page, its buttons run in the page through the
 // background: utils/api-bridge.js), snoozing, putting tabs to sleep, Backup & Restore's download, and texts that name
 // the browser ("Firefox", where Chrome's say "Chrome").
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { startServers } from '../helpers/harness.js';
 import { launchFirefox, sleep } from '../helpers/firefox.js';
 
-const downloads = mkdtempSync(join(tmpdir(), 'tabazing-firefox-'));
+const downloads = mkdtempSync(join(tmpdir(), 'windowful-tabs-firefox-'));
 const EN = JSON.parse(readFileSync(new URL('../../../dictionaries/en.json', import.meta.url), 'utf8'));
 let servers, browser, extension;
 const pages = {};
@@ -40,7 +40,7 @@ async function openOver(page) {
 async function close(page) { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await sleep(800); }
 const tabNamed = (title) => extension.run((wanted) => chrome.tabs.query({}).then((tabs) => tabs.find((tab) => tab.title === wanted) || null), title);
 
-describe('Tabazing in Firefox: media, snooze, sleep, backup, words', () => {
+describe('Windowful tabs in Firefox: media, snooze, sleep, backup, words', () => {
   it('what plays in a page shows in the player; its pause button pauses it in the page', async () => {
     await pages.Song.evaluate(() => { window.song = new Audio(window.E2E.wav(30)); return window.song.play(); });
     for (let wait = 0; wait < 40; wait++) { await sleep(150); if (Object.keys(await extension.run(() => chrome.storage.session.get('media').then((stored) => stored.media || {}))).length) break; }
@@ -71,7 +71,7 @@ describe('Tabazing in Firefox: media, snooze, sleep, backup, words', () => {
     await close(page);
   });
 
-  it('a tab put to sleep is unloaded once Tabazing closes', async () => {
+  it('a tab put to sleep is unloaded once Windowful tabs closes', async () => {
     const page = await front('Desk');
     const frame = await openOver(page);
     await frame.evaluate(async (label) => {
@@ -86,15 +86,15 @@ describe('Tabazing in Firefox: media, snooze, sleep, backup, words', () => {
     expect((await tabNamed('Sleepy')).discarded).toBe(true);
   });
 
-  it('Back up downloads tabazing-backup-<date>.zip', async () => {
+  it('Back up downloads windowful-tabs-backup-<date>.zip', async () => {
     const page = await front('Desk');
     const frame = await openOver(page);
     await frame.evaluate(() => document.querySelector('[data-testid="backup-button"]').click());
     await sleep(600);
     await frame.evaluate(() => document.querySelector('[data-testid="backup-export-button"]').click());
     let files = [];
-    for (let wait = 0; wait < 50 && !files.some((name) => /^tabazing-backup-.*\.zip$/.test(name)); wait++) { await sleep(200); files = existsSync(downloads) ? readdirSync(downloads) : []; }
-    expect(files.some((name) => /^tabazing-backup-\d{4}-\d{2}-\d{2}\.zip$/.test(name))).toBe(true);
+    for (let wait = 0; wait < 50 && !files.some((name) => /^windowful-tabs-backup-.*\.zip$/.test(name)); wait++) { await sleep(200); files = existsSync(downloads) ? readdirSync(downloads) : []; }
+    expect(files.some((name) => /^windowful-tabs-backup-\d{4}-\d{2}-\d{2}\.zip$/.test(name))).toBe(true);
     await close(page);
   });
 

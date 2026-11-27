@@ -1,4 +1,4 @@
-// Backup & Restore in real Chrome: "Back up" downloads tabazing-backup-<date>.zip (a "backup" folder of JSON files);
+// Backup & Restore in real Chrome: "Back up" downloads windowful-tabs-backup-<date>.zip (a "backup" folder of JSON files);
 // after the data is gone, choosing that zip, or the unzipped folder's files, brings it all back; a second restore
 // makes nothing twice; and what was there before a restore stays.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startServers, launch, sleep } from './helpers/harness.js';
 
-// The zip's files (Tabazing's zip stores them: no compression), read here (utils/backup.js needs the extension's chrome).
+// The zip's files (Windowful tabs' zip stores them: no compression), read here (utils/backup.js needs the extension's chrome).
 async function unzipFiles(buffer) {
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   let end = buffer.length - 22;
@@ -30,7 +30,7 @@ let server, browser, extension, temporaryDirectory;
 beforeAll(async () => {
   server = await startServers();
   ({ browser, extension } = await launch());
-  temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'tabazing-backup-'));
+  temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'windowful-tabs-backup-'));
   const cdpSession = await browser.target().createCDPSession();
   await cdpSession.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temporaryDirectory });
   await extension.run(() => chrome.storage.local.set({ onb: { at: 1, tour: true, flyout: true } })); // no tour over the switcher
@@ -58,7 +58,7 @@ async function openBackup(frame) {
   await sleep(600);
   expect(await frame.evaluate(() => !!document.querySelector('[data-testid="backup-overlay"]'))).toBe(true);
 }
-// What Tabazing keeps and the bookmarks, as text to compare.
+// What Windowful tabs keeps and the bookmarks, as text to compare.
 const snapshot = () => extension.run(async () => {
   const marks = [];
   const walk = (node, trail) => { for (const child of node.children || []) { if (child.url) marks.push(trail + ' > ' + child.title + ' ' + child.url); else walk(child, trail + ' > ' + child.title); } };
@@ -70,7 +70,7 @@ const waitDone = async (frame) => { for (let i = 0; i < 40; i++) { if (await fra
 
 describe('Backup & Restore in Chrome', () => {
   let zipPath, before;
-  it('backs up everything into tabazing-backup-<date>.zip', async () => {
+  it('backs up everything into windowful-tabs-backup-<date>.zip', async () => {
     await extension.run(async (base) => {
       const work = await chrome.bookmarks.create({ parentId: '1', title: 'Work' });
       const wiki = await chrome.bookmarks.create({ parentId: work.id, title: 'Wiki', url: `${base}/p/Wiki` });
@@ -88,7 +88,7 @@ describe('Backup & Restore in Chrome', () => {
     await (await by(frame, 'backup-export-button')).click();
     for (let i = 0; i < 40 && !fs.readdirSync(temporaryDirectory).some((x) => x.endsWith('.zip')); i++) await sleep(250);
     const name = fs.readdirSync(temporaryDirectory).find((x) => x.endsWith('.zip'));
-    expect(name).toMatch(/^tabazing-backup-\d{4}-\d\d-\d\d\.zip$/);
+    expect(name).toMatch(/^windowful-tabs-backup-\d{4}-\d\d-\d\d\.zip$/);
     zipPath = path.join(temporaryDirectory, name);
     const files = await unzipFiles(new Uint8Array(fs.readFileSync(zipPath)));
     expect([...files.keys()].every((entryName) => entryName.startsWith('backup/') && entryName.endsWith('.json'))).toBe(true);

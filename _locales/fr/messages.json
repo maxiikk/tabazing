@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "Ouvrir Tabazing sur la carte précédente de la liste (en boucle) ; relâchez Alt pour basculer"
+      "message": "Ouvrir Windowful tabs sur la carte précédente de la liste (en boucle) ; relâchez Alt pour basculer"
    },
    "commandPalette": {
-      "message": "Ouvrir la palette de commandes de Tabazing : actions, calculs, conversions et recherche"
+      "message": "Ouvrir la palette de commandes de Windowful tabs : actions, calculs, conversions et recherche"
    },
    "commandReverse": {
-      "message": "Ouvrir Tabazing sur la carte suivante de la liste (en boucle) ; relâchez Alt pour basculer"
+      "message": "Ouvrir Windowful tabs sur la carte suivante de la liste (en boucle) ; relâchez Alt pour basculer"
    },
    "commandStay": {
-      "message": "Ouvrir Tabazing et le garder ouvert"
+      "message": "Ouvrir Windowful tabs et le garder ouvert"
    },
    "extensionDescription": {
       "message": "Alt+Tab pour vos onglets : aperçus en direct, recherche instantanée, onglets fermés. Gratuit et privé, sans pistage."
    },
    "extensionName": {
-      "message": "Tabazing : sélecteur d’onglets visuel avec aperçus en direct"
+      "message": "Windowful tabs : sélecteur d’onglets visuel avec aperçus en direct"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

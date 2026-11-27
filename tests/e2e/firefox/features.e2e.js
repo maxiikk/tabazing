@@ -1,4 +1,4 @@
-// More of Tabazing in real Firefox: previews and site icons (Firefox has no favicon service: utils/favicons.js), tab
+// More of Windowful tabs in real Firefox: previews and site icons (Firefox has no favicon service: utils/favicons.js), tab
 // groups, the History and Bookmarks views, the archive (Firefox's "Other Bookmarks" folder), the palette's Firefox pages,
 // media playing in a page, and the overlay refusing clicks while the page covers it.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -44,7 +44,7 @@ const cardOf = (frame, title) => frame.evaluate((wanted) => {
   return card ? { favicon: card.querySelector('[data-testid="card-favicon"]')?.src || '', picture: card.querySelector('[data-testid="card-thumb"] img')?.src || '', kind: card.dataset.testid } : null;
 }, title);
 
-describe('Tabazing in Firefox, feature by feature', () => {
+describe('Windowful tabs in Firefox, feature by feature', () => {
   it('a site’s icon is kept and shown on its card (a data: picture, as the page may show no other)', async () => {
     await front('Iconic');
     await sleep(1500);
@@ -65,7 +65,7 @@ describe('Tabazing in Firefox, feature by feature', () => {
     await close(page);
   });
 
-  it('“Capture all previews” visits the tabs without one and gives each its preview, then opens Tabazing again', async () => {
+  it('“Capture all previews” visits the tabs without one and gives each its preview, then opens Windowful tabs again', async () => {
     const page = await front('Iconic');
     const frame = await openOver(page);
     await page.keyboard.down('Control'); await page.keyboard.press('KeyK'); await page.keyboard.up('Control');
@@ -133,7 +133,7 @@ describe('Tabazing in Firefox, feature by feature', () => {
     await close(page);
   });
 
-  it('the palette offers only what Firefox lets an extension open: its shortcuts dialog, and Tabazing’s own History', async () => {
+  it('the palette offers only what Firefox lets an extension open: its shortcuts dialog, and Windowful tabs’ own History', async () => {
     const page = await front('Iconic');
     const frame = await openOver(page);
     await page.keyboard.down('Control'); await page.keyboard.press('KeyK'); await page.keyboard.up('Control');

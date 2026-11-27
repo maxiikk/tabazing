@@ -50,13 +50,13 @@ async function backupOfProfile() {
 function freshProfile() { chrome._reset(); }
 
 describe('making a backup', () => {
-  it('is named tabazing-backup-<date> and has one "backup" folder with a JSON file per kind', async () => {
-    expect(backup.backupName(new Date(2026, 9, 21))).toBe('tabazing-backup-2026-10-21');
+  it('is named windowful-tabs-backup-<date> and has one "backup" folder with a JSON file per kind', async () => {
+    expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/bookmark-notes.json',
       'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json']);
     const info = JSON.parse(files[0].data);
-    expect(info).toMatchObject({ app: 'Tabazing', version: '9.9.9' });
+    expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
   });
 
   it('holds every kind of data: notes, bookmark notes (by address and folder), stars, bookmarks, the archive, snoozed tabs, settings', async () => {
@@ -214,7 +214,7 @@ describe('restoring', () => {
     expect(result.snoozed).toEqual({ added: 1, updated: 0, skipped: 2 });
   });
 
-  it('settings only when asked, and only the ones Tabazing knows', async () => {
+  it('settings only when asked, and only the ones Windowful tabs knows', async () => {
     const { data } = await backupOfProfile();
     freshProfile();
     data.settings.evil = 'x';
@@ -258,11 +258,11 @@ describe('restoring: the hard cases', () => {
 
   it('a folder of several backups gives the newest one, never a mix', () => {
     const got = backup.readBackup(new Map([
-      ['Downloads/tabazing-backup-2026-09-01/backup/info.json', JSON.stringify({ made: '2026-09-01T10:00:00Z' })],
-      ['Downloads/tabazing-backup-2026-09-01/backup/notes.json', '["old"]'],
-      ['Downloads/tabazing-backup-2026-09-01/backup/stars.json', '["old"]'],
-      ['Downloads/tabazing-backup-2026-10-21/backup/info.json', JSON.stringify({ made: '2026-10-21T10:00:00Z' })],
-      ['Downloads/tabazing-backup-2026-10-21/backup/notes.json', '["new"]'],
+      ['Downloads/windowful-tabs-backup-2026-09-01/backup/info.json', JSON.stringify({ made: '2026-09-01T10:00:00Z' })],
+      ['Downloads/windowful-tabs-backup-2026-09-01/backup/notes.json', '["old"]'],
+      ['Downloads/windowful-tabs-backup-2026-09-01/backup/stars.json', '["old"]'],
+      ['Downloads/windowful-tabs-backup-2026-10-21/backup/info.json', JSON.stringify({ made: '2026-10-21T10:00:00Z' })],
+      ['Downloads/windowful-tabs-backup-2026-10-21/backup/notes.json', '["new"]'],
     ]));
     expect(got.notes).toEqual(['new']);
     expect(got.stars).toBe(undefined); // not the older one's

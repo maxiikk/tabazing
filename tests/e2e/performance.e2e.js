@@ -1,4 +1,4 @@
-// How fast Tabazing opens in real Chrome, with 60 open tabs that all have stored previews, in three situations:
+// How fast Windowful tabs opens in real Chrome, with 60 open tabs that all have stored previews, in three situations:
 // an idle machine; a loaded one (every CPU core busy with threads spinning in this process, and the page and the
 // switcher's frame slowed down 4x, as on a weak or overloaded computer); and loaded with the background service
 // worker asleep (Chrome stops it after half a minute idle, and the next press has to start it again).
@@ -154,23 +154,23 @@ async function measureOpens({ load = false, coldWorker = false, search = false }
 describe('performance', () => {
   it(`opens with ${TABS} tabs and their previews, and searches, within the budgets (idle machine)`, async () => {
     const result = await measureOpens({ search: true });
-    console.log('Tabazing, idle (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
+    console.log('Windowful tabs, idle (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
     for (const [name, budget] of Object.entries(IDLE_BUDGET)) expect(result[name], name).toBeLessThan(budget);
-    // The page Tabazing was opened over was captured as it opened, by the service worker: as WebP.
+    // The page Windowful tabs was opened over was captured as it opened, by the service worker: as WebP.
     const startPreview = await extensionPage.evaluate((url) => chrome.storage.local.get('pv:' + url).then((stored) => stored['pv:' + url]), `${server.main}/p/Start`);
     expect(startPreview && startPreview.img.slice(0, 23)).toBe('data:image/webp;base64,');
   }, 180_000);
 
   it('still opens on a loaded machine', async () => {
     const result = await measureOpens({ load: true });
-    console.log('Tabazing, loaded (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
+    console.log('Windowful tabs, loaded (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
     expect(result.shown).toBeLessThan(LOADED_BUDGET);
     expect(result.onScreen).toBeLessThan(LOADED_BUDGET);
   }, 180_000);
 
   it('still opens on a loaded machine with the background asleep', async () => {
     const result = await measureOpens({ load: true, coldWorker: true });
-    console.log('Tabazing, loaded, background asleep (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
+    console.log('Windowful tabs, loaded, background asleep (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
     expect(result.shown).toBeLessThan(LOADED_BUDGET);
   }, 180_000);
 });

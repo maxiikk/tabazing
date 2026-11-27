@@ -4,7 +4,7 @@
 //   utils/background-messages.js   the texts the service worker shows (the translate('…') calls in background.js),
 //                                  in every language, as a JavaScript module: Chrome can't start a service worker
 //                                  again (after it was idle) when it imports JSON, so it can't read the dictionaries.
-// dictionaries/ holds every string Tabazing shows, one file per language. Run this after changing any of those
+// dictionaries/ holds every string Windowful tabs shows, one file per language. Run this after changing any of those
 // keys, or after adding a language; tests/utils/dictionaries.test.js fails until you do.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';

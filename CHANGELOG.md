@@ -1,11 +1,18 @@
 # Changelog
 
-All notable changes to Tabazing are documented in this file.
+All notable changes to Windowful tabs (formerly Tabazing) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [6.20.3] - 2026-11-27
+
+### Changed
+
+- Tabazing is now called Windowful tabs. Everything you had stays as it was: settings, shortcuts, stars, notes, snoozed tabs, the archive and your previews.
+- Backups are now named `windowful-tabs-backup-<date>.zip`; backups made by Tabazing still restore.
 
 ## [6.20.2] - 2026-11-15
 
@@ -840,7 +847,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.20.2]: https://github.com/maxiikk/tabazing/compare/28df31c...HEAD
+[6.20.3]: https://github.com/maxiikk/tabazing/compare/425fb43...HEAD
+[6.20.2]: https://github.com/maxiikk/tabazing/compare/28df31c...425fb43
 [6.20.1]: https://github.com/maxiikk/tabazing/compare/58444ce...28df31c
 [6.20.0]: https://github.com/maxiikk/tabazing/compare/5874644...58444ce
 [6.19.0]: https://github.com/maxiikk/tabazing/compare/50a3861...5874644

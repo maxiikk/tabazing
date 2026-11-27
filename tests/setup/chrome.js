@@ -1,4 +1,4 @@
-// An in-memory stand-in for the chrome.* extension APIs Tabazing uses, installed as globalThis.chrome before
+// An in-memory stand-in for the chrome.* extension APIs Windowful tabs uses, installed as globalThis.chrome before
 // any test file runs (vitest.config.js -> setupFiles). Every API method is a vi.fn, so a test can check calls
 // (expect(chrome.tabs.create).toHaveBeenCalledWith(...)) or replace one (mockRejectedValueOnce, ...).
 //

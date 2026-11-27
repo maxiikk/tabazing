@@ -35,7 +35,7 @@ describe('self-contained', () => {
 describe('overlayHost', () => {
   const SOURCE = 'chrome-extension://abc/markup/switcher.html';
   const ORIGIN = 'chrome-extension://abc';
-  const host = (mode, token = null, hold = false, wait = false) => overlayHost(SOURCE, ORIGIN, FRAME_MESSAGE, mode, token, hold, 60000, 'Tabazing', wait);
+  const host = (mode, token = null, hold = false, wait = false) => overlayHost(SOURCE, ORIGIN, FRAME_MESSAGE, mode, token, hold, 60000, 'Windowful tabs', wait);
   const frame = () => queryTestId('overlay-frame');
   const fromFrame = (data, source = frame().contentWindow) => window.dispatchEvent(new MessageEvent('message', { data, source }));
   const spyPost = () => vi.spyOn(frame().contentWindow, 'postMessage').mockImplementation(() => {});
@@ -44,8 +44,8 @@ describe('overlayHost', () => {
   const prepared = () => { host('standby', 'stok'); fromFrame({ tabazing: FRAME_MESSAGE.STANDBY }); fromFrame({ tabazing: FRAME_MESSAGE.PREPARED }); };
 
   it('names the frame for screen readers with the label it is given', () => {
-    overlayHost(SOURCE, ORIGIN, FRAME_MESSAGE, 'standby', null, false, 60000, 'Selector de pestañas Tabazing');
-    expect(frame().getAttribute('aria-label')).toBe('Selector de pestañas Tabazing');
+    overlayHost(SOURCE, ORIGIN, FRAME_MESSAGE, 'standby', null, false, 60000, 'Selector de pestañas Windowful tabs');
+    expect(frame().getAttribute('aria-label')).toBe('Selector de pestañas Windowful tabs');
   });
 
   it('standby: an invisible, inert frame on the switcher page, the only element it adds', () => {
@@ -68,7 +68,7 @@ describe('overlayHost', () => {
     expect(shown()).toBe(false);
   });
 
-  it('a host left by an older Tabazing (before an update) is replaced', () => {
+  it('a host left by an older Windowful tabs (before an update) is replaced', () => {
     const cleanup = vi.fn();
     window.__tabazingOverlay = { launch() {}, cleanup, frame: document.createElement('iframe') };
     document.documentElement.append(window.__tabazingOverlay.frame);

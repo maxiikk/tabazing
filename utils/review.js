@@ -1,4 +1,4 @@
-// When to ask "How is Tabazing working for you?". Pure functions: no storage, no network.
+// When to ask "How is Windowful tabs working for you?". Pure functions: no storage, no network.
 // Everything is counted on this device only and the rules are the same for everyone: every
 // answer still offers the store review (nobody is filtered by how they feel), nothing is offered in return.
 import { REVIEW } from './constants.js';

@@ -18,7 +18,7 @@ export async function mediaAction(tabId, frameId, action) {
 
 // Runs inside the page (its main world), serialized by Chrome: nothing from this module is in reach.
 // Through media-hook.js when the page has it (the page's own previous / next buttons work then); a tab
-// that was open before Tabazing was installed or updated doesn't: its longest (or playing) <video> or
+// that was open before Windowful tabs was installed or updated doesn't: its longest (or playing) <video> or
 // <audio> can still play and pause.
 export function pageMediaAction(action) {
   const hook = window[Symbol.for('tabazing.media')];

@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "Abrir Tabazing en la tarjeta anterior de la lista (da la vuelta); suelta Alt para cambiar"
+      "message": "Abrir Windowful tabs en la tarjeta anterior de la lista (da la vuelta); suelta Alt para cambiar"
    },
    "commandPalette": {
-      "message": "Abrir la paleta de comandos de Tabazing: acciones, cálculos, conversiones y búsqueda"
+      "message": "Abrir la paleta de comandos de Windowful tabs: acciones, cálculos, conversiones y búsqueda"
    },
    "commandReverse": {
-      "message": "Abrir Tabazing en la tarjeta siguiente de la lista (da la vuelta); suelta Alt para cambiar"
+      "message": "Abrir Windowful tabs en la tarjeta siguiente de la lista (da la vuelta); suelta Alt para cambiar"
    },
    "commandStay": {
-      "message": "Abrir Tabazing y dejarlo abierto"
+      "message": "Abrir Windowful tabs y dejarlo abierto"
    },
    "extensionDescription": {
       "message": "Alt+Tab para tus pestañas: vistas previas, búsqueda al instante y pestañas cerradas. Gratis y privado, sin rastreo."
    },
    "extensionName": {
-      "message": "Tabazing: cambiador visual de pestañas con vistas previas"
+      "message": "Windowful tabs: cambiador visual de pestañas con vistas previas"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

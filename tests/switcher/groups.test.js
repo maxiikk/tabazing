@@ -11,7 +11,7 @@ const session = chrome.storage.session;
 const GROUP = 7;
 const work = (count = 3) => Array.from({ length: count }, (value, i) => ({ title: 'W' + (i + 1), url: `https://w${i + 1}.example/`, groupId: GROUP }));
 const TABS = (count = 3) => [{ title: 'A', url: 'https://a.example/' }, ...work(count), { title: 'B', url: 'https://b.example/' }];
-// The same, the current tab one in the group (opened from outside it, Tabazing leaves a remembered group).
+// The same, the current tab one in the group (opened from outside it, Windowful tabs leaves a remembered group).
 const INSIDE = (count = 3) => TABS(count).map((x) => ({ ...x, active: x.title === 'W1' }));
 const withGroup = (extra = {}) => ({
   beforeImport: async () => {
@@ -66,7 +66,7 @@ describe('group tiles', () => {
     expect(tile().dataset.groupColor).toBe('green');
   });
 
-  it('a colour Tabazing doesn\'t know is grey', async () => {
+  it('a colour Windowful tabs doesn\'t know is grey', async () => {
     await boot({ tabs: TABS(), beforeImport: () => { chrome._addGroup({ id: GROUP, title: '', color: 'nope', windowId: 1 }); } });
     expect(tile().dataset.groupColor).toBe('grey');
     expect(byTestId('card-title', tile()).textContent).toBe('Grey group');
@@ -117,7 +117,7 @@ describe('the group view', () => {
     expect(byTestId('group-count').textContent).toBe(translate('tabs', { count: 3 }));
     expect(byTestId('body').classList.contains('in-group')).toBe(true);
     expect(byTestId('body').dataset.groupColor).toBe('blue');
-    expect(switcher.state.done).toBe(false); // Tabazing stays
+    expect(switcher.state.done).toBe(false); // Windowful tabs stays
     expect((await stored()).id).toBe(GROUP);
     expect(byTestId('card-group-tag', cardOf('W1'))).toBe(null); // (they are all in it)
   });
@@ -155,7 +155,7 @@ describe('the group view', () => {
     await waitFor(() => switcher.state.inGroup === null);
   });
 
-  it('Esc goes back one level: out of the group view (as "All tabs"), then Tabazing closes', async () => {
+  it('Esc goes back one level: out of the group view (as "All tabs"), then Windowful tabs closes', async () => {
     const switcher = await boot({ tabs: INSIDE(), ...withGroup({ inside: true }) });
     expect(byTestId('group-leave-key').textContent).toBe('Esc'); // the "All tabs" button says so
     expect(byTestId('group-leave').title).toBe(translate('groupLeaveTitle'));
@@ -177,7 +177,7 @@ describe('the group view', () => {
     expect(byTestId('live-status').textContent).toBe(translate('groupLeft'));
   });
 
-  it('opened (any way) from a tab outside the remembered group, Tabazing leaves it and shows all the tabs', async () => {
+  it('opened (any way) from a tab outside the remembered group, Windowful tabs leaves it and shows all the tabs', async () => {
     const switcher = await boot({ tabs: TABS(), context: { direction: 0 }, ...withGroup({ inside: true }) });
     expect(switcher.state.inGroup).toBe(null);
     expect(kinds(switcher)).toEqual(['A', 'G', 'B']);

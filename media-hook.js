@@ -4,7 +4,7 @@
 // (the isolated world) passes to the background, and offers window[Symbol.for('tabazing.media')](action)
 // for the switcher to play, pause or skip (utils/media.js).
 //
-// Security: the page sees and can fake all of this (same world). That only changes what Tabazing shows
+// Security: the page sees and can fake all of this (same world). That only changes what Windowful tabs shows
 // for this tab and what its buttons do here; the background validates every report (utils/store.js).
 //
 // Idempotent: a second copy of the same version in the same page (declared and injected) finds the first and

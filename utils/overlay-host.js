@@ -26,8 +26,8 @@
 // A page hidden for STANDBY_DROP_MILLISECONDS drops its prepared frame (memory); the background prepares one again
 // when the tab is shown. A frame that isn't prepared stays invisible and click-through until the switcher reports
 // it has drawn (READY), so a page that blocks it is never left covered by an empty frame.
-export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold, dropMilliseconds, label = 'Tabazing', wait = false) {
-  const VERSION = 2; // of the handle kept on the page: one left by an older Tabazing (before an update) is replaced
+export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold, dropMilliseconds, label = 'Windowful tabs', wait = false) {
+  const VERSION = 2; // of the handle kept on the page: one left by an older Windowful tabs (before an update) is replaced
   let host = window.__tabazingOverlay;
   if (host && (host.version !== VERSION || !host.frame.isConnected)) { host.cleanup(); host = null; } // an older host, or removed by the page
   if (mode === 'released') { if (host) host.altLetGo(token); return; }

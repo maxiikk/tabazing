@@ -619,7 +619,7 @@ describe('the menu (☰)', () => {
     for (const id of REST) expect(byTestId(id).hasAttribute('inert'), id).toBe(true);
   });
 
-  it('↓ ↑ move between its buttons; Esc closes it, back to ☰; so do × and a press beside it (not closing Tabazing)', async () => {
+  it('↓ ↑ move between its buttons; Esc closes it, back to ☰; so do × and a press beside it (not closing Windowful tabs)', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     byTestId('menu-button').click();
     key('ArrowDown');
@@ -654,7 +654,7 @@ describe('the menu (☰)', () => {
 });
 
 describe('the History, Bookmarks and Archive dialogs', () => {
-  it('open as Settings does: a panel over the dimmed switcher; a press on the backdrop closes it, not Tabazing', async () => {
+  it('open as Settings does: a panel over the dimmed switcher; a press on the backdrop closes it, not Windowful tabs', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     await switcher.openBookmarks();
     expect(byTestId('bookmarks-panel').getAttribute('role')).toBe('dialog');

@@ -104,7 +104,7 @@ export const LIMITS = Object.freeze({
   MAX_FAVICONS: 1000,                     // site icons kept (Firefox): the most recently seen sites
   FAVICON_MAX_LENGTH: 24 * 1024,          // ...each a data: URL this long at most (a 32 px PNG is 1-3 KB)
   CAPTURE_GAP_MILLISECONDS: 520,          // Chrome allows ~2 captureVisibleTab calls per second
-  PREVIEW_FRESH_MILLISECONDS: 1500,       // a page's screenshot this recent isn't taken again when Tabazing opens over it
+  PREVIEW_FRESH_MILLISECONDS: 1500,       // a page's screenshot this recent isn't taken again when Windowful tabs opens over it
   SHOT_BUDGET_MILLISECONDS: 120,          // opening takes the page's screenshot first only while Chrome's last one took at most this long (on a busy computer: none, it opens at once)
   SHOT_WAIT_MILLISECONDS: 200,            // ...and the switcher shows itself this long after the screenshot was started at the latest (one that comes later is thrown away: it could picture the switcher)
   GRAB_STALE_MILLISECONDS: 1000,          // a screenshot under way this long is given up on (opening takes a new one); one taken is saved this long after, unless a switcher opened over it first
@@ -136,7 +136,7 @@ export const LIMITS = Object.freeze({
   SWEEP_LOAD_MILLISECONDS: 2500,         // ...and give up waiting for a slow page after this long
   FLYOUT_WINDOW_MILLISECONDS: 30 * 60 * 1000, // the first-run flyout is offered for this long after install
   FLYOUT_SHOW_MILLISECONDS: 20000,        // ...and stays on a page this long unless dismissed
-  STARTUP_OPEN_MILLISECONDS: 3500,        // "Open Tabazing when Chrome starts" waits this long for Chrome to restore the tabs
+  STARTUP_OPEN_MILLISECONDS: 3500,        // "Open Windowful tabs when Chrome starts" waits this long for Chrome to restore the tabs
   MEDIA_STATE_MAX: 4096,        // characters in one page's media report (it is JSON text from an untrusted page)
   MEDIA_TEXT_MAX: 300,          // ...and in its title or artist
   MEDIA_FRAMES_MAX: 8,          // frames remembered per tab (the most recent reports)
@@ -154,29 +154,29 @@ export const NUDGE = Object.freeze({
   RUNS_BEFORE: 2,               // shown on the second run of a day, not the first
   GAP_MILLISECONDS: 24 * 3600 * 1000,     // at most once a day
   MAX: 3,                       // and three times ever
-  AFTER_USE_MILLISECONDS: 10 * 60 * 1000, // never within 10 minutes of opening Tabazing
+  AFTER_USE_MILLISECONDS: 10 * 60 * 1000, // never within 10 minutes of opening Windowful tabs
   HABIT_OPENS: 30,              // after this many opens the habit is there: stop for good
   SHOW_MILLISECONDS: 12000,
 });
 
-// "How is Tabazing working for you?" timing. Counted on this device only (storage.local), same rules for everyone.
+// "How is Windowful tabs working for you?" timing. Counted on this device only (storage.local), same rules for everyone.
 export const REVIEW = Object.freeze({
   ASK_AFTER_OPENS: 15,          // not before this many switcher opens...
   ASK_AFTER_MILLISECONDS: 3 * 24 * 3600 * 1000,  // ...and this long after install
   ASK_GAP_MILLISECONDS: 14 * 24 * 3600 * 1000,   // at most one ask per this long
-  ASK_MAX: 0,                   // never: Tabazing is not on the Chrome Web Store
+  ASK_MAX: 0,                   // never: Windowful tabs is not on the Chrome Web Store
 });
 
-// Where to review Tabazing: its Chrome Web Store page, or its Firefox Add-ons page.
+// Where to review Windowful tabs: its Chrome Web Store page, or its Firefox Add-ons page.
 export const REVIEW_URL = IS_FIREFOX ? 'https://addons.mozilla.org/firefox/addon/tabazing/reviews/'
   : 'https://chromewebstore.google.com/detail/edjglhlabdmgacehahfdjjffapbkaekk/reviews?utm_source=extension';
 // The website (tabatha-vert.vercel.app). Links only: the extension never sends anything there itself.
 export const SITE_URL = 'https://tabatha-vert.vercel.app';
 export const REPO_URL = 'https://github.com/maxiikk/tabazing'; // the source (the header's GitHub button)
 const VERSION = chrome.runtime.getManifest().version;
-// Pages on the site that Tabazing opens. Only where the click came from, the version and the
+// Pages on the site that Windowful tabs opens. Only where the click came from, the version and the
 // language go in the URL; whatever people write is typed on the page itself, never put in a link.
-// The language is the one Tabazing is shown in (its own setting, see utils/i18n.js), read at the moment of the click.
+// The language is the one Windowful tabs is shown in (its own setting, see utils/i18n.js), read at the moment of the click.
 export const siteUrl = (path, from, extra = '') => `${SITE_URL}${path}?from=${from}&v=${VERSION}&lang=${uiLang()}${extra}`;
 
 export const SWITCHER_PAGE = 'markup/switcher.html';

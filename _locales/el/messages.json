@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "Άνοιγμα του Tabazing στην προηγούμενη κάρτα της λίστας (κυκλικά)· αφήστε το Alt για εναλλαγή"
+      "message": "Άνοιγμα του Windowful tabs στην προηγούμενη κάρτα της λίστας (κυκλικά)· αφήστε το Alt για εναλλαγή"
    },
    "commandPalette": {
-      "message": "Άνοιγμα της παλέτας εντολών του Tabazing: ενέργειες, υπολογισμοί, μετατροπές και αναζήτηση"
+      "message": "Άνοιγμα της παλέτας εντολών του Windowful tabs: ενέργειες, υπολογισμοί, μετατροπές και αναζήτηση"
    },
    "commandReverse": {
-      "message": "Άνοιγμα του Tabazing στην επόμενη κάρτα της λίστας (κυκλικά)· αφήστε το Alt για εναλλαγή"
+      "message": "Άνοιγμα του Windowful tabs στην επόμενη κάρτα της λίστας (κυκλικά)· αφήστε το Alt για εναλλαγή"
    },
    "commandStay": {
-      "message": "Άνοιγμα του Tabazing, που μένει ανοιχτό"
+      "message": "Άνοιγμα του Windowful tabs, που μένει ανοιχτό"
    },
    "extensionDescription": {
       "message": "Alt+Tab για τις καρτέλες σας: ζωντανές προεπισκοπήσεις, άμεση αναζήτηση, κλεισμένες καρτέλες. Δωρεάν, ιδιωτικό, χωρίς παρακολούθηση."
    },
    "extensionName": {
-      "message": "Tabazing: Οπτική εναλλαγή καρτελών με ζωντανές προεπισκοπήσεις"
+      "message": "Windowful tabs: Οπτική εναλλαγή καρτελών με ζωντανές προεπισκοπήσεις"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

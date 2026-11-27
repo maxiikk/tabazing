@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 
 describe('opening and leaving', () => {
-  it('Alt+R (a palette launch) opens straight into it; Esc then closes Tabazing', async () => {
+  it('Alt+R (a palette launch) opens straight into it; Esc then closes Windowful tabs', async () => {
     const switcher = await boot({ tabs: defaultTabs, context: { palette: true, direction: 0 } });
     expect(shown()).toBe(true);
     expect(document.documentElement.classList.contains('palette-open')).toBe(true);
@@ -120,7 +120,7 @@ describe('opening and leaving', () => {
     expect(switcher.state.done).toBe(false);
   });
 
-  it('Alt+R inside Tabazing opens it too (when Chrome left the shortcut unassigned), without typing an r', async () => {
+  it('Alt+R inside Windowful tabs opens it too (when Chrome left the shortcut unassigned), without typing an r', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     const event = key('r', { code: 'KeyR', altKey: true });
     expect(event.defaultPrevented).toBe(true);
@@ -491,7 +491,7 @@ describe('Chrome actions', () => {
     ['clear-data', 'chrome://settings/clearBrowserData'],
     ['passwords', 'chrome://password-manager/passwords'],
     ['ext-page', 'chrome://extensions/?id=' + chrome.runtime.id],
-  ])('%s opens %s in a new tab and closes Tabazing', async (id, url) => {
+  ])('%s opens %s in a new tab and closes Windowful tabs', async (id, url) => {
     const switcher = await boot({ tabs: defaultTabs });
     key('k', { code: 'KeyK', ctrlKey: true });
     await runAction(switcher, id);
@@ -579,7 +579,7 @@ describe('actions on the current tab', () => {
     expect(byTestId('toast-action').textContent).toContain(translate('undo'));
   });
 
-  it('Close tab closes it with Undo (in a popup window Tabazing stays)', async () => {
+  it('Close tab closes it with Undo (in a popup window Windowful tabs stays)', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     const alpha = tabByTitle(switcher, 'Alpha');
     key('k', { code: 'KeyK', ctrlKey: true });
@@ -676,7 +676,7 @@ describe('actions on the current tab', () => {
   });
 });
 
-describe('Tabazing actions', () => {
+describe('Windowful tabs actions', () => {
   it('Close duplicates shows the duplicates view (to confirm, as its button does)', async () => {
     const switcher = await boot({ tabs: [...defaultTabs, { title: 'Alpha 2', url: 'https://alpha.example/' }] });
     key('k', { code: 'KeyK', ctrlKey: true });
@@ -696,7 +696,7 @@ describe('Tabazing actions', () => {
     expect(toastText()).toBe(translate('mergedCount', { count: 1 }));
   });
 
-  it('Sleep tabs not used for a week marks those (they sleep as Tabazing closes)', async () => {
+  it('Sleep tabs not used for a week marks those (they sleep as Windowful tabs closes)', async () => {
     const old = Date.now() - 8 * 864e5;
     const switcher = await boot({ tabs: [...defaultTabs.map((x, i) => (i === 2 ? { ...x, lastAccessed: old } : x))] });
     key('k', { code: 'KeyK', ctrlKey: true });

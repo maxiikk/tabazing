@@ -441,7 +441,7 @@ describe('copying', () => {
 });
 
 describe('opening things', () => {
-  it('moveToWindow puts the tabs in a new window behind Tabazing, in order, and Undo moves them back', async () => {
+  it('moveToWindow puts the tabs in a new window behind Windowful tabs, in order, and Undo moves them back', async () => {
     const switcher = await boot({ tabs: THREE_TABS });
     const [bravo, charlie] = [tabByTitle(switcher, 'B'), tabByTitle(switcher, 'C')];
     await switcher.moveToNewWindow([bravo, charlie]);
@@ -464,7 +464,7 @@ describe('opening things', () => {
     expect(closedMessage().reason).toBe('switch');
   });
 
-  it('moveBack makes a window that is gone again, behind Tabazing, and puts the tabs in their places', async () => {
+  it('moveBack makes a window that is gone again, behind Windowful tabs, and puts the tabs in their places', async () => {
     const switcher = await boot({ tabs: THREE_TABS });
     const [bravo, charlie] = [tabByTitle(switcher, 'B'), tabByTitle(switcher, 'C')];
     await switcher.moveBack([{ id: charlie.id, windowId: 9, index: 1, pinned: false }, { id: bravo.id, windowId: 9, index: 0, pinned: true }]);
@@ -904,7 +904,7 @@ describe('duplicates', () => {
 });
 
 describe('star and capture', () => {
-  it('star toggles the page in Tabazing’s stars', async () => {
+  it('star toggles the page in Windowful tabs’ stars', async () => {
     const switcher = await boot({ tabs: THREE_TABS });
     await switcher.star(entryByTitle(switcher, 'B'));
     expect(Object.keys((await chrome.storage.local.get('stars')).stars)).toEqual(['https://b.example/']);

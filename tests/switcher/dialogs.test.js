@@ -747,7 +747,7 @@ describe('Settings -> Shortcuts', () => {
     expect(chrome.commands.getAll.mock.calls.length).toBe(calls);
   });
 
-  it('"Inside Tabazing" lists the keys inside the switcher, as the ⓘ card does', async () => {
+  it('"Inside Windowful tabs" lists the keys inside the switcher, as the ⓘ card does', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     const pane = await open();
     const inside = byTestId('settings-keys-inside', pane);
@@ -791,7 +791,7 @@ describe('the shortcuts card (ⓘ)', () => {
     expect(actions).toContain(translate('keyPreviousTab'));
     expect(actions).toContain(translate('keyNextTab'));
     expect(actions).toContain(translate('keyEscape'));
-    expect(byTestId('keys-settings-note', popover).textContent).toBe(translate('keysInSettings')); // where the keys that open Tabazing change
+    expect(byTestId('keys-settings-note', popover).textContent).toBe(translate('keysInSettings')); // where the keys that open Windowful tabs change
     byTestId('keys-button').click();
     await tick(20);
     expect(byTestId('keys-popover')).toBe(null);

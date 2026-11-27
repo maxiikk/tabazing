@@ -1,4 +1,4 @@
-// Chrome's tab groups, as Tabazing keeps them for a tab that closes and comes back (Undo, a snooze, a reopened
+// Chrome's tab groups, as Windowful tabs keeps them for a tab that closes and comes back (Undo, a snooze, a reopened
 // recently closed tab): { id, title, color }. Group ids last one browser session; the name and colour stay.
 
 export const GROUP_COLORS = Object.freeze(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange']); // chrome.tabGroups.Color

@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "Deschide Tabazing pe cardul anterior din listă (o ia de la capăt); eliberează Alt pentru a comuta"
+      "message": "Deschide Windowful tabs pe cardul anterior din listă (o ia de la capăt); eliberează Alt pentru a comuta"
    },
    "commandPalette": {
-      "message": "Deschide paleta de comenzi Tabazing: acțiuni, calcule, conversii și căutare"
+      "message": "Deschide paleta de comenzi Windowful tabs: acțiuni, calcule, conversii și căutare"
    },
    "commandReverse": {
-      "message": "Deschide Tabazing pe cardul următor din listă (o ia de la capăt); eliberează Alt pentru a comuta"
+      "message": "Deschide Windowful tabs pe cardul următor din listă (o ia de la capăt); eliberează Alt pentru a comuta"
    },
    "commandStay": {
-      "message": "Deschide Tabazing și lasă-l deschis"
+      "message": "Deschide Windowful tabs și lasă-l deschis"
    },
    "extensionDescription": {
       "message": "Alt+Tab pentru filele tale: previzualizări live, căutare instantă și file închise recent. Gratuit și privat, fără urmărire."
    },
    "extensionName": {
-      "message": "Tabazing: comutator vizual de file cu previzualizări live"
+      "message": "Windowful tabs: comutator vizual de file cu previzualizări live"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

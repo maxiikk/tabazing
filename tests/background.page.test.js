@@ -94,14 +94,14 @@ describe('injectNudge', () => {
 });
 
 describe('injectFlyout', () => {
-  const text = { title: 'Tabazing is ready', body: 'Press $KEY$ to see all your tabs.', subtitle: 'Small print', close: 'Dismiss' };
+  const text = { title: 'Windowful tabs is ready', body: 'Press $KEY$ to see all your tabs.', subtitle: 'Small print', close: 'Dismiss' };
   const show = () => background().injectFlyout(MESSAGE.FLYOUT_DONE, 20000, text);
 
   it('shows the card with the key for this platform', () => {
     show();
     const root = roots[0];
     expect(queryTestId('flyout-host').shadowRoot).toBeNull();
-    expect(queryTestId('flyout-title', root).textContent).toBe('Tabazing is ready');
+    expect(queryTestId('flyout-title', root).textContent).toBe('Windowful tabs is ready');
     expect(queryTestId('flyout-body', root).textContent).toBe('Press Alt+Q to see all your tabs.');
     expect(queryTestId('flyout-key', root).textContent).toBe('Alt+Q');
     expect(queryTestId('flyout-subtitle', root).textContent).toBe('Small print');
@@ -131,7 +131,7 @@ describe('injectFlyout', () => {
     show();
     const box = queryTestId('flyout', roots[0]);
     expect(box.getAttribute('role')).toBe('dialog');
-    expect(box.getAttribute('aria-label')).toBe('Tabazing is ready');
+    expect(box.getAttribute('aria-label')).toBe('Windowful tabs is ready');
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(queryTestId('flyout-host')).toBeNull();
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.FLYOUT_DONE });

@@ -6,7 +6,7 @@
 //   "activeTab": "Active tab: {title}"
 //   translate('activeTab', { title: 'Inbox' })      -> "Active tab: Inbox"
 //
-// Messages use ICU MessageFormat (the syntax of ICU / FormatJS / i18next-icu), the parts Tabazing needs, with no
+// Messages use ICU MessageFormat (the syntax of ICU / FormatJS / i18next-icu), the parts Windowful tabs needs, with no
 // library to bundle:
 //   {name}                                  the value, as text
 //   {name, number}                          a number in the language's format ("1,234")

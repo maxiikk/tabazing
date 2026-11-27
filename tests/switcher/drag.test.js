@@ -1,5 +1,5 @@
 // Drag and drop (switcher.js dragToMove): a page that isn't open (recently closed, snoozed, starred) dragged onto
-// the open tabs opens there behind Tabazing, which stays; onto a group's tile, at the end of the group. Tabs and
+// the open tabs opens there behind Windowful tabs, which stays; onto a group's tile, at the end of the group. Tabs and
 // groups dropped on a window in the list on the left move there (Undo moves them back), on Snoozed get the snooze
 // choices, on Recently closed close. A link from elsewhere opens where it is dropped. What takes the thing dragged
 // is outlined while it is.
@@ -40,7 +40,7 @@ const withGroup = (more = {}) => ({ tabs: WITH_GROUP, ...more, beforeImport: asy
 const byOrder = () => chrome.storage.local.set({ view: { sort: 'order', collapsed: [] } });
 
 describe('a recently closed tab, dragged', () => {
-  it('onto the open tabs: opens behind Tabazing, which stays open; it leaves the list', async () => {
+  it('onto the open tabs: opens behind Windowful tabs, which stays open; it leaves the list', async () => {
     const switcher = await boot(withClosed());
     const gone = cardOf('Gone', 'closed');
     expect(gone.draggable).toBe(true);
@@ -83,7 +83,7 @@ describe('a recently closed tab, dragged', () => {
 });
 
 describe('a snoozed or starred page, dragged onto the open tabs', () => {
-  it('a snoozed tab opens now, behind Tabazing, and its snooze goes', async () => {
+  it('a snoozed tab opens now, behind Windowful tabs, and its snooze goes', async () => {
     const switcher = await boot({ tabs: twoTabs, beforeImport: () => chrome.storage.local.set({ snoozed: [{ id: 'z1', url: 'https://later.example/', title: 'Later', at: Date.now() + 3600e3, windowId: 1, pinned: false, t: Date.now() }] }) });
     dragTo(cardOf('Later', 'snoozed'), openSection());
     await waitFor(() => created().length === 1);
@@ -174,7 +174,7 @@ describe('Snoozed and Recently closed take tabs', () => {
 
 describe('a link from elsewhere', () => {
   const link = { types: ['text/uri-list'], data: { 'text/uri-list': 'https://dropped.example/page\r\n# a comment\r\njavascript:alert(1)' } };
-  it('dropped on the open tabs opens behind Tabazing (web pages only)', async () => {
+  it('dropped on the open tabs opens behind Windowful tabs (web pages only)', async () => {
     const switcher = await boot({ tabs: twoTabs });
     const over = dragEvent('dragover', link);
     openSection().dispatchEvent(over);

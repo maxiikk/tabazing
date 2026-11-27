@@ -124,7 +124,7 @@ describe('trigger', () => {
     chrome.tabs.query.mockRejectedValueOnce(new Error('boom'));
     background().trigger(1, null);
     await flush();
-    expect(warn).toHaveBeenCalledWith('[Tabazing] could not open the switcher:', 'boom');
+    expect(warn).toHaveBeenCalledWith('[Windowful tabs] could not open the switcher:', 'boom');
   });
 });
 
@@ -155,7 +155,7 @@ describe('openSwitcher', () => {
     expect(sent(MESSAGE.LAUNCH)).toEqual([{ type: MESSAGE.LAUNCH, tabId: tab.id, launch: launchDetails.token, context: launchDetails.context }]);
     expect(chrome.scripting.executeScript).toHaveBeenCalledWith({
       target: { tabId: tab.id }, func: background().overlayHost,
-      args: [background().SWITCHER_URL, background().EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'launch', launchDetails.token, true, LIMITS.STANDBY_DROP_MILLISECONDS, 'Tabazing tab switcher', true], // (its screenshot is being taken)
+      args: [background().SWITCHER_URL, background().EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'launch', launchDetails.token, true, LIMITS.STANDBY_DROP_MILLISECONDS, 'Windowful tabs tab switcher', true], // (its screenshot is being taken)
       injectImmediately: true,
     });
     expect(chrome.storage.session._data.get(KEY.OVERLAY)).toMatchObject({ tabId: tab.id });
@@ -392,7 +392,7 @@ describe('openSwitcher', () => {
     expect(sent(MESSAGE.SHOT)).toEqual([]);
   });
 
-  it('Lite mode (Settings): no screenshot as Tabazing opens', async () => {
+  it('Lite mode (Settings): no screenshot as Windowful tabs opens', async () => {
     const { tab } = seed('https://example.com/');
     await chrome.storage.local.set({ [KEY.PREFERENCES]: { lite: true } });
     await background().openSwitcher(1, tab);
@@ -612,7 +612,7 @@ describe('the screenshot taken as Alt goes down', () => {
     expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
   });
 
-  it('not taken while Tabazing is opening or over the page, in a tab not shown, or for anyone but a page', async () => {
+  it('not taken while Windowful tabs is opening or over the page, in a tab not shown, or for anyone but a page', async () => {
     const { tab } = seed();
     chrome.tabs.captureVisibleTab.mockReturnValueOnce(new Promise(() => {}));
     await background().openSwitcher(1, tab); // opening (and then over the page)
@@ -637,7 +637,7 @@ describe('injectInto', () => {
     await background().injectInto(7, 'tok', false);
     expect(chrome.scripting.executeScript).toHaveBeenCalledWith({
       target: { tabId: 7 }, func: background().overlayHost,
-      args: [background().SWITCHER_URL, background().EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'launch', 'tok', false, LIMITS.STANDBY_DROP_MILLISECONDS, 'Tabazing tab switcher', false],
+      args: [background().SWITCHER_URL, background().EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'launch', 'tok', false, LIMITS.STANDBY_DROP_MILLISECONDS, 'Windowful tabs tab switcher', false],
       injectImmediately: true,
     });
   });
@@ -657,7 +657,7 @@ describe('prepareSwitcher / prepareActiveTabs', () => {
     const token = standbyCalls()[0][0].args[4];
     expect(standbyCalls()[0][0]).toEqual({
       target: { tabId: tab.id }, func: background().overlayHost,
-      args: [background().SWITCHER_URL, background().EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'standby', token, false, LIMITS.STANDBY_DROP_MILLISECONDS, 'Tabazing tab switcher'],
+      args: [background().SWITCHER_URL, background().EXTENSION_REAL_ORIGIN, FRAME_MESSAGE, 'standby', token, false, LIMITS.STANDBY_DROP_MILLISECONDS, 'Windowful tabs tab switcher'],
       injectImmediately: true,
     });
     const { checkStandby } = await import('../utils/store.js');

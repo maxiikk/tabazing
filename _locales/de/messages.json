@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "Tabazing auf der vorherigen Karte der Liste öffnen (läuft im Kreis); Alt loslassen zum Wechseln"
+      "message": "Windowful tabs auf der vorherigen Karte der Liste öffnen (läuft im Kreis); Alt loslassen zum Wechseln"
    },
    "commandPalette": {
-      "message": "Befehlspalette von Tabazing öffnen: Aktionen, Berechnungen, Umrechnungen und Suche"
+      "message": "Befehlspalette von Windowful tabs öffnen: Aktionen, Berechnungen, Umrechnungen und Suche"
    },
    "commandReverse": {
-      "message": "Tabazing auf der nächsten Karte der Liste öffnen (läuft im Kreis); Alt loslassen zum Wechseln"
+      "message": "Windowful tabs auf der nächsten Karte der Liste öffnen (läuft im Kreis); Alt loslassen zum Wechseln"
    },
    "commandStay": {
-      "message": "Tabazing öffnen und offen lassen"
+      "message": "Windowful tabs öffnen und offen lassen"
    },
    "extensionDescription": {
       "message": "Alt+Tab für deine Tabs: Live-Vorschau, Sofortsuche und kürzlich geschlossene Tabs. Kostenlos und privat, ohne Tracking."
    },
    "extensionName": {
-      "message": "Tabazing: Visueller Tab-Wechsler mit Live-Vorschau"
+      "message": "Windowful tabs: Visueller Tab-Wechsler mit Live-Vorschau"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

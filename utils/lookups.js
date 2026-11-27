@@ -1,4 +1,4 @@
-// The only things Tabazing fetches from the internet, and only when the command palette is asked for them (what the
+// The only things Windowful tabs fetches from the internet, and only when the command palette is asked for them (what the
 // background does for MESSAGE.LOOKUP): today's exchange rates (open.er-api.com, free, no key, updated daily) and the
 // weather where you ask (Open-Meteo: its geocoding finds the place, its forecast gives the weather now; free, no key).
 // Nothing but the place typed, or nothing at all for the rates, is sent; no cookies (credentials: 'omit'). The

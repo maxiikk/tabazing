@@ -10,7 +10,7 @@ import { translate } from '../../utils/translations.js';
 const defaultTabs = [{ title: 'A', url: 'https://a.example/' }, { title: 'B', url: 'https://b.example/' }];
 const PREVIEW = 'data:image/jpeg;base64,HHHH';
 const NOW = Date.now();
-// `n` visited pages, page 1 the newest (a minute apart); and a chrome:// page Tabazing can't open (left out).
+// `n` visited pages, page 1 the newest (a minute apart); and a chrome:// page Windowful tabs can't open (left out).
 function seedHistory(count, step = 60000) {
   for (let i = 1; i <= count; i++) chrome._data.history.push({ url: `https://p${i}.example/`, title: 'Page ' + i, lastVisitTime: NOW - i * step, visitCount: i });
   chrome._data.history.push({ url: 'chrome://settings/', title: 'Settings', lastVisitTime: NOW, visitCount: 1 });
@@ -108,7 +108,7 @@ describe('the history view', () => {
     expect(byTestId('history-more').hidden).toBe(true);
   });
 
-  it('a click opens the page (its tab when one is open); a middle-click opens it behind, Tabazing staying', async () => {
+  it('a click opens the page (its tab when one is open); a middle-click opens it behind, Windowful tabs staying', async () => {
     seedHistory(2);
     chrome._data.history.push({ url: 'https://a.example/', title: 'A visit', lastVisitTime: NOW, visitCount: 3 });
     const switcher = await boot({ tabs: defaultTabs });

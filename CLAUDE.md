@@ -1,4 +1,4 @@
-# Tabazing
+# Windowful tabs
 
 Chrome extension (Manifest V3) tab switcher. The canonical version lives in `manifest.json` (`"version"`).
 

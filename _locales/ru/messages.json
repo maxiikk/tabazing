@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "Открыть Tabazing на предыдущей карточке списка (по кругу); отпустите Alt, чтобы переключиться"
+      "message": "Открыть Windowful tabs на предыдущей карточке списка (по кругу); отпустите Alt, чтобы переключиться"
    },
    "commandPalette": {
-      "message": "Открыть палитру команд Tabazing: действия, вычисления, перевод единиц и поиск"
+      "message": "Открыть палитру команд Windowful tabs: действия, вычисления, перевод единиц и поиск"
    },
    "commandReverse": {
-      "message": "Открыть Tabazing на следующей карточке списка (по кругу); отпустите Alt, чтобы переключиться"
+      "message": "Открыть Windowful tabs на следующей карточке списка (по кругу); отпустите Alt, чтобы переключиться"
    },
    "commandStay": {
-      "message": "Открыть Tabazing и оставить открытым"
+      "message": "Открыть Windowful tabs и оставить открытым"
    },
    "extensionDescription": {
       "message": "Alt+Tab для ваших вкладок: живые превью, мгновенный поиск и закрытые вкладки. Бесплатно и приватно, без слежки."
    },
    "extensionName": {
-      "message": "Tabazing: переключатель вкладок с живыми превью"
+      "message": "Windowful tabs: переключатель вкладок с живыми превью"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

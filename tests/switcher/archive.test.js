@@ -239,7 +239,7 @@ describe('the archive overlay', () => {
     expect(archivedUrls()).toContain('https://mid.example/');
   });
 
-  it('a middle-click on a card opens it behind Tabazing, which stays; it leaves the archive; Undo puts it back', async () => {
+  it('a middle-click on a card opens it behind Windowful tabs, which stays; it leaves the archive; Undo puts it back', async () => {
     const { switcher } = await bootArchived();
     const overlay = await openOverlay(switcher);
     allByTestId('card-archived', overlay)[1].dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
@@ -255,7 +255,7 @@ describe('the archive overlay', () => {
     expect(chrome._data.tabs.some((x) => x.url === 'https://mid.example/')).toBe(false); // the tab it opened closed again
   });
 
-  it('Ctrl+Enter opens the selected one behind Tabazing too', async () => {
+  it('Ctrl+Enter opens the selected one behind Windowful tabs too', async () => {
     const { switcher } = await bootArchived();
     await openOverlay(switcher);
     switcher.archiveSelect(0);

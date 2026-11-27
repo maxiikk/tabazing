@@ -1,4 +1,4 @@
-// Backup & Restore (in the menu): its dialog; "Back up" downloads tabazing-backup-<date>.zip; choosing the folder (or
+// Backup & Restore (in the menu): its dialog; "Back up" downloads windowful-tabs-backup-<date>.zip; choosing the folder (or
 // the zip) restores what it holds, without deleting or doubling anything, and says what was added, updated and skipped.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { waitFor, key } from '../helpers/switcher.js';
@@ -81,7 +81,7 @@ describe('the Backup & Restore button', () => {
 });
 
 describe('backing up', () => {
-  it('downloads tabazing-backup-<date>.zip, a "backup" folder of JSON files with everything in it', async () => {
+  it('downloads windowful-tabs-backup-<date>.zip, a "backup" folder of JSON files with everything in it', async () => {
     chrome._addBookmark({ parentId: '1', title: 'Docs', url: 'https://docs.example/' });
     await chrome.storage.local.set({
       notes: { 'https://a.example/': { u: 'https://a.example/', n: 'a note', t: NOW } },
@@ -92,7 +92,7 @@ describe('backing up', () => {
     await switcher.exportBackup(byTestId('backup-export-button'));
     expect(clicked).toHaveLength(1);
     expect(clicked[0].name).toBe(backupName() + '.zip');
-    expect(clicked[0].name).toMatch(/^tabazing-backup-\d{4}-\d\d-\d\d\.zip$/);
+    expect(clicked[0].name).toMatch(/^windowful-tabs-backup-\d{4}-\d\d-\d\d\.zip$/);
     const zip = await unzipFiles(await bytesOf(blobs.get(clicked[0].href)));
     expect([...zip.keys()].every((path) => /^backup\/[a-z-]+\.json$/.test(path))).toBe(true);
     expect(JSON.parse(zip.get('backup/notes.json'))).toEqual([{ url: 'https://a.example/', note: 'a note', t: NOW }]);
@@ -104,7 +104,7 @@ describe('backing up', () => {
 
 describe('restoring', () => {
   const backup = () => [
-    { name: 'backup/info.json', data: JSON.stringify({ app: 'Tabazing', version: '6.12.0' }) },
+    { name: 'backup/info.json', data: JSON.stringify({ app: 'Windowful tabs', version: '6.12.0' }) },
     { name: 'backup/notes.json', data: JSON.stringify([{ url: 'https://a.example/', note: 'from the backup', t: NOW }, { url: 'https://new.example/', note: 'new note', t: NOW }]) },
     { name: 'backup/stars.json', data: JSON.stringify([{ url: 'https://b.example/', title: 'B', t: NOW }]) },
     { name: 'backup/bookmarks.json', data: JSON.stringify([{ type: 'bookmarks-bar', title: 'Bookmarks bar', children: [{ title: 'Docs', url: 'https://docs.example/' }, { title: 'Mail', url: 'https://mail.example/' }] }]) },
@@ -121,7 +121,7 @@ describe('restoring', () => {
     const mine = await seeded();
     const switcher = await boot({ tabs: twoTabs });
     await openBackup(switcher);
-    choose(byTestId('backup-folder-input'), [...backup().map((file) => fileOf('tabazing-backup-2026-10-21/' + file.name, file.data)), fileOf('tabazing-backup-2026-10-21/backup/readme.txt', 'x')]);
+    choose(byTestId('backup-folder-input'), [...backup().map((file) => fileOf('windowful-tabs-backup-2026-10-21/' + file.name, file.data)), fileOf('windowful-tabs-backup-2026-10-21/backup/readme.txt', 'x')]);
     await waitFor(() => byTestId('backup-done'));
     expect(markUrls()).toEqual(['https://docs.example/', 'https://mail.example/', 'https://only.example/']);
     expect((await chrome.bookmarks.get(mine.id))[0].title).toBe('My docs'); // the one there, as it was
@@ -139,7 +139,7 @@ describe('restoring', () => {
     const switcher = await boot({ tabs: twoTabs });
     await openBackup(switcher);
     byTestId('backup-settings').checked = true;
-    const zip = fileOf('tabazing-backup-2026-10-21.zip', zipFiles(backup()));
+    const zip = fileOf('windowful-tabs-backup-2026-10-21.zip', zipFiles(backup()));
     choose(byTestId('backup-zip-input'), [zip]);
     await waitFor(() => byTestId('backup-done'));
     expect(byTestId('backup-report-settings').textContent).toBe(translate('backupSettingsDone'));
@@ -168,15 +168,15 @@ describe('restoring', () => {
     const switcher = await boot({ tabs: twoTabs });
     await openBackup(switcher);
     const before = JSON.stringify(await chrome.storage.local.get(null));
-    choose(byTestId('backup-zip-input'), [fileOf('tabazing-backup-2026-10-21.zip', 'just some text, not a zip')]);
+    choose(byTestId('backup-zip-input'), [fileOf('windowful-tabs-backup-2026-10-21.zip', 'just some text, not a zip')]);
     await waitFor(() => byTestId('backup-bad'));
     expect(byTestId('backup-error')).toBe(null);
-    choose(byTestId('backup-zip-input'), [fileOf('tabazing-backup-2026-10-21.zip', zipFiles(backup()).slice(0, 60))]); // cut short
+    choose(byTestId('backup-zip-input'), [fileOf('windowful-tabs-backup-2026-10-21.zip', zipFiles(backup()).slice(0, 60))]); // cut short
     await waitFor(() => byTestId('backup-bad'));
     expect(JSON.stringify(await chrome.storage.local.get(null))).toBe(before);
   });
 
-  it('choosing keeps Tabazing open while the system\'s file dialog has the focus', async () => {
+  it('choosing keeps Windowful tabs open while the system\'s file dialog has the focus', async () => {
     const switcher = await boot({ tabs: twoTabs });
     await openBackup(switcher);
     const input = byTestId('backup-folder-input');
@@ -194,8 +194,8 @@ describe('restored settings', () => {
     const switcher = await boot({ tabs: twoTabs });
     await openBackup(switcher);
     byTestId('backup-settings').checked = true;
-    const zip = fileOf('tabazing-backup-2026-10-21.zip', zipFiles([
-      { name: 'backup/info.json', data: JSON.stringify({ app: 'Tabazing', version: '6.12.0' }) },
+    const zip = fileOf('windowful-tabs-backup-2026-10-21.zip', zipFiles([
+      { name: 'backup/info.json', data: JSON.stringify({ app: 'Windowful tabs', version: '6.12.0' }) },
       { name: 'backup/settings.json', data: JSON.stringify({ lite: true, lang: 'de' }) },
     ]));
     choose(byTestId('backup-zip-input'), [zip]);

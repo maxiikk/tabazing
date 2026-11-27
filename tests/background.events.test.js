@@ -216,7 +216,7 @@ describe('onStartup', () => {
     expect(launch()).toBeUndefined(); // "open at start" is off
   });
 
-  it('opens Tabazing once the tabs are back, when the setting is on', async () => {
+  it('opens Windowful tabs once the tabs are back, when the setting is on', async () => {
     const { tab } = seed();
     localData().set(KEY.PREFERENCES, { startup: true });
     await chrome.runtime.onStartup._emit()[0];

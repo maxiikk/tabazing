@@ -81,7 +81,7 @@ describe('groups stay groups', () => {
     expect(switcher.state.snoozed[0].group).toEqual({ id: GROUP, title: 'Work', color: 'blue' });
   });
 
-  it('A closed tab reopened from Tabazing\'s own log goes back into its group', async () => {
+  it('A closed tab reopened from Windowful tabs\'s own log goes back into its group', async () => {
     const switcher = await boot({ tabs: TABS(), ...withGroup({ more: () => chrome.storage.local.set({ closedlog: [{ url: 'https://gone.example/', title: 'Gone', favIconUrl: '', closedAt: Date.now() - 1000, group: { id: GROUP, title: 'Work', color: 'blue' } }] }) }) });
     const i = switcher.state.entries.findIndex((entry) => entry.kind === 'closed');
     expect(switcher.state.entries[i].item.group).toEqual({ id: GROUP, title: 'Work', color: 'blue' });
@@ -89,7 +89,7 @@ describe('groups stay groups', () => {
     await waitFor(() => chrome._data.tabs.some((x) => x.url === 'https://gone.example/' && x.groupId === GROUP));
   });
 
-  it('Chrome changing a group while Tabazing is open (renamed here) shows at once', async () => {
+  it('Chrome changing a group while Windowful tabs is open (renamed here) shows at once', async () => {
     const switcher = await boot({ tabs: TABS(), ...withGroup() });
     chrome._data.groups[0].title = 'Renamed';
     chrome.tabGroups.onUpdated._emit({ ...chrome._data.groups[0] });

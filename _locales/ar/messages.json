@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "فتح Tabazing على البطاقة السابقة في القائمة (مع الالتفاف)؛ اترك Alt للتبديل"
+      "message": "فتح Windowful tabs على البطاقة السابقة في القائمة (مع الالتفاف)؛ اترك Alt للتبديل"
    },
    "commandPalette": {
-      "message": "فتح لوحة أوامر Tabazing: إجراءات وعمليات حسابية وتحويلات وبحث"
+      "message": "فتح لوحة أوامر Windowful tabs: إجراءات وعمليات حسابية وتحويلات وبحث"
    },
    "commandReverse": {
-      "message": "فتح Tabazing على البطاقة التالية في القائمة (مع الالتفاف)؛ اترك Alt للتبديل"
+      "message": "فتح Windowful tabs على البطاقة التالية في القائمة (مع الالتفاف)؛ اترك Alt للتبديل"
    },
    "commandStay": {
-      "message": "فتح Tabazing وإبقاؤه مفتوحًا"
+      "message": "فتح Windowful tabs وإبقاؤه مفتوحًا"
    },
    "extensionDescription": {
       "message": "Alt+Tab لعلامات تبويبك: معاينات مباشرة وبحث فوري وعلامات التبويب المغلقة مؤخرًا. مجاني وخاص، بلا تتبّع."
    },
    "extensionName": {
-      "message": "Tabazing: مبدل علامات تبويب مرئي مع معاينات مباشرة"
+      "message": "Windowful tabs: مبدل علامات تبويب مرئي مع معاينات مباشرة"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

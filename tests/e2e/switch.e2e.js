@@ -1,6 +1,6 @@
-// What a page sees of Tabazing in real Chrome while tabs are switched with the keyboard (tests/e2e/alt-tab.e2e.js
+// What a page sees of Windowful tabs in real Chrome while tabs are switched with the keyboard (tests/e2e/alt-tab.e2e.js
 // checks where each press lands): one frame, kept drawn but at no opacity until a key is pressed, on screen while
-// Alt is held, and unseen again once Tabazing has closed, with nothing of the switcher shown before it is opened.
+// Alt is held, and unseen again once Windowful tabs has closed, with nothing of the switcher shown before it is opened.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
 
@@ -60,7 +60,7 @@ describe('switching with Alt held, in Chrome', () => {
     expect(await waitForActive('Second')).toBe(true);
   });
 
-  it('Alt held: Tabazing is on screen over the page until Alt is let go, which switches', async () => {
+  it('Alt held: Windowful tabs is on screen over the page until Alt is let go, which switches', async () => {
     await sleep(2500);
     await second.keyboard.down('Alt'); await second.keyboard.press('KeyW');
     expect(await waitFor(() => revealed(second))).toBe(true);

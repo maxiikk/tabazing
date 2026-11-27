@@ -626,7 +626,7 @@ describe('renderTools: filters, Starred, duplicates, merge', () => {
   it('with all windows on, the merge button shows only while the window list does not', async () => {
     const switcher = await boot({ tabs: ABC(), preferences: { allWindows: true }, beforeImport: () => { chrome._addTab({ windowId: 2, title: 'Delta', url: 'https://delta.example/' }); } });
     expect(byTestId('merge-button').hidden).toBe(true);
-    switcher.state.windows = switcher.state.windows.slice(0, 1); // (say its tabs are all Tabazing's own pages)
+    switcher.state.windows = switcher.state.windows.slice(0, 1); // (say its tabs are all Windowful tabs' own pages)
     switcher.render();
     expect(byTestId('merge-button').hidden).toBe(false);
   });
@@ -960,13 +960,13 @@ describe('small pieces', () => {
     expect(byTestId('keys-button').getAttribute('aria-haspopup')).toBe('dialog');
   });
 
-  it('a GitHub button, last, just right of ⓘ, opens the repository in a new tab beside the page and closes Tabazing', async () => {
+  it('a GitHub button, last, just right of ⓘ, opens the repository in a new tab beside the page and closes Windowful tabs', async () => {
     await boot();
     const githubButton = byTestId('github-button');
     expect(githubButton.previousElementSibling).toBe(byTestId('keys-button'));
-    expect(githubButton.nextElementSibling).toBe(null); // the header's last: the one link out of Tabazing
-    expect(githubButton.getAttribute('aria-label')).toBe('Tabazing on GitHub');
-    expect(githubButton.title).toBe('Tabazing on GitHub');
+    expect(githubButton.nextElementSibling).toBe(null); // the header's last: the one link out of Windowful tabs
+    expect(githubButton.getAttribute('aria-label')).toBe('Windowful tabs on GitHub');
+    expect(githubButton.title).toBe('Windowful tabs on GitHub');
     githubButton.click();
     await waitFor(() => chrome.tabs.create.mock.calls.length > 0);
     expect(chrome.tabs.create.mock.calls[0][0]).toMatchObject({ url: 'https://github.com/maxiikk/tabazing', active: true });

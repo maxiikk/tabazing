@@ -12,7 +12,7 @@ const marksIn = (id) => (chrome._findBookmark(id).children || []).filter((node) 
 const seed = () => {
   const work = chrome._addBookmark({ parentId: '1', title: 'Work' });
   chrome._addBookmark({ parentId: work.id, title: 'Projects' });
-  chrome._addBookmark({ parentId: '2', title: 'Tabs Archive' }); // Tabazing's own: not offered
+  chrome._addBookmark({ parentId: '2', title: 'Tabs Archive' }); // Windowful tabs' own: not offered
   return work;
 };
 async function openFor(switcher, title) {
@@ -143,7 +143,7 @@ describe('the Bookmark dialog', () => {
     expect(byTestId('bookmark-name').value).toBe('Gone');
   });
 
-  it('pages that can\'t be bookmarked (Tabazing\'s own) are left out; none left: a note instead', async () => {
+  it('pages that can\'t be bookmarked (Windowful tabs\'s own) are left out; none left: a note instead', async () => {
     const switcher = await boot({ tabs: threeTabs });
     await switcher.bookmarkDialog([{ title: 'x', url: chrome.runtime.getURL('markup/switcher.html') }]);
     expect(byTestId('bookmark-form')).toBe(null);

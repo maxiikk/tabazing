@@ -152,7 +152,7 @@ describe('onCyclingRun', () => {
     expect(localData().get(KEY.NUDGE).never).toBe(true);
   });
 
-  it('keeps quiet soon after Tabazing was used, or while the first-run flyout still applies', async () => {
+  it('keeps quiet soon after Windowful tabs was used, or while the first-run flyout still applies', async () => {
     secondRunToday();
     chrome.storage.session._data.set(KEY.LAST_OPEN, Date.now() - 60000);
     await background().onCyclingRun(tab());

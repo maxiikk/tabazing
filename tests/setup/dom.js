@@ -1,4 +1,4 @@
-// Browser APIs jsdom doesn't have but Tabazing's pages use. Kept minimal: enough for the code to run.
+// Browser APIs jsdom doesn't have but Windowful tabs' pages use. Kept minimal: enough for the code to run.
 import { vi } from 'vitest';
 
 if (!window.matchMedia) {

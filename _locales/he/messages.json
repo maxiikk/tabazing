@@ -1,26 +1,26 @@
 {
    "actionTitle": {
-      "message": "Tabazing (Alt+Q)"
+      "message": "Windowful tabs (Alt+Q)"
    },
    "commandOpen": {
-      "message": "פתיחת Tabazing על הכרטיס הקודם ברשימה (במעגל); שחרור Alt מעביר אליו"
+      "message": "פתיחת Windowful tabs על הכרטיס הקודם ברשימה (במעגל); שחרור Alt מעביר אליו"
    },
    "commandPalette": {
-      "message": "פתיחת לוח הפקודות של Tabazing: פעולות, חישובים, המרות וחיפוש"
+      "message": "פתיחת לוח הפקודות של Windowful tabs: פעולות, חישובים, המרות וחיפוש"
    },
    "commandReverse": {
-      "message": "פתיחת Tabazing על הכרטיס הבא ברשימה (במעגל); שחרור Alt מעביר אליו"
+      "message": "פתיחת Windowful tabs על הכרטיס הבא ברשימה (במעגל); שחרור Alt מעביר אליו"
    },
    "commandStay": {
-      "message": "פתיחת Tabazing והשארתו פתוח"
+      "message": "פתיחת Windowful tabs והשארתו פתוח"
    },
    "extensionDescription": {
       "message": "Alt+Tab לכרטיסיות שלך: תצוגות מקדימות חיות, חיפוש מיידי וכרטיסיות שנסגרו לאחרונה. חינמי ופרטי, בלי מעקב."
    },
    "extensionName": {
-      "message": "Tabazing: מחליף כרטיסיות חזותי עם תצוגות מקדימות חיות"
+      "message": "Windowful tabs: מחליף כרטיסיות חזותי עם תצוגות מקדימות חיות"
    },
    "extensionShortName": {
-      "message": "Tabazing"
+      "message": "Windowful tabs"
    }
 }

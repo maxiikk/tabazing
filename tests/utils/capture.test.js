@@ -91,7 +91,7 @@ describe('captureWindow', () => {
     const { w: testWindow, t: tab } = page();
     await chrome.storage.session.set({ [KEY.OVERLAY]: { tabId: tab.id, t: Date.now() } });
     await capture.captureWindow(testWindow.id);
-    expect(note().message).toBe('Tabazing was open over this tab');
+    expect(note().message).toBe('Windowful tabs was open over this tab');
     expect(chrome.tabs.captureVisibleTab).not.toHaveBeenCalled();
   });
 
@@ -210,7 +210,7 @@ describe('scheduleCapture / cancelCapture', () => {
 });
 
 describe('Lite mode (Settings)', () => {
-  it('takes no screenshot after a tab switch (nor as Tabazing opens: tests/background.open.test.js)', async () => {
+  it('takes no screenshot after a tab switch (nor as Windowful tabs opens: tests/background.open.test.js)', async () => {
     const { w: testWindow } = page();
     localData().set('prefs', { lite: true });
     await capture.captureWindow(testWindow.id);
