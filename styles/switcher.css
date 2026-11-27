@@ -388,6 +388,9 @@ html.lines2 .grid:not(.small):not(.list) .head > :not(.title):not(.head-buttons)
 .grid.list .flags { position: static; flex: 0 1 auto; flex-wrap: nowrap; overflow: hidden; max-width: 45%; opacity: 1; pointer-events: auto; }
 .grid.list .flags .tag, .grid.list .flags .badge { background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); box-shadow: none; }
 .tag.woken { background: var(--md-primary) !important; color: var(--md-on-primary) !important; }
+/* changed while nobody looked (a build finished, a comment came in), and why a card is in the related view */
+.tag.updated { background: #f59e0b !important; color: #1a1205 !important; }
+.tag.related { background: var(--md-secondary-container) !important; color: var(--md-on-surface) !important; }
 .quick-button { opacity: 0; transition: opacity .12s, background-color .15s var(--ease), color .15s var(--ease), border-color .15s; }
 .card:hover .quick-button, .quick-button:focus-visible, .quick-button.note.on { opacity: 1; }
 .quick-button {

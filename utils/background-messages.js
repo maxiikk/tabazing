@@ -12,7 +12,8 @@ export default {
     "nudgeOk": "فهمت",
     "nudgeTitle": "تبحث عن علامة تبويب؟",
     "nudgeTry": "جرّبه",
-    "overlayLabel": "مبدل علامات التبويب Windowful tabs"
+    "overlayLabel": "مبدل علامات التبويب Windowful tabs",
+    "pageToastAlreadyOpen": "مفتوحة بالفعل: ها هي"
   },
   "de": {
     "dismiss": "Schließen",
@@ -24,7 +25,8 @@ export default {
     "nudgeOk": "Verstanden",
     "nudgeTitle": "Suchst du einen Tab?",
     "nudgeTry": "Ausprobieren",
-    "overlayLabel": "Windowful tabs Tab-Wechsler"
+    "overlayLabel": "Windowful tabs Tab-Wechsler",
+    "pageToastAlreadyOpen": "Schon offen: hier ist sie"
   },
   "el": {
     "dismiss": "Παράβλεψη",
@@ -36,7 +38,8 @@ export default {
     "nudgeOk": "Το κατάλαβα",
     "nudgeTitle": "Ψάχνετε μια καρτέλα;",
     "nudgeTry": "Δοκιμάστε το",
-    "overlayLabel": "Εναλλαγή καρτελών Windowful tabs"
+    "overlayLabel": "Εναλλαγή καρτελών Windowful tabs",
+    "pageToastAlreadyOpen": "Ήδη ανοιχτή: ορίστε την"
   },
   "en": {
     "dismiss": "Dismiss",
@@ -48,7 +51,8 @@ export default {
     "nudgeOk": "Got it",
     "nudgeTitle": "Looking for a tab?",
     "nudgeTry": "Try it",
-    "overlayLabel": "Windowful tabs tab switcher"
+    "overlayLabel": "Windowful tabs tab switcher",
+    "pageToastAlreadyOpen": "Already open: here it is"
   },
   "es": {
     "dismiss": "Cerrar",
@@ -60,7 +64,8 @@ export default {
     "nudgeOk": "Entendido",
     "nudgeTitle": "¿Buscas una pestaña?",
     "nudgeTry": "Probar",
-    "overlayLabel": "Selector de pestañas Windowful tabs"
+    "overlayLabel": "Selector de pestañas Windowful tabs",
+    "pageToastAlreadyOpen": "Ya estaba abierta: aquí está"
   },
   "fr": {
     "dismiss": "Ignorer",
@@ -72,7 +77,8 @@ export default {
     "nudgeOk": "Compris",
     "nudgeTitle": "Vous cherchez un onglet ?",
     "nudgeTry": "Essayer",
-    "overlayLabel": "Sélecteur d’onglets Windowful tabs"
+    "overlayLabel": "Sélecteur d’onglets Windowful tabs",
+    "pageToastAlreadyOpen": "Déjà ouvert : le voici"
   },
   "he": {
     "dismiss": "סגירה",
@@ -84,7 +90,8 @@ export default {
     "nudgeOk": "הבנתי",
     "nudgeTitle": "מחפשים כרטיסייה?",
     "nudgeTry": "לנסות",
-    "overlayLabel": "מחליף הכרטיסיות Windowful tabs"
+    "overlayLabel": "מחליף הכרטיסיות Windowful tabs",
+    "pageToastAlreadyOpen": "כבר פתוח: הנה הוא"
   },
   "it": {
     "dismiss": "Chiudi",
@@ -96,7 +103,8 @@ export default {
     "nudgeOk": "Ho capito",
     "nudgeTitle": "Cerchi una scheda?",
     "nudgeTry": "Prova",
-    "overlayLabel": "Selettore di schede Windowful tabs"
+    "overlayLabel": "Selettore di schede Windowful tabs",
+    "pageToastAlreadyOpen": "Già aperta: eccola"
   },
   "ro": {
     "dismiss": "Închide",
@@ -108,7 +116,8 @@ export default {
     "nudgeOk": "Am înțeles",
     "nudgeTitle": "Cauți o filă?",
     "nudgeTry": "Încearcă",
-    "overlayLabel": "Comutatorul de file Windowful tabs"
+    "overlayLabel": "Comutatorul de file Windowful tabs",
+    "pageToastAlreadyOpen": "Deja deschisă: iat-o"
   },
   "ru": {
     "dismiss": "Закрыть",
@@ -120,6 +129,7 @@ export default {
     "nudgeOk": "Понятно",
     "nudgeTitle": "Ищете вкладку?",
     "nudgeTry": "Попробовать",
-    "overlayLabel": "Переключатель вкладок Windowful tabs"
+    "overlayLabel": "Переключатель вкладок Windowful tabs",
+    "pageToastAlreadyOpen": "Уже открыта: вот она"
   }
 };

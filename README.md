@@ -4,7 +4,7 @@
 
 Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.21.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.22.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -193,6 +193,7 @@ Type anywhere and the text goes into the search box, which says what it searches
 - An icon at the right of each row shows where the result comes from. If the same page is found in several places, it is listed once, under the most useful source (an open tab comes before its bookmark, for example).
 - **By what a page is:** besides its title, address and note, a tab is found by its state: **pinned**, **asleep**, **playing**, **muted**, **starred**, with a **note**, in a **group**; and other pages by where they are: **closed** (recently closed), **archived**, **snoozed**, **bookmarked**, **history**. In your language and in English; with other words too ("pinned youtube"). These words count from their start and exactly (three letters or more), never as typos. The same goes for the command palette and the History and Bookmarks boxes.
 - **Accents are optional:** "eglise" finds "Église" and "καρτελα" "Καρτέλα".
+- **It learns what you choose.** The result you chose for some words comes first the next time you type them, or the start of them: choose your pipeline's run once for "pipe", and "pi" brings it first after that. Each choice counts less as the weeks go by; pages of your history you visit often, or visited today, also come before others that match as well. Kept on this computer only; Settings → Search → **Learn from the results you choose** turns it off, and **Forget what the search has learned** empties it.
 - **Typos are fine.** Words can match at the start of a word, as initials ("pr" finds "Pull request"), anywhere in a word, as letters in order ("gh" finds "GitHub"), or with one wrong, missing, extra or swapped letter (two in long words). Words that contain digits must be typed exactly. Search also looks at the **notes** you wrote on tabs.
 - **↑ / ↓** move through the list, **Enter** opens the highlighted row, and a click does the same. Pointing at a row doesn't move the highlight (as with the cards); the same goes for the command palette. Open tabs are switched to. Closed tabs are reopened with their back/forward history when Chrome still has it. Bookmarks and history entries switch to the tab if the page is already open, or open a new tab otherwise. A click elsewhere hides the list (typing brings it back); while it is hidden, Enter opens the selected card instead.
 - **Nothing found?** The list offers **Open \<address\>** when what you typed looks like a web address, and **Search Google for "…"**. **Shift+Enter** does this at any time.
@@ -253,8 +254,8 @@ After an action, Windowful tabs gives you the page back when the action was abou
 | Group | Actions |
 |---|---|
 | Chrome | New tab · New window · New Incognito window · Reopen the last closed tab · Chrome settings · Windowful tabs in Chrome's extension settings · Extensions · Extension keyboard shortcuts · Chrome history · Downloads · Bookmarks manager · Clear browsing data · Passwords |
-| This tab (the one Windowful tabs was opened over) | Reload · Duplicate · Pin / Unpin · Mute / Unmute · Close tab · Close the other tabs in this window (not pinned ones) · Move this tab to a new window · Zoom in / Zoom out / Reset zoom (Chrome's own steps, 25 % to 500 %) · Full screen / Exit full screen · Copy link · Copy title and link (Markdown) · Bookmark this page |
-| Windowful tabs | Close duplicate tabs · Merge all into this window · Put tabs not used for a week to sleep · Snooze this tab… · Archive this tab · Open the archive · Windowful tabs settings · Keyboard and mouse shortcuts · Theme: dark / light / match system · Sort by recently used / order / name · Capture all previews · Replay the tour · Media: play, pause, next, previous |
+| This tab (the one Windowful tabs was opened over) | Reload · Duplicate · Pin / Unpin · Mute / Unmute · Close tab · Close the other tabs in this window (not pinned ones) · Move this tab to a new window · Zoom in / Zoom out / Reset zoom (Chrome's own steps, 25 % to 500 %) · Full screen / Exit full screen · Copy link · Copy title and link (Markdown) · Bookmark this page · Related tabs · Group / Close the tabs of this site or project |
+| Windowful tabs | Close duplicate tabs · Merge all into this window · Put tabs not used for a week to sleep · Close / Archive the tabs not used for a week · Snooze this tab… · Archive this tab · Open the archive · Windowful tabs settings · Keyboard and mouse shortcuts · Theme: dark / light / match system · Sort by recently used / order / name / site · Capture all previews · Replay the tour · Media: play, pause, next, previous |
 
 Closing, moving and archiving tabs keep their usual **Undo**.
 
@@ -322,6 +323,7 @@ Pinned tabs come first in every order (unless Settings → **Pinned tabs first**
 | **Pinned** | Pinned tabs. |
 | **Asleep** | Tabs that are unloaded, or marked to sleep. |
 | **Notes** | Tabs that have a note. |
+| **Updated** (⚡) | Tabs whose title or icon changed while you weren't looking at them (see [Updated in the background](#updated-in-the-background)). |
 
 ### Buttons on each card
 
@@ -475,6 +477,46 @@ When the same page is open in more than one tab, the **Open tabs** row shows **N
 2. Click **Close N copies**. They close at once; Undo is offered.
 3. **Back**, or Esc, leaves the view without closing anything.
 
+### Updated in the background
+
+A tab whose **title or icon changes while you aren't looking at it** gets an orange **Updated** tag: a build or pipeline finished (Azure DevOps and GitHub change the icon), a comment arrived, a count in the title went up ("(3) Inbox"), a page finished a long job. The tag goes once you look at the tab. The **Updated** filter (⚡) shows only those tabs, and the search finds them by "updated".
+
+- Changes in a page's first seconds after it loaded don't count: that is the page settling, not news.
+- Settings → Cards → **Mark tabs that change in the background** turns it off.
+
+### Related tabs
+
+**Alt+L** (⌥L), the card's menu (**Related tabs**) or the command palette shows a tab together with the tabs that belong with it, as a view of its own; each card says why:
+
+| Tag | Why |
+|---|---|
+| **Opened it** | the tab it was opened from (a link you followed) |
+| **Opened from it** | a tab it opened |
+| **Opened from the same tab** | its siblings: a board's work items, a pipeline's runs |
+| **Same page** | another tab of the same pull request, work item or issue (its files, its overview) |
+| **Named on it** | a tab whose pull request, work item or issue this page names ("Fixes AB#4567", "SHOP-12", "#42") |
+| **Names it** | a tab whose text names this one's pull request, work item or issue |
+
+The last two read [the text the pages show](#searching-inside-pages), so they need Search inside pages on. **Put them in a group** makes them one tab group (Undo takes them out again); **Back**, or Esc, leaves the view. **Alt+B** (⌥B) selects the card of the tab the selected one was opened from, at any time.
+
+### A site's tabs
+
+A tab's menu (⋯, right-click, Shift+F10) and the command palette offer, when its site or project has other tabs:
+
+- **Group the N tabs of …**: they go into one tab group named after the site or project ("acme/api", "Shop"), in the tab's window (into the tab's own group when it is in one). Undo takes them out again.
+- **Close the N tabs of …**: they all close; Undo brings them back.
+
+The site or project is the one [Sort by site](#sort-and-filters) uses: an Azure DevOps project, a GitHub repository, a Jira project, else the host.
+
+### Tidying up tabs you don't use
+
+- The command palette's **Close the tabs not used for a week** and **Archive the tabs not used for a week** act on every tab you haven't looked at for seven days (not the one you are on, pinned ones or tabs playing sound), with **Undo**.
+- **Automatically** (Settings → Behaviour, both off unless you choose): **Put tabs to sleep when not used for** 1 hour, 4 hours, 1, 3 or 7 days, and **Move tabs into the archive when not used for** 7, 14 or 30 days. Every quarter of an hour Windowful tabs looks for such tabs. It never touches the tab you are on, pinned tabs or tabs playing sound, and the archive never takes tabs in a tab group, starred ones or ones with a note (those go to sleep instead, when that is on). Archived tabs stay in the [archive](#archive) and in the search, with their previews; the next time you open Windowful tabs, a message says how many went there, with a button to see them.
+
+### A page open twice
+
+Settings → Behaviour → **Switch to the open tab instead of opening a page twice** (off unless you choose): when a link from mail, chat or another app opens a page that is open already in a tab, that tab is shown instead and the new one closes, with a short note on the page ("Already open: here it is"). It compares addresses as the duplicates finder does (without the `#…` part). **Duplicate** still makes a copy, and nothing is closed while the browser is starting and restoring its tabs. (While it is on, an Undo that reopens a closed copy of an open page shows the open one instead.)
+
 ### Sleep
 
 Sleeping a tab unloads it from memory. It keeps its place and reloads when you open it.
@@ -523,13 +565,18 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **Show Snoozed** | On (default): the Snoozed section. |
 | | **Show tabs from all windows** | Off: only the window you open Windowful tabs in. On: every window, with the window list on the left. |
 | | **Show what Azure DevOps, GitHub, GitLab, Jira and Wrike pages are** | On (default): the "PR 42", "#4567", "Build 901" tags. |
+| | **Mark tabs that change in the background** | On (default): the "Updated" tag and filter. |
 | Search | **Search inside pages** | On (default): find open tabs by the text they show (see [Searching inside pages](#searching-inside-pages)). |
 | | **Include history** | On (default): search your browsing history. |
 | | **Include bookmarks** | On (default): search your bookmarks. |
 | | **Include the archive** | On (default): archived pages in the search's list. |
 | | **Include recently closed tabs** | On (default): tabs and windows closed in the last 7 days in the search's list. |
 | | **Results in the list** | 8, 14 (default) or 24 rows at once (a filter shows up to 60). |
+| | **Learn from the results you choose** | On (default): what you chose comes first the next time. **Forget what the search has learned** empties it. |
 | Behaviour | **Always open in its own window** | Off (default): over the page you are on when Chrome allows it. On: always in its own popup window. |
+| | **Put tabs to sleep when not used for** | Never (default), 1 hour, 4 hours, 1, 3 or 7 days (see [Tidying up](#tidying-up-tabs-you-dont-use)). |
+| | **Move tabs into the archive when not used for** | Never (default), 7, 14 or 30 days. |
+| | **Switch to the open tab instead of opening a page twice** | Off (default) (see [A page open twice](#a-page-open-twice)). |
 | | **Open Windowful tabs when Chrome starts** | Shows all your tabs, where you left off, a few seconds after Chrome opens. |
 | | **Replay the tour** | Shows the first-run tour again. |
 | Shortcuts | **Chrome shortcuts** | Previous card (Alt+Q), Next card (Alt+W), Open and stay (Alt+E) and Command palette (Alt+R), each with the key Chrome has for it now, or **Not set** (then the key works only on web pages). Chrome lets you change them only on its own page: **Change**, or **Change in Chrome**, opens `chrome://extensions/shortcuts`. The list reads the keys again when you come back to Windowful tabs' window. |
@@ -561,6 +608,8 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Recently closed entries you removed from the list** (their address and when), for a month.
   - **What each tab is playing** (title, artist, playing or paused, which buttons the site offers) for the media player, kept only in memory and forgotten when the tab closes or loads another page.
   - **The text each open tab shows** (its first 15,000 characters), for searching inside pages: kept only in memory, never on disk, forgotten when the tab or the browser closes, or when Settings turns it off.
+  - **What the search learned**: which result you chose for which words (a few hundred at most, each counting less over the weeks), until you forget it in Settings.
+  - **Which tabs changed in the background**, kept only in memory until you look at them.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |

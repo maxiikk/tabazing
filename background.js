@@ -13,7 +13,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -21,6 +21,7 @@ import {
   setOverlayTab, clearOverlayTab, isOverlayTab, createLaunch, createStandby, getOnboard, updateOnboard,
   getNudge, updateNudge, getReview, getPreferences,
   takeDueSnoozed, putBackSnoozed, markWoken, forgetWoken, parseMedia, setMedia, forgetMedia, replaceMedia, getMedia,
+  markChanged, forgetChanged, getStars, getNotes,
 } from './utils/store.js';
 import { dayOf } from './utils/review.js';
 import { loadLang, isRtl, uiLang } from './utils/i18n.js';
@@ -28,7 +29,10 @@ import { translate, addDictionaries } from './utils/translations.js';
 import BACKGROUND_MESSAGES from './utils/background-messages.js';
 import { runSweep, cancelSweep, isSweeping, sweepJobs } from './utils/sweep.js';
 import { scheduleCapture, cancelCapture, grabForOpen, grabAffordable, storeShot } from './utils/capture.js';
-import { isOwnUrl } from './utils/extension.js';
+import { isOwnUrl, normalizeUrl, isWorthReopening } from './utils/extension.js';
+import { addArchived } from './utils/archive.js';
+import { siteInfo } from './utils/sites.js';
+import { noteChoice } from './utils/choices.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
 import { IS_FIREFOX, EXTENSION_ORIGIN } from './utils/browser.js';
 import { keepFavicon } from './utils/favicons.js';
@@ -66,6 +70,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     preferencesKnown = null;
     readPreferences();
     if (changes[KEY.PREFERENCES].newValue && changes[KEY.PREFERENCES].newValue.searchPages === false) forgetPageTexts(); // (turned off: none is kept)
+    syncTidyAlarm(changes[KEY.PREFERENCES].newValue || {});
   }
   if (area === 'session' && changes[KEY.MRU]) mruKnown = Array.isArray(changes[KEY.MRU].newValue) ? changes[KEY.MRU].newValue : null;
 });
@@ -105,6 +110,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   if (isSweeping()) return; // "Capture all previews" is visiting tabs: that is not the user's order of use
   clearOverlayTab();
   forgetWoken(tabId).catch(() => {}); // a tab back from snooze has now been seen
+  forgetChanged(tabId).catch(() => {}); // ...and one that changed in the background
   let tab;
   try { tab = await chrome.tabs.get(tabId); } catch { return; }
   prepareSwitcher(tab);
@@ -114,7 +120,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   watchCycling(tab);
 });
 
-chrome.tabs.onCreated.addListener((tab) => { remember(tab); quietAt = Date.now(); updateBadge(); });
+chrome.tabs.onCreated.addListener((tab) => { remember(tab); quietAt = Date.now(); updateBadge(); createdAt.set(tab.id, Date.now()); });
 
 // What the closed-tabs log needs of a tab, with its group's name and colour when it is in one.
 // A grouped tab waits for its group, one out of a group doesn't: an older snapshot can come in after a newer
@@ -128,6 +134,12 @@ function remember(tab) {
 }
 chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   if (changes.url || changes.title || changes.favIconUrl || changes.groupId !== undefined) remember(tab);
+  // Its title or icon changed while nobody looked at it, once its page had settled: news (a build finished, a comment).
+  if ((changes.title !== undefined || changes.favIconUrl !== undefined) && !tab.active && tab.status === 'complete' && !ownPage(tab.url)
+    && Date.now() - (loadedAt.get(tabId) || 0) > LIMITS.CHANGED_SETTLE_MILLISECONDS) noteChanged(tabId).catch(() => {});
+  if (changes.status === 'complete') loadedAt.set(tabId, Date.now());
+  // A new tab's first page that is open already (Settings -> Switch to the open tab instead).
+  if (changes.url && createdAt.has(tabId)) { const at = createdAt.get(tabId); createdAt.delete(tabId); if (Date.now() - at < LIMITS.DUPLICATE_NEW_TAB_MILLISECONDS) switchToOpenCopy(tab).catch(() => {}); }
   // Firefox: the site's icon, kept for the switcher (utils/favicons.js); Chrome draws them itself.
   if (IS_FIREFOX && tab.favIconUrl && (changes.favIconUrl || changes.status === 'complete')) keepFavicon(tab).catch(() => {});
   // A new page in the tab being looked at: prepare the switcher in it as soon as it exists (a moment after
@@ -174,7 +186,10 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   forgetMedia(tabId).catch(() => {});
   mediaResync.delete(tabId);
   forgetWoken(tabId).catch(() => {});
+  forgetChanged(tabId).catch(() => {});
   forgetPageText(tabId);
+  loadedAt.delete(tabId);
+  createdAt.delete(tabId);
 });
 // Closes are logged in batches a moment later (logClosedTab): write a waiting one before Chrome stops the worker.
 if (chrome.runtime.onSuspend) chrome.runtime.onSuspend.addListener(() => { flushClosedTabs().catch(() => {}); });
@@ -710,7 +725,112 @@ async function wakeOne(x) {
     return true;
   } catch { return false; }
 }
-chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === SNOOZE_ALARM) wakeSnoozed(); });
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === SNOOZE_ALARM) wakeSnoozed(); else if (alarm.name === TIDY_ALARM) tidyTabs().catch(() => {}); });
+
+// ---------------------------------------------------------------- tabs that changed, tidying, no twice-open pages
+const loadedAt = new Map();  // tabId -> when its page last finished loading (a change right after is the page settling)
+const createdAt = new Map(); // tabId -> when it was opened, until its first page (is that page open already?)
+async function noteChanged(tabId) {
+  const preferences = preferencesKnown || await readPreferences();
+  if (preferences.markUpdated !== false) await markChanged(tabId);
+}
+// Settings -> Put tabs to sleep / Archive tabs not used for a while: an alarm every quarter of an hour while either is on.
+async function syncTidyAlarm(preferences) {
+  const wanted = preferences.autoSleep > 0 || preferences.autoArchive > 0;
+  const alarm = await chrome.alarms.get(TIDY_ALARM).catch(() => null);
+  if (wanted && !alarm) chrome.alarms.create(TIDY_ALARM, { periodInMinutes: LIMITS.TIDY_EVERY_MINUTES });
+  else if (!wanted && alarm) chrome.alarms.clear(TIDY_ALARM);
+}
+readPreferences().then(syncTidyAlarm).catch(() => {});
+// Tabs not used for long (not the one shown, nor pinned, playing, in a tab group, starred or with a note): into the
+// archive after the days Settings says (they stay searchable there, with their previews), else to sleep after its
+// time. The switcher says how many were archived the next time it opens (KEY.TIDIED).
+async function tidyTabs(now = Date.now()) {
+  const preferences = preferencesKnown || await readPreferences();
+  if (!(preferences.autoSleep > 0) && !(preferences.autoArchive > 0)) return;
+  const [tabs, stars, notes] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), getStars().catch(() => ({})), getNotes().catch(() => ({}))]);
+  const unused = (tab, minutes) => minutes > 0 && !tab.active && !tab.pinned && !tab.audible && !tab.incognito && tab.lastAccessed > 0 && now - tab.lastAccessed >= minutes * 60000 && !ownPage(tab.url);
+  const archived = new Set();
+  if (preferences.autoArchive > 0 && chrome.bookmarks) {
+    const kept = (tab) => tab.groupId >= 0 || !!stars[normalizeUrl(tab.url)] || !!notes[normalizeUrl(tab.url)] || !isWorthReopening(tab.url);
+    const old = tabs.filter((tab) => unused(tab, preferences.autoArchive * 1440) && !kept(tab));
+    if (old.length) {
+      const added = await addArchived(old.map((tab) => ({ url: tab.url, title: tab.title || '' })));
+      await chrome.tabs.remove(old.map((tab) => tab.id)).catch(() => {});
+      old.forEach((tab) => archived.add(tab.id));
+      const before = (await chrome.storage.session.get(KEY.TIDIED))[KEY.TIDIED];
+      await chrome.storage.session.set({ [KEY.TIDIED]: { count: added.length + (before && before.count > 0 ? before.count : 0), days: preferences.autoArchive, t: now } });
+    }
+  }
+  if (preferences.autoSleep > 0) for (const tab of tabs) if (!archived.has(tab.id) && !tab.discarded && unused(tab, preferences.autoSleep)) await chrome.tabs.discard(tab.id).catch(() => {});
+}
+// A new tab whose first page is open in another tab already (a link from mail or chat, opened again): that tab is shown
+// instead, and the new one closes (Settings -> Switch to the open tab instead; off unless chosen). Not a copy made on
+// purpose (Duplicate: the tab it came from shows the same page), nor while the browser is starting (restoring its tabs).
+async function switchToOpenCopy(tab) {
+  const preferences = preferencesKnown || await readPreferences();
+  if (!preferences.noDuplicates || tab.incognito || !INJECTABLE.test(tab.url || '')) return;
+  const bootAt = (await chrome.storage.session.get(KEY.BOOT_AT))[KEY.BOOT_AT] || 0;
+  if (Date.now() - bootAt < 20000) return;
+  const key = normalizeUrl(tab.url);
+  const tabs = await chrome.tabs.query({ windowType: 'normal' });
+  const opener = Number.isInteger(tab.openerTabId) ? tabs.find((other) => other.id === tab.openerTabId) : null;
+  if (opener && normalizeUrl(opener.url || '') === key) return;
+  const copy = tabs.find((other) => other.id !== tab.id && !other.incognito && normalizeUrl(other.url || other.pendingUrl || '') === key);
+  if (!copy) return;
+  await chrome.tabs.update(copy.id, { active: true });
+  await chrome.windows.update(copy.windowId, { focused: true }).catch(() => {});
+  await chrome.tabs.remove(tab.id).catch(() => {});
+  await loadLang();
+  pageToast(copy.id, translate('pageToastAlreadyOpen'));
+}
+// A short message at the bottom of a page (an in-page shortcut did its job, the open tab was shown instead): in its own
+// shadow root, so the page's styles don't reach it, gone after a moment. Nothing where Chrome lets no extension in.
+function pageToast(tabId, text) {
+  return chrome.scripting.executeScript({ target: { tabId }, func: injectPageToast, args: [text, pageDirection()] }).catch(() => {});
+}
+function injectPageToast(text, { dir, lang }) {
+  const old = document.getElementById('windowful-tabs-toast');
+  if (old) old.remove();
+  const host = document.createElement('div');
+  host.id = 'windowful-tabs-toast';
+  host.style.cssText = 'all:initial;position:fixed;inset-inline:0;bottom:28px;z-index:2147483647;display:flex;justify-content:center;pointer-events:none';
+  const root = host.attachShadow({ mode: 'closed' });
+  const box = document.createElement('div');
+  box.textContent = text;
+  box.setAttribute('role', 'status');
+  box.dir = dir;
+  box.lang = lang;
+  box.style.cssText = 'font:500 14px/1.4 system-ui,sans-serif;color:#f2f4f8;background:#151b25;border:1px solid #3a4557;border-radius:10px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:min(560px,90vw)';
+  root.append(box);
+  (document.body || document.documentElement).append(host);
+  setTimeout(() => host.remove(), 1800);
+}
+
+// ---------------------------------------------------------------- related tabs
+// The open tabs whose text names this tab's pull request, work item or issue ("#4567", "AB#4567", "SHOP-12", "!42"),
+// and those this tab's text names, as their own address says what they are (utils/sites.js): for the switcher's
+// "Related tabs" (with where each was opened from, which it knows itself).
+const referenceIn = (text) => {
+  const found = new Set();
+  for (const match of String(text || '').matchAll(/(?:\bAB)?#(\d{1,9})\b|!(\d{1,9})\b|\b(?:pull request|PR|build|release)\s+(\d{1,9})\b|\b([A-Z][A-Z0-9_]{1,19}-\d{1,9})\b/gi)) found.add((match[1] || match[2] || match[3] || match[4]).toUpperCase());
+  return found;
+};
+async function relatedTabs(tabId) {
+  await readPageTexts();
+  const tabs = await chrome.tabs.query({ windowType: 'normal' });
+  const tab = tabs.find((x) => x.id === tabId);
+  if (!tab) return [];
+  const own = siteInfo(tab.url), named = referenceIn((pageTexts.get(tabId) || {}).text);
+  const out = [];
+  for (const other of tabs) {
+    if (other.id === tabId) continue;
+    const info = siteInfo(other.url);
+    if (info && info.id && named.has(info.id.toUpperCase())) out.push({ tabId: other.id, why: 'named' });
+    else if (own && own.id && referenceIn((pageTexts.get(other.id) || {}).text).has(own.id.toUpperCase())) out.push({ tabId: other.id, why: 'names' });
+  }
+  return out;
+}
 wakeSnoozed();
 
 // No READY in time. A page that was still loading may have replaced the document the overlay went
@@ -1097,6 +1217,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       keepPageText(sender.tab.id, String(sender.url || sender.tab.url || ''), message.text.slice(0, LIMITS.PAGE_TEXT_MAX * 2))
         .then((wanted) => respond({ more: wanted }), () => respond({ more: true }));
       return true;
+    case MESSAGE.CHOICE:
+      // The switcher's search: this result was chosen for these words (utils/choices.js).
+      if (fromSwitcher(sender) && typeof message.typed === 'string' && typeof message.key === 'string' && message.key.length <= 2100) noteChoice(message.typed, message.key).catch(() => {});
+      return;
+    case MESSAGE.RELATED:
+      if (!fromSwitcher(sender) || !Number.isInteger(message.tabId)) return;
+      relatedTabs(message.tabId).then((related) => respond({ related }), () => respond({ related: [] }));
+      return true;
     case MESSAGE.FIND_TEXT:
       // The switcher's search: the open tabs whose text has every word typed.
       if (!fromSwitcher(sender) || typeof message.query !== 'string') return;
@@ -1156,4 +1284,5 @@ export {
   WATCH_FIRST_MILLISECONDS, altLetGo, tellAltLetGo, callBridged, askBridged, bridgePorts, armWatchdog, disarmWatchdog, openPopupWindow, overlayHost, removeOverlay, restoreWindow,
   flyoutOver, offerFlyout, injectFlyout, injectPageScripts, mediaResync, resyncMedia, checkMedia, pageMediaState, CHECK_MILLISECONDS, captureOne, reopenOver, fromContentScript, fromSwitcher,
   pageTexts, readPageTexts, keepPageText, forgetPageText, forgetPageTexts,
+  loadedAt, createdAt, noteChanged, syncTidyAlarm, tidyTabs, switchToOpenCopy, pageToast, injectPageToast, referenceIn, relatedTabs,
 };

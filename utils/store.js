@@ -531,6 +531,32 @@ export function putBackSnoozed(item) {
 // ---------- woken snoozed tabs (storage.session) ----------
 // Snoozed tabs reopen in the background, unannounced: the switcher tags them "Back from snooze" until
 // they have been looked at (forgetWoken on activation) or for a day at most.
+// ---------- tabs that changed in the background (storage.session) ----------
+// A tab whose title or icon changed while nobody looked at it (a build finished, a comment came in, a count in its
+// title went up): { [tabId]: when }, until it is looked at or closes.
+export async function getChanged() {
+  const stored = (await sessionArea.get(KEY.CHANGED))[KEY.CHANGED];
+  const out = {};
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) for (const [key, at] of Object.entries(stored)) if (/^\d{1,10}$/.test(key) && isTime(at)) out[key] = at;
+  return out;
+}
+export function markChanged(tabId, at = Date.now()) {
+  if (!isId(tabId)) return Promise.resolve();
+  return serial(async () => {
+    const all = { ...(await getChanged()), [tabId]: at };
+    const kept = Object.entries(all).sort((first, second) => second[1] - first[1]).slice(0, LIMITS.MAX_CHANGED);
+    await sessionArea.set({ [KEY.CHANGED]: Object.fromEntries(kept) });
+  });
+}
+export function forgetChanged(tabId) {
+  return serial(async () => {
+    const all = await getChanged();
+    if (!(tabId in all)) return;
+    delete all[tabId];
+    await sessionArea.set({ [KEY.CHANGED]: all });
+  });
+}
+
 export async function getWoken(now = Date.now()) {
   const stored = (await sessionArea.get(KEY.WOKEN))[KEY.WOKEN];
   const out = {};
@@ -799,6 +825,8 @@ export function hideClosed(keys, show = false) {
 
 // ---------- settings (storage.local) ----------
 export const SEARCH_LIMITS = Object.freeze([8, 14, 24]); // Settings -> Search: how many results the list shows
+export const AUTO_SLEEP_MINUTES = Object.freeze([0, 60, 240, 1440, 4320, 10080]); // Settings -> Put tabs to sleep: never, 1 h, 4 h, 1, 3, 7 days
+export const AUTO_ARCHIVE_DAYS = Object.freeze([0, 7, 14, 30]); // Settings -> Archive tabs: never, after 7, 14, 30 days
 export async function getPreferences() {
   return cleanPreferences((await localArea.get(KEY.PREFERENCES))[KEY.PREFERENCES] || {});
 }
@@ -825,6 +853,11 @@ function cleanPreferences(raw) {
     searchPages: on(raw.searchPages), searchArchive: on(raw.searchArchive), searchClosed: on(raw.searchClosed), // what the search looks through
     searchLimit: SEARCH_LIMITS.includes(raw.searchLimit) ? raw.searchLimit : 14, // results the search's list shows at once
     showSiteTags: on(raw.showSiteTags), // "PR 42", "Build 901"... on the cards of Azure DevOps, GitHub, Jira, Wrike pages
+    markUpdated: on(raw.markUpdated), // "Updated" on a tab whose title or icon changed while you weren't looking
+    learnSearch: on(raw.learnSearch), // the search puts first what you chose before for the same words (utils/choices.js)
+    autoSleep: AUTO_SLEEP_MINUTES.includes(raw.autoSleep) ? raw.autoSleep : 0, // put tabs not used for this many minutes to sleep (0: never)
+    autoArchive: AUTO_ARCHIVE_DAYS.includes(raw.autoArchive) ? raw.autoArchive : 0, // move tabs not used for this many days into the archive (0: never)
+    noDuplicates: raw.noDuplicates === true, // a new tab whose page is open already: switch to that tab instead
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
   };

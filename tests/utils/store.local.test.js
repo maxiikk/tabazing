@@ -294,8 +294,9 @@ describe('prefs', () => {
     pinnedFirst: true, showClosed: true, showSnoozed: true, showAge: true, showGroups: true, groupWrap: false, ownWindow: false, titleLines: 2,
     searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
     searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
+    markUpdated: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
   };
-  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags']; // on unless set to false
+  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'learnSearch']; // on unless set to false
 
   it('defaults', async () => {
     expect(await store.getPreferences()).toEqual(defaults);
@@ -306,6 +307,10 @@ describe('prefs', () => {
     for (const cardSize of ['small', 'list']) { localArea._data.set(KEY.PREFERENCES, { cardSize }); expect((await store.getPreferences()).cardSize).toBe(cardSize); }
     for (const theme of ['dark', 'light', 'system']) { localArea._data.set(KEY.PREFERENCES, { theme }); expect((await store.getPreferences()).theme).toBe(theme); }
     for (const searchLimit of store.SEARCH_LIMITS) { localArea._data.set(KEY.PREFERENCES, { searchLimit }); expect((await store.getPreferences()).searchLimit).toBe(searchLimit); }
+    for (const autoSleep of store.AUTO_SLEEP_MINUTES) { localArea._data.set(KEY.PREFERENCES, { autoSleep }); expect((await store.getPreferences()).autoSleep).toBe(autoSleep); }
+    for (const autoArchive of store.AUTO_ARCHIVE_DAYS) { localArea._data.set(KEY.PREFERENCES, { autoArchive }); expect((await store.getPreferences()).autoArchive).toBe(autoArchive); }
+    localArea._data.set(KEY.PREFERENCES, { noDuplicates: true });
+    expect((await store.getPreferences()).noDuplicates).toBe(true);
     localArea._data.set(KEY.PREFERENCES, { startup: true, allWindows: true, accent: '#abcdef', groupWrap: true, lite: true });
     expect(await store.getPreferences()).toEqual({ ...defaults, startup: true, allWindows: true, accent: '#ABCDEF', groupWrap: true, lite: true });
     localArea._data.set(KEY.PREFERENCES, { ...Object.fromEntries(SWITCHES.map((switchName) => [switchName, false])), ownWindow: true, titleLines: 1, iconTips: 3 });
@@ -323,6 +328,8 @@ describe('prefs', () => {
     localArea._data.set(KEY.PREFERENCES, { titleLines: '1' });
     expect((await store.getPreferences()).titleLines).toBe(2);
     for (const searchLimit of [0, 13, '8', 1000]) { localArea._data.set(KEY.PREFERENCES, { searchLimit }); expect((await store.getPreferences()).searchLimit).toBe(14); }
+    localArea._data.set(KEY.PREFERENCES, { autoSleep: 5, autoArchive: '7', noDuplicates: 'yes' });
+    expect(await store.getPreferences()).toMatchObject({ autoSleep: 0, autoArchive: 0, noDuplicates: false });
   });
 
   it('updatePrefs merges a patch; reads validate it', async () => {

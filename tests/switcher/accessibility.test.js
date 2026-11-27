@@ -209,7 +209,7 @@ describe("the card's menu (Shift+F10, the menu key)", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(byTestId('menu')).not.toBe(null);
     expect(menuLabels()).toEqual([
-      translate('menuSelect'), translate('star'), translate('copyLink'), translate('capturePreview'), translate('tabReload'), translate('tabDuplicate'), translate('sleepThis'),
+      translate('menuSelect'), translate('star'), translate('copyLink'), translate('paletteCopyMarkdown'), translate('relatedShow'), translate('capturePreview'), translate('tabReload'), translate('tabDuplicate'), translate('sleepThis'),
       translate('tabMute'), translate('tabPin'), translate('snoozeThis'), translate('tabArchive'), translate('noteAdd'), translate('groupAddTo'), translate('markMenu'), translate('tabClose'),
     ]);
     expect(focused()).toBe(allByTestId('menu-item')[0]);

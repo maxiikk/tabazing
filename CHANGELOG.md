@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.22.0] - 2026-11-27
+
+### Added
+
+- The search learns what you choose: the result you picked for some words comes first the next time you type them, or their start (as Firefox’s address bar and Raycast do); each choice counts less as the weeks pass, and history pages you visit often or visited today come before others that match as well. On this computer only; Settings → Search can turn it off or forget it all.
+- Related tabs (Alt+L, the card’s menu, the palette): a tab with the tabs that belong with it, each saying why: the tab it was opened from, what it opened, its siblings, another tab of the same pull request or work item, and the tabs whose pull request, work item or issue its text names (“Fixes AB#4567”), or that name its own. Put them in a group in one go. Alt+B selects the tab the selected one was opened from.
+- “Updated”: a tab whose title or icon changes while you aren’t looking at it (a build finished, a comment arrived, a count went up) is tagged until you look at it, with a filter (⚡) and the search word “updated”. Settings → Cards can turn it off.
+- Tidying up: the palette closes or archives the tabs not used for a week (with Undo), and Settings → Behaviour can put tabs to sleep after 1 hour to 7 days, or move them into the archive after 7, 14 or 30 days, by themselves (never the tab you are on, pinned, playing, grouped, starred or noted ones); you are told how many went into the archive, with a button to see them.
+- A site’s tabs: a card’s menu and the palette group, or close, all the tabs of its site or project (an Azure DevOps project, a GitHub repository…), with Undo.
+- Settings → Behaviour → Switch to the open tab instead of opening a page twice (off unless chosen): a link that opens a page already open shows that tab instead.
+- “Copy title and link (Markdown)” in a card’s menu.
+
+### Changed
+
+- Archiving or snoozing many tabs at once redraws the switcher once instead of once per tab.
+
 ## [6.21.0] - 2026-11-27
 
 ### Added
@@ -865,7 +881,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.21.0]: https://github.com/maxiikk/tabazing/compare/e331702...HEAD
+[6.22.0]: https://github.com/maxiikk/tabazing/compare/e8f2dfc...HEAD
+[6.21.0]: https://github.com/maxiikk/tabazing/compare/e331702...e8f2dfc
 [6.20.4]: https://github.com/maxiikk/tabazing/compare/e958c06...e331702
 [6.20.3]: https://github.com/maxiikk/tabazing/compare/425fb43...e958c06
 [6.20.2]: https://github.com/maxiikk/tabazing/compare/28df31c...425fb43

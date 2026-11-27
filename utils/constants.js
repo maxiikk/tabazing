@@ -25,6 +25,8 @@ export const MESSAGE = Object.freeze({
   CANCEL: 'tabazing:cancel', // background -> switcher: its launch is called off (its page didn't show it in time: the popup window is used): { launch: token }
   LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), or the weather ({ what: 'weather', place, lang })
   PAGE_TEXT: 'tabazing:page-text', // content script (hotkey.js) -> background: the text the page shows ({ text }); answered { more: false } when it isn't wanted
+  CHOICE: 'tabazing:choice',  // switcher -> background: a search result was chosen for these words ({ typed, key }): the search learns it (utils/choices.js)
+  RELATED: 'tabazing:related', // switcher -> background: the open tabs whose text names this tab's pull request, work item... or that this one's names ({ tabId }), answered { related: [{ tabId, why }] }
   FIND_TEXT: 'tabazing:find-text', // switcher -> background: the tabs whose text has these words ({ query }), answered { found: [{ tabId, hits, snippet }] }
 });
 
@@ -70,10 +72,14 @@ export const KEY = Object.freeze({
   PALETTE_RECENT: 'palRecent', // storage.local: string[] ids of the command palette's actions, most recently run first
   GROUP: 'group',             // storage.session: { id, t } the tab group the switcher is inside of (group ids last one browser session)
   CLOSED_HIDDEN: 'closedHidden', // storage.local: { [key]: t } "Recently closed" entries removed from the list (key: normalized URL, 'w:' + it for a window)
+  CHOICES: 'choices',         // storage.local: { [typed]: { [result key]: { c, t } } } which result the search's list was chosen in for what was typed (utils/choices.js)
+  CHANGED: 'changed',         // storage.session: { [tabId]: when } tabs whose title or icon changed while nobody looked at them, until they are looked at
+  TIDIED: 'tidied',           // storage.session: { count, days, t } tabs the last automatic tidying archived (the switcher says so once)
   MEDIA: 'media',             // storage.session: { [tabId]: { [frameId]: { media, playing, kind, title, artist, canPrevious, canNext, muted, t } } } what each frame plays (media-hook.js)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
+export const TIDY_ALARM = 'tabazing:tidy'; // chrome.alarms name: every quarter of an hour, tabs not used for long go to sleep or into the archive (Settings)
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
@@ -148,6 +154,10 @@ export const LIMITS = Object.freeze({
   PAGE_TEXT_MAX: 15000,         // characters of a page's text kept for searching inside pages (its start: what it shows first)
   PAGE_TEXT_TOTAL: 3000000,     // ...and of all pages together, well inside storage.session's 10 MB (the pages read longest ago go first)
   PAGE_TEXT_RESULTS: 40,        // most tabs one search inside pages answers with
+  CHANGED_SETTLE_MILLISECONDS: 8000, // a tab's title or icon changing this soon after its page loaded is the page settling, not news
+  MAX_CHANGED: 500,             // most tabs marked as changed in the background
+  TIDY_EVERY_MINUTES: 15,       // how often the automatic tidying looks (Settings -> Put tabs to sleep / Archive tabs)
+  DUPLICATE_NEW_TAB_MILLISECONDS: 10000, // a tab this new whose first page is open already is the duplicate (Settings -> Switch to the open tab)
   SEARCH_FILTERED: 60,          // most results the search's list shows for one kind (its filter: In pages, Bookmarks...)
 });
 
