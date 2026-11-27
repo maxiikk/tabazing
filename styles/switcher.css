@@ -1072,6 +1072,30 @@ html.alttab .bar.narrow #keys-button { grid-column: 4; }
 .source-chip.none:not([aria-pressed="true"]) { opacity: .6; }
 
 /* what a page is on Azure DevOps, GitHub, GitLab, Jira or Wrike ("PR 42"): a tag with its service's colour as a dot */
+/* workspaces: small chips by the "Open tabs" heading, in one row that scrolls sideways rather than wraps */
+.workspaces { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.workspaces::-webkit-scrollbar { display: none; }
+.workspace-chip { height: 28px; flex: none; padding-inline: 8px 9px; gap: 6px; font-size: 12.5px; }
+.workspace-chip .group-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--group-color); flex: none; }
+.workspace-chip .workspace-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-chip .count-badge { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: var(--radius-full); background: var(--fill-2); line-height: 18px; }
+.workspace-chip[aria-pressed="true"] { background: var(--md-secondary-container); color: var(--md-on-surface); border-color: color-mix(in srgb, var(--md-primary) 50%, transparent); }
+.workspace-chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.workspace-new { padding-inline: 6px; border-style: dashed; }
+.workspace-new svg { width: 14px; height: 14px; }
+/* Settings -> Workspaces: one card per workspace */
+.workspace-editor { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-medium); }
+.workspace-editor .settings-section-head { display: flex; align-items: center; gap: 8px; }
+.workspace-editor .settings-section-head h3 { margin: 0; font-size: 14px; }
+.workspace-editor .group-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--group-color); }
+.workspace-field { display: grid; gap: 4px; font-size: 13px; color: var(--md-on-surface-variant); }
+.workspace-input, .workspace-area {
+  font: inherit; font-size: 13px; color: var(--md-on-surface); background: var(--md-surface-container-low); border: 1px solid var(--line);
+  border-radius: var(--radius-small); padding: 7px 9px; width: 100%; box-sizing: border-box;
+}
+.workspace-area { resize: vertical; min-height: 54px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+.workspace-input:focus-visible, .workspace-area:focus-visible { outline: none; border-color: var(--md-primary); box-shadow: 0 0 0 3px var(--focus); }
+.workspace-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .site-tag { font-variant-numeric: tabular-nums; }
 .site-tag::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-inline-end: 5px; vertical-align: 1px; background: var(--service-color, currentColor); }
 .site-tag[data-service="azure"] { --service-color: #3b9cf5; } .site-tag[data-service="github"] { --service-color: #a1a9b6; }

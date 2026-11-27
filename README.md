@@ -4,7 +4,7 @@
 
 Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.22.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.23.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -150,6 +150,23 @@ On a Mac, "Alt" is the Option key (⌥).
 
 All of these, and the mouse shortcuts below, are also listed in the **ⓘ** card at the top right.
 
+### Shortcuts on web pages
+
+While you are on any web page, without opening Windowful tabs (Alt+Shift is ⌥⇧ on a Mac):
+
+| Key | What it does |
+|---|---|
+| **Alt+Shift+C** | Copies the page's title and link as Markdown (`[Title](https://…)`), ready for a pull request, a work item or chat. |
+| **Alt+Shift+S** | Stars the page, or takes its star off. |
+| **Alt+Shift+Z** | Back to the tab you used before (as a quick Alt+Q tap, with nothing shown). |
+| **Alt+Shift+F** | Opens Windowful tabs on the tabs of this page's site or project: `site:` and its address are typed in the search box (`site:dev.azure.com/contoso/shop`). |
+| **Alt+Shift+P** | Pins or unpins the tab. |
+| **Alt+Shift+M** | Mutes or unmutes the tab. |
+| **Alt+Shift+D** | Duplicates the tab (right after it, in its tab group). |
+| **Alt+Shift+1** … **9** | Switches to the [workspace](#workspaces) with that digit; **Alt+Shift+0** back to all tabs. |
+
+A short note at the bottom of the page says what happened ("Starred", "Link copied as Markdown"). These keys work on web pages, not on the browser's own pages (`chrome://`, the New Tab page), where Chrome lets no extension listen. Settings → Shortcuts → **Shortcuts on web pages** turns them off, and then these keys are the pages' own again.
+
 ### Mouse
 
 | Action | Result |
@@ -177,6 +194,22 @@ While you drag, the places that take what you drag are outlined, and the one und
 | Open tabs, a recently closed tab or a starred page | **Snoozed** | The snooze choices open, for them. |
 | Open tabs, a group's tile | **Recently closed** | They close (**Undo** reopens them). |
 | A link, from another window or app | The open tabs, a group's tile or a window | It opens there in the background. |
+
+### Workspaces
+
+A workspace is a set of tabs that belong together: a project's pull requests, pipelines and work items, Wrike, a client, a side project. Switch to one and Windowful tabs shows only its tabs (Alt+Q / Alt+W go through them), its recently closed and snoozed ones, and its tabs first in the search; until you switch to another one, or back to all tabs. It stays the one in use the next time you open Windowful tabs, and after the browser restarts.
+
+- **Its buttons** sit by the **Open tabs** heading, small, in one row: **All**, then each workspace with its colour, its name and how many tabs it has (the one in use pressed), then **+**. A press switches. With none yet, only **+ Workspace** shows.
+- **Its shortcut:** **Alt+Shift+1** … **Alt+Shift+9** switch to the workspace with that digit, inside Windowful tabs and on any web page; **Alt+Shift+0** shows all tabs again. From a page, the workspace's tab you used last is shown; already on one of its tabs (or with none open), Windowful tabs opens on its tabs; with none open and pages to open, those open.
+- **The command palette** has "Workspace: *name*" for each, "All tabs (no workspace)" and "New workspace of *site*".
+- **Making one:** **+** makes one of the selected card's site or project (its name, its address, the next free colour and digit) and opens it in Settings; a card's menu has **Add this site to a workspace…**. Right-click a workspace's button to edit it or delete it (Undo brings it back).
+- **Settings → Workspaces** has every workspace's **Name**, **Colour**, **Shortcut** (Alt+Shift+1–9, each digit for one workspace), and what belongs to it:
+  - **Addresses**, one per line: a tab belongs to it when its address has one of them in it, without `https://` and `www.`: `dev.azure.com/contoso/shop`, `wrike.com`, `github.com/acme/api`; a `*` stands for anything (`*atlassian.net/browse/SHOP-`).
+  - **Tab groups**, by their names: every tab in a group of that name.
+  - **Pinned tabs belong to it too**, if you like.
+  - **Pages to open**: opened when you switch to it from a page and none of its tabs is open (its board, its pipelines).
+  Changes are saved as you type. Up to 20 workspaces.
+- Workspaces are in your [backups](#backup--restore).
 
 ### Search
 
@@ -533,13 +566,14 @@ The **New tab** button in the header opens a new tab in the current window.
 
 **Backup & Restore** in the menu (☰) opens a dialog, like Settings, for keeping everything Windowful tabs knows in a file of your own, and bringing it back (on this computer or another).
 
-- **Download backup** downloads **`windowful-tabs-backup-<date>.zip`** (as Chrome downloads anything: to your Downloads folder, or where you choose). It holds one folder, **`backup`**, with a JSON file for each kind of data: `notes.json` (the notes on tabs), `bookmark-notes.json` (the notes on bookmarks, each with its bookmark's address and folder), `stars.json`, `bookmarks.json` (all your bookmarks and folders), `archive.json`, `snoozed.json`, `settings.json` and `info.json` (the Windowful tabs version and the date). Previews are not included.
+- **Download backup** downloads **`windowful-tabs-backup-<date>.zip`** (as Chrome downloads anything: to your Downloads folder, or where you choose). It holds one folder, **`backup`**, with a JSON file for each kind of data: `notes.json` (the notes on tabs), `bookmark-notes.json` (the notes on bookmarks, each with its bookmark's address and folder), `stars.json`, `bookmarks.json` (all your bookmarks and folders), `archive.json`, `snoozed.json`, `workspaces.json`, `settings.json` (all of them, the newer ones too) and `info.json` (the Windowful tabs version and the date). Previews, what the search learned and the text of pages are not included.
 - **Choose backup folder…** restores from the `backup` folder (unzip the backup first); **Choose .zip file…** restores from the zip itself.
 - **A restore only adds.** Nothing you have is ever deleted, and nothing is made twice:
   - a bookmark that is here already is skipped: one of exactly that address (`…#inbox` and `…#sent` are two pages) in the same folder, or else in any folder (you moved it). Each bookmark you have stands for one in the backup, so a page you kept in two folders comes back in both;
   - a folder goes into the one of the same name in the same place, so there is no second "Work", and a folder is only made when something goes into it (one you moved doesn't come back empty);
   - a bookmark Chrome refuses (an address it calls invalid) is left out, and the rest is still restored; bookmarks managed by your organization are never copied;
   - a star, an archived tab or a snoozed tab that is there already is skipped (as is a snooze whose time has passed);
+  - a workspace is added when none here has the same name, keeping its shortcut when no workspace here has that digit;
   - a **note** in the backup goes over the note on the same page, and a **bookmark note** over the note on the same bookmark (the bookmark of that address in that folder, when it is bookmarked more than once); notes keep the time they were written;
   - when the stars, notes or snoozed tabs are at their limit, what doesn't fit is left out: the ones you have stay.
 - **Settings** are restored only when you tick **Also restore Settings** (they then replace your current ones; a value that isn't valid leaves that setting as it is).
@@ -579,7 +613,9 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **Switch to the open tab instead of opening a page twice** | Off (default) (see [A page open twice](#a-page-open-twice)). |
 | | **Open Windowful tabs when Chrome starts** | Shows all your tabs, where you left off, a few seconds after Chrome opens. |
 | | **Replay the tour** | Shows the first-run tour again. |
-| Shortcuts | **Chrome shortcuts** | Previous card (Alt+Q), Next card (Alt+W), Open and stay (Alt+E) and Command palette (Alt+R), each with the key Chrome has for it now, or **Not set** (then the key works only on web pages). Chrome lets you change them only on its own page: **Change**, or **Change in Chrome**, opens `chrome://extensions/shortcuts`. The list reads the keys again when you come back to Windowful tabs' window. |
+| Workspaces | *each workspace* | Its name, colour, shortcut (Alt+Shift+1–9), addresses, tab groups, pinned tabs and pages to open (see [Workspaces](#workspaces)). **New workspace** makes one. |
+| Shortcuts | **Shortcuts on web pages** | On (default): Alt+Shift+C, S, Z, F, P, M, D and 0–9 on web pages (see [Shortcuts on web pages](#shortcuts-on-web-pages)). |
+| | **Chrome shortcuts** | Previous card (Alt+Q), Next card (Alt+W), Open and stay (Alt+E) and Command palette (Alt+R), each with the key Chrome has for it now, or **Not set** (then the key works only on web pages). Chrome lets you change them only on its own page: **Change**, or **Change in Chrome**, opens `chrome://extensions/shortcuts`. The list reads the keys again when you come back to Windowful tabs' window. |
 | | **Inside Windowful tabs** | The keys that work inside Windowful tabs, the same list as the ⓘ card. |
 
 Settings, the sort order and your stars, notes and snoozed tabs are remembered between sessions.
@@ -601,6 +637,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Page previews** are kept by page address. A preview no open tab uses is deleted **7 days** after it was last captured or used. Storage is capped at 300 previews (plus up to 80 sharp copies for the big preview).
   - **Closed-tabs log:** address, title and icon of tabs you closed (and the name and colour of the tab group each was in), kept **7 days** (up to 200 entries), for search.
   - **Stars, notes and snoozed tabs** (address, title, time, and a snoozed tab's group name and colour) until you remove them. **Notes on bookmarks** are kept by bookmark, on this computer only, until you remove them or the bookmark.
+  - **Workspaces**: their names, colours, shortcuts, addresses, tab group names and pages to open, and which one is in use.
   - **Settings and sort order**, the first-run, nudge and feedback-prompt counters, the ids of the last few command-palette actions you ran, and what the History and Bookmarks views bring back (the history's look and time range, the open folders and the selected row; not their searches).
   - **Quick answers** in the command palette are worked out on your computer, except money and the weather (above). The last exchange rates read are kept on this device; the weather is kept in memory for ten minutes.
 

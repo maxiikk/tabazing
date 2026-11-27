@@ -761,7 +761,7 @@ export function toggleStar(url, title) {
 
 // ---------- switcher layout (storage.local) ----------
 export const SORTS = Object.freeze(['recent', 'order', 'name', 'site']);
-export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'behave', 'keys']); // Settings' categories
+export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'behave', 'workspaces', 'keys']); // Settings' categories
 // Names the view's fields had before 6.16.6; read once more so the history's look and range and the open folders
 // survive the update (the next updateView() writes the new names only).
 const OLD_VIEW_NAMES = { histLayout: 'historyLayout', histRange: 'historyRange', bmvOpen: 'bookmarksViewOpen', bmvSel: 'bookmarksViewSelected' };
@@ -858,6 +858,7 @@ function cleanPreferences(raw) {
     autoSleep: AUTO_SLEEP_MINUTES.includes(raw.autoSleep) ? raw.autoSleep : 0, // put tabs not used for this many minutes to sleep (0: never)
     autoArchive: AUTO_ARCHIVE_DAYS.includes(raw.autoArchive) ? raw.autoArchive : 0, // move tabs not used for this many days into the archive (0: never)
     noDuplicates: raw.noDuplicates === true, // a new tab whose page is open already: switch to that tab instead
+    pageKeys: on(raw.pageKeys), // the shortcuts on web pages (Alt+Shift+C, S, Z, F, P, M, D, 0-9: hotkey.js)
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
   };
@@ -1083,6 +1084,7 @@ export function cleanLaunch(launchContext, token, at) {
     shot: launchContext.shot === true, // the page's screenshot is being taken: stay unseen until MESSAGE.SHOT says it is
     shotBy: isTime(launchContext.shotBy) ? launchContext.shotBy : 0, // ...or until then (epoch milliseconds): the background stops waiting for it then too
     resume: launchContext.resume === true, // back after capturing one tab's preview: a note says what was shown (takeResume)
+    query: typeof launchContext.query === 'string' ? launchContext.query.slice(0, 300) : '', // what the search box starts with (Alt+Shift+F on a page: its site's tabs)
     token: typeof token === 'string' ? token : '', // this launch's name, between the switcher, its page and the background
     at: isTime(at) ? at : Date.now(),
   });

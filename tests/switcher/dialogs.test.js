@@ -372,8 +372,8 @@ describe('Settings', () => {
     const list = byTestId('settings-tabs');
     expect(list.getAttribute('role')).toBe('tablist');
     expect(list.getAttribute('aria-orientation')).toBe('vertical');
-    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('settingsGroupBehave'), translate('settingsGroupKeys')]);
-    expect(allByTestId('settings-tab-icon')).toHaveLength(5);
+    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('settingsGroupBehave'), translate('settingsGroupWorkspaces'), translate('settingsGroupKeys')]);
+    expect(allByTestId('settings-tab-icon')).toHaveLength(6);
     for (const id of SETTINGS_TABS) {
       expect(tab(id).getAttribute('role')).toBe('tab');
       expect(document.getElementById(tab(id).getAttribute('aria-controls'))).toBe(panel(id));
@@ -783,7 +783,7 @@ describe('the shortcuts card (ⓘ)', () => {
     expect(popover.getAttribute('aria-modal')).toBe('true');
     expect(byTestId('keys-button').getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(byTestId('keys-close'));
-    expect(allByTestId('keys-group-title').map((x) => x.textContent)).toEqual([translate('keysGroupOpen'), translate('keysGroupMove'), translate('keysGroupAction'), translate('keysGroupSearch'), translate('keysGroupPalette'), translate('keysGroupViews'), translate('keysGroupEscape')]);
+    expect(allByTestId('keys-group-title').map((x) => x.textContent)).toEqual([translate('keysGroupOpen'), translate('keysGroupMove'), translate('keysGroupAction'), translate('keysGroupSearch'), translate('keysGroupPalette'), translate('keysGroupViews'), translate('keysGroupWorkspaces'), translate('keysGroupPage'), translate('keysGroupEscape')]);
     const keys = allByTestId('keys-key').map((x) => x.textContent);
     for (const keyCombo of ['Alt+Q', 'Alt+W', 'Alt+E', 'Alt+Tab', 'Alt+1', 'Ctrl+←', 'Enter', 'Shift+Enter', 'Space', 'Del', 'Ctrl+Z', 'Alt+S', 'Alt+P', 'Shift+F10', 'Ctrl+Space', 'Ctrl+F', 'Esc']) expect(keys, keyCombo).toContain(keyCombo);
     for (const phrase of [translate('keyboardClick', { key: 'Shift' }), translate('keyboardClick', { key: 'Ctrl' }), translate('keyboardClickBox', { key: 'Shift' }), translate('keyboardRight'), translate('keyboardMiddle'), translate('keyboardLetGo', { key: 'Alt' }), translate('keyboardWheel', { key: 'Alt' })]) expect(keys, phrase).toContain(phrase);

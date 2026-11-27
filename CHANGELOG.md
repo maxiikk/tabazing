@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.23.0] - 2026-11-27
+
+### Added
+
+- Workspaces: sets of tabs that belong together (a project’s pull requests, pipelines and work items, Wrike, a client), made of addresses (“dev.azure.com/contoso/shop”, `*` for anything), tab group names and, if you like, the pinned tabs. Switch to one with its small button by “Open tabs”, with Alt+Shift+1…9 (inside Windowful tabs and on any web page; Alt+Shift+0: all tabs again) or from the command palette: only its tabs, recently closed and snoozed ones show, and Alt+Q / Alt+W go through them. + makes one of the selected card’s site; a card’s menu adds its site to one; Settings → Workspaces edits them (name, colour, shortcut, addresses, groups, pages to open when none of its tabs is open). They are in backups, and a restore adds the ones whose name isn’t there.
+- Shortcuts on web pages: Alt+Shift+C copies the page’s title and link as Markdown, S stars it, Z goes back to the tab used before, F opens Windowful tabs on this site’s or project’s tabs, P pins, M mutes, D duplicates, 1…9 / 0 switch workspace; a short note on the page says what happened. Settings → Shortcuts can turn them off (the keys are then the pages’ own).
+
+### Changed
+
+- Backups include the workspaces and every newer setting; the ⓘ card and Settings → Shortcuts list the workspace and web-page keys.
+
 ## [6.22.0] - 2026-11-27
 
 ### Added
@@ -881,7 +892,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.22.0]: https://github.com/maxiikk/tabazing/compare/e8f2dfc...HEAD
+[6.23.0]: https://github.com/maxiikk/tabazing/compare/fea6f44...HEAD
+[6.22.0]: https://github.com/maxiikk/tabazing/compare/e8f2dfc...fea6f44
 [6.21.0]: https://github.com/maxiikk/tabazing/compare/e331702...e8f2dfc
 [6.20.4]: https://github.com/maxiikk/tabazing/compare/e958c06...e331702
 [6.20.3]: https://github.com/maxiikk/tabazing/compare/425fb43...e958c06

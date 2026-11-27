@@ -8,7 +8,8 @@
 // page context, possibly a compromised renderer) or from our own switcher
 // page. Every message is checked for sender and shape; content scripts can
 // only ask "open the switcher", say that Alt went down (the screenshot of their own tab is taken, see grabOnAlt)
-// say what their own frame plays and what their own page's text is (searching inside pages), nothing else.
+// say what their own frame plays and what their own page's text is (searching inside pages), and ask for what a shortcut
+// on web pages does to their own tab (MESSAGE.PAGE_KEY), nothing else.
 //
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
@@ -21,7 +22,7 @@ import {
   setOverlayTab, clearOverlayTab, isOverlayTab, createLaunch, createStandby, getOnboard, updateOnboard,
   getNudge, updateNudge, getReview, getPreferences,
   takeDueSnoozed, putBackSnoozed, markWoken, forgetWoken, parseMedia, setMedia, forgetMedia, replaceMedia, getMedia,
-  markChanged, forgetChanged, getStars, getNotes,
+  markChanged, forgetChanged, getStars, getNotes, toggleStar, getMru,
 } from './utils/store.js';
 import { dayOf } from './utils/review.js';
 import { loadLang, isRtl, uiLang } from './utils/i18n.js';
@@ -31,7 +32,8 @@ import { runSweep, cancelSweep, isSweeping, sweepJobs } from './utils/sweep.js';
 import { scheduleCapture, cancelCapture, grabForOpen, grabAffordable, storeShot } from './utils/capture.js';
 import { isOwnUrl, normalizeUrl, isWorthReopening } from './utils/extension.js';
 import { addArchived } from './utils/archive.js';
-import { siteInfo } from './utils/sites.js';
+import { siteInfo, siteScope } from './utils/sites.js';
+import { getWorkspaces, setCurrentWorkspace, inWorkspace } from './utils/workspaces.js';
 import { noteChoice } from './utils/choices.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
 import { IS_FIREFOX, EXTENSION_ORIGIN } from './utils/browser.js';
@@ -442,23 +444,24 @@ const within = (age, milliseconds) => age >= 0 && age < milliseconds;
 // `hold`: opened by Alt+Q / Alt+W, which work like Alt+Tab (letting go of Alt switches to the selected
 // tab). Alt+E, the toolbar icon and the rest open it to stay. dir 0 (Alt+E) moves nothing.
 // `palette`: Alt+R, straight into the command palette (dir 0, never held).
-function trigger(direction, tab, via = 'key', hold = false, palette = false) {
+// `query`: what the search box starts with (a shortcut on web pages: Alt+Shift+F, "site:" and the page's site).
+function trigger(direction, tab, via = 'key', hold = false, palette = false, query = '') {
   // Both Chrome's shortcut and the in-page listener may see the same press;
   // this also rate-limits a misbehaving sender. A last press "in the future" (the clock was set back) is long ago.
   if (within(Date.now() - lastTrigger, 120)) return;
   lastTrigger = Date.now();
-  openSwitcher(direction, tab, via, hold, palette).catch((error) => console.warn('[Windowful tabs] could not open the switcher:', error && error.message));
+  openSwitcher(direction, tab, via, hold, palette, false, query).catch((error) => console.warn('[Windowful tabs] could not open the switcher:', error && error.message));
 }
 
 // Opening is one straight run when the worker is warm: nothing is awaited between the key and the calls that show
 // the switcher. The launch is stored and told to the tab's prepared frame straight (MESSAGE.LAUNCH: it shows itself
 // without waiting for its page), and the page is told to put the frame on screen, all at once.
 // `resume`: opened again after stepping aside to take screenshots (the switcher left a note of what it showed).
-async function openSwitcher(direction, fromTab, via = 'key', hold = false, palette = false, resume = false) {
+async function openSwitcher(direction, fromTab, via = 'key', hold = false, palette = false, resume = false, query = '') {
   // 1. Already open anywhere? Just move its selection (or show its palette). Asked only while one may be: every
   //    launch is known here, and so is every close (MESSAGE.CLOSED).
   // `palette` is only added when set, so every other message and launch stays exactly as it was.
-  const paletteOption = palette ? { palette: true } : {};
+  const paletteOption = palette ? { palette: true } : query ? { query } : {};
   if (switcherMayBeOpen) {
     const launchBefore = lastLaunch;
     const cycle = { type: MESSAGE.CYCLE, direction, hold, ...paletteOption };
@@ -784,27 +787,72 @@ async function switchToOpenCopy(tab) {
   await loadLang();
   pageToast(copy.id, translate('pageToastAlreadyOpen'));
 }
-// A short message at the bottom of a page (an in-page shortcut did its job, the open tab was shown instead): in its own
-// shadow root, so the page's styles don't reach it, gone after a moment. Nothing where Chrome lets no extension in.
+// A short message at the bottom of a page (a shortcut on web pages did its job, the open tab was shown instead): its
+// top frame shows it (hotkey.js). Nothing where Chrome lets no extension in.
 function pageToast(tabId, text) {
-  return chrome.scripting.executeScript({ target: { tabId }, func: injectPageToast, args: [text, pageDirection()] }).catch(() => {});
+  return chrome.tabs.sendMessage(tabId, { type: MESSAGE.PAGE_TOAST, text, ...pageDirection() }, { frameId: 0 }).catch(() => {});
 }
-function injectPageToast(text, { dir, lang }) {
-  const old = document.getElementById('windowful-tabs-toast');
-  if (old) old.remove();
-  const host = document.createElement('div');
-  host.id = 'windowful-tabs-toast';
-  host.style.cssText = 'all:initial;position:fixed;inset-inline:0;bottom:28px;z-index:2147483647;display:flex;justify-content:center;pointer-events:none';
-  const root = host.attachShadow({ mode: 'closed' });
-  const box = document.createElement('div');
-  box.textContent = text;
-  box.setAttribute('role', 'status');
-  box.dir = dir;
-  box.lang = lang;
-  box.style.cssText = 'font:500 14px/1.4 system-ui,sans-serif;color:#f2f4f8;background:#151b25;border:1px solid #3a4557;border-radius:10px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:min(560px,90vw)';
-  root.append(box);
-  (document.body || document.documentElement).append(host);
-  setTimeout(() => host.remove(), 1800);
+
+// ---------------------------------------------------------------- shortcuts on web pages
+// Alt+Shift with a letter or a digit on a page (hotkey.js), done here for the page's own tab and said on it.
+const markdownLink = (tab) => '[' + String(tab.title || siteScope(tab.url).name).replace(/([[\]])/g, '\\$1') + '](' + tab.url + ')';
+async function pageKeyAction(tab, message) {
+  await loadLang();
+  const say = (text) => pageToast(tab.id, text);
+  switch (message.action) {
+    case 'copy': return { copy: markdownLink(tab) }; // copied in the page, which has the keyboard
+    case 'copied': say(message.ok === true ? translate('pageToastCopied') : translate('copyFailed')); return null;
+    case 'star': say((await toggleStar(tab.url, tab.title || '')) ? translate('pageToastStarred') : translate('pageToastUnstarred')); return null;
+    case 'pin': { const pinned = !tab.pinned; await chrome.tabs.update(tab.id, { pinned }); say(pinned ? translate('pageToastPinned') : translate('pageToastUnpinned')); return null; }
+    case 'mute': { const muted = !(tab.mutedInfo && tab.mutedInfo.muted); await chrome.tabs.update(tab.id, { muted }); say(muted ? translate('pageToastMuted') : translate('pageToastUnmuted')); return null; }
+    case 'duplicate': { // (as the switcher's Duplicate: right after it, in its group, the tab it came from as its opener)
+      const copy = await chrome.tabs.create({ url: tab.url, windowId: tab.windowId, index: tab.index + 1, active: true, pinned: !!tab.pinned, openerTabId: tab.id });
+      if (tab.groupId >= 0 && !tab.pinned && copy && copy.groupId !== tab.groupId && chrome.tabs.group) await chrome.tabs.group({ tabIds: copy.id, groupId: tab.groupId }).catch(() => {});
+      return null;
+    }
+    case 'last': return goToLastTab(tab);
+    case 'site': trigger(0, tab, 'key', false, false, 'site:' + siteScope(tab.url).prefix); return null; // the switcher, on this site's tabs
+    case 'workspace': return goToWorkspace(tab, Number.isInteger(message.key) ? message.key : -1);
+    default: return null;
+  }
+}
+// Alt+Shift+Z: the tab used before this one (as a quick Alt+Q tap, without the switcher).
+async function goToLastTab(tab) {
+  for (const id of await getMru()) {
+    if (id === tab.id) continue;
+    const other = await chrome.tabs.get(id).catch(() => null);
+    if (!other || ownPage(other.url) || other.incognito) continue;
+    await chrome.tabs.update(other.id, { active: true });
+    await chrome.windows.update(other.windowId, { focused: true }).catch(() => {});
+    return null;
+  }
+  pageToast(tab.id, translate('pageToastNoLastTab'));
+  return null;
+}
+// Alt+Shift+1…9: the workspace with that key (utils/workspaces.js), Alt+Shift+0 all tabs. Its tab used last is shown; from
+// one of its tabs already, or when none is open and it has no pages to open, the switcher shows its tabs; else its pages
+// open.
+async function goToWorkspace(tab, key) {
+  const { list } = await getWorkspaces();
+  if (key === 0) { await setCurrentWorkspace(null); pageToast(tab.id, translate('pageToastAllTabs')); return null; }
+  const workspace = list.find((x) => x.key === key);
+  if (!workspace) { pageToast(tab.id, translate('pageToastNoWorkspace', { key: String(key) })); return null; }
+  await setCurrentWorkspace(workspace.id);
+  const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), chrome.tabGroups ? chrome.tabGroups.query({}).catch(() => []) : []]);
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  const inside = tabs.filter((other) => !other.incognito && !ownPage(other.url) && inWorkspace(workspace, other, byId));
+  if (inside.some((other) => other.id === tab.id) || (!inside.length && !workspace.pages.length)) { trigger(0, tab); return null; }
+  if (!inside.length) {
+    for (const [i, url] of workspace.pages.entries()) await chrome.tabs.create({ url, windowId: tab.windowId, active: i === 0 }).catch(() => {});
+    return null;
+  }
+  const mru = await getMru();
+  const rank = (other) => { const i = mru.indexOf(other.id); return i < 0 ? Infinity : i; };
+  const next = inside.sort((first, second) => rank(first) - rank(second))[0];
+  await chrome.tabs.update(next.id, { active: true });
+  await chrome.windows.update(next.windowId, { focused: true }).catch(() => {});
+  pageToast(next.id, translate('pageToastWorkspace', { name: workspace.name }));
+  return null;
 }
 
 // ---------------------------------------------------------------- related tabs
@@ -1217,6 +1265,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       keepPageText(sender.tab.id, String(sender.url || sender.tab.url || ''), message.text.slice(0, LIMITS.PAGE_TEXT_MAX * 2))
         .then((wanted) => respond({ more: wanted }), () => respond({ more: true }));
       return true;
+    case MESSAGE.PAGE_KEY:
+      // A shortcut on a web page: only about the page's own tab.
+      if (!fromContentScript(sender) || sender.tab.incognito || typeof message.action !== 'string') return;
+      pageKeyAction(sender.tab, message).then((reply) => respond(reply || {}), () => respond({}));
+      return true;
     case MESSAGE.CHOICE:
       // The switcher's search: this result was chosen for these words (utils/choices.js).
       if (fromSwitcher(sender) && typeof message.typed === 'string' && typeof message.key === 'string' && message.key.length <= 2100) noteChoice(message.typed, message.key).catch(() => {});
@@ -1284,5 +1337,5 @@ export {
   WATCH_FIRST_MILLISECONDS, altLetGo, tellAltLetGo, callBridged, askBridged, bridgePorts, armWatchdog, disarmWatchdog, openPopupWindow, overlayHost, removeOverlay, restoreWindow,
   flyoutOver, offerFlyout, injectFlyout, injectPageScripts, mediaResync, resyncMedia, checkMedia, pageMediaState, CHECK_MILLISECONDS, captureOne, reopenOver, fromContentScript, fromSwitcher,
   pageTexts, readPageTexts, keepPageText, forgetPageText, forgetPageTexts,
-  loadedAt, createdAt, noteChanged, syncTidyAlarm, tidyTabs, switchToOpenCopy, pageToast, injectPageToast, referenceIn, relatedTabs,
+  loadedAt, createdAt, noteChanged, syncTidyAlarm, tidyTabs, switchToOpenCopy, pageToast, referenceIn, relatedTabs, markdownLink, pageKeyAction, goToLastTab, goToWorkspace,
 };

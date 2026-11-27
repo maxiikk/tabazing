@@ -42,6 +42,7 @@ import { fold } from './utils/page-text.js';
 import { siteInfo, siteScope } from './utils/sites.js';
 import { parseQuery, onSite, SEARCH_SOURCES } from './utils/query.js';
 import { getChoices, choiceWeights, clearChoices } from './utils/choices.js';
+import { getWorkspaces, updateWorkspaces, setCurrentWorkspace, inWorkspace, ruleMatches, workspaceId, freeKey } from './utils/workspaces.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -84,7 +85,7 @@ const elements = {
   player: byId('player'), playerPicture: byId('player-picture'), playerTitle: byId('player-title'), playerSubtitle: byId('player-subtitle'),
   playerPrevious: byId('player-previous'), playerToggle: byId('player-toggle'), playerNext: byId('player-next'), playerMore: byId('player-more'),
   palette: byId('palette'), paletteInput: byId('palette-input'), paletteList: byId('palette-list'), paletteFoot: byId('palette-foot'),
-  openHeading: byId('open-heading'), groupLeave: byId('group-leave'), groupDot: byId('group-dot'), groupCount: byId('group-count'),
+  openHeading: byId('open-heading'), groupLeave: byId('group-leave'), groupDot: byId('group-dot'), groupCount: byId('group-count'), workspaces: byId('workspaces'),
 };
 
 // Mac keyboards: Option instead of Alt, and the "delete" key is Backspace.
@@ -173,6 +174,8 @@ const state = {
   changed: {},          // tab id -> when its title or icon changed while nobody looked at it (utils/store.js getChanged): "Updated"
   choices: null,        // what the search learned: which result was chosen for what was typed (utils/choices.js), read on the first search
   related: null,        // the related tabs view: { tabId, title, why: Map(tab id -> why) } (showRelated), or null
+  workspaces: [],       // the workspaces (utils/workspaces.js getWorkspaces)
+  workspace: null,      // the id of the one in use: only its tabs show (null: all of them)
 };
 
 // ---------------------------------------------------------------- icons
@@ -283,7 +286,7 @@ function sortByUse(tabs, mru) {
 async function load(preferences = null, { previews = true } = {}) {
   const preferencesRead = preferences ? Promise.resolve(preferences) : getPreferences().catch(() => PREFERENCES_FALLBACK);
   const tabsRead = preferencesRead.then((resolvedPreferences) => chrome.tabs.query(resolvedPreferences.allWindows ? { windowType: 'normal' } : { windowId: CONTEXT.sourceWindow }));
-  const [allTabs, mru, slept, , noCapture, stars, view, notes, byUrl, browserWindows, snoozed, woken, groups, group, , changed] = await Promise.all([
+  const [allTabs, mru, slept, , noCapture, stars, view, notes, byUrl, browserWindows, snoozed, woken, groups, group, , changed, workspaces] = await Promise.all([
     tabsRead,
     getMru(),
     getSlept().catch(() => []),
@@ -300,8 +303,11 @@ async function load(preferences = null, { previews = true } = {}) {
     getGroup().catch(() => null),
     IS_FIREFOX ? getFavicons().catch(() => ({})).then((favicons) => { state.favicons = favicons; }) : null, // (Firefox: the sites' icons)
     getChanged().catch(() => ({})),
+    getWorkspaces().catch(() => ({ list: [], current: null })),
   ]);
   state.changed = changed;
+  state.workspaces = workspaces.list;
+  state.workspace = workspaces.current;
   preferences = { ...PREFERENCES_FALLBACK, ...(await preferencesRead) };
   state.groups = new Map(groups.map((tabGroup) => [tabGroup.id, tabGroup]));
   // Inside a group that is gone (its last tab closed, or ungrouped): out of it for good.
@@ -813,11 +819,13 @@ function derive() {
   const groups = preference('showGroups');
   const inGroup = groups && state.group !== null && state.tabs.some((x) => x.groupId === state.group) ? state.group : null;
   state.inGroup = inGroup;
+  const workspace = !duplicateKeys && !state.related && inGroup === null ? currentWorkspace() : null;
   const open = state.tabs
     .filter((x) => !duplicateKeys || duplicateKeys.has(normalizeUrl(urlOf(x))))
     .filter((x) => !state.related || x.id === state.related.tabId || state.related.why.has(x.id))
     // (The duplicates view shows every copy its button closes, whatever the window chosen.)
     .filter((tab) => duplicateKeys || (inGroup !== null ? tab.groupId === inGroup : state.scope === 'all' || tab.windowId === state.scope))
+    .filter((tab) => !workspace || inWorkspace(workspace, tab, state.groups))
     .filter((tab) => !state.starOnly || isStarred(urlOf(tab)))
     .filter((tab) => !state.filter || FILTERS[state.filter].test(tab))
     .map(entryOf);
@@ -861,12 +869,13 @@ function derive() {
       .sort((firstStarEntry, secondStarEntry) => secondStarEntry[1].t - firstStarEntry[1].t)
       .map(([key, starEntry]) => ({ kind: 'star', key: 'st' + key, item: { id: key, url: starEntry.u, title: starEntry.ti, timestamp: starEntry.t }, preview: state.starPreviews[key] || null }));
   } else if (preference('showClosed')) {
-    closed = closedFor(query).map((item) => ({ kind: 'closed', key: 'c' + item.id, item, preview: item.preview }));
+    closed = closedFor(query).filter((item) => !workspace || item.fields.some(([, url]) => pageInWorkspace(workspace, url))).map((item) => ({ kind: 'closed', key: 'c' + item.id, item, preview: item.preview }));
   }
 
   // Snoozed tabs (soonest first) get their own section; not while a filter narrows things to open tabs.
   const snoozed = state.starOnly || state.filter || state.duplicatesView || state.related || inGroup !== null || !preference('showSnoozed') ? [] : state.snoozed
     .filter((x) => !query || matches(query, x.title, x.url, noteOf(x.url), pageStatus(x.url, 'snoozed')))
+    .filter((x) => !workspace || pageInWorkspace(workspace, x.url))
     .sort((firstSnoozed, secondSnoozed) => firstSnoozed.at - secondSnoozed.at)
     .map((x) => ({ kind: 'snoozed', key: 'z' + x.id, item: { id: x.id, url: x.url, title: x.title, timestamp: x.at, snooze: x }, preview: state.snoozePreviews[normalizeUrl(x.url)] || null }));
 
@@ -1473,7 +1482,8 @@ function renderSection(section, startIndex, reusable = null) {
 
 function renderTools() {
   // Quick filters: a chip per filter some tab matches (or that is on), with how many.
-  const inScope = state.tabs.filter((x) => (state.inGroup !== null ? x.groupId === state.inGroup : state.scope === 'all' || x.windowId === state.scope)); // (a group view shows its tabs, whatever the window)
+  const workspace = state.inGroup === null && !state.related && !state.duplicatesView ? currentWorkspace() : null;
+  const inScope = state.tabs.filter((x) => (state.inGroup !== null ? x.groupId === state.inGroup : state.scope === 'all' || x.windowId === state.scope) && (!workspace || inWorkspace(workspace, x, state.groups))); // (a group view shows its tabs, whatever the window)
   elements.quickFilters.replaceChildren(...Object.entries(FILTERS).map(([id, filter]) => {
     const count = inScope.filter(filter.test).length;
     if (!count && state.filter !== id) return null;
@@ -1525,6 +1535,7 @@ function render(only) {
   renderActions();
   renderPlayer();
   renderGroupBar();
+  renderWorkspaces();
   if (!only) state.cardWidth = Math.floor(cardWidth(state.cardCount));
   elements.body.style.setProperty('--top', topOf() + 'px');
   if (only) redrawCards(only);
@@ -1550,7 +1561,9 @@ function render(only) {
   elements.closedHeading.textContent = state.starOnly ? translate('starredNotOpen') : state.closedMore ? translate('closedSearchHeading') : translate('recentlyClosed');
   // Nothing found: say what Enter does with the text (open it as an address, or search the web for it).
   const trimmedQuery = state.query.trim();
-  elements.openEmpty.textContent = state.starOnly && !trimmedQuery ? translate('noStarredOpen')
+  const shownWorkspace = state.inGroup === null && !state.related && !state.duplicatesView ? currentWorkspace() : null;
+  elements.openEmpty.textContent = shownWorkspace && !trimmedQuery && !state.filter && !state.starOnly ? translate('workspaceEmpty', { name: shownWorkspace.name })
+    : state.starOnly && !trimmedQuery ? translate('noStarredOpen')
     : trimmedQuery && !state.entries.length ? (asUrl(trimmedQuery) ? translate('enterOpen', { address: trimmedQuery }) : translate('enterSearch', { text: trimmedQuery }))
     : trimmedQuery ? translate('noMatchShift') : translate('noMatch');
   elements.openEmpty.hidden = state.matchCount > 0;
@@ -2290,6 +2303,134 @@ async function groupTabs(tabs, name) {
 const groupSite = (tab) => groupTabs([tab, ...siteTabs(tab).filter((x) => x.id !== tab.id)], siteScope(urlOf(tab)).name);
 // Not looked at for a week (not the one shown, pinned or playing): the palette closes or archives them.
 const oldTabs = () => state.tabs.filter((x) => !x.active && !x.pinned && !x.audible && x.lastAccessed > 0 && Date.now() - x.lastAccessed >= 7 * DAY_MILLISECONDS);
+
+// ---- workspaces (utils/workspaces.js): named sets of tabs (by their addresses, tab groups, pinned), one of them in use at
+// a time. Their buttons sit by the "Open tabs" heading: All, then each with its colour, name and how many tabs it has (the
+// one in use pressed), then + (a new one, of the selected card's site). A press, Alt+Shift+its key (here and on any page),
+// or the palette switches; right-click edits it (Settings -> Workspaces) or deletes it.
+const currentWorkspace = () => state.workspaces.find((workspace) => workspace.id === state.workspace) || null;
+const pageInWorkspace = (workspace, url) => workspace.sites.some((rule) => ruleMatches(rule, url));
+const shiftAltKey = (key) => (IS_MAC ? '⌥⇧' : 'Alt+Shift+') + key;
+function renderWorkspaces() {
+  const bar = elements.workspaces;
+  bar.hidden = state.inGroup !== null || !!state.related || state.duplicatesView;
+  if (bar.hidden) return;
+  bar.setAttribute('aria-label', translate('workspacesAria'));
+  const chip = (testid, text, pressed, title, run) => {
+    const button = makeElement('button', 'chip workspace-chip', null, testid);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(pressed));
+    button.title = title;
+    button.append(makeElement('span', 'workspace-name', text, testid + '-name'));
+    button.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) run(); });
+    return button;
+  };
+  const chips = [];
+  if (state.workspaces.length) chips.push(chip('workspace-all', translate('workspaceAllShort'), !state.workspace, translate('workspaceAll') + ' (' + shiftAltKey(0) + ')', () => switchWorkspace(null)));
+  for (const workspace of state.workspaces) {
+    const count = state.tabs.filter((x) => inWorkspace(workspace, x, state.groups)).length;
+    const button = chip('workspace-chip', workspace.name, state.workspace === workspace.id, workspace.name + (workspace.key ? ' (' + shiftAltKey(workspace.key) + ')' : ''), () => switchWorkspace(workspace.id));
+    const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
+    dot.dataset.groupColor = workspace.color;
+    button.prepend(dot);
+    button.append(makeElement('span', 'count-badge', String(count), 'workspace-count'));
+    button.setAttribute('aria-label', translate('chipAria', { name: workspace.name, count }));
+    button.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!pointerAllowed()) return;
+      menu(button, [
+        { icon: 'brush', label: translate('workspaceEdit'), run: () => editWorkspace(workspace.id) },
+        { icon: 'trash', label: translate('workspaceDelete'), danger: true, run: () => deleteWorkspace(workspace.id) },
+      ], { at: { x: event.clientX, y: event.clientY } });
+    });
+    chips.push(button);
+  }
+  const add = makeElement('button', 'chip workspace-chip workspace-new', null, 'workspace-new');
+  add.type = 'button';
+  add.title = translate('workspaceNew');
+  add.setAttribute('aria-label', translate('workspaceNew'));
+  add.append(svgOf(ICON.plus));
+  if (!state.workspaces.length) add.append(makeElement('span', 'workspace-name', translate('workspaceFirst'), 'workspace-new-label'));
+  add.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { const entry = state.entries[state.selected]; newWorkspace(entry && entry.kind === 'tab' ? entry.tab : sourceTab()); } });
+  chips.push(add);
+  bar.replaceChildren(...chips);
+}
+// Show only that workspace's tabs (null: all of them), from now on, also the next time it opens and on other pages.
+function switchWorkspace(id) {
+  if (state.done || (id !== null && !state.workspaces.some((workspace) => workspace.id === id))) return;
+  state.workspace = id;
+  setCurrentWorkspace(id).catch(() => {});
+  refresh({ keepKey: '-' }); // (the first of its cards)
+  toTop();
+  const workspace = currentWorkspace();
+  elements.live.textContent = workspace ? translate('workspaceEntered', { name: workspace.name, tabs: translate('tabs', { count: state.matchCount }) }) : translate('workspaceLeft');
+}
+// Alt+Shift+1…9 (0: all tabs).
+function workspaceKey(key) {
+  if (!key) return switchWorkspace(null);
+  const workspace = state.workspaces.find((x) => x.key === key);
+  if (workspace) switchWorkspace(workspace.id); else toast(translate('pageToastNoWorkspace', { key: String(key) }));
+}
+// Change them (as utils/workspaces.js keeps them), then draw what they change.
+async function changeWorkspaces(change) {
+  const kept = await updateWorkspaces(change);
+  state.workspaces = kept.list;
+  state.workspace = kept.current;
+  if (!state.done) refresh();
+  return kept;
+}
+// A new one: named after `tab`'s site or project, its addresses in it, the next free colour and key; then Settings, to
+// change it.
+async function newWorkspace(tab = null) {
+  const scope = tab && isWeb(tab) ? siteScope(urlOf(tab)) : null;
+  const used = new Set(state.workspaces.map((x) => x.color));
+  const workspace = {
+    id: workspaceId(), name: (scope && scope.name) || translate('workspaceDefaultName', { number: state.workspaces.length + 1 }),
+    color: GROUP_COLORS.find((color) => color !== 'grey' && !used.has(color)) || 'blue', key: freeKey(state.workspaces),
+    sites: scope && scope.prefix ? [scope.prefix] : [], groups: [], pinned: false, pages: [],
+  };
+  const kept = await changeWorkspaces(({ list, current }) => ({ list: [...list, workspace], current }));
+  if (!kept.list.some((x) => x.id === workspace.id)) return toast(translate('workspaceTooMany'));
+  toast(translate('workspaceMade', { name: workspace.name }));
+  return editWorkspace(workspace.id);
+}
+async function editWorkspace(id) {
+  await updateView({ settingsTab: 'workspaces' }).catch(() => {});
+  await openSettings(elements.menuButton, settingsOpen());
+  const name = document.querySelector('.settings-back [data-workspace="' + id + '"] [data-testid="workspace-name-input"]');
+  if (name) { name.focus({ preventScroll: true }); name.scrollIntoView({ block: 'nearest' }); }
+}
+async function deleteWorkspace(id) {
+  const before = state.workspaces.find((x) => x.id === id);
+  if (!before) return;
+  const wasCurrent = state.workspace === id;
+  await changeWorkspaces(({ list, current }) => ({ list: list.filter((x) => x.id !== id), current: current === id ? null : current }));
+  if (settingsOpen()) openSettings(elements.menuButton, true);
+  toast(translate('workspaceDeleted', { name: before.name }), null, { label: translate('undo'), run: () => changeWorkspaces(({ list, current }) => ({ list: [...list, before], current: wasCurrent ? id : current })) });
+}
+// A card's site (its project, else its host) into a workspace's addresses.
+async function addSiteToWorkspace(tab, id) {
+  const scope = siteScope(urlOf(tab));
+  const workspace = state.workspaces.find((x) => x.id === id);
+  if (!workspace || !scope.prefix) return;
+  if (!workspace.sites.includes(scope.prefix)) await changeWorkspaces(({ list, current }) => ({ list: list.map((x) => (x.id === id ? { ...x, sites: [...x.sites, scope.prefix] } : x)), current }));
+  toast(translate('workspaceSiteAdded', { site: scope.name, name: workspace.name }));
+}
+function workspaceMenu(tab, anchor) {
+  menu(anchor, [
+    ...state.workspaces.map((workspace) => ({ icon: 'windows', label: workspace.name, run: () => addSiteToWorkspace(tab, workspace.id) })),
+    ...(state.workspaces.length ? [null] : []),
+    { icon: 'plus', label: translate('workspaceNewFromSite', { site: siteScope(urlOf(tab)).name }), run: () => newWorkspace(tab) },
+  ], { back: elements.search });
+}
+// The palette: one action per workspace, All tabs, and a new one of this tab's site.
+const workspaceActions = () => [
+  ...state.workspaces.map((workspace) => ({ id: 'workspace-' + workspace.id, group: 'tabazing', icon: 'windows', after: 'switcher', when: () => state.workspace !== workspace.id,
+    title: () => translate('workspaceSwitch', { name: workspace.name }), keywords: () => translate('paletteKeywordsWorkspace'), subtitle: () => (workspace.key ? shiftAltKey(workspace.key) : ''), run: () => switchWorkspace(workspace.id) })),
+  { id: 'workspace-all', group: 'tabazing', icon: 'windows', after: 'switcher', when: () => !!state.workspace, title: () => translate('workspaceAll'), keywords: () => translate('paletteKeywordsWorkspace'), subtitle: () => shiftAltKey(0), run: () => switchWorkspace(null) },
+  { id: 'workspace-new', group: 'tab', icon: 'plus', opensView: true, tab: true, when: () => isWeb(sourceTab()), title: () => translate('workspaceNewFromSite', { site: siteScope(urlOf(sourceTab())).name }), keywords: () => translate('paletteKeywordsWorkspace'), run: (tab) => newWorkspace(tab) },
+];
 
 function duplicatesView(on) {
   state.duplicatesView = on;
@@ -4284,6 +4425,7 @@ const backupOpen = () => !!document.querySelector('.backup-view');
 const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
+  { key: 'workspaces', label: 'backupKindWorkspaces' },
 ];
 function openBackup() {
   closePops();
@@ -5974,6 +6116,7 @@ function cardMenu(entry = state.entries[state.selected], { anchor = null, at = n
     );
     if (note) items.push({ icon: 'note', label: translate(noteOf(entry.url) ? 'noteEdit' : 'noteAdd'), run: () => notePopover(entry.url, note) });
     items.push({ icon: 'plus', label: translate('groupAddTo'), run: () => groupMenu([tab], anchor || card) });
+    if (isWeb(tab)) items.push({ icon: 'windows', label: translate('workspaceAddSite'), run: () => workspaceMenu(tab, anchor || card) });
     if (tab.groupId >= 0 && state.groups.has(tab.groupId)) items.push({ icon: 'tab', label: translate('groupRemoveFrom'), error: translate('actionFailed'), run: () => ungroupTabs([tab]) });
     if (isWorthReopening(entry.url)) items.push({ icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog([pageOf(tab)]) });
     const site = siteTabs(tab), siteName = siteScope(entry.url).name;
@@ -6501,7 +6644,7 @@ const PALETTE_ACTIONS = [
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
 // The actions that can run now: one about the current tab needs that tab (it may still be loading).
-const paletteActions = () => PALETTE_ACTIONS.filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
+const paletteActions = () => [...PALETTE_ACTIONS, ...workspaceActions()].filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
 // What an action is found by: its title and keywords in the interface language, and in English (so "new tab"
 // finds it in every language). The words are scored like the search (searchScore, remembered per field).
 function inEnglish(callback) {
@@ -6719,6 +6862,17 @@ function openPalette({ from = 'switcher', text = '', saved = elements.search.val
   renderPalette();
   getPaletteRecent().then((recent) => { state.paletteRecent = recent; if (state.palette && !elements.paletteInput.value.trim()) renderPalette(); }).catch(() => {});
   if (!sourceTab() && Number.isInteger(CONTEXT.sourceTab)) chrome.tabs.get(CONTEXT.sourceTab).then((tab) => { sourceTabInformation = tab; renderPalette(); }).catch(() => {});
+}
+// The search box with this text, and its results (a launch from Alt+Shift+F on a page: "site:" and the page's site).
+function fillSearch(text) {
+  if (state.palette) exitPalette();
+  elements.search.value = state.query = text;
+  state.dropdown.hidden = false;
+  state.dropdown.highlighted = 0;
+  state.dropdown.highlightedKey = null;
+  startSearch(text.trim());
+  flushSearch();
+  elements.search.focus({ preventScroll: true });
 }
 // Back to the switcher, with the search box as it was.
 function exitPalette() {
@@ -7246,7 +7400,7 @@ function searchPlaceholder() {
 const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'look', label: 'settingsGroupLook', icon: 'brush' }, { id: 'cards', label: 'settingsGroupCards', icon: 'cards' },
   { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
-  { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
+  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
 // fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command.
@@ -7557,8 +7711,74 @@ function settingsPanes(preferences, anchor) {
       check('noDuplicates', translate('settingsNoDuplicates'), 'no-duplicates'), fine(translate('settingsNoDuplicatesNote'), 'settings-no-duplicates-note'),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
-    keys: pane('keys', chromeSection, inside),
+    workspaces: pane('workspaces', fine(translate('settingsWorkspacesNote'), 'settings-workspaces-note'), ...state.workspaces.map(workspaceEditor),
+      button('settings-workspace-new', translate('workspaceNew'), 'settings-button', () => { const entry = state.entries[state.selected]; newWorkspace(entry && entry.kind === 'tab' ? entry.tab : sourceTab()); })),
+    keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
   };
+}
+
+// Settings -> Workspaces: one workspace, its fields saving themselves (a moment after typing stops, in the text ones).
+function workspaceEditor(workspace) {
+  const box = makeElement('section', 'settings-section workspace-editor', null, 'settings-workspace');
+  box.dataset.workspace = workspace.id;
+  const save = (patch) => changeWorkspaces(({ list, current }) => ({ list: list.map((x) => (x.id === workspace.id ? { ...x, ...patch } : x)), current })).catch(() => {});
+  let timer = 0;
+  const later = (patch) => { clearTimeout(timer); timer = setTimeout(() => save(patch()), 400); };
+  const labelled = (text, control, testid) => { const label = makeElement('label', 'workspace-field', null, testid); label.append(makeElement('span', 'workspace-label', text, testid + '-text'), control); return label; };
+  const name = makeElement('input', 'workspace-input', null, 'workspace-name-input');
+  name.type = 'text';
+  name.value = workspace.name;
+  name.maxLength = 60;
+  name.addEventListener('input', () => { if (name.value.trim()) later(() => ({ name: name.value })); });
+  const color = makeElement('select', '', null, 'workspace-color');
+  for (const value of GROUP_COLORS) { const option = makeElement('option', '', translate('groupColorName', { color: value }), 'workspace-color-option'); option.value = value; option.selected = value === workspace.color; color.append(option); }
+  color.setAttribute('aria-label', translate('groupColorLabel'));
+  color.addEventListener('change', () => save({ color: color.value }));
+  const keyChoice = makeElement('select', '', null, 'workspace-key');
+  for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    const owner = value && state.workspaces.find((x) => x.key === value && x.id !== workspace.id);
+    const option = makeElement('option', '', value ? shiftAltKey(value) + (owner ? ' · ' + owner.name : '') : translate('workspaceKeyNone'), 'workspace-key-option');
+    option.value = String(value);
+    option.disabled = !!owner;
+    option.selected = value === workspace.key;
+    keyChoice.append(option);
+  }
+  keyChoice.setAttribute('aria-label', translate('workspaceKey'));
+  keyChoice.addEventListener('change', () => save({ key: Number(keyChoice.value) }));
+  const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+  const area = (field, testid, placeholder) => {
+    const control = makeElement('textarea', 'workspace-area', null, testid);
+    control.rows = 3;
+    control.value = workspace[field].join('\n');
+    control.placeholder = placeholder;
+    control.spellcheck = false;
+    control.addEventListener('input', () => later(() => ({ [field]: lines(control.value) })));
+    return control;
+  };
+  const pinned = makeElement('input', '', null, 'workspace-pinned');
+  pinned.type = 'checkbox';
+  pinned.checked = workspace.pinned;
+  pinned.addEventListener('change', () => save({ pinned: pinned.checked }));
+  const pinnedLabel = makeElement('label', 'check', translate('workspacePinned'), 'workspace-pinned-label');
+  pinnedLabel.prepend(pinned);
+  const actions = makeElement('div', 'workspace-actions', null, 'workspace-actions');
+  actions.append(
+    button('workspace-use', translate(state.workspace === workspace.id ? 'workspaceAll' : 'workspaceUse'), 'small', () => { closeSettings(); switchWorkspace(state.workspace === workspace.id ? null : workspace.id); }),
+    button('workspace-delete', translate('workspaceDelete'), 'small danger', () => deleteWorkspace(workspace.id)),
+  );
+  const count = state.tabs.filter((x) => inWorkspace(workspace, x, state.groups)).length;
+  const head = makeElement('div', 'settings-section-head', null, 'workspace-head');
+  const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
+  dot.dataset.groupColor = workspace.color;
+  head.append(dot, makeElement('h3', '', workspace.name, 'workspace-title'), makeElement('span', 'count-badge', translate('tabs', { count }), 'workspace-tab-count'));
+  box.append(head,
+    labelled(translate('workspaceName'), name, 'workspace-name'), labelled(translate('groupColorLabel'), color, 'workspace-color-field'), labelled(translate('workspaceKey'), keyChoice, 'workspace-key-field'),
+    labelled(translate('workspaceSites'), area('sites', 'workspace-sites', 'dev.azure.com/contoso/shop\n*wrike.com'), 'workspace-sites-field'), makeElement('p', 'popover-fine-print', translate('workspaceSitesNote'), 'workspace-sites-note'),
+    labelled(translate('workspaceGroups'), area('groups', 'workspace-groups', ''), 'workspace-groups-field'), pinnedLabel,
+    labelled(translate('workspacePages'), area('pages', 'workspace-pages', 'https://'), 'workspace-pages-field'), makeElement('p', 'popover-fine-print', translate('workspacePagesNote'), 'workspace-pages-note'),
+    actions);
+  for (const control of [color, keyChoice]) fancySelect(control, { inPop: true });
+  return box;
 }
 
 // Settings -> Shortcuts: each command with the key Chrome has for it now, or "Not set" (then only the in-page
@@ -7620,6 +7840,11 @@ function shortcutGroups() {
       [[IS_MAC ? '⌘⌫' : 'Del'], translate('keyViewDelete')], [['F2'], translate('keyViewEdit')], [['→', '←'], translate('keyViewFolder')], [['*'], translate('keyViewSiblings')],
       [[ctrlPrefix + '↑', ctrlPrefix + '↓'], translate('keyViewNudge')], [['Home', 'End', 'PgUp', 'PgDn'], translate('keyViewJump')], [[translate('keyboardDrag')], translate('keyViewDrag')],
       [['Esc'], translate('keyViewEscape')],
+    ]],
+    ['workspaces', translate('keysGroupWorkspaces'), [[[shiftAltKey(1), '…', shiftAltKey(9)], translate('keyWorkspace')], [[shiftAltKey(0)], translate('keyWorkspaceAll')]]],
+    ['page', translate('keysGroupPage'), [
+      [[shiftAltKey('C')], translate('keyPageCopy')], [[shiftAltKey('S')], translate('keyPageStar')], [[shiftAltKey('Z')], translate('keyPageLast')], [[shiftAltKey('F')], translate('keyPageSite')],
+      [[shiftAltKey('P')], translate('keyPagePin')], [[shiftAltKey('M')], translate('keyPageMute')], [[shiftAltKey('D')], translate('keyPageDuplicate')], [[shiftAltKey(1), '…', shiftAltKey(0)], translate('keyPageWorkspace')],
     ]],
     ['esc', translate('keysGroupEscape'), [[['Esc'], translate('keyEscape')]]],
   ];
@@ -7875,6 +8100,8 @@ function onKeyDown(event) {
     event.preventDefault();
     return extendPick(key);
   }
+  // Alt+Shift+1…9: that workspace; Alt+Shift+0: all tabs.
+  if (altOnly && event.shiftKey && /^Digit[0-9]$/.test(event.code)) { event.preventDefault(); if (!event.repeat) workspaceKey(Number(event.code.slice(5))); return; }
   // 1-9 switch straight to the card with that number: Alt+number always (Alt may still be held from
   // Alt+Q), a plain number only while the search box doesn't have the focus: there it is search text, so a
   // title that starts with a number can be found ("2024 report").
@@ -8168,7 +8395,8 @@ function listen() {
     if (state.done || !launched || sender.id !== chrome.runtime.id || sender.tab) return; // (a prepared frame isn't open)
     if (message && message.type === MESSAGE.CYCLE) {
       whenCurrent(() => {
-        if (message.palette === true) openPalette({ from: state.palette ? state.palette.from : 'switcher' }); // Alt+R
+        if (typeof message.query === 'string' && message.query) { stopHolding(); fillSearch(message.query); }
+        else if (message.palette === true) openPalette({ from: state.palette ? state.palette.from : 'switcher' }); // Alt+R
         else if (message.direction === 0) stopHolding(); // Alt+E: stay open
         else cyclePress(message.direction === -1 ? -1 : 1, message.hold === true);
       });
@@ -8439,6 +8667,7 @@ async function showPrepared(preparedPreferences) {
   else if (CONTEXT.hold) relayout(); // (html.alttab hides the search box)
   if (CONTEXT.palette) openPalette({ from: 'shortcut' });
   else select(at, { scroll: true });
+  if (CONTEXT.query) fillSearch(CONTEXT.query);
   const shownAt = CONTEXT.palette ? -1 : state.selected;
   tellReady();
   window.focus();
@@ -8503,6 +8732,7 @@ async function boot(resume) {
   chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_CHECK }).catch(() => {}); // ...and checked with the pages (the list follows)
   await load(bootPreferences, { previews: false });
   searchPlaceholder();
+  if (CONTEXT.query && !resume) { state.query = elements.search.value = CONTEXT.query; startSearch(CONTEXT.query.trim()); } // (Alt+Shift+F on a page)
   if (resume) { // back after capturing one tab's preview: show what was there before
     state.query = elements.search.value = typeof resume.query === 'string' ? resume.query : '';
     state.scope = resume.scope === 'all' || Number.isInteger(resume.scope) ? resume.scope : 'all';
@@ -8598,6 +8828,7 @@ export {
   lookups, lookupItem, paletteLookupRow, paletteFrame, renderPalette, paletteHighlight, paletteMove, openPalette, exitPalette, paletteRun, copyQuick, runAction,
   paletteKey, onPaletteInput, nextZoom, zoomTab, toggleFullscreen, PALETTE_KEY, dropFrom,
   siteField, siteTag, searchPages, sourceOn, renderSources, setSearchSource, cycleSearchSource, tabScore, pageMatches, searchWords, ROW_SOURCES, PAGE_ROWS,
+  currentWorkspace, pageInWorkspace, shiftAltKey, renderWorkspaces, switchWorkspace, workspaceKey, changeWorkspaces, newWorkspace, editWorkspace, deleteWorkspace, addSiteToWorkspace, workspaceMenu, workspaceActions, workspaceEditor, fillSearch,
   forgetTabs, dropTab, isUpdated, localRelated, showRelated, leaveRelated, relatedTag, renderRelatedBar, selectOpener, siteTabs, groupTabs, groupSite, oldTabs, LEARNED_MIN, frecency, announceTidied,
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,

@@ -1,5 +1,6 @@
-// In-page fallback for Alt+Q / Alt+W / Alt+E and Alt+R (classic content script, can't use imports), and the
-// state of the Alt key, which the overlay reads when it opens (a quick Alt+Q tap may be over by then).
+// In-page fallback for Alt+Q / Alt+W / Alt+E and Alt+R (classic content script, can't use imports), the
+// state of the Alt key, which the overlay reads when it opens (a quick Alt+Q tap may be over by then), and the
+// shortcuts on web pages (Alt+Shift with a letter or a digit: copy the page's link, star it, the last tab, a workspace…).
 // Chrome's shortcut system can leave a key unassigned when another extension
 // or app already owns it; this makes Alt+Q work on web pages anyway.
 //
@@ -24,6 +25,7 @@
     if (existing.onAlt) { window.removeEventListener('keydown', existing.onAlt, true); window.removeEventListener('keyup', existing.onAlt, true); }
     if (existing.onBlur) window.removeEventListener('blur', existing.onBlur, true);
     if (existing.onVisibility) document.removeEventListener('visibilitychange', existing.onVisibility);
+    try { if (existing.onToast) chrome.runtime.onMessage.removeListener(existing.onToast); } catch {}
   }
 
   // Is Alt held? 'unknown' unless this frame saw it go down recently (it may have been pressed in a
@@ -36,6 +38,7 @@
   const ALT_DOWN = 'tabazing:alt-down'; // keep in sync with MESSAGE.ALT_DOWN in utils/constants.js
   function onAlt(event) {
     if (!event.isTrusted || event.key !== 'Alt') return;
+    if (event.type === 'keydown') readPageKeys();
     const pressed = event.type === 'keydown' && !event.repeat;
     altDown = event.type === 'keydown';
     altAt = Date.now();
@@ -53,6 +56,15 @@
   const isPalette = (event) => event.code === 'KeyR' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey;
   function onKey(event) {
     if (!event.isTrusted || event.repeat) return;
+    // Alt+Shift with a letter or a digit: a shortcut on web pages (unless Settings turned them off: then the page's own).
+    const pageAction = event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey
+      ? PAGE_KEYS[event.code] || (/^Digit[0-9]$/.test(event.code) ? 'workspace' : null) : null;
+    if (pageAction) {
+      if (pageKeysOn === false || !alive()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return pageKey(pageAction, pageAction === 'workspace' ? Number(event.code.slice(5)) : undefined);
+    }
     const palette = isPalette(event);
     if (!palette && (!KEYS[event.code] || !event.altKey || event.ctrlKey || event.metaKey)) return;
     if (!alive()) { window.removeEventListener('keydown', onKey, true); return; }
@@ -62,6 +74,66 @@
     const [direction, hold] = KEYS[event.code];
     send({ type: HOTKEY, direction: event.shiftKey && direction ? -direction : direction, hold });
   }
+
+  // Shortcuts on web pages: Alt+Shift+C copies the page's link (as Markdown), S stars it, Z goes back to the tab used
+  // before, F shows the tabs of this site or project, P pins, M mutes, D duplicates it, 1-9 switch to that workspace and 0
+  // to all tabs. The background does them (MESSAGE.PAGE_KEY) and says so in a short note at the bottom of the page. A
+  // link to copy comes back to be copied here, in the frame that has the keyboard (and so the clipboard).
+  const PAGE_KEY = 'tabazing:page-key'; // keep in sync with MESSAGE.PAGE_KEY in utils/constants.js
+  const PAGE_TOAST = 'tabazing:page-toast'; // ...and MESSAGE.PAGE_TOAST
+  const PAGE_KEYS = { KeyC: 'copy', KeyS: 'star', KeyZ: 'last', KeyF: 'site', KeyP: 'pin', KeyM: 'mute', KeyD: 'duplicate' };
+  // Settings -> Shortcuts -> On web pages: read when Alt first goes down here (no read at all on a page where it never
+  // does), then kept up to date. Until it is known they are on, as by default.
+  let pageKeysOn = null;
+  const onPreferences = (changes, area) => { if (area === 'local' && changes.prefs) pageKeysOn = !(changes.prefs.newValue && changes.prefs.newValue.pageKeys === false); };
+  function readPageKeys() {
+    if (pageKeysOn !== null || !alive()) return;
+    pageKeysOn = true;
+    chrome.storage.local.get('prefs').then((stored) => { pageKeysOn = !(stored.prefs && stored.prefs.pageKeys === false); }).catch(() => {});
+    chrome.storage.onChanged.addListener(onPreferences);
+  }
+  function pageKey(action, key) {
+    chrome.runtime.sendMessage({ type: PAGE_KEY, action, ...(key === undefined ? {} : { key }) }).then(async (reply) => {
+      if (reply && typeof reply.copy === 'string') chrome.runtime.sendMessage({ type: PAGE_KEY, action: 'copied', ok: await copyText(reply.copy) }).catch(() => {});
+    }).catch(() => {});
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    const previous = document.activeElement, area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    (document.body || document.documentElement).append(area);
+    area.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch {}
+    area.remove();
+    if (previous && previous.focus) previous.focus({ preventScroll: true });
+    return copied;
+  }
+  // The note: in its own shadow root (the page's styles don't reach it), at the bottom, gone after a moment. Only the top
+  // frame shows one; only the extension can ask for it.
+  function showToast(text, dir, lang) {
+    const old = document.getElementById('windowful-tabs-toast');
+    if (old) old.remove();
+    const host = document.createElement('div');
+    host.id = 'windowful-tabs-toast';
+    host.style.cssText = 'all:initial;position:fixed;left:0;right:0;bottom:28px;z-index:2147483647;display:flex;justify-content:center;pointer-events:none';
+    const root = host.attachShadow({ mode: 'closed' });
+    const box = document.createElement('div');
+    box.textContent = text;
+    box.setAttribute('role', 'status');
+    box.dir = dir;
+    box.lang = lang;
+    box.style.cssText = 'font:500 14px/1.4 system-ui,sans-serif;color:#f2f4f8;background:#151b25;border:1px solid #3a4557;border-radius:10px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:min(560px,90vw)';
+    root.append(box);
+    (document.body || document.documentElement).append(host);
+    setTimeout(() => host.remove(), 1800);
+  }
+  const onToast = (message, sender) => {
+    if (!alive() || sender.id !== chrome.runtime.id || !message || message.type !== PAGE_TOAST || typeof message.text !== 'string') return;
+    showToast(message.text.slice(0, 300), message.dir === 'rtl' ? 'rtl' : 'ltr', typeof message.lang === 'string' ? message.lang.slice(0, 10) : '');
+  };
+  if (window.top === window && alive()) chrome.runtime.onMessage.addListener(onToast);
 
   // The service worker can be asleep or still starting when the key is pressed. Sending a
   // message normally wakes it, but if it isn't listening yet the call is rejected, and a
@@ -112,5 +184,5 @@
   window.addEventListener('keydown', onAlt, true);
   window.addEventListener('keyup', onAlt, true);
   window.addEventListener('blur', onBlur, true);
-  window.__tabazingHotkey = { alive, onKey, onAlt, onBlur, onVisibility, altState, altSeen };
+  window.__tabazingHotkey = { alive, onKey, onAlt, onBlur, onVisibility, onToast, altState, altSeen };
 })();

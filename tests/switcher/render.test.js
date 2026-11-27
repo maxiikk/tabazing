@@ -562,7 +562,7 @@ describe('renderTools: filters, Starred, duplicates, merge', () => {
     const toolbar = byTestId('view-toolbar');
     expect(head.contains(byTestId('open-heading'))).toBe(true);
     expect([...head.children]).toEqual([byTestId('open-title'), byTestId('open-end')]); // the title first, then (at the other end) what acts on the open tabs
-    expect([...byTestId('open-title').children]).toEqual([byTestId('group-leave'), byTestId('group-dot'), byTestId('open-heading'), byTestId('group-count')]); // (the group view's parts hidden)
+    expect([...byTestId('open-title').children]).toEqual([byTestId('group-leave'), byTestId('group-dot'), byTestId('open-heading'), byTestId('group-count'), byTestId('workspaces')]); // (the group view's parts hidden; the workspaces last)
     for (const id of ['group-leave', 'group-dot', 'group-count']) expect(byTestId(id).hidden, id).toBe(true);
     expect(toolbar.parentElement).toBe(byTestId('open-end'));
     expect([...byTestId('open-end').children]).toEqual([byTestId('open-actions'), toolbar]); // merge / duplicates, then sort and the chips

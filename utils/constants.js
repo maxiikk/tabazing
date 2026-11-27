@@ -25,6 +25,8 @@ export const MESSAGE = Object.freeze({
   CANCEL: 'tabazing:cancel', // background -> switcher: its launch is called off (its page didn't show it in time: the popup window is used): { launch: token }
   LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), or the weather ({ what: 'weather', place, lang })
   PAGE_TEXT: 'tabazing:page-text', // content script (hotkey.js) -> background: the text the page shows ({ text }); answered { more: false } when it isn't wanted
+  PAGE_KEY: 'tabazing:page-key', // content script (hotkey.js) -> background: a shortcut on a web page ({ action: 'copy' | 'copied' | 'star' | 'pin' | 'mute' | 'duplicate' | 'last' | 'site' | 'workspace', key?, ok? })
+  PAGE_TOAST: 'tabazing:page-toast', // background -> a page's top frame (hotkey.js): show this short note ({ text, dir, lang })
   CHOICE: 'tabazing:choice',  // switcher -> background: a search result was chosen for these words ({ typed, key }): the search learns it (utils/choices.js)
   RELATED: 'tabazing:related', // switcher -> background: the open tabs whose text names this tab's pull request, work item... or that this one's names ({ tabId }), answered { related: [{ tabId, why }] }
   FIND_TEXT: 'tabazing:find-text', // switcher -> background: the tabs whose text has these words ({ query }), answered { found: [{ tabId, hits, snippet }] }
@@ -72,6 +74,7 @@ export const KEY = Object.freeze({
   PALETTE_RECENT: 'palRecent', // storage.local: string[] ids of the command palette's actions, most recently run first
   GROUP: 'group',             // storage.session: { id, t } the tab group the switcher is inside of (group ids last one browser session)
   CLOSED_HIDDEN: 'closedHidden', // storage.local: { [key]: t } "Recently closed" entries removed from the list (key: normalized URL, 'w:' + it for a window)
+  WORKSPACES: 'workspaces',   // storage.local: { list: [{ id, name, color, key, sites, groups, pinned, pages }], current } named sets of tabs, and the one in use (utils/workspaces.js)
   CHOICES: 'choices',         // storage.local: { [typed]: { [result key]: { c, t } } } which result the search's list was chosen in for what was typed (utils/choices.js)
   CHANGED: 'changed',         // storage.session: { [tabId]: when } tabs whose title or icon changed while nobody looked at them, until they are looked at
   TIDIED: 'tidied',           // storage.session: { count, days, t } tabs the last automatic tidying archived (the switcher says so once)

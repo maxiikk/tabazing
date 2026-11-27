@@ -252,7 +252,7 @@ describe('view', () => {
   });
 
   it('SETTINGS_TABS lists the categories of Settings', () => {
-    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'behave', 'keys']);
+    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'behave', 'workspaces', 'keys']);
     expect(Object.isFrozen(store.SETTINGS_TABS)).toBe(true);
   });
 
@@ -294,9 +294,9 @@ describe('prefs', () => {
     pinnedFirst: true, showClosed: true, showSnoozed: true, showAge: true, showGroups: true, groupWrap: false, ownWindow: false, titleLines: 2,
     searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
     searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
-    markUpdated: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
+    markUpdated: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false, pageKeys: true,
   };
-  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'learnSearch']; // on unless set to false
+  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'learnSearch', 'pageKeys']; // on unless set to false
 
   it('defaults', async () => {
     expect(await store.getPreferences()).toEqual(defaults);

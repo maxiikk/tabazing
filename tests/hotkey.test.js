@@ -280,3 +280,45 @@ describe('searching inside pages: the text the page shows', () => {
     expect(texts()).toEqual(['first']);
   });
 });
+
+describe('shortcuts on web pages (Alt+Shift with a letter or a digit)', () => {
+  const pageKeys = () => sent().filter((message) => message.type === MESSAGE.PAGE_KEY);
+  it('each one asks the background, and the key is the page’s no more', () => {
+    for (const [code, action] of [['KeyS', 'star'], ['KeyZ', 'last'], ['KeyF', 'site'], ['KeyP', 'pin'], ['KeyM', 'mute'], ['KeyD', 'duplicate']]) {
+      const event = press(code, { shiftKey: true });
+      expect(event.defaultPrevented, code).toBe(true);
+      expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action });
+    }
+    press('Digit3', { shiftKey: true });
+    expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action: 'workspace', key: 3 });
+  });
+  it('C: the link the background makes is copied here, and the background is told it was', async () => {
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message.type === MESSAGE.PAGE_KEY && message.action === 'copy' ? { copy: '[Page](https://a.example/)' } : undefined));
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    press('KeyC', { shiftKey: true });
+    await vi.waitFor(() => expect(pageKeys().some((message) => message.action === 'copied')).toBe(true));
+    expect(writeText).toHaveBeenCalledWith('[Page](https://a.example/)');
+    expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action: 'copied', ok: true });
+  });
+  it('turned off in Settings: the keys are the page’s own', async () => {
+    await chrome.storage.local.set({ prefs: { pageKeys: false } });
+    key('keydown', { key: 'Alt', code: 'AltLeft', altKey: true }); // (Settings are read when Alt first goes down)
+    await vi.waitFor(() => expect(chrome.storage.local.get).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const event = press('KeyS', { shiftKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(pageKeys()).toEqual([]);
+  });
+  it('the background’s note shows at the bottom of the top frame, in its own shadow root, and goes', async () => {
+    vi.useFakeTimers();
+    chrome.runtime.onMessage._emit({ type: MESSAGE.PAGE_TOAST, text: 'Starred', dir: 'ltr', lang: 'en' }, { id: chrome.runtime.id });
+    const host = document.getElementById('windowful-tabs-toast');
+    expect(host).not.toBe(null);
+    expect(host.shadowRoot).toBe(null); // (closed: the page can't reach into it)
+    chrome.runtime.onMessage._emit({ type: MESSAGE.PAGE_TOAST, text: 'x' }, { id: 'another-extension' });
+    expect(document.querySelectorAll('#windowful-tabs-toast')).toHaveLength(1);
+    vi.advanceTimersByTime(2000);
+    expect(document.getElementById('windowful-tabs-toast')).toBe(null);
+  });
+});

@@ -54,7 +54,7 @@ describe('making a backup', () => {
     expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/bookmark-notes.json',
-      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json']);
+      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
   });
@@ -372,5 +372,30 @@ describe('restoring: the hard cases', () => {
     await backup.restoreBackup(await roundTrip());
     expect((await store.getNotes())['https://n.example/'].t).toBe(1000);
     expect(Object.values(await store.getBookmarkNotes())[0].t).toBe(2000);
+  });
+});
+
+describe('workspaces and the newer settings', () => {
+  const SHOP = { id: 'shop', name: 'Shop', color: 'green', key: 1, sites: ['dev.azure.com/contoso/shop'], groups: ['Release'], pinned: true, pages: ['https://dev.azure.com/contoso/Shop'] };
+  it('a backup has the workspaces (without this computer’s ids); a restore adds those whose name isn’t here, once', async () => {
+    await localArea.set({ workspaces: { list: [SHOP], current: 'shop' } });
+    const { files } = await backup.makeBackup({ version: '9.9.9' });
+    const data = backup.readBackup(asFiles(files));
+    expect(data.workspaces).toEqual([{ name: 'Shop', color: 'green', key: 1, sites: ['dev.azure.com/contoso/shop'], groups: ['Release'], pinned: true, pages: ['https://dev.azure.com/contoso/Shop'] }]);
+    freshProfile();
+    await localArea.set({ workspaces: { list: [{ ...SHOP, id: 'mine', name: 'Mine', key: 1 }], current: null } });
+    const result = await backup.restoreBackup(data);
+    expect(result.workspaces).toEqual({ added: 1, updated: 0, skipped: 0 });
+    const { getWorkspaces } = await import('../../utils/workspaces.js');
+    expect((await getWorkspaces()).list.map((x) => [x.name, x.key])).toEqual([['Mine', 1], ['Shop', 0]]); // (its key was taken here)
+    expect((await backup.restoreBackup(data)).workspaces).toEqual({ added: 0, updated: 0, skipped: 1 });
+  });
+  it('the newer settings go into the backup and come back when asked, the invalid ones left as they are', async () => {
+    await localArea.set({ prefs: { searchPages: false, searchLimit: 24, autoArchive: 14, noDuplicates: true, pageKeys: false, showSiteTags: false } });
+    const { files } = await backup.makeBackup({ version: '9.9.9' });
+    const data = backup.readBackup(asFiles(files));
+    freshProfile();
+    await backup.restoreBackup({ ...data, settings: { ...data.settings, autoSleep: 7 } }, { settings: true });
+    expect(await store.getPreferences()).toMatchObject({ searchPages: false, searchLimit: 24, autoArchive: 14, noDuplicates: true, pageKeys: false, showSiteTags: false, autoSleep: 0 });
   });
 });
