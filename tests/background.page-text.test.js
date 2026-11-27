@@ -56,11 +56,11 @@ describe('a page’s text', () => {
     const { keepPageText, pageTexts } = background();
     const first = seed('https://one.example/').tab, second = seed('https://two.example/').tab;
     const big = 'x '.repeat(LIMITS.PAGE_TEXT_MAX);
-    for (let i = 0; i < Math.ceil(LIMITS.PAGE_TEXT_TOTAL / LIMITS.PAGE_TEXT_MAX); i++) await keepPageText(1000 + i, 'https://filler.example/' + i, big);
+    for (let i = 0; i < Math.ceil(LIMITS.PAGE_TEXT_TOTAL_BYTES / LIMITS.PAGE_TEXT_MAX); i++) await keepPageText(1000 + i, 'https://filler.example/' + i, big);
     await keepPageText(first.id, first.url, 'oldest words');
     await keepPageText(second.id, second.url, 'newest words');
-    const total = [...pageTexts.values()].reduce((sum, page) => sum + page.text.length, 0);
-    expect(total).toBeLessThanOrEqual(LIMITS.PAGE_TEXT_TOTAL);
+    const total = [...pageTexts.values()].reduce((sum, page) => sum + new TextEncoder().encode(page.text).length, 0);
+    expect(total).toBeLessThanOrEqual(LIMITS.PAGE_TEXT_TOTAL_BYTES); // (in bytes, as storage.session counts them)
     expect(pageTexts.has(1000)).toBe(false); // (read first: gone first)
     expect(pageTexts.has(second.id)).toBe(true);
   });

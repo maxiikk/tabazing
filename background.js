@@ -42,7 +42,7 @@ import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.j
 import { pageMediaAction } from './utils/media.js';
 import { exchangeRates, weatherNow } from './utils/lookups.js';
 import { groupOf, putInGroup } from './utils/groups.js';
-import { fold, cleanPageText, findInPages } from './utils/page-text.js';
+import { cleanPageText, findInPages } from './utils/page-text.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -113,6 +113,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   clearOverlayTab();
   forgetWoken(tabId).catch(() => {}); // a tab back from snooze has now been seen
   forgetChanged(tabId).catch(() => {}); // ...and one that changed in the background
+  changedMarked.delete(tabId);
   let tab;
   try { tab = await chrome.tabs.get(tabId); } catch { return; }
   prepareSwitcher(tab);
@@ -141,7 +142,10 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
     && Date.now() - (loadedAt.get(tabId) || 0) > LIMITS.CHANGED_SETTLE_MILLISECONDS) noteChanged(tabId).catch(() => {});
   if (changes.status === 'complete') loadedAt.set(tabId, Date.now());
   // A new tab's first page that is open already (Settings -> Switch to the open tab instead).
-  if (changes.url && createdAt.has(tabId)) { const at = createdAt.get(tabId); createdAt.delete(tabId); if (Date.now() - at < LIMITS.DUPLICATE_NEW_TAB_MILLISECONDS) switchToOpenCopy(tab).catch(() => {}); }
+  if (changes.url && createdAt.has(tabId) && !firstPageSeen.has(tabId)) { firstPageSeen.add(tabId); if (Date.now() - createdAt.get(tabId) < LIMITS.DUPLICATE_NEW_TAB_MILLISECONDS) switchToOpenCopy(tab).catch(() => {}); }
+  // Another page in the tab (not the same one with other details: its address up to the "?"): the text it showed is
+  // forgotten, so neither the search nor related tabs find it by what it showed before.
+  if (changes.url) readPageTexts().then(() => { const page = pageTexts.get(tabId); if (page && pagePath(page.url) !== pagePath(changes.url)) forgetPageText(tabId); });
   // Firefox: the site's icon, kept for the switcher (utils/favicons.js); Chrome draws them itself.
   if (IS_FIREFOX && tab.favIconUrl && (changes.favIconUrl || changes.status === 'complete')) keepFavicon(tab).catch(() => {});
   // A new page in the tab being looked at: prepare the switcher in it as soon as it exists (a moment after
@@ -189,9 +193,11 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   mediaResync.delete(tabId);
   forgetWoken(tabId).catch(() => {});
   forgetChanged(tabId).catch(() => {});
+  changedMarked.delete(tabId);
   forgetPageText(tabId);
   loadedAt.delete(tabId);
   createdAt.delete(tabId);
+  firstPageSeen.delete(tabId);
 });
 // Closes are logged in batches a moment later (logClosedTab): write a waiting one before Chrome stops the worker.
 if (chrome.runtime.onSuspend) chrome.runtime.onSuspend.addListener(() => { flushClosedTabs().catch(() => {}); });
@@ -732,10 +738,15 @@ chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === SNOOZE_ALARM) 
 
 // ---------------------------------------------------------------- tabs that changed, tidying, no twice-open pages
 const loadedAt = new Map();  // tabId -> when its page last finished loading (a change right after is the page settling)
-const createdAt = new Map(); // tabId -> when it was opened, until its first page (is that page open already?)
+const createdAt = new Map(); // tabId -> when it was opened (is its first page open already? a copy this young isn't the open one)
+const firstPageSeen = new Set(); // tabs whose first page was checked
+const pagePath = (url) => { try { const parsed = new URL(url); return parsed.origin + parsed.pathname; } catch { return String(url || ''); } };
+const changedMarked = new Set(); // tabs this worker marked already: a title that ticks every second writes once
 async function noteChanged(tabId) {
   const preferences = preferencesKnown || await readPreferences();
-  if (preferences.markUpdated !== false) await markChanged(tabId);
+  if (preferences.markUpdated === false || changedMarked.has(tabId)) return;
+  changedMarked.add(tabId);
+  await markChanged(tabId);
 }
 // Settings -> Put tabs to sleep / Archive tabs not used for a while: an alarm every quarter of an hour while either is on.
 async function syncTidyAlarm(preferences) {
@@ -748,11 +759,23 @@ readPreferences().then(syncTidyAlarm).catch(() => {});
 // Tabs not used for long (not the one shown, nor pinned, playing, in a tab group, starred or with a note): into the
 // archive after the days Settings says (they stay searchable there, with their previews), else to sleep after its
 // time. The switcher says how many were archived the next time it opens (KEY.TIDIED).
+// Time away (the computer asleep, the browser closed: a run that came much later than the last one) is not time a tab went
+// unused: those stretches are kept (KEY.TIDY_CLOCK, a month of them) and taken off a tab's time since it was last used, so
+// coming back after a week archives nothing for that week.
+async function awayClock(now) {
+  const stored = (await chrome.storage.local.get(KEY.TIDY_CLOCK))[KEY.TIDY_CLOCK] || {};
+  const last = Number.isFinite(stored.last) ? stored.last : 0;
+  let away = Array.isArray(stored.away) ? stored.away.filter((x) => Array.isArray(x) && x.length === 2 && x.every(Number.isFinite) && now - x[1] < 31 * 864e5) : [];
+  if (last && now - last > 3 * LIMITS.TIDY_EVERY_MINUTES * 60000) away = [...away, [last, now]].slice(-30);
+  await chrome.storage.local.set({ [KEY.TIDY_CLOCK]: { last: now, away } });
+  return away;
+}
 async function tidyTabs(now = Date.now()) {
   const preferences = preferencesKnown || await readPreferences();
   if (!(preferences.autoSleep > 0) && !(preferences.autoArchive > 0)) return;
-  const [tabs, stars, notes] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), getStars().catch(() => ({})), getNotes().catch(() => ({}))]);
-  const unused = (tab, minutes) => minutes > 0 && !tab.active && !tab.pinned && !tab.audible && !tab.incognito && tab.lastAccessed > 0 && now - tab.lastAccessed >= minutes * 60000 && !ownPage(tab.url);
+  const [tabs, stars, notes, away] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), getStars().catch(() => ({})), getNotes().catch(() => ({})), awayClock(now)]);
+  const unusedFor = (tab) => now - tab.lastAccessed - away.reduce((sum, [from, to]) => sum + Math.max(0, Math.min(to, now) - Math.max(from, tab.lastAccessed)), 0);
+  const unused = (tab, minutes) => minutes > 0 && !tab.active && !tab.pinned && !tab.audible && !tab.incognito && tab.lastAccessed > 0 && unusedFor(tab) >= minutes * 60000 && !ownPage(tab.url);
   const archived = new Set();
   if (preferences.autoArchive > 0 && chrome.bookmarks) {
     const kept = (tab) => tab.groupId >= 0 || !!stars[normalizeUrl(tab.url)] || !!notes[normalizeUrl(tab.url)] || !isWorthReopening(tab.url);
@@ -770,16 +793,20 @@ async function tidyTabs(now = Date.now()) {
 // A new tab whose first page is open in another tab already (a link from mail or chat, opened again): that tab is shown
 // instead, and the new one closes (Settings -> Switch to the open tab instead; off unless chosen). Not a copy made on
 // purpose (Duplicate: the tab it came from shows the same page), nor while the browser is starting (restoring its tabs).
+// The same page is the same address, its "#…" too (a mail's link in Gmail, a section, a hash-routed app's view are other
+// pages); only a trailing slash may differ. Not while the switcher is open (an Undo there reopens tabs on purpose), nor a
+// copy that is itself just opened (two links opened together would close each other).
+const samePage = (first, second) => !!first && !!second && first.replace(/\/$/, '') === second.replace(/\/$/, '');
 async function switchToOpenCopy(tab) {
   const preferences = preferencesKnown || await readPreferences();
-  if (!preferences.noDuplicates || tab.incognito || !INJECTABLE.test(tab.url || '')) return;
+  if (!preferences.noDuplicates || !tab.active || tab.incognito || !INJECTABLE.test(tab.url || '') || (switcherMayBeOpen && lastLaunch !== null)) return; // (opened behind: you stay where you are; one this worker opened may be open)
   const bootAt = (await chrome.storage.session.get(KEY.BOOT_AT))[KEY.BOOT_AT] || 0;
   if (Date.now() - bootAt < 20000) return;
-  const key = normalizeUrl(tab.url);
   const tabs = await chrome.tabs.query({ windowType: 'normal' });
   const opener = Number.isInteger(tab.openerTabId) ? tabs.find((other) => other.id === tab.openerTabId) : null;
-  if (opener && normalizeUrl(opener.url || '') === key) return;
-  const copy = tabs.find((other) => other.id !== tab.id && !other.incognito && normalizeUrl(other.url || other.pendingUrl || '') === key);
+  if (opener && samePage(opener.url, tab.url)) return;
+  const young = (other) => Date.now() - (createdAt.get(other.id) || 0) < LIMITS.DUPLICATE_NEW_TAB_MILLISECONDS;
+  const copy = tabs.find((other) => other.id !== tab.id && !other.incognito && !young(other) && samePage(other.url || other.pendingUrl, tab.url));
   if (!copy) return;
   await chrome.tabs.update(copy.id, { active: true });
   await chrome.windows.update(copy.windowId, { focused: true }).catch(() => {});
@@ -1070,14 +1097,16 @@ async function reopenOver(tabId) {
 // The text each open tab showed (hotkey.js reads it in the page: a moment after it loads, and as you leave the tab), for
 // the switcher's search (MESSAGE.FIND_TEXT). Kept in this worker's memory and in storage.session, which a worker started
 // again reads back: never on disk, gone when the browser closes, when the tab closes, and when Settings turns it off.
-const pageTexts = new Map(); // tabId -> { tabId, url, text, folded, t }
+const pageTexts = new Map(); // tabId -> { tabId, url, text, folded, t, bytes }
+const encoder = new TextEncoder();
+const textBytes = (text) => encoder.encode(text).length;
 let pageTextsRead = null;
 function readPageTexts() {
   pageTextsRead ||= chrome.storage.session.get(null).then((stored) => {
     for (const [key, value] of Object.entries(stored)) {
       const tabId = Number(key.slice(3));
       if (!key.startsWith('pt:') || !Number.isInteger(tabId) || pageTexts.has(tabId) || !value || typeof value.x !== 'string') continue;
-      pageTexts.set(tabId, { tabId, url: String(value.u || ''), text: value.x, folded: fold(value.x), t: Number(value.t) || 0 });
+      pageTexts.set(tabId, { tabId, url: String(value.u || ''), text: value.x, t: Number(value.t) || 0, bytes: textBytes(value.x) }); // (folded when first searched)
     }
   }).catch(() => {});
   return pageTextsRead;
@@ -1089,14 +1118,14 @@ async function keepPageText(tabId, url, text) {
   await readPageTexts();
   const clean = cleanPageText(text), t = Date.now();
   pageTexts.delete(tabId); // (the map's order is the order they were read in: this one is the newest now)
-  pageTexts.set(tabId, { tabId, url, text: clean, folded: fold(clean), t });
-  // Over the total, the pages read longest ago go.
+  pageTexts.set(tabId, { tabId, url, text: clean, t, bytes: textBytes(clean) });
+  // Over the total (in bytes, as storage.session's quota counts them), the pages read longest ago go.
   let total = 0;
-  for (const page of pageTexts.values()) total += page.text.length;
+  for (const page of pageTexts.values()) total += page.bytes;
   const dropped = [];
   for (const [id, page] of pageTexts) {
-    if (total <= LIMITS.PAGE_TEXT_TOTAL || id === tabId) break;
-    total -= page.text.length;
+    if (total <= LIMITS.PAGE_TEXT_TOTAL_BYTES || id === tabId) break;
+    total -= page.bytes;
     pageTexts.delete(id);
     dropped.push(pageTextKey(id));
   }
@@ -1337,5 +1366,5 @@ export {
   WATCH_FIRST_MILLISECONDS, altLetGo, tellAltLetGo, callBridged, askBridged, bridgePorts, armWatchdog, disarmWatchdog, openPopupWindow, overlayHost, removeOverlay, restoreWindow,
   flyoutOver, offerFlyout, injectFlyout, injectPageScripts, mediaResync, resyncMedia, checkMedia, pageMediaState, CHECK_MILLISECONDS, captureOne, reopenOver, fromContentScript, fromSwitcher,
   pageTexts, readPageTexts, keepPageText, forgetPageText, forgetPageTexts,
-  loadedAt, createdAt, noteChanged, syncTidyAlarm, tidyTabs, switchToOpenCopy, pageToast, referenceIn, relatedTabs, markdownLink, pageKeyAction, goToLastTab, goToWorkspace,
+  loadedAt, createdAt, firstPageSeen, samePage, awayClock, noteChanged, syncTidyAlarm, tidyTabs, switchToOpenCopy, pageToast, referenceIn, relatedTabs, markdownLink, pageKeyAction, goToLastTab, goToWorkspace,
 };

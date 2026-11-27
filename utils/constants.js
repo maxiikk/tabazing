@@ -77,6 +77,7 @@ export const KEY = Object.freeze({
   WORKSPACES: 'workspaces',   // storage.local: { list: [{ id, name, color, key, sites, groups, pinned, pages }], current } named sets of tabs, and the one in use (utils/workspaces.js)
   CHOICES: 'choices',         // storage.local: { [typed]: { [result key]: { c, t } } } which result the search's list was chosen in for what was typed (utils/choices.js)
   CHANGED: 'changed',         // storage.session: { [tabId]: when } tabs whose title or icon changed while nobody looked at them, until they are looked at
+  TIDY_CLOCK: 'tidyClock',    // storage.local: { last, away: [[from, to]] } when the tidying last ran, and the stretches of time away since (not counted as unused)
   TIDIED: 'tidied',           // storage.session: { count, days, t } tabs the last automatic tidying archived (the switcher says so once)
   MEDIA: 'media',             // storage.session: { [tabId]: { [frameId]: { media, playing, kind, title, artist, canPrevious, canNext, muted, t } } } what each frame plays (media-hook.js)
 });
@@ -155,7 +156,7 @@ export const LIMITS = Object.freeze({
   PALETTE_RECENT: 6,           // recently run palette actions remembered (shown when nothing is typed)
   MEDIA_PAUSED_MILLISECONDS: 60 * 60 * 1000, // media paused this long leaves the player's list (as in Chrome's own media controls)
   PAGE_TEXT_MAX: 15000,         // characters of a page's text kept for searching inside pages (its start: what it shows first)
-  PAGE_TEXT_TOTAL: 3000000,     // ...and of all pages together, well inside storage.session's 10 MB (the pages read longest ago go first)
+  PAGE_TEXT_TOTAL_BYTES: 6000000, // ...and of all pages together, in bytes, well inside storage.session's 10 MB (the pages read longest ago go first)
   PAGE_TEXT_RESULTS: 40,        // most tabs one search inside pages answers with
   CHANGED_SETTLE_MILLISECONDS: 8000, // a tab's title or icon changing this soon after its page loaded is the page settling, not news
   MAX_CHANGED: 500,             // most tabs marked as changed in the background

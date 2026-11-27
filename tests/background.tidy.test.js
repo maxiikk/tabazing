@@ -81,9 +81,13 @@ describe('a page open twice', () => {
     await chrome.storage.session.set({ [KEY.BOOT_AT]: Date.now() - 60000 });
     await setPreferences({ noDuplicates: true });
     chrome.tabs.update.mockClear();
-    const fresh = await openLink('https://dev.azure.com/contoso/Shop/_workitems/edit/88#comments');
+    const fresh = await openLink('https://dev.azure.com/contoso/Shop/_workitems/edit/88/');
     expect(chrome.tabs.update).toHaveBeenCalledWith(tab.id, { active: true });
     expect((await chrome.tabs.query({})).map((x) => x.id)).not.toContain(fresh.id);
+    // Another "#…" is another page (a mail in Gmail, a hash-routed view); a tab opened behind leaves you where you are.
+    const section = await openLink('https://dev.azure.com/contoso/Shop/_workitems/edit/88#comments');
+    const behind = await openLink('https://dev.azure.com/contoso/Shop/_workitems/edit/88', { active: false });
+    expect((await chrome.tabs.query({})).map((x) => x.id)).toEqual(expect.arrayContaining([section.id, behind.id]));
   });
   it('not a copy made on purpose (Duplicate), not right after the browser started, not with Settings off', async () => {
     const { tab } = seed('https://a.example/page');
@@ -123,5 +127,28 @@ describe('the search learns', () => {
     await flush(20);
     const choices = await getChoices();
     expect(Object.keys(choices)).toEqual(['pipe']);
+  });
+});
+
+describe('the audit’s cases', () => {
+  it('time away (the computer asleep, the browser closed) is not time a tab went unused', async () => {
+    const { w: window } = seed();
+    const now = Date.now();
+    const old = chrome._addTab({ windowId: window.id, url: 'https://old.example/', title: 'Old', active: false, lastAccessed: now - 10 * DAY });
+    await chrome.storage.local.set({ [KEY.TIDY_CLOCK]: { last: now - 9.9 * DAY, away: [] } }); // (the last run: just before going away)
+    await setPreferences({ autoArchive: 7 });
+    await background().tidyTabs(now);
+    expect((await chrome.tabs.query({})).map((x) => x.id)).toContain(old.id); // (used 0.1 day before going away)
+    expect(chrome.storage.local._data.get(KEY.TIDY_CLOCK).away).toHaveLength(1);
+  });
+  it('another page in a tab forgets the text the one before showed; the same page with other details keeps it', async () => {
+    const { tab } = seed('https://dev.azure.com/contoso/Shop/_git/web/pullrequest/42');
+    await background().keepPageText(tab.id, tab.url, 'retry policy');
+    chrome.tabs.onUpdated._emit(tab.id, { url: tab.url + '?_a=files' }, { ...tab, url: tab.url + '?_a=files' });
+    await flush(10);
+    expect(background().pageTexts.has(tab.id)).toBe(true);
+    chrome.tabs.onUpdated._emit(tab.id, { url: 'https://dev.azure.com/contoso/Shop/_build' }, { ...tab, url: 'https://dev.azure.com/contoso/Shop/_build' });
+    await flush(10);
+    expect(background().pageTexts.has(tab.id)).toBe(false);
   });
 });

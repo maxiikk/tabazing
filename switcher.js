@@ -1958,6 +1958,7 @@ async function enterGroup(id) {
   if (state.starOnly && !groupTabs.some((x) => isStarred(urlOf(x)))) state.starOnly = false;
   state.duplicatesView = false;
   elements.search.value = state.query = ''; // the group's cards, none of them dimmed
+  state.searchSource = 'all';
   state.dropdown.hidden = true;
   await setGroup(id).catch(() => {});
   if (state.done) return;
@@ -2239,6 +2240,7 @@ async function showRelated(entry) {
   state.duplicatesView = false;
   state.picked.clear();
   elements.search.value = state.query = '';
+  state.searchSource = 'all';
   state.dropdown.hidden = true;
   refresh({ keepKey: entry.key });
   toTop();
@@ -2274,9 +2276,14 @@ function renderRelatedBar() {
   elements.actionsButtons.replaceChildren(group, back);
   placeToast();
 }
+// What a key about "the selected one" acts on: the highlighted result's tab while the search's results show, else the
+// selected card.
+function keyedEntry() {
+  const row = dropdownShown() ? state.dropdown.items[state.dropdown.highlighted] : null;
+  return row && row.kind === 'tab' ? row.entry : state.entries[state.selected];
+}
 // Alt+B: the card of the tab the selected one was opened from.
-function selectOpener() {
-  const entry = state.entries[state.selected];
+function selectOpener(entry = state.entries[state.selected]) {
   const opener = entry && entry.kind === 'tab' && state.tabs.find((x) => x.id === entry.tab.openerTabId);
   if (!opener) return toast(translate('openerNone'));
   if (state.related && !state.related.why.has(opener.id) && opener.id !== state.related.tabId) state.related = null;
@@ -2330,7 +2337,7 @@ function renderWorkspaces() {
   const chips = [];
   if (state.workspaces.length) chips.push(chip('workspace-all', translate('workspaceAllShort'), !state.workspace, translate('workspaceAll') + ' (' + shiftAltKey(0) + ')', () => switchWorkspace(null)));
   for (const workspace of state.workspaces) {
-    const count = state.tabs.filter((x) => inWorkspace(workspace, x, state.groups)).length;
+    const count = state.tabs.filter((x) => (state.scope === 'all' || x.windowId === state.scope) && inWorkspace(workspace, x, state.groups)).length;
     const button = chip('workspace-chip', workspace.name, state.workspace === workspace.id, workspace.name + (workspace.key ? ' (' + shiftAltKey(workspace.key) + ')' : ''), () => switchWorkspace(workspace.id));
     const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
     dot.dataset.groupColor = workspace.color;
@@ -2342,7 +2349,7 @@ function renderWorkspaces() {
       event.stopPropagation();
       if (!pointerAllowed()) return;
       menu(button, [
-        { icon: 'brush', label: translate('workspaceEdit'), run: () => editWorkspace(workspace.id) },
+        { icon: 'brush', label: translate('workspaceEdit'), run: () => editWorkspace(workspace.id, button) },
         { icon: 'trash', label: translate('workspaceDelete'), danger: true, run: () => deleteWorkspace(workspace.id) },
       ], { at: { x: event.clientX, y: event.clientY } });
     });
@@ -2397,9 +2404,9 @@ async function newWorkspace(tab = null) {
   toast(translate('workspaceMade', { name: workspace.name }));
   return editWorkspace(workspace.id);
 }
-async function editWorkspace(id) {
+async function editWorkspace(id, anchor = elements.menuButton) {
   await updateView({ settingsTab: 'workspaces' }).catch(() => {});
-  await openSettings(elements.menuButton, settingsOpen());
+  await openSettings(anchor, settingsOpen());
   const name = document.querySelector('.settings-back [data-workspace="' + id + '"] [data-testid="workspace-name-input"]');
   if (name) { name.focus({ preventScroll: true }); name.scrollIntoView({ block: 'nearest' }); }
 }
@@ -2408,7 +2415,11 @@ async function deleteWorkspace(id) {
   if (!before) return;
   const wasCurrent = state.workspace === id;
   await changeWorkspaces(({ list, current }) => ({ list: list.filter((x) => x.id !== id), current: current === id ? null : current }));
-  if (settingsOpen()) openSettings(elements.menuButton, true);
+  if (settingsOpen()) {
+    await openSettings(settingsAnchor || elements.menuButton, true);
+    const next = document.querySelector('.settings-back [data-testid="workspace-name-input"]') || document.querySelector('.settings-back [data-testid="settings-workspace-new"]');
+    if (next) next.focus({ preventScroll: true });
+  }
   toast(translate('workspaceDeleted', { name: before.name }), null, { label: translate('undo'), run: () => changeWorkspaces(({ list, current }) => ({ list: [...list, before], current: wasCurrent ? id : current })) });
 }
 // A card's site (its project, else its host) into a workspace's addresses.
@@ -2709,6 +2720,7 @@ function searchPages(text) {
   clearTimeout(pagesTimer);
   const words = parseQuery(text).text;
   if (words.replace(/\s/g, '').length < 3 || !preference('searchPages')) { state.pageText = { query: '', found: new Map() }; return; }
+  state.pageText.waiting = text;
   pagesTimer = setTimeout(async () => {
     const reply = await chrome.runtime.sendMessage({ type: MESSAGE.FIND_TEXT, query: words }).catch(() => null);
     if (searchText() !== text || state.done) return;
@@ -2874,7 +2886,8 @@ function dropdownRows(text = state.query, { source = 'all' } = {}) {
   for (const entry of found) add(urlKey(urlOf(entry.tab)), scoreOf(entry.tab.title, urlOf(entry.tab), noteOf(urlOf(entry.tab)), siteField(urlOf(entry.tab)), tabStatus(entry.tab)), { kind: 'tab', entry }, tierOf(entry.tab.title, noteOf(urlOf(entry.tab))));
   // Tabs whose text has the words (searching inside pages), with their snippet: below what matched by its title or
   // address (tier 0), and a few kept among the best of everything (PAGE_ROWS).
-  if (preference('searchPages') && state.pageText.query === typed && state.pageText.found.size) {
+  const answered = state.pageText.query && (typed === state.pageText.query || typed.startsWith(state.pageText.query));
+  if (preference('searchPages') && answered && state.pageText.found.size) {
     for (const tab of state.tabs) {
       const hit = state.pageText.found.get(tab.id);
       if (!hit || !onSite(urlOf(tab), site)) continue;
@@ -2931,7 +2944,7 @@ function dropdownRows(text = state.query, { source = 'all' } = {}) {
     if (missing.length) rows = [...rows.slice(0, Math.max(0, limit - missing.length)), ...missing];
   } else rows = all.filter((row) => (from === 'pages' ? !!row.inPage : ROW_SOURCES[row.kind] === from)).slice(0, LIMITS.SEARCH_FILTERED);
   if (from === 'pages') rows = rows.map((row) => ({ ...row, textFirst: true })); // (each with its text, found by its title too)
-  if (!rows.length) {
+  if (!rows.length && !(from === 'pages' && state.pageText.waiting === typed)) {
     const url = asUrl(typed);
     if (url) rows.push({ kind: 'url', url, key: 'url:' + url });
     rows.push({ kind: 'google', key: 'google' });
@@ -3179,8 +3192,10 @@ function setSearchSource(source) {
   state.searchSource = source;
   state.dropdown.highlighted = 0;
   state.dropdown.highlightedKey = null;
+  const focused = focusMark(); // (a button pressed from the keyboard is drawn again: the focus goes to the new one)
   renderDropdown();
-  elements.live.textContent = translate('searchSourceShown', { source, count: state.dropdown.items.length });
+  refocus(focused);
+  elements.live.textContent = translate('searchSourceShown', { source, count: state.dropdown.items.filter((row) => row.kind !== 'url' && row.kind !== 'google').length });
 }
 // Alt+↓ / Alt+↑: the next or the one before, among those shown.
 function cycleSearchSource(direction) {
@@ -6442,10 +6457,11 @@ function menu(anchor, items, options = {}) {
     if (it.icon) button.append(makeElement('span', 'menu-item-icon', null, 'menu-item-icon'), makeElement('span', 'menu-item-label', it.label, 'menu-item-label')), button.firstChild.append(svgOf(ICON[it.icon]));
     button.type = 'button';
     button.setAttribute('role', it.on !== undefined ? 'menuitemradio' : 'menuitem');
+    if (it.disabled) { button.setAttribute('aria-disabled', 'true'); button.classList.add('disabled'); }
     if (it.on !== undefined) { button.setAttribute('aria-checked', String(!!it.on)); if (it.on) button.append(svgOf(ICON.check)); }
     button.addEventListener('click', async (event) => {
       event.stopPropagation();
-      if (!pointerAllowed()) return;
+      if (!pointerAllowed() || it.disabled) return;
       menuElement.close(true);
       try { await it.run(); } catch (error) { toast(it.error || translate('actionFailed'), error); }
     });
@@ -6490,7 +6506,7 @@ function fancySelect(select, { inPop = false } = {}) {
   };
   const open = () => {
     menu(button, [...select.options].map((option) => ({
-      label: option.textContent, on: option.value === select.value,
+      label: option.textContent, on: option.value === select.value, disabled: option.disabled,
       run: () => { if (select.value !== option.value) { select.value = option.value; select.dispatchEvent(new Event('change')); } sync(); if (button.isConnected) button.focus({ preventScroll: true }); },
     })), { keepPops: inPop, alignLeft: true, width: Math.max(button.offsetWidth, 190), onClose: () => button.setAttribute('aria-expanded', 'false') });
     button.setAttribute('aria-expanded', String([...document.querySelectorAll('.menu')].some((x) => x.anchor === button)));
@@ -7566,8 +7582,13 @@ function settingsPanes(preferences, anchor) {
   // A labelled control; a <select> gets its themed list.
   const field = (label, testid, control) => {
     const fieldElement = makeElement('div', 'settings-field', null, 'settings-field');
-    fieldElement.append(makeElement('label', '', label, testid), control);
-    if (control.tagName === 'SELECT') fancySelect(control, { inPop: true });
+    const labelElement = makeElement('label', '', label, testid);
+    fieldElement.append(labelElement, control);
+    if (control.tagName === 'SELECT') {
+      const { button: themed } = fancySelect(control, { inPop: true });
+      themed.id = 'set-' + testid + '-button';
+      labelElement.htmlFor = themed.id;
+    } else { labelElement.id = 'set-' + testid; control.setAttribute('aria-labelledby', labelElement.id); } // (the accent colours: a group)
     return fieldElement;
   };
   const select = (testid, label, options, chosen) => {
@@ -7741,10 +7762,11 @@ function settingsPanes(preferences, anchor) {
 function workspaceEditor(workspace) {
   const box = makeElement('section', 'settings-section workspace-editor', null, 'settings-workspace');
   box.dataset.workspace = workspace.id;
+  box.setAttribute('aria-labelledby', 'workspace-title-' + workspace.id);
   const save = (patch) => changeWorkspaces(({ list, current }) => ({ list: list.map((x) => (x.id === workspace.id ? { ...x, ...patch } : x)), current })).catch(() => {});
-  let timer = 0;
-  const later = (patch) => { clearTimeout(timer); timer = setTimeout(() => save(patch()), 400); };
-  const labelled = (text, control, testid) => { const label = makeElement('label', 'workspace-field', null, testid); label.append(makeElement('span', 'workspace-label', text, testid + '-text'), control); return label; };
+  let timer = 0, pending = {};
+  const later = (patch) => { pending = { ...pending, ...patch() }; clearTimeout(timer); timer = setTimeout(() => { const next = pending; pending = {}; save(next); }, 400); };
+  const labelled = (text, control, testid, tag = 'label') => { const label = makeElement(tag, 'workspace-field', null, testid); label.append(makeElement('span', 'workspace-label', text, testid + '-text'), control); return label; };
   const name = makeElement('input', 'workspace-input', null, 'workspace-name-input');
   name.type = 'text';
   name.value = workspace.name;
@@ -7790,9 +7812,11 @@ function workspaceEditor(workspace) {
   const head = makeElement('div', 'settings-section-head', null, 'workspace-head');
   const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
   dot.dataset.groupColor = workspace.color;
-  head.append(dot, makeElement('h3', '', workspace.name, 'workspace-title'), makeElement('span', 'count-badge', translate('tabs', { count }), 'workspace-tab-count'));
+  const title = makeElement('h3', '', workspace.name, 'workspace-title');
+  title.id = 'workspace-title-' + workspace.id;
+  head.append(dot, title, makeElement('span', 'count-badge', translate('tabs', { count }), 'workspace-tab-count'));
   box.append(head,
-    labelled(translate('workspaceName'), name, 'workspace-name'), labelled(translate('groupColorLabel'), color, 'workspace-color-field'), labelled(translate('workspaceKey'), keyChoice, 'workspace-key-field'),
+    labelled(translate('workspaceName'), name, 'workspace-name'), labelled(translate('groupColorLabel'), color, 'workspace-color-field', 'div'), labelled(translate('workspaceKey'), keyChoice, 'workspace-key-field', 'div'),
     labelled(translate('workspaceSites'), area('sites', 'workspace-sites', 'dev.azure.com/contoso/shop\n*wrike.com'), 'workspace-sites-field'), makeElement('p', 'popover-fine-print', translate('workspaceSitesNote'), 'workspace-sites-note'),
     labelled(translate('workspaceGroups'), area('groups', 'workspace-groups', ''), 'workspace-groups-field'), pinnedLabel,
     labelled(translate('workspacePages'), area('pages', 'workspace-pages', 'https://'), 'workspace-pages-field'), makeElement('p', 'popover-fine-print', translate('workspacePagesNote'), 'workspace-pages-note'),
@@ -8090,8 +8114,8 @@ function onKeyDown(event) {
   if (altOnly && !event.shiftKey && event.code === 'KeyR') { event.preventDefault(); if (!event.repeat) openPalette({ from: 'switcher' }); return; }
   if (altOnly && event.code === 'KeyS') { event.preventDefault(); if (!event.repeat) star(state.entries[state.selected]); return; }
   if (altOnly && event.code === 'KeyP') { event.preventDefault(); if (!event.repeat) captureOne(state.entries[state.selected]); return; }
-  if (altOnly && !event.shiftKey && event.code === 'KeyL') { event.preventDefault(); if (!event.repeat) showRelated(state.entries[state.selected]); return; } // its related tabs
-  if (altOnly && !event.shiftKey && event.code === 'KeyB') { event.preventDefault(); if (!event.repeat) selectOpener(); return; } // the tab it was opened from
+  if (altOnly && !event.shiftKey && event.code === 'KeyL' && !(IS_MAC && typing)) { event.preventDefault(); if (!event.repeat) showRelated(keyedEntry()); return; } // its related tabs
+  if (altOnly && !event.shiftKey && event.code === 'KeyB' && !(IS_MAC && typing)) { event.preventDefault(); if (!event.repeat) selectOpener(keyedEntry()); return; } // the tab it was opened from
   if (event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) { event.preventDefault(); return cycleScope(ahead(key)); }
   // Alt+↓ / Alt+↑ with the search's results showing: its filter (all, tabs, in pages, closed...), the next or the one before.
   if (altOnly && !event.shiftKey && (key === 'ArrowDown' || key === 'ArrowUp') && dropdownShown()) { event.preventDefault(); if (!event.repeat) cycleSearchSource(key === 'ArrowDown' ? 1 : -1); return; }
@@ -8121,7 +8145,7 @@ function onKeyDown(event) {
     return extendPick(key);
   }
   // Alt+Shift+1…9: that workspace; Alt+Shift+0: all tabs.
-  if (altOnly && event.shiftKey && /^Digit[0-9]$/.test(event.code)) { event.preventDefault(); if (!event.repeat) workspaceKey(Number(event.code.slice(5))); return; }
+  if (altOnly && event.shiftKey && /^Digit[0-9]$/.test(event.code) && !(IS_MAC && elements.search.value)) { event.preventDefault(); if (!event.repeat) workspaceKey(Number(event.code.slice(5))); return; }
   // 1-9 switch straight to the card with that number: Alt+number always (Alt may still be held from
   // Alt+Q), a plain number only while the search box doesn't have the focus: there it is search text, so a
   // title that starts with a number can be found ("2024 report").
@@ -8851,7 +8875,7 @@ export {
   paletteKey, onPaletteInput, nextZoom, zoomTab, toggleFullscreen, PALETTE_KEY, dropFrom,
   siteField, siteTag, searchPages, sourceOn, renderSources, setSearchSource, cycleSearchSource, tabScore, pageMatches, searchWords, ROW_SOURCES, PAGE_ROWS,
   currentWorkspace, pageInWorkspace, shiftAltKey, renderWorkspaces, switchWorkspace, workspaceKey, changeWorkspaces, newWorkspace, editWorkspace, deleteWorkspace, addSiteToWorkspace, workspaceMenu, workspaceActions, workspaceEditor, fillSearch,
-  forgetTabs, dropTab, isUpdated, localRelated, showRelated, leaveRelated, relatedTag, renderRelatedBar, selectOpener, siteTabs, groupTabs, groupSite, oldTabs, LEARNED_MIN, frecency, announceTidied,
+  forgetTabs, dropTab, isUpdated, localRelated, showRelated, leaveRelated, relatedTag, renderRelatedBar, selectOpener, keyedEntry, siteTabs, groupTabs, groupSite, oldTabs, LEARNED_MIN, frecency, announceTidied,
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,
   pageOf, markFolders, bookmarkDialog, noteBits, groupTag, groupMenu, newGroup, editGroup, groupEditor, ungroupTabs, groupToWindow, collapseGroup, sourceGroup, groupEntry, openBigGroup, nextColor,

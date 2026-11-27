@@ -170,3 +170,25 @@ describe('By site', () => {
     expect(byTestId('select-label', byTestId('select-sort')).textContent).toBe(translate('sortBySite'));
   });
 });
+
+describe('the audit’s cases', () => {
+  it('a filter button pressed from the keyboard keeps the focus (on the new button)', async () => {
+    await quietBoot({ tabs: WORK() });
+    typeInSearch('login');
+    await nextFrame();
+    byTestId('search-source-tabs').focus();
+    byTestId('search-source-tabs').click();
+    expect(document.activeElement).toBe(byTestId('search-source-tabs'));
+    expect(byTestId('search-source-tabs').getAttribute('aria-pressed')).toBe('true');
+  });
+  it('Alt+L with the results showing: the related tabs of the highlighted result, not of the card under them', async () => {
+    const switcher = await quietBoot({ tabs: WORK() });
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message && message.type === MESSAGE.RELATED ? { related: [{ tabId: switcher.state.tabs.find((x) => x.title === 'Stories').id, why: 'named' }] } : undefined));
+    typeInSearch('nightly');
+    await nextFrame();
+    key('l', { code: 'KeyL', altKey: true });
+    await waitFor(() => switcher.state.related);
+    expect(switcher.state.related.title).toBe('Nightly');
+    expect(switcher.state.searchSource).toBe('all');
+  });
+});

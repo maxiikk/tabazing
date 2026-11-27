@@ -4,7 +4,7 @@
 
 Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.24.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.24.1** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -165,7 +165,7 @@ While you are on any web page, without opening Windowful tabs (Alt+Shift is ⌥�
 | **Alt+Shift+D** | Duplicates the tab (right after it, in its tab group). |
 | **Alt+Shift+1** … **9** | Switches to the [workspace](#workspaces) with that digit; **Alt+Shift+0** back to all tabs. |
 
-A short note at the bottom of the page says what happened ("Starred", "Link copied as Markdown"). These keys work on web pages, not on the browser's own pages (`chrome://`, the New Tab page), where Chrome lets no extension listen. Settings → Shortcuts → **Shortcuts on web pages** turns them off, and then these keys are the pages' own again.
+A short note at the bottom of the page says what happened ("Starred", "Link copied as Markdown"). They never act while you type in a field or an editor (there the keys are its own: on a Mac, Option+Shift types characters such as € or Ç), and a digit only when a workspace has it (0 while there is one), so the pages' own Alt+Shift shortcuts keep working otherwise. These keys work on web pages, not on the browser's own pages (`chrome://`, the New Tab page), where Chrome lets no extension listen. Settings → Shortcuts → **Shortcuts on web pages** turns them off, and then these keys are the pages' own again.
 
 ### Mouse
 
@@ -245,7 +245,7 @@ You can also type it: `in:tabs`, `in:pages`, `in:closed`, `in:archive`, `in:book
 
 Search also finds open tabs by **the text they show**, not only by their titles and addresses: a word from a pull request's description, a work item's comments, a build log's first lines, a document. Such a tab comes below the tabs whose title or address matched, with the words marked in a line of its text and an **In pages** tag; a few of them always get a place in the list, and **In pages** (the filter) shows all of them, also the tabs whose title matched too.
 
-- Each page's text is read on the page itself a moment after it has loaded, and again each time you leave the tab (pages change while you use them): its first 15,000 characters, never what is typed in its fields. Only the page's own frame is read, not the frames inside it.
+- Each page's text is read on the page itself a moment after it has loaded, and again each time you leave the tab (pages change while you use them): its first 15,000 characters, never what is typed in its fields or editors (a draft, a comment being written). Only the page's own frame is read, not the frames inside it. When a tab goes to another page, the text the one before showed is forgotten.
 - Three letters or more are needed; every word typed must be on the page (accents optional).
 - The text stays **in memory on this computer** (`storage.session`): it is never written to disk, never sent anywhere, and it is forgotten when its tab closes and when the browser closes. Settings → Search → **Search inside pages** turns it off, and then everything kept is forgotten at once and pages read nothing more.
 - Pages that were open before Windowful tabs was installed or updated are read the next time you leave them.
@@ -544,11 +544,11 @@ The site or project is the one [Sort by site](#sort-and-filters) uses: an Azure 
 ### Tidying up tabs you don't use
 
 - The command palette's **Close the tabs not used for a week** and **Archive the tabs not used for a week** act on every tab you haven't looked at for seven days (not the one you are on, pinned ones or tabs playing sound), with **Undo**.
-- **Automatically** (Settings → Behaviour, both off unless you choose): **Put tabs to sleep when not used for** 1 hour, 4 hours, 1, 3 or 7 days, and **Move tabs into the archive when not used for** 7, 14 or 30 days. Every quarter of an hour Windowful tabs looks for such tabs. It never touches the tab you are on, pinned tabs or tabs playing sound, and the archive never takes tabs in a tab group, starred ones or ones with a note (those go to sleep instead, when that is on). Archived tabs stay in the [archive](#archive) and in the search, with their previews; the next time you open Windowful tabs, a message says how many went there, with a button to see them.
+- **Automatically** (Settings → Behaviour, both off unless you choose): **Put tabs to sleep when not used for** 1 hour, 4 hours, 1, 3 or 7 days, and **Move tabs into the archive when not used for** 7, 14 or 30 days. Every quarter of an hour Windowful tabs looks for such tabs. Time away (the computer asleep, the browser closed) doesn't count as time a tab went unused, so coming back after a week archives nothing for that week. It never touches the tab you are on, pinned tabs or tabs playing sound, and the archive never takes tabs in a tab group, starred ones or ones with a note (those go to sleep instead, when that is on). Archived tabs stay in the [archive](#archive) and in the search, with their previews; the next time you open Windowful tabs, a message says how many went there, with a button to see them.
 
 ### A page open twice
 
-Settings → Behaviour → **Switch to the open tab instead of opening a page twice** (off unless you choose): when a link from mail, chat or another app opens a page that is open already in a tab, that tab is shown instead and the new one closes, with a short note on the page ("Already open: here it is"). It compares addresses as the duplicates finder does (without the `#…` part). **Duplicate** still makes a copy, and nothing is closed while the browser is starting and restoring its tabs. (While it is on, an Undo that reopens a closed copy of an open page shows the open one instead.)
+Settings → Behaviour → **Switch to the open tab instead of opening a page twice** (off unless you choose): when a link from mail, chat or another app opens a page that is open already in a tab, that tab is shown instead and the new one closes, with a short note on the page ("Already open: here it is"). It compares whole addresses, the `#…` part too (a mail's link in Gmail or a section of a page is another page); only a trailing slash may differ. Only a tab opened in front counts (Ctrl+click or a middle-click opens behind, and leaves you where you are), **Duplicate** still makes a copy, two links opened together don't close each other, nothing is closed while Windowful tabs is open (its Undo reopens tabs on purpose), nor while the browser is starting and restoring its tabs.
 
 ### Sleep
 

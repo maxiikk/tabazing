@@ -70,26 +70,28 @@ export const freeKey = (list) => [1, 2, 3, 4, 5, 6, 7, 8, 9].find((key) => !list
 
 // An address as rules see it: without its scheme and "www.", in lower case.
 const bare = (url) => String(url || '').toLowerCase().replace(/^[a-z][\w+.-]*:\/\/(www\.)?/, '');
-const patterns = new Map(); // rule -> RegExp
-/** Does `url` match `rule`: a part of an address, where `*` stands for anything ("*.wrike.com", "github.com/acme/*")? */
-export function ruleMatches(rule, url) {
+/**
+ * Does `url` match `rule`: a part of an address, where `*` stands for anything ("*.wrike.com", "github.com/acme/*")?
+ * The parts between the *s are looked for in order (no regular expression: a rule can't make it slow). `address`: the
+ * address as rules see it, when it is known already.
+ */
+export function ruleMatches(rule, url, address = bare(url)) {
   if (!rule) return false;
-  const address = bare(url);
-  if (!rule.includes('*')) return address.includes(bare(rule));
-  let pattern = patterns.get(rule);
-  if (!pattern) {
-    pattern = new RegExp(bare(rule).split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*'));
-    if (patterns.size > 500) patterns.clear();
-    patterns.set(rule, pattern);
+  let at = 0;
+  for (const part of bare(rule).split('*')) {
+    if (!part) continue;
+    const found = address.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
   }
-  return pattern.test(address);
+  return true;
 }
 /** Is `tab` in `workspace`? `groups`: Chrome's tab groups by id (its group's name may be one of the rules). */
 export function inWorkspace(workspace, tab, groups = new Map()) {
   if (!workspace || !tab) return false;
   if (workspace.pinned && tab.pinned) return true;
-  const url = tab.url || tab.pendingUrl || '';
-  if (workspace.sites.some((rule) => ruleMatches(rule, url))) return true;
+  const url = tab.url || tab.pendingUrl || '', address = bare(url);
+  if (workspace.sites.some((rule) => ruleMatches(rule, url, address))) return true;
   const group = tab.groupId >= 0 ? groups.get(tab.groupId) : null;
   return !!group && !!group.title && workspace.groups.some((name) => name.toLowerCase() === group.title.toLowerCase());
 }

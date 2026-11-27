@@ -34,7 +34,7 @@ export function snippetAt(text, at, length, radius = 70) {
 }
 
 /**
- * The pages (`pages`: [{ tabId, text, folded }]) whose text has every word of `query`, most hits first:
+ * The pages (`pages`: [{ tabId, text, folded? }]) whose text has every word of `query`, most hits first:
  * [{ tabId, hits, snippet }], at most `limit`. All the words together, as typed, count most; the snippet is around
  * them, else around the first place of the longest word.
  */
@@ -45,7 +45,7 @@ export function findInPages(pages, query, limit = LIMITS.PAGE_TEXT_RESULTS) {
   const longest = words.reduce((best, word) => (word.length > best.length ? word : best), '');
   const found = [];
   for (const page of pages) {
-    const folded = page.folded;
+    const folded = page.folded ?? (page.folded = fold(page.text)); // (folded the first time it is searched, then kept)
     if (!folded || !words.every((word) => folded.includes(word))) continue;
     let hits = 0;
     for (const word of words) for (let at = folded.indexOf(word); at >= 0 && hits < 50; at = folded.indexOf(word, at + word.length)) hits++;

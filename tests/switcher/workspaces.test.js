@@ -87,7 +87,8 @@ describe('making and changing them', () => {
     const name = allByTestId('workspace-name-input')[0];
     name.value = 'Shop team';
     name.dispatchEvent(new Event('input', { bubbles: true }));
-    await waitFor(async () => (await getWorkspaces()).list[0].name === 'Shop team', { timeout: 1500 });
+    await tick(500); // (saved a moment after typing stops)
+    expect((await getWorkspaces()).list[0].name).toBe('Shop team');
     await waitFor(() => chipNames()[0] === 'Shop team');
     allByTestId('workspace-delete')[0].click();
     await waitFor(() => switcher.state.workspaces.length === 1);
@@ -119,5 +120,30 @@ describe('a launch with words for the search box', () => {
     await tick(150);
     expect(byTestId('search').value).toBe('site:dev.azure.com/contoso/shop');
     expect(switcher.state.dropdown.items.map((row) => row.entry.tab.title).sort()).toEqual(['Shop PR', 'Shop build']);
+  });
+});
+
+describe('the audit’s cases', () => {
+  it('a name and addresses typed one right after the other are both saved', async () => {
+    const switcher = await quietBoot({ tabs: TABS(), beforeImport: withWorkspaces(null, [WRIKE]) });
+    await switcher.editWorkspace('wrike');
+    const name = allByTestId('workspace-name-input')[0], sites = allByTestId('workspace-sites')[0];
+    name.value = 'Tasks';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    sites.value = 'wrike.com\napp.wrike.com';
+    sites.dispatchEvent(new Event('input', { bubbles: true }));
+    await tick(500); // (saved a moment after typing stops)
+    expect((await getWorkspaces()).list[0]).toMatchObject({ name: 'Tasks', sites: ['wrike.com', 'app.wrike.com'] });
+  });
+  it('a shortcut another workspace has is shown as one that can’t be chosen, and choosing it does nothing', async () => {
+    const switcher = await quietBoot({ tabs: TABS(), beforeImport: withWorkspaces() });
+    await switcher.editWorkspace('wrike');
+    const themed = byTestId('select-workspace-key', allByTestId('settings-workspace')[1]);
+    themed.click();
+    const taken = allByTestId('menu-item').find((item) => item.textContent.includes('Shop'));
+    expect(taken.getAttribute('aria-disabled')).toBe('true');
+    taken.click();
+    await tick(0);
+    expect((await getWorkspaces()).list.map((x) => x.key)).toEqual([1, 2]);
   });
 });

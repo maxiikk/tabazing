@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.24.1] - 2026-11-27
+
+### Changed
+
+- Workspaces with addresses like `*wrike.com` no longer slow down drawing the switcher (up to tens of milliseconds per draw with several of them before); a workspace’s count follows the window shown.
+- Searching inside pages no longer holds the background up after it was idle (it folded every page’s text at once, up to 0.7 s for Greek or Russian pages), its rows no longer vanish and come back on each keystroke, and the “In pages” filter waits for its answer instead of offering a web search.
+- The page-text budget is counted in bytes (as the browser’s quota is), so many pages in Greek, Russian or Arabic can’t fill it.
+- Notes on web pages stay up long enough to read, and screen readers read them.
+
+### Fixed
+
+- Shortcuts on web pages no longer act while you type in a field or an editor (on a Mac, Option+Shift types € or Ç there), and Alt+Shift with a digit is taken only when a workspace has that digit.
+- Switching to the open tab instead of opening a page twice: a different `#…` is a different page (a mail in Gmail, a section), tabs opened behind are left alone, two links opened together no longer close each other, and Undo in Windowful tabs is no longer undone.
+- Searching inside pages no longer reads what you type in editors, and forgets a tab’s text when it goes to another page.
+- Tidying no longer counts time away (the computer asleep, the browser closed) as time a tab went unused.
+- In a frame of another site, Alt+Shift+C no longer puts the page’s address into that frame.
+- Workspace changes typed in two fields one right after the other are both saved; a shortcut another workspace has can’t be chosen in its list.
+- Alt+L and Alt+B with the search’s results showing act on the highlighted result; on a Mac they no longer take Option+L (@) while typing; after a group or the related view, a new search starts with every kind of result.
+- Accessibility: the search’s filter buttons keep the keyboard focus when pressed and are announced with the right count; quieter filter buttons keep a readable contrast; focus rings show in Windows’ high-contrast mode; Settings’ labels point at their controls; each workspace in Settings is named by its title; deleting a workspace leaves the focus in Settings, and editing one returns it to its button.
+
 ## [6.24.0] - 2026-11-27
 
 ### Added
@@ -900,7 +920,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.24.0]: https://github.com/maxiikk/tabazing/compare/167c68b...HEAD
+[6.24.1]: https://github.com/maxiikk/tabazing/compare/3ecda64...HEAD
+[6.24.0]: https://github.com/maxiikk/tabazing/compare/167c68b...3ecda64
 [6.23.0]: https://github.com/maxiikk/tabazing/compare/fea6f44...167c68b
 [6.22.0]: https://github.com/maxiikk/tabazing/compare/e8f2dfc...fea6f44
 [6.21.0]: https://github.com/maxiikk/tabazing/compare/e331702...e8f2dfc

@@ -289,8 +289,26 @@ describe('shortcuts on web pages (Alt+Shift with a letter or a digit)', () => {
       expect(event.defaultPrevented, code).toBe(true);
       expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action });
     }
-    press('Digit3', { shiftKey: true });
+  });
+  it('a digit only when a workspace has it (0 while there is one); the others stay the page’s', async () => {
+    await chrome.storage.local.set({ workspaces: { list: [{ id: 'shop', name: 'Shop', key: 3 }], current: null } });
+    key('keydown', { key: 'Alt', code: 'AltLeft', altKey: true }); // (read as Alt goes down)
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(press('Digit3', { shiftKey: true }).defaultPrevented).toBe(true);
     expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action: 'workspace', key: 3 });
+    expect(press('Digit0', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(press('Digit5', { shiftKey: true }).defaultPrevented).toBe(false);
+    expect(pageKeys().map((message) => message.key)).toEqual([3, 0]);
+  });
+  it('not while typing in a field or an editor: Option+Shift types characters there on a Mac', () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    const event = new KeyboardEvent('keydown', { code: 'KeyS', key: 'Í', altKey: true, shiftKey: true, bubbles: true, cancelable: true });
+    trusted.add(event);
+    field.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(pageKeys()).toEqual([]);
+    field.remove();
   });
   it('C: the link the background makes is copied here, and the background is told it was', async () => {
     chrome.runtime.sendMessage.mockImplementation(async (message) => (message.type === MESSAGE.PAGE_KEY && message.action === 'copy' ? { copy: '[Page](https://a.example/)' } : undefined));
@@ -318,7 +336,21 @@ describe('shortcuts on web pages (Alt+Shift with a letter or a digit)', () => {
     expect(host.shadowRoot).toBe(null); // (closed: the page can't reach into it)
     chrome.runtime.onMessage._emit({ type: MESSAGE.PAGE_TOAST, text: 'x' }, { id: 'another-extension' });
     expect(document.querySelectorAll('#windowful-tabs-toast')).toHaveLength(1);
-    vi.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(100);
+    expect(host.isConnected).toBe(true);
+    vi.advanceTimersByTime(8000);
     expect(document.getElementById('windowful-tabs-toast')).toBe(null);
+  });
+});
+
+describe('searching inside pages: what is typed in an editor is not read', () => {
+  it('leaves out the text of contenteditable editors (a draft, a comment being written)', async () => {
+    unload();
+    document.body.innerHTML = '<p>Visible text</p><div contenteditable="true">my private draft</div>';
+    vi.useFakeTimers();
+    load();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent().filter((message) => message.type === MESSAGE.PAGE_TEXT).map((message) => message.text)).toEqual(['Visible text']);
+    document.body.innerHTML = '';
   });
 });

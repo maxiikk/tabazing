@@ -58,9 +58,9 @@
     if (!event.isTrusted || event.repeat) return;
     // Alt+Shift with a letter or a digit: a shortcut on web pages (unless Settings turned them off: then the page's own).
     const pageAction = event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey
-      ? PAGE_KEYS[event.code] || (/^Digit[0-9]$/.test(event.code) ? 'workspace' : null) : null;
+      ? PAGE_KEYS[event.code] || (/^Digit[0-9]$/.test(event.code) && workspaceKeys.has(Number(event.code.slice(5))) ? 'workspace' : null) : null;
     if (pageAction) {
-      if (pageKeysOn === false || !alive()) return;
+      if (pageKeysOn === false || !alive() || typingIn(event)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       return pageKey(pageAction, pageAction === 'workspace' ? Number(event.code.slice(5)) : undefined);
@@ -82,16 +82,23 @@
   const PAGE_KEY = 'tabazing:page-key'; // keep in sync with MESSAGE.PAGE_KEY in utils/constants.js
   const PAGE_TOAST = 'tabazing:page-toast'; // ...and MESSAGE.PAGE_TOAST
   const PAGE_KEYS = { KeyC: 'copy', KeyS: 'star', KeyZ: 'last', KeyF: 'site', KeyP: 'pin', KeyM: 'mute', KeyD: 'duplicate' };
-  // Settings -> Shortcuts -> On web pages: read when Alt first goes down here (no read at all on a page where it never
-  // does), then kept up to date. Until it is known they are on, as by default.
+  // Settings -> Shortcuts -> On web pages: read each time Alt goes down here (no read at all on a page where it never does;
+  // nothing listens to every change of storage), before the letter comes. Until it is known they are on, as by default.
   let pageKeysOn = null;
-  const onPreferences = (changes, area) => { if (area === 'local' && changes.prefs) pageKeysOn = !(changes.prefs.newValue && changes.prefs.newValue.pageKeys === false); };
+  let workspaceKeys = new Set(); // the digits a workspace has (0 too, while there is one): the others stay the page's
   function readPageKeys() {
-    if (pageKeysOn !== null || !alive()) return;
-    pageKeysOn = true;
-    chrome.storage.local.get('prefs').then((stored) => { pageKeysOn = !(stored.prefs && stored.prefs.pageKeys === false); }).catch(() => {});
-    chrome.storage.onChanged.addListener(onPreferences);
+    if (!alive()) return;
+    chrome.storage.local.get(['prefs', 'workspaces']).then((stored) => {
+      pageKeysOn = !(stored.prefs && stored.prefs.pageKeys === false);
+      const list = stored.workspaces && Array.isArray(stored.workspaces.list) ? stored.workspaces.list : [];
+      workspaceKeys = new Set(list.length ? [0, ...list.map((workspace) => workspace && workspace.key).filter((key) => Number.isInteger(key) && key > 0)] : []);
+    }).catch(() => {});
   }
+  // Typing in a field or an editor: the keys are its own (Option+Shift types € or Ç on a Mac; code editors use Alt+Shift).
+  const typingIn = (event) => {
+    const target = event.composedPath ? event.composedPath()[0] : event.target;
+    return !!target && (inEditor(target) || /^(INPUT|TEXTAREA|SELECT)$/.test(target.nodeName || ''));
+  };
   function pageKey(action, key) {
     chrome.runtime.sendMessage({ type: PAGE_KEY, action, ...(key === undefined ? {} : { key }) }).then(async (reply) => {
       if (reply && typeof reply.copy === 'string') chrome.runtime.sendMessage({ type: PAGE_KEY, action: 'copied', ok: await copyText(reply.copy) }).catch(() => {});
@@ -99,6 +106,7 @@
   }
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch {}
+    if (window.top !== window) return false; // (a frame of another site never gets the top page's address in its own page)
     const previous = document.activeElement, area = document.createElement('textarea');
     area.value = text;
     area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
@@ -120,14 +128,14 @@
     host.style.cssText = 'all:initial;position:fixed;left:0;right:0;bottom:28px;z-index:2147483647;display:flex;justify-content:center;pointer-events:none';
     const root = host.attachShadow({ mode: 'closed' });
     const box = document.createElement('div');
-    box.textContent = text;
     box.setAttribute('role', 'status');
     box.dir = dir;
     box.lang = lang;
     box.style.cssText = 'font:500 14px/1.4 system-ui,sans-serif;color:#f2f4f8;background:#151b25;border:1px solid #3a4557;border-radius:10px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:min(560px,90vw)';
     root.append(box);
     (document.body || document.documentElement).append(host);
-    setTimeout(() => host.remove(), 1800);
+    setTimeout(() => { box.textContent = text; }, 50); // (a live region that comes with its text is often not read)
+    setTimeout(() => host.remove(), Math.min(7000, Math.max(2500, text.length * 55)));
   }
   const onToast = (message, sender) => {
     if (!alive() || sender.id !== chrome.runtime.id || !message || message.type !== PAGE_TOAST || typeof message.text !== 'string') return;
@@ -147,11 +155,13 @@
 
   // Searching inside pages: the text this page shows, for the switcher's search. Read when the browser has a moment, a
   // little after the page has loaded and again each time you leave the tab (pages change while you use them), only in
-  // the top frame, from the page's text (never what is typed in its fields), up to the first TEXT_MAX characters, and
+  // the top frame, from the page's text (never what is typed in its fields or editors), up to the first TEXT_MAX characters, and
   // only sent when it changed. The background answers { more: false } when it isn't wanted (Settings -> Search inside
   // pages is off): this page then reads nothing more.
   const PAGE_TEXT = 'tabazing:page-text'; // keep in sync with MESSAGE.PAGE_TEXT in utils/constants.js
   const TEXT_MAX = 15000; // LIMITS.PAGE_TEXT_MAX
+  // Inside an editor (contenteditable): where the browser doesn't say so itself, by the attribute.
+  const inEditor = (element) => (typeof element.isContentEditable === 'boolean' ? element.isContentEditable : !!(element.closest && element.closest('[contenteditable]:not([contenteditable="false"])')));
   const NOT_TEXT = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'TEXTAREA', 'OPTION']);
   let textWanted = window.top === window && /^(https?|file):$/.test(location.protocol);
   let lastText = '', textTimer = 0;
@@ -159,7 +169,7 @@
     textTimer = 0;
     if (!textWanted || !document.body) return;
     if (!alive()) { textWanted = false; return; }
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (NOT_TEXT.has(node.parentNode && node.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (!node.parentNode || NOT_TEXT.has(node.parentNode.nodeName) || inEditor(node.parentNode) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     let text = '';
     for (let node = walker.nextNode(); node && text.length < TEXT_MAX; node = walker.nextNode()) {
       const value = node.nodeValue.slice(0, TEXT_MAX).replace(/\s+/g, ' ').trim();
