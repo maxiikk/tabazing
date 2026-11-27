@@ -24,6 +24,8 @@ export const MESSAGE = Object.freeze({
   SHOT: 'tabazing:shot',     // background -> switcher: the page's screenshot is taken (or given up), so it may show itself ({ launch: token })
   CANCEL: 'tabazing:cancel', // background -> switcher: its launch is called off (its page didn't show it in time: the popup window is used): { launch: token }
   LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), or the weather ({ what: 'weather', place, lang })
+  PAGE_TEXT: 'tabazing:page-text', // content script (hotkey.js) -> background: the text the page shows ({ text }); answered { more: false } when it isn't wanted
+  FIND_TEXT: 'tabazing:find-text', // switcher -> background: the tabs whose text has these words ({ query }), answered { found: [{ tabId, hits, snippet }] }
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -58,7 +60,7 @@ export const KEY = Object.freeze({
   NUDGE: 'nudge',             // storage.local: { day, runs, shown, last, never } the "use Alt+Q" nudge (never sent anywhere)
   LAST_OPEN: 'lastOpen',      // storage.session: when the switcher last opened
   PREFERENCES: 'prefs',             // storage.local: { lang: 'auto'|one of LANGS (utils/i18n.js), startup: boolean, cardSize: 'default'|'small'|'list', accent: '#rrggbb', allWindows: boolean, theme: 'dark'|'light'|'system',
-                              //   pinnedFirst, showClosed, showSnoozed, showAge, showGroups, groupWrap, ownWindow, searchHistory, searchBookmarks, lite: boolean, titleLines: 1|2, iconTips: number } Settings (store.js getPreferences has the defaults)
+                              //   pinnedFirst, showClosed, showSnoozed, showAge, showGroups, groupWrap, ownWindow, searchHistory, searchBookmarks, searchPages, searchArchive, searchClosed, showSiteTags, lite: boolean, titleLines: 1|2, searchLimit: 8|14|24, iconTips: number } Settings (store.js getPreferences has the defaults)
   NO_CAPTURE: 'nocap',             // storage.session: normalized URLs Chrome refused to screenshot (the Web Store, some built-in pages)
   RESUME: 'resume',           // storage.session: { t, query, scope, sort, starred, filter, key } reopen the switcher where it was (after a one-tab capture)
   OVERLAY: 'overlay',         // { tabId, t } tab currently covered by the overlay
@@ -75,6 +77,7 @@ export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next s
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
+export const pageTextKey = (tabId) => 'pt:' + tabId; // storage.session: { u, x, t } the text an open tab showed (utils/page-text.js), in memory only
 // The cards' previews are WebP (a third smaller than JPEG at the same quality, so more of them fit). Those stored
 // before 6.18 are JPEG, and still read: PREVIEW_PREFIXES; so are the sharp copies (WebP is too slow to write at
 // their size: see storeShot in capture.js).
@@ -142,6 +145,10 @@ export const LIMITS = Object.freeze({
   MEDIA_FRAMES_MAX: 8,          // frames remembered per tab (the most recent reports)
   PALETTE_RECENT: 6,           // recently run palette actions remembered (shown when nothing is typed)
   MEDIA_PAUSED_MILLISECONDS: 60 * 60 * 1000, // media paused this long leaves the player's list (as in Chrome's own media controls)
+  PAGE_TEXT_MAX: 15000,         // characters of a page's text kept for searching inside pages (its start: what it shows first)
+  PAGE_TEXT_TOTAL: 3000000,     // ...and of all pages together, well inside storage.session's 10 MB (the pages read longest ago go first)
+  PAGE_TEXT_RESULTS: 40,        // most tabs one search inside pages answers with
+  SEARCH_FILTERED: 60,          // most results the search's list shows for one kind (its filter: In pages, Bookmarks...)
 });
 
 // The "use Alt+Q" nudge: Chrome never tells extensions about Ctrl+Tab, so a run of quick

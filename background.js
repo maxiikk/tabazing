@@ -8,12 +8,12 @@
 // page context, possibly a compromised renderer) or from our own switcher
 // page. Every message is checked for sender and shape; content scripts can
 // only ask "open the switcher", say that Alt went down (the screenshot of their own tab is taken, see grabOnAlt)
-// and say what their own frame plays, nothing else.
+// say what their own frame plays and what their own page's text is (searching inside pages), nothing else.
 //
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -36,6 +36,7 @@ import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.j
 import { pageMediaAction } from './utils/media.js';
 import { exchangeRates, weatherNow } from './utils/lookups.js';
 import { groupOf, putInGroup } from './utils/groups.js';
+import { fold, cleanPageText, findInPages } from './utils/page-text.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -61,7 +62,11 @@ let preferencesKnown = null;
 const readPreferences = () => getPreferences().then((preferences) => (preferencesKnown = preferences), () => ({}));
 let mruKnown = null;
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes[KEY.PREFERENCES]) { preferencesKnown = null; readPreferences(); }
+  if (area === 'local' && changes[KEY.PREFERENCES]) {
+    preferencesKnown = null;
+    readPreferences();
+    if (changes[KEY.PREFERENCES].newValue && changes[KEY.PREFERENCES].newValue.searchPages === false) forgetPageTexts(); // (turned off: none is kept)
+  }
   if (area === 'session' && changes[KEY.MRU]) mruKnown = Array.isArray(changes[KEY.MRU].newValue) ? changes[KEY.MRU].newValue : null;
 });
 readPreferences();
@@ -169,6 +174,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   forgetMedia(tabId).catch(() => {});
   mediaResync.delete(tabId);
   forgetWoken(tabId).catch(() => {});
+  forgetPageText(tabId);
 });
 // Closes are logged in batches a moment later (logClosedTab): write a waiting one before Chrome stops the worker.
 if (chrome.runtime.onSuspend) chrome.runtime.onSuspend.addListener(() => { flushClosedTabs().catch(() => {}); });
@@ -892,6 +898,55 @@ async function reopenOver(tabId) {
   } catch {}
 }
 
+// ---------------------------------------------------------------- searching inside pages
+// The text each open tab showed (hotkey.js reads it in the page: a moment after it loads, and as you leave the tab), for
+// the switcher's search (MESSAGE.FIND_TEXT). Kept in this worker's memory and in storage.session, which a worker started
+// again reads back: never on disk, gone when the browser closes, when the tab closes, and when Settings turns it off.
+const pageTexts = new Map(); // tabId -> { tabId, url, text, folded, t }
+let pageTextsRead = null;
+function readPageTexts() {
+  pageTextsRead ||= chrome.storage.session.get(null).then((stored) => {
+    for (const [key, value] of Object.entries(stored)) {
+      const tabId = Number(key.slice(3));
+      if (!key.startsWith('pt:') || !Number.isInteger(tabId) || pageTexts.has(tabId) || !value || typeof value.x !== 'string') continue;
+      pageTexts.set(tabId, { tabId, url: String(value.u || ''), text: value.x, folded: fold(value.x), t: Number(value.t) || 0 });
+    }
+  }).catch(() => {});
+  return pageTextsRead;
+}
+// A page's text, from its content script; false when it isn't wanted (Settings -> Search inside pages is off).
+async function keepPageText(tabId, url, text) {
+  const preferences = preferencesKnown || await readPreferences();
+  if (preferences.searchPages === false) return false;
+  await readPageTexts();
+  const clean = cleanPageText(text), t = Date.now();
+  pageTexts.delete(tabId); // (the map's order is the order they were read in: this one is the newest now)
+  pageTexts.set(tabId, { tabId, url, text: clean, folded: fold(clean), t });
+  // Over the total, the pages read longest ago go.
+  let total = 0;
+  for (const page of pageTexts.values()) total += page.text.length;
+  const dropped = [];
+  for (const [id, page] of pageTexts) {
+    if (total <= LIMITS.PAGE_TEXT_TOTAL || id === tabId) break;
+    total -= page.text.length;
+    pageTexts.delete(id);
+    dropped.push(pageTextKey(id));
+  }
+  await chrome.storage.session.set({ [pageTextKey(tabId)]: { u: url, x: clean, t } }).catch(() => {});
+  if (dropped.length) chrome.storage.session.remove(dropped).catch(() => {});
+  return true;
+}
+function forgetPageText(tabId) {
+  pageTexts.delete(tabId);
+  chrome.storage.session.remove(pageTextKey(tabId)).catch(() => {});
+}
+async function forgetPageTexts() {
+  await readPageTexts();
+  const keys = [...pageTexts.keys()].map(pageTextKey);
+  pageTexts.clear();
+  if (keys.length) await chrome.storage.session.remove(keys).catch(() => {});
+}
+
 const fromContentScript = (sender) => !!sender.tab && Number.isInteger(sender.tab.id) && !isOwnUrl(sender.url);
 const fromSwitcher = (sender) => isOwnUrl(sender.url, SWITCHER_PAGE);
 
@@ -1036,6 +1091,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (state) setMedia(sender.tab.id, sender.frameId, state).catch(() => {});
       return;
     }
+    case MESSAGE.PAGE_TEXT:
+      // A page's own text, for searching inside pages: only its top frame's, only about its own tab.
+      if (!fromContentScript(sender) || sender.frameId !== 0 || sender.tab.incognito || typeof message.text !== 'string') return;
+      keepPageText(sender.tab.id, String(sender.url || sender.tab.url || ''), message.text.slice(0, LIMITS.PAGE_TEXT_MAX * 2))
+        .then((wanted) => respond({ more: wanted }), () => respond({ more: true }));
+      return true;
+    case MESSAGE.FIND_TEXT:
+      // The switcher's search: the open tabs whose text has every word typed.
+      if (!fromSwitcher(sender) || typeof message.query !== 'string') return;
+      readPageTexts().then(() => respond({ found: findInPages(pageTexts.values(), message.query.slice(0, 200)) }), () => respond({ found: [] }));
+      return true;
     case MESSAGE.MEDIA_CHECK:
       if (fromSwitcher(sender)) checkMedia().catch(() => {});
       return;
@@ -1089,4 +1155,5 @@ export {
   grabs, currentGrab, startGrab, keepGrab, grabOnAlt, injectInto, dropOverlay, ownPage, standbyTimers, prepareSwitcher, prepareActiveTabs, wakeSnoozed, wakeOne, lastNormalWindow,
   WATCH_FIRST_MILLISECONDS, altLetGo, tellAltLetGo, callBridged, askBridged, bridgePorts, armWatchdog, disarmWatchdog, openPopupWindow, overlayHost, removeOverlay, restoreWindow,
   flyoutOver, offerFlyout, injectFlyout, injectPageScripts, mediaResync, resyncMedia, checkMedia, pageMediaState, CHECK_MILLISECONDS, captureOne, reopenOver, fromContentScript, fromSwitcher,
+  pageTexts, readPageTexts, keepPageText, forgetPageText, forgetPageTexts,
 };

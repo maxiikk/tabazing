@@ -4,7 +4,7 @@
 
 Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.20.4** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.21.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -184,7 +184,7 @@ Type anywhere and the text goes into the search box, which says what it searches
 
 | Icon / source | What it covers |
 |---|---|
-| Open tab | Your open tabs. A tag shows the window if it is a different one. |
+| Open tab | Your open tabs, by their title, address and note, and by **the text they show** (see [Searching inside pages](#searching-inside-pages)). A tag shows the window if it is a different one. |
 | Recently closed | Tabs and windows closed in the **last 7 days**. |
 | Archived | Pages in your [Archive](#archive). |
 | Bookmark | Your Chrome bookmarks, with their folder path (unless Settings → Search → **Include bookmarks** is off). |
@@ -199,7 +199,36 @@ Type anywhere and the text goes into the search box, which says what it searches
 - The count in the search box shows how many open and closed tabs matched.
 - While searching, the bar at the bottom offers a **Select all N matching tabs** link, so you can act on every match at once (see [Selecting many tabs](#selecting-many-tabs-and-the-actions-bar)).
 - The cards behind the dropdown keep their places while you search, but the ones that don't match are dimmed (and a dimmed selected card loses its glow). Press Esc to clear the search.
-- With **Include history** or **Include bookmarks** turned off in Settings, Windowful tabs doesn't read that source at all.
+- With **Include history** or **Include bookmarks** turned off in Settings, Windowful tabs doesn't read that source at all. **Include the archive** and **Include recently closed tabs** leave those out of the list too, and **Results in the list** shows 8, 14 (default) or 24 rows at once.
+
+#### The filter: one kind of result
+
+On top of the results, a row of buttons shows how many results each kind has: **All**, **Tabs**, **In pages**, **Closed**, **Archive**, **Bookmarks**, **History** (only those Settings → Search looks through). Press one, or **Alt+↓ / Alt+↑** (⌥↓ / ⌥↑) from the search box, to see only that kind; the list then shows up to 60 of them. Emptying the search box goes back to **All**.
+
+You can also type it: `in:tabs`, `in:pages`, `in:closed`, `in:archive`, `in:bookmarks` or `in:history` anywhere in the box, and **`site:`** keeps the results of one site or project: `site:wrike`, `site:github.com/acme/api`, `site:dev.azure.com/contoso/shop`. With `site:` alone and no words, the list is everything of that site. These words aren't searched for themselves, and **Shift+Enter** hands them to Google as typed (where `site:` works too).
+
+#### Searching inside pages
+
+Search also finds open tabs by **the text they show**, not only by their titles and addresses: a word from a pull request's description, a work item's comments, a build log's first lines, a document. Such a tab comes below the tabs whose title or address matched, with the words marked in a line of its text and an **In pages** tag; a few of them always get a place in the list, and **In pages** (the filter) shows all of them, also the tabs whose title matched too.
+
+- Each page's text is read on the page itself a moment after it has loaded, and again each time you leave the tab (pages change while you use them): its first 15,000 characters, never what is typed in its fields. Only the page's own frame is read, not the frames inside it.
+- Three letters or more are needed; every word typed must be on the page (accents optional).
+- The text stays **in memory on this computer** (`storage.session`): it is never written to disk, never sent anywhere, and it is forgotten when its tab closes and when the browser closes. Settings → Search → **Search inside pages** turns it off, and then everything kept is forgotten at once and pages read nothing more.
+- Pages that were open before Windowful tabs was installed or updated are read the next time you leave them.
+
+#### Azure DevOps, GitHub, GitLab, Jira and Wrike
+
+Windowful tabs knows what a page is on the sites you keep many tabs of, from its address alone:
+
+| Site | Recognized |
+|---|---|
+| Azure DevOps (`dev.azure.com`, `*.visualstudio.com`) | pull requests, work items (also opened over a board: `?workitem=`), builds, pipelines, releases, repositories, commits, wikis, boards and backlogs, with their project and repository |
+| GitHub, GitLab, Bitbucket | pull and merge requests, issues, CI runs (Actions, pipelines), commits, repositories, wikis |
+| Jira (`*.atlassian.net`) | issues by their key (`SHOP-123`), also opened over a board |
+| Wrike | tasks and folders, however the app writes their address |
+
+- **A tag on the card** says what it is: **PR 42**, **#4567** (a work item), **Build 901**, **Release 12**, **Repo**, **Task 123456**, **SHOP-7**, with a dot in the site's colour; its tooltip names the project and repository. The same tag shows on search results. Settings → Cards → **Show what Azure DevOps, GitHub, GitLab, Jira and Wrike pages are** turns the tags off.
+- **Search finds them by it**, in your language and in English: "pr 42", "42", "pull request", "build 901", "work item", the repository's name ("web"), the project's ("shop"). Numbers are typed exactly.
 
 ### Command palette
 
@@ -280,6 +309,7 @@ Sort and the filter chips sit at the right end of the **Open tabs** heading, sin
 | **By recently used** (default) | Most recently used first, like Alt+Tab. |
 | **By order** | The same order as Chrome's tab strip, current window first. **Drag cards to move tabs**: drop on the left or right half of another card to place the tab before or after it. If you selected several tabs, they all move together. With all windows shown, you can drag a tab into another window. Dropped on a tab group's tile, tabs join the group **at its end**, in their order (a pinned tab is unpinned first). |
 | **By name** | Title, A to Z. |
+| **By site** | A section per site or project, the most recently used first: an Azure DevOps project, a GitHub repository, a Jira project, Wrike, or any other site (its host). Each section has its icon, its name and how many tabs it has, and collapses with a click (remembered). Sites with a single tab share one **Other sites** section at the end. Tab groups don't become tiles here: each tab is with its site's, tagged with its group. Alt+Q / Alt+W step through the cards as shown, site by site. |
 
 Pinned tabs come first in every order (unless Settings → **Pinned tabs first** is off).
 
@@ -492,8 +522,13 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **Show Recently closed** | On (default): the Recently closed section below the open tabs. |
 | | **Show Snoozed** | On (default): the Snoozed section. |
 | | **Show tabs from all windows** | Off: only the window you open Windowful tabs in. On: every window, with the window list on the left. |
-| Search | **Include history** | On (default): search your browsing history. |
+| | **Show what Azure DevOps, GitHub, GitLab, Jira and Wrike pages are** | On (default): the "PR 42", "#4567", "Build 901" tags. |
+| Search | **Search inside pages** | On (default): find open tabs by the text they show (see [Searching inside pages](#searching-inside-pages)). |
+| | **Include history** | On (default): search your browsing history. |
 | | **Include bookmarks** | On (default): search your bookmarks. |
+| | **Include the archive** | On (default): archived pages in the search's list. |
+| | **Include recently closed tabs** | On (default): tabs and windows closed in the last 7 days in the search's list. |
+| | **Results in the list** | 8, 14 (default) or 24 rows at once (a filter shows up to 60). |
 | Behaviour | **Always open in its own window** | Off (default): over the page you are on when Chrome allows it. On: always in its own popup window. |
 | | **Open Windowful tabs when Chrome starts** | Shows all your tabs, where you left off, a few seconds after Chrome opens. |
 | | **Replay the tour** | Shows the first-run tour again. |
@@ -525,12 +560,13 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Tab usage order**, and the tab group Windowful tabs is showing, kept only in memory and cleared when Chrome closes.
   - **Recently closed entries you removed from the list** (their address and when), for a month.
   - **What each tab is playing** (title, artist, playing or paused, which buttons the site offers) for the media player, kept only in memory and forgotten when the tab closes or loads another page.
+  - **The text each open tab shows** (its first 15,000 characters), for searching inside pages: kept only in memory, never on disk, forgotten when the tab or the browser closes, or when Settings turns it off.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |
 |---|---|
 | `tabs` | List your tabs and their titles and addresses, and switch, close, move, pin, mute, reload, duplicate and unload them. |
-| Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, and see what a page is playing for the media player. |
+| Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, and read the text a page shows for searching inside pages (kept in memory only). |
 | `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, and press play, pause, previous or next in a page from the media player. |
 | `storage` | Save previews, stars, notes, snoozed tabs, settings and the closed-tabs log on this device. |
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |

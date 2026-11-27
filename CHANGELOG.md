@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.21.0] - 2026-11-27
+
+### Added
+
+- Search inside pages: the search also finds open tabs by the text they show (a word from a pull request, a work item, a build log, a document), with the words marked in a line of the page and an “In pages” tag. The text stays in memory on this computer, is forgotten when the tab or the browser closes, and Settings → Search → Search inside pages turns it off.
+- A filter on top of the search’s results: how many tabs, tabs by their text, closed tabs, archived pages, bookmarks and history entries matched, as buttons; press one, or Alt+↓ / Alt+↑, to see only that kind (up to 60 of them).
+- `in:` and `site:` in the search box: `in:pages`, `in:tabs`, `in:closed`, `in:archive`, `in:bookmarks` or `in:history` keep one kind of result, `site:dev.azure.com/contoso/shop` (or `site:wrike`) one site or project; `site:` alone lists everything of it.
+- Azure DevOps, GitHub, GitLab, Bitbucket, Jira and Wrike pages are recognized from their address: cards and results say “PR 42”, “#4567”, “Build 901”, “Release 12”, “Task 123456”, “SHOP-7”, and the search finds them by these words and numbers, their repository and their project (“pr 42”, “build 901”, “shop”).
+- Sort by site: a section per site or project (an Azure DevOps project, a GitHub repository, a Jira project…), most recently used first, the sites of a single tab together under “Other sites”.
+- Settings → Search: Include the archive, Include recently closed tabs, and how many results the list shows (8, 14 or 24). Settings → Cards: the site tags can be turned off.
+
 ## [6.20.4] - 2026-11-27
 
 ### Changed
@@ -854,7 +865,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.20.4]: https://github.com/maxiikk/tabazing/compare/e958c06...HEAD
+[6.21.0]: https://github.com/maxiikk/tabazing/compare/e331702...HEAD
+[6.20.4]: https://github.com/maxiikk/tabazing/compare/e958c06...e331702
 [6.20.3]: https://github.com/maxiikk/tabazing/compare/425fb43...e958c06
 [6.20.2]: https://github.com/maxiikk/tabazing/compare/28df31c...425fb43
 [6.20.1]: https://github.com/maxiikk/tabazing/compare/58444ce...28df31c

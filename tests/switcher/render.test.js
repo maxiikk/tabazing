@@ -669,7 +669,7 @@ describe('sort', () => {
     expect(switcher.fancySelect(byTestId('sort'))).toBe(byTestId('sort')._fancy); // made once only
     fs.click();
     const items = allByTestId('menu-item');
-    expect(items.map((x) => x.textContent)).toEqual(['By order', 'By recently used', 'By name']);
+    expect(items.map((x) => x.textContent)).toEqual(['By order', 'By recently used', 'By name', 'By site']);
     expect(items[1].getAttribute('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(items[1]);
     items[2].click();

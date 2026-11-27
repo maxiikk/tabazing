@@ -289,7 +289,7 @@ describe('fancySelect', () => {
     expect(byTestId('select-label', button).textContent).toBe(translate('sortByRecent'));
     expect(switcher.fancySelect(byTestId('sort'))).toBe(byTestId('sort')._fancy); // made once
     button.click();
-    expect(allByTestId('menu-item').map((x) => x.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+    expect(allByTestId('menu-item').map((x) => x.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false', 'false']);
     allByTestId('menu-item')[0].click(); // By order
     await waitFor(() => switcher.state.sort === 'order');
     expect(byTestId('sort').value).toBe('order');

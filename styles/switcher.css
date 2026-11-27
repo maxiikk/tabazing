@@ -1047,6 +1047,33 @@ html.alttab .bar.narrow #keys-button { grid-column: 4; }
 /* the search's words, marked in the results */
 .dropdown mark.dropdown-mark, .palette mark.dropdown-mark { background: color-mix(in srgb, var(--md-primary) 30%, transparent); color: var(--md-on-surface); border-radius: 3px; padding: 0; }
 .dropdown-note-line { color: var(--md-on-surface-variant); font-style: italic; }
+/* found by its text (searching inside pages): where the words are on the page, up to two lines */
+.dropdown-page-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
+
+/* the search's filter: its buttons on top of the results, as the panel's top (the list goes on right below) */
+.dropdown-sources {
+  position: fixed; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 6px;
+  background: var(--md-surface-container-high); border: 1px solid var(--line); border-radius: var(--radius-large) var(--radius-large) 0 0;
+  box-shadow: var(--elevation-4); clip-path: inset(-24px -24px 0 -24px); animation: fadein .1s ease both;
+}
+.dropdown:has(~ .dropdown-sources) { border-top: none; border-start-start-radius: 0; border-start-end-radius: 0; }
+.source-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding-block: 0; padding-inline: 10px 6px; border-radius: var(--radius-full);
+  border: 1px solid var(--line); background: none; color: var(--md-on-surface-variant); font: 500 12px 'Roboto', system-ui, sans-serif; cursor: pointer;
+  transition: background-color .12s var(--ease), border-color .12s var(--ease), color .12s;
+}
+.source-chip:hover { background: var(--fill); color: var(--md-on-surface); }
+.source-chip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.source-chip[aria-pressed="true"] { background: var(--md-secondary-container); color: var(--md-on-surface); border-color: color-mix(in srgb, var(--md-primary) 50%, transparent); }
+.source-chip .count-badge { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: var(--radius-full); background: var(--fill-2); line-height: 18px; }
+.source-chip.none:not([aria-pressed="true"]) { opacity: .6; }
+
+/* what a page is on Azure DevOps, GitHub, GitLab, Jira or Wrike ("PR 42"): a tag with its service's colour as a dot */
+.site-tag { font-variant-numeric: tabular-nums; }
+.site-tag::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-inline-end: 5px; vertical-align: 1px; background: var(--service-color, currentColor); }
+.site-tag[data-service="azure"] { --service-color: #3b9cf5; } .site-tag[data-service="github"] { --service-color: #a1a9b6; }
+.site-tag[data-service="gitlab"] { --service-color: #fc6d26; } .site-tag[data-service="bitbucket"], .site-tag[data-service="jira"] { --service-color: #4c9aff; }
+.site-tag[data-service="wrike"] { --service-color: #08cf65; }
 
 /* ---------- the command palette (html.palette-open): a panel at the top centre, everything else dimmed and inert ----------
    The mode class on <html> must not be the panel's own class (.palette): the panel's rule (fixed, 660 px, centred)

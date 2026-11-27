@@ -21,7 +21,7 @@
 // First: in Firefox's overlay the APIs this page lacks are put in place before any module uses them (utils/api-bridge.js).
 import { onBackgroundMessage, onStorageChange } from './utils/api-bridge.js';
 import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, REVIEW_URL, REPO_URL, siteUrl } from './utils/constants.js';
-import { getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, cleanLaunch, getFavicons } from './utils/store.js';
+import { SEARCH_LIMITS, getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, cleanLaunch, getFavicons } from './utils/store.js';
 import { reviewPrompt, dayOf } from './utils/review.js';
 import { timeAgo, localizePage, setLang, languageLoaded, uiLang, isRtl } from './utils/i18n.js';
 import { translate, getLocale, setLocale } from './utils/translations.js';
@@ -38,6 +38,9 @@ import { asUrl, googleUrl } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
 import { weatherCondition } from './utils/lookups.js';
 import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js';
+import { fold } from './utils/page-text.js';
+import { siteInfo, siteScope } from './utils/sites.js';
+import { parseQuery, onSite, SEARCH_SOURCES } from './utils/query.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -164,6 +167,8 @@ const state = {
   cardCount: 0,         // derived: the open-tab cards shown (a group tile is one)
   closedHidden: {},     // "Recently closed" entries removed from the list (utils/store.js getClosedHidden)
   leftGroup: null,      // the group Alt+Q / Alt+W just stepped out of (this open only: not shown again on a reload)
+  searchSource: 'all',  // the search's filter (its buttons, Alt+↓ / Alt+↑): one of SEARCH_SOURCES (utils/query.js)
+  pageText: { query: '', found: new Map() }, // the background's answer for searching inside pages: tab id -> { hits, snippet }
 };
 
 // ---------------------------------------------------------------- icons
@@ -256,6 +261,7 @@ function svgOf(markup) {
 const PREFERENCES_FALLBACK = {
   lang: 'auto', cardSize: 'default', allWindows: false, theme: 'system', pinnedFirst: true, showClosed: true, showSnoozed: true, showGroups: true, groupWrap: false,
   showAge: true, ownWindow: false, titleLines: 2, searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
+  searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
 };
 // Settings -> Lite mode: each card shows its page's icon, never a screenshot (none are read, or taken), and
 // nothing animates. For slow computers and windows with hundreds of tabs.
@@ -462,8 +468,9 @@ async function loadClosed(before) {
 // What the "Recently closed" section shows. Normally the last few hours, a few
 // entries, few whole windows; while searching, anything from the last 7 days.
 // "Show more" (state.closedMore) reaches as far as a search does.
-function closedFor(query) {
-  if (query) return state.closed.filter((closedItem) => closedItem.fields.some(([title, url]) => matches(query, title, url, noteOf(url), pageStatus(url, 'closed')))).slice(0, LIMITS.RECENTLY_CLOSED_SEARCH);
+// `site`: what a search's "site:" keeps (utils/query.js).
+function closedFor(query, site = '') {
+  if (query || site) return state.closed.filter((closedItem) => closedItem.fields.some(([title, url]) => pageMatches(query, site, title, url, 'closed'))).slice(0, LIMITS.RECENTLY_CLOSED_SEARCH);
   if (state.closedMore) return state.closed.slice(0, LIMITS.RECENTLY_CLOSED_SEARCH);
   const cutoff = Date.now() - LIMITS.RECENTLY_CLOSED_MAX_AGE_SECONDS * 1000;
   let windows = 0;
@@ -482,11 +489,8 @@ function closedFor(query) {
 // searching, the best matches come first. Scores are remembered (per field, and typo checks per pair of
 // words), so each keystroke only works out what the newest letters change.
 const fieldIndex = new Map(); // text -> { text, words, initials, scores } (titles and addresses repeat on every keystroke)
-// Lower case without accents, letter for letter (é → e, ά → α, ü → u): a word typed without its accents still finds
-// it, as Greek, French or German are often typed. Each letter stays one letter, so a place in it is the text's too.
-const foldMemo = new Map();
-const foldChar = (character) => { let foldedCharacter = foldMemo.get(character); if (foldedCharacter === undefined) { foldedCharacter = character.normalize('NFD').replace(/\p{M}+/gu, ''); if (foldedCharacter.length !== character.length) foldedCharacter = character; foldMemo.set(character, foldedCharacter); } return foldedCharacter; };
-const fold = (text) => { const lower = text.toLowerCase(); return /[^\x00-\x7f]/.test(lower) ? lower.replace(/[^\x00-\x7f]/g, foldChar) : lower; };
+// Words are compared folded (utils/page-text.js fold: lower case without accents, letter for letter), as Greek, French
+// or German are often typed without their accents.
 function fieldOf(text) {
   let x = fieldIndex.get(text);
   if (!x) {
@@ -604,6 +608,32 @@ function pageTier(query, title, ...notes) {
   return fieldHit(query, title) ? 2 : 1;
 }
 const matchTier = (query, tab) => pageTier(query, tab.title, noteOf(urlOf(tab)));
+// What a page is on Azure DevOps, GitHub, GitLab, Jira or Wrike (utils/sites.js), as words the search finds it by: its
+// kind in this language and in English ("PR", "pull request", "build"), its number, its repository and its project.
+// One more field of the open, closed, snoozed and archived pages ("pr 42", "shop build", "4567" find theirs).
+const siteFields = new Map(); // language + address -> the words
+function siteField(url) {
+  const info = siteInfo(url);
+  if (!info) return '';
+  const memoKey = getLocale() + '|' + url;
+  let field = siteFields.get(memoKey);
+  if (field === undefined) {
+    const kind = info.kind ? [translate('siteKindWords', { kind: info.kind }), inEnglish(() => translate('siteKindWords', { kind: info.kind }))] : [];
+    field = [...new Set(kind), info.id, info.repository, info.scopeName].filter(Boolean).join(' ');
+    if (siteFields.size > 5000) siteFields.clear();
+    siteFields.set(memoKey, field);
+  }
+  return field;
+}
+// Its tag ("PR 42", "Build 901", "Repo"), the project and repository in its tooltip (Settings -> Cards -> site tags).
+function siteTag(url, className, testid) {
+  const info = preference('showSiteTags') ? siteInfo(url) : null;
+  if (!info || !info.kind) return null;
+  const tag = makeElement('span', className + ' site-tag', translate('siteTag', { kind: info.kind, id: info.id }).trim(), testid);
+  tag.dataset.service = info.service;
+  tag.title = [info.scopeName, info.repository].filter(Boolean).join(' › ');
+  return tag;
+}
 
 // The search's words marked in `text` (for the dropdown): where they appear as typed, or, for a word with a
 // typo, the word it matched. Built with text nodes and <mark> elements only (page text is never HTML).
@@ -640,7 +670,7 @@ function highlight(text, query) {
   if (at < text.length) out.append(text.slice(at));
   return out;
 }
-const HIGHLIGHT_TEST_IDS = { 'dropdown-title': 'dropdown-title', 'dropdown-subtitle': 'dropdown-subtitle', 'dropdown-subtitle dropdown-note-line': 'dropdown-note' };
+const HIGHLIGHT_TEST_IDS = { 'dropdown-title': 'dropdown-title', 'dropdown-subtitle': 'dropdown-subtitle', 'dropdown-subtitle dropdown-note-line': 'dropdown-note', 'dropdown-subtitle dropdown-page-text': 'dropdown-page-text' };
 const highlightSpan = (className, text, query) => { const span = makeElement('span', className, null, HIGHLIGHT_TEST_IDS[className]); span.append(highlight(text, query)); return span; };
 
 const isStarred = (url) => !!state.stars[normalizeUrl(url)];
@@ -675,6 +705,18 @@ function sectionsFor(open) {
     out.forEach((x) => x.entries.sort((firstEntry, secondEntry) => close.has(firstEntry.tab.id) - close.has(secondEntry.tab.id)));
     return out;
   }
+  if (state.sort === 'site') { // By site: one section per site or project (utils/sites.js), most recently used first; the
+    // sites of a single tab together at the end, under "Other sites"
+    const scopes = open.map((entry) => siteScope(urlOf(entry.tab)));
+    const counts = new Map();
+    for (const scope of scopes) counts.set(scope.key, (counts.get(scope.key) || 0) + 1);
+    open.forEach((entry, i) => {
+      const scope = scopes[i];
+      if (counts.get(scope.key) > 1) add('s:' + scope.key, { title: scope.name, site: urlOf(entry.tab) }, entry);
+    });
+    open.forEach((entry, i) => { if (counts.get(scopes[i].key) === 1) add('s:', { title: translate('sortOtherSites') }, entry); });
+    return [...sections.values()];
+  }
   for (const entry of open) add('u', { title: translate('openTabs') }, entry); // one plain list, in the chosen sort
   return [...sections.values()];
 }
@@ -690,39 +732,54 @@ function entryOf(tab) {
 }
 // The search's results, for the dropdown: open tabs that match (where they matched first: note, title,
 // address; then how well; then recent use), and recently closed ones (the last 7 days). `q`: trimmed, lower case.
-function searchFor(query) {
-  if (!query) return { found: [], foundClosed: [] };
+// `site`: only the tabs on it (a search's "site:"); with no words, every one of them.
+function searchFor(query, site = '') {
+  if (!query && !site) return { found: [], foundClosed: [] };
   const score = new Map(), tier = new Map();
   const found = state.tabs
-    .filter((x) => { const tabScore = searchScore(query, x.title, urlOf(x), noteOf(urlOf(x)), tabStatus(x)); if (tabScore > 0) { score.set(x.id, tabScore); tier.set(x.id, matchTier(query, x)); } return tabScore > 0; })
+    .filter((x) => {
+      if (!onSite(urlOf(x), site)) return false;
+      const points = query ? tabScore(query, x) : 1;
+      if (points > 0) { score.set(x.id, points); tier.set(x.id, query ? matchTier(query, x) : 1); }
+      return points > 0;
+    })
     .sort((firstTab, secondTab) => tier.get(secondTab.id) - tier.get(firstTab.id) || score.get(secondTab.id) - score.get(firstTab.id)) // stable: recent use within
     .map(entryOf);
-  return { found, foundClosed: closedFor(query) };
+  return { found, foundClosed: closedFor(query, site) };
 }
+// How well an open tab matches: its title, address, note, what it is on its site, and its state ("pinned"...).
+const tabScore = (query, tab) => searchScore(query, tab.title, urlOf(tab), noteOf(urlOf(tab)), siteField(urlOf(tab)), tabStatus(tab));
+// Does a page that isn't an open tab match (`where`: 'closed', 'snoozed', 'archived'... for its state words)?
+const pageMatches = (query, site, title, url, where = null) => onSite(url, site) && (!query || matches(query, title, url, noteOf(url), siteField(url), pageStatus(url, where)));
+// The search box's text as searched for: its words (lower case), and its "site:" (utils/query.js).
+const searchWords = (text = state.query) => { const parsed = parseQuery(text); return { ...parsed, query: parsed.text.toLowerCase() }; };
 function deriveSearch() {
-  const query = state.query.trim().toLowerCase();
-  const searchResult = searchFor(query);
+  const { query, site } = searchWords();
+  const searchResult = searchFor(query, site);
   state.found = searchResult.found;
   state.foundClosed = searchResult.foundClosed;
-  state.foundQuery = query;
+  state.foundQuery = state.query.trim().toLowerCase();
 }
 // The same for any text (the command palette's): the search box's own when it is that text, else worked out
 // once per text and list of tabs.
 let foundMemo = { query: null, tabs: null, closed: null, result: null };
-function foundFor(query) {
-  if (query === state.foundQuery) return { found: state.found, foundClosed: state.foundClosed };
-  if (foundMemo.query !== query || foundMemo.tabs !== state.tabs || foundMemo.closed !== state.closed) foundMemo = { query, tabs: state.tabs, closed: state.closed, result: searchFor(query) };
+function foundFor(text) {
+  if (text === state.foundQuery) return { found: state.found, foundClosed: state.foundClosed };
+  if (foundMemo.query !== text || foundMemo.tabs !== state.tabs || foundMemo.closed !== state.closed) {
+    const { query, site } = searchWords(text);
+    foundMemo = { query: text, tabs: state.tabs, closed: state.closed, result: searchFor(query, site) };
+  }
   return foundMemo.result;
 }
 // While searching, the cards that don't match are dimmed (they keep their places): which ones do.
 function deriveHits() {
-  const query = state.query.trim().toLowerCase();
-  if (!query) { state.hits = null; return; }
+  const { query, site } = searchWords();
+  if (!query && !site) { state.hits = null; return; }
   const found = new Set(state.found.map((entry) => entry.key));
   state.hits = new Set(state.entries.filter((entry) => (entry.kind === 'tab' ? found.has(entry.key)
-    : entry.kind === 'group' ? entry.tabs.some((x) => found.has('t' + x.id)) || matches(query, groupName(entry.group))
-    : entry.kind === 'closed' ? entry.item.fields.some(([title, url]) => matches(query, title, url, noteOf(url), pageStatus(url, 'closed')))
-    : matches(query, entry.item.title, entry.item.url, noteOf(entry.item.url), pageStatus(entry.item.url, entry.kind === 'snoozed' ? 'snoozed' : null)))).map((entry) => entry.key));
+    : entry.kind === 'group' ? entry.tabs.some((x) => found.has('t' + x.id)) || (!!query && !site && matches(query, groupName(entry.group)))
+    : entry.kind === 'closed' ? entry.item.fields.some(([title, url]) => pageMatches(query, site, title, url, 'closed'))
+    : pageMatches(query, site, entry.item.title, entry.item.url, entry.kind === 'snoozed' ? 'snoozed' : null))).map((entry) => entry.key));
 }
 // Mark the cards on screen as matching or not (a keystroke doesn't build them again).
 function markHits() {
@@ -758,9 +815,10 @@ function derive() {
   const pinnedFirst = (firstEntry, secondEntry) => (secondEntry.tab && secondEntry.tab.pinned ? 1 : 0) - (firstEntry.tab && firstEntry.tab.pinned ? 1 : 0);
   if (preference('pinnedFirst')) open.sort(pinnedFirst);
   // A tab group's tabs show as one tile, where its first tab would be (by name: where its name goes); filters and the
-  // Starred filter narrow a tile to the tabs they let through. Not inside a group, nor in the duplicates view.
+  // Starred filter narrow a tile to the tabs they let through. Not inside a group, nor in the duplicates view, nor by site
+  // (where each tab is with its site's, tagged with its group).
   const tile = (list) => {
-    const out = groups && inGroup === null && !state.duplicatesView ? groupTiles(list) : null;
+    const out = groups && inGroup === null && !state.duplicatesView && state.sort !== 'site' ? groupTiles(list) : null;
     if (out && state.sort === 'name') out.sort((firstEntry, secondEntry) => (preference('pinnedFirst') ? pinnedFirst(firstEntry, secondEntry) : 0) || cardName(firstEntry).localeCompare(cardName(secondEntry), undefined, { sensitivity: 'base', numeric: true }));
     return out;
   };
@@ -778,6 +836,7 @@ function derive() {
   for (const section of all) section.collapsed = !query && state.collapsed.has(section.key) && !state.peek.has(section.key);
   // One plain list (no headers) when there's nothing to group by.
   state.sections = all.length === 1 && !state.duplicatesView ? [{ ...all[0], plain: true, collapsed: false }] : all;
+  if (state.sort === 'site') state.steps = all.flatMap((section) => section.entries); // (the cards as shown: site by site)
   const shown = state.sections.flatMap((x) => (x.collapsed ? [] : x.entries));
 
   let closed = [];
@@ -1098,7 +1157,7 @@ function buildCard(entry, index) {
     // Its tags (days since it was used, its window, pinned, back from snooze) sit on the picture, top left, as
     // small pills; in a list, compact in the row. The header keeps its room for the title.
     const flags = makeElement('span', 'flags', null, 'card-flags');
-    flags.append(...[groupTag(tab, 'tag', 'card-group-tag'), tabAge(tab), windowTag(tab), wokenTag(tab), tab.pinned && pinnedBadge()].filter(Boolean));
+    flags.append(...[groupTag(tab, 'tag', 'card-group-tag'), siteTag(entry.url, 'tag', 'card-site-tag'), tabAge(tab), windowTag(tab), wokenTag(tab), tab.pinned && pinnedBadge()].filter(Boolean));
     // The site name only fits next to the title on wider cards, and only when no tags compete with it; narrow
     // ones keep the title readable (the full URL is in the tooltip).
     if (!flags.firstChild && tab.title && host && state.cardWidth >= 300 && state.cardSize !== 'list') head.append(makeElement('span', 'host', host.replace(/^www\./, ''), 'card-host'));
@@ -2373,6 +2432,23 @@ function startSearch(query) {
   if (query && state.marks === null && preference('searchBookmarks')) loadMarks();
   if (query && state.history === null && preference('searchHistory')) loadHistory();
   searchHistory(query);
+  searchPages(query);
+}
+
+// ---- searching inside pages: the background has the text each open tab showed (utils/page-text.js) and answers with
+// the tabs whose text has every word typed (three letters or more in all), a snippet around them. Asked once typing
+// pauses; the answer is drawn when it comes, for the text it was asked for.
+let pagesTimer = null;
+function searchPages(text) {
+  clearTimeout(pagesTimer);
+  const words = parseQuery(text).text;
+  if (words.replace(/\s/g, '').length < 3 || !preference('searchPages')) { state.pageText = { query: '', found: new Map() }; return; }
+  pagesTimer = setTimeout(async () => {
+    const reply = await chrome.runtime.sendMessage({ type: MESSAGE.FIND_TEXT, query: words }).catch(() => null);
+    if (searchText() !== text || state.done) return;
+    state.pageText = { query: text, found: new Map(((reply && reply.found) || []).filter((x) => x && Number.isInteger(x.tabId)).map((x) => [x.tabId, x])) };
+    renderSearch();
+  }, 100);
 }
 
 // ---- open or search from the box: what was typed, when nothing matches it (or Shift+Enter).
@@ -2502,46 +2578,87 @@ const NONE = [];
 // All the sources in one list, scored the same way (searchScore: more and better word matches, more points).
 // A page found in several places is listed once, as the most useful of them (an open tab before its
 // bookmark, ...), with the best score any of them got. Ties: that order, then each source's own order.
-// `text`: what was typed (the search box's, or the command palette's: both show the same results).
-function dropdownRows(text = state.query) {
+// `text`: what was typed (the search box's, or the command palette's: both show the same results). Its "in:" and
+// "site:" (utils/query.js) keep the results of one kind or one site; `source`: the search's filter buttons' choice.
+// The rows carry `counts` (how many there are of each kind, before the filter) and `source` (the kind shown).
+const ROW_SOURCES = { tab: 'tabs', group: 'tabs', closed: 'closed', archived: 'archive', mark: 'bookmarks', visit: 'history' };
+const PAGE_ROWS = 3; // rows kept for tabs found by their text only, among the best of everything
+function dropdownRows(text = state.query, { source = 'all' } = {}) {
   const typed = text.trim();
-  const query = typed.toLowerCase();
-  if (!query) return [];
-  const { found, foundClosed } = foundFor(query);
+  const { query, site, source: typedSource } = searchWords(typed);
+  if (!query && !site) return [];
+  const from = typedSource || source;
+  const { found, foundClosed } = foundFor(typed.toLowerCase());
   const best = new Map();
   let order = 0;
-  // `tier`: where it matched (matchTier: its note, its title, else only its address), which decides first.
+  // `tier`: where it matched (matchTier: its note, its title, else only its address), which decides first; with only a
+  // "site:", everything on that site matches alike.
   const add = (key, score, row, tier) => {
     if (score <= 0) return;
     const x = { ...row, key, score, tier, rank: DROPDOWN_SOURCES[row.kind].rank, order: order++ };
     const current = best.get(key);
     if (!current) return best.set(key, x);
-    if (x.rank < current.rank) best.set(key, { ...x, score: Math.max(score, current.score), tier: Math.max(tier, current.tier) });
+    if (x.rank < current.rank) best.set(key, { ...x, score: Math.max(score, current.score), tier: Math.max(tier, current.tier), inPage: current.inPage });
     else { current.score = Math.max(score, current.score); current.tier = Math.max(tier, current.tier); }
   };
-  for (const entry of found) add(urlKey(urlOf(entry.tab)), searchScore(query, entry.tab.title, urlOf(entry.tab), noteOf(urlOf(entry.tab)), tabStatus(entry.tab)), { kind: 'tab', entry }, matchTier(query, entry.tab));
+  const scoreOf = (...fields) => (query ? searchScore(query, ...fields) : 1);
+  const tierOf = (title, ...notes) => (query ? pageTier(query, title, ...notes) : 1);
+  for (const entry of found) add(urlKey(urlOf(entry.tab)), scoreOf(entry.tab.title, urlOf(entry.tab), noteOf(urlOf(entry.tab)), siteField(urlOf(entry.tab)), tabStatus(entry.tab)), { kind: 'tab', entry }, tierOf(entry.tab.title, noteOf(urlOf(entry.tab))));
+  // Tabs whose text has the words (searching inside pages), with their snippet: below what matched by its title or
+  // address (tier 0), and a few kept among the best of everything (PAGE_ROWS).
+  if (preference('searchPages') && state.pageText.query === typed && state.pageText.found.size) {
+    for (const tab of state.tabs) {
+      const hit = state.pageText.found.get(tab.id);
+      if (!hit || !onSite(urlOf(tab), site)) continue;
+      const key = urlKey(urlOf(tab)), current = best.get(key);
+      if (current && current.kind === 'tab') current.inPage = hit; // (found by its title too: its text comes along, shown under "In pages")
+      else add(key, 1 + Math.min(hit.hits, 9) / 10, { kind: 'tab', entry: entryOf(tab), inPage: hit }, 0);
+    }
+  }
   // Tab groups by their name (Enter opens the group), just above their tabs that match as well.
-  if (preference('showGroups')) {
+  if (preference('showGroups') && query && !site) {
     for (const group of state.groups.values()) {
       const score = searchScore(query, groupName(group));
       const tabs = score > 0 ? state.tabs.filter((x) => x.groupId === group.id) : NONE;
       if (tabs.length) add('g' + group.id, score + 1, { kind: 'group', group, tabs }, pageTier(query, groupName(group)));
     }
   }
-  for (const closedEntry of foundClosed) {
-    const score = Math.max(0, ...closedEntry.fields.map(([title, url]) => searchScore(query, title, url, noteOf(url), pageStatus(url, 'closed'))));
-    const tier = Math.max(...closedEntry.fields.map(([title, url]) => pageTier(query, title, noteOf(url))));
-    add(closedEntry.kind === 'window' ? 'w:' + closedEntry.id : urlKey(closedEntry.url), score, { kind: 'closed', closed: closedEntry }, tier);
+  if (preference('searchClosed')) {
+    for (const closedEntry of foundClosed) {
+      const fields = closedEntry.fields.filter(([, url]) => onSite(url, site));
+      const score = Math.max(0, ...fields.map(([title, url]) => scoreOf(title, url, noteOf(url), siteField(url), pageStatus(url, 'closed'))));
+      const tier = Math.max(0, ...fields.map(([title, url]) => tierOf(title, noteOf(url))));
+      add(closedEntry.kind === 'window' ? 'w:' + closedEntry.id : urlKey(closedEntry.url), score, { kind: 'closed', closed: closedEntry }, tier);
+    }
   }
   // A note is found wherever its page turns up (archived, bookmarked, visited), as on an open tab.
-  for (const archivedEntry of state.archived || NONE) { const score = searchScore(query, archivedEntry.title, archivedEntry.url, noteOf(archivedEntry.url), pageStatus(archivedEntry.url, 'archived')); if (score > 0) add(urlKey(archivedEntry.url), score, { kind: 'archived', archived: archivedEntry }, pageTier(query, archivedEntry.title, noteOf(archivedEntry.url))); }
-  // Bookmarks and history only while Settings -> Search includes them.
+  if (preference('searchArchive')) {
+    for (const archivedEntry of state.archived || NONE) {
+      if (!onSite(archivedEntry.url, site)) continue;
+      const score = scoreOf(archivedEntry.title, archivedEntry.url, noteOf(archivedEntry.url), siteField(archivedEntry.url), pageStatus(archivedEntry.url, 'archived'));
+      if (score > 0) add(urlKey(archivedEntry.url), score, { kind: 'archived', archived: archivedEntry }, tierOf(archivedEntry.title, noteOf(archivedEntry.url)));
+    }
+  }
+  // Bookmarks and history only while Settings -> Search includes them. (Their scores are remembered per site and text.)
   const marks = preference('searchBookmarks'), historyEnabled = preference('searchHistory');
-  if (marks) for (const { item: bookmark, score } of scoreBig('marks', state.marks || NONE, query, (bookmark) => searchScore(query, bookmark.title, bookmark.url, bookmark.path, noteOf(bookmark.url), bookmarkNoteOf(bookmark.id), pageStatus(bookmark.url, 'bookmarked')))) add(urlKey(bookmark.url), score, { kind: 'mark', bookmark }, pageTier(query, bookmark.title, noteOf(bookmark.url), bookmarkNoteOf(bookmark.id)));
-  if (historyEnabled) for (const { item: x, score } of scoreBig('history', historyItems(typed), query, (x) => searchScore(query, x.title, x.url, noteOf(x.url), pageStatus(x.url, 'visited')))) add(urlKey(x.url), score, { kind: 'visit', visit: x }, pageTier(query, x.title, noteOf(x.url)));
+  const scoreKey = site + '\u0001' + query;
+  if (marks) for (const { item: bookmark, score } of scoreBig('marks', state.marks || NONE, scoreKey, (bookmark) => (onSite(bookmark.url, site) ? scoreOf(bookmark.title, bookmark.url, bookmark.path, noteOf(bookmark.url), bookmarkNoteOf(bookmark.id), pageStatus(bookmark.url, 'bookmarked')) : 0))) add(urlKey(bookmark.url), score, { kind: 'mark', bookmark }, tierOf(bookmark.title, noteOf(bookmark.url), bookmarkNoteOf(bookmark.id)));
+  if (historyEnabled) for (const { item: x, score } of scoreBig('history', historyItems(typed), scoreKey, (x) => (onSite(x.url, site) ? scoreOf(x.title, x.url, noteOf(x.url), pageStatus(x.url, 'visited')) : 0))) add(urlKey(x.url), score, { kind: 'visit', visit: x }, tierOf(x.title, noteOf(x.url)));
   // In the group view the group's own tabs come first.
   const mine = (row) => (state.inGroup !== null && row.kind === 'tab' && row.entry.tab.groupId === state.inGroup ? 1 : 0);
-  const rows = [...best.values()].sort((firstRow, secondRow) => mine(secondRow) - mine(firstRow) || secondRow.tier - firstRow.tier || secondRow.score - firstRow.score || firstRow.rank - secondRow.rank || firstRow.order - secondRow.order).slice(0, DROPDOWN_MAX);
+  const all = [...best.values()].sort((firstRow, secondRow) => mine(secondRow) - mine(firstRow) || secondRow.tier - firstRow.tier || secondRow.score - firstRow.score || firstRow.rank - secondRow.rank || firstRow.order - secondRow.order);
+  const counts = { all: all.length, pages: all.filter((row) => row.inPage).length };
+  for (const row of all) counts[ROW_SOURCES[row.kind]] = (counts[ROW_SOURCES[row.kind]] || 0) + 1;
+  let rows;
+  if (from === 'all') {
+    // The best of everything, with a few tabs found by their text only (below the rest, which would crowd them out).
+    const limit = preference('searchLimit') || DROPDOWN_MAX;
+    rows = all.slice(0, limit);
+    const textOnly = all.filter((row) => row.inPage && row.tier === 0);
+    const missing = textOnly.filter((row) => !rows.includes(row)).slice(0, Math.max(0, PAGE_ROWS - textOnly.filter((row) => rows.includes(row)).length));
+    if (missing.length) rows = [...rows.slice(0, Math.max(0, limit - missing.length)), ...missing];
+  } else rows = all.filter((row) => (from === 'pages' ? !!row.inPage : ROW_SOURCES[row.kind] === from)).slice(0, LIMITS.SEARCH_FILTERED);
+  if (from === 'pages') rows = rows.map((row) => ({ ...row, textFirst: true })); // (each with its text, found by its title too)
   if (!rows.length) {
     const url = asUrl(typed);
     if (url) rows.push({ kind: 'url', url, key: 'url:' + url });
@@ -2551,7 +2668,7 @@ function dropdownRows(text = state.query) {
   // reloaded (an unpacked one picks up changed pages without that), so say so instead of skipping them silently.
   if (marks && !chrome.bookmarks) rows.push({ note: translate('dropdownNoMarks') });
   if (historyEnabled && !chrome.history) rows.push({ note: translate('dropdownNoHistory') });
-  return rows;
+  return Object.assign(rows, { counts, source: from });
 }
 // What a keystroke in the search box changes: the cards don't follow the search, so only the dropdown, the
 // count and the actions bar.
@@ -2649,7 +2766,7 @@ function groupTag(tab, className, testid) {
 // One search result (a dropdownRows() row) as an option: the dropdown's and the command palette's are the same.
 // `q`: the text searched for; `on`: highlighted; `id`: the option's id (aria-activedescendant points at it).
 function dropdownRowElement(rowData, query, on, id) {
-  const queryLower = query.toLowerCase();
+  const queryLower = parseQuery(query).text.toLowerCase(); // (the words are marked; "in:" and "site:" aren't words)
   const titleRow = (title, kind, ...tags) => dropdownTitleRow(title, DROPDOWN_SOURCES[kind], queryLower, 'dropdown-source-' + kind, ...tags);
   const row = makeElement('div', 'dropdown-row' + (on ? ' on' : ''), null, 'dropdown-row-' + rowData.kind);
   row.id = id;
@@ -2661,8 +2778,12 @@ function dropdownRowElement(rowData, query, on, id) {
     const textElement = makeElement('span', 'dropdown-text', null, 'dropdown-text');
     const noteDetails = noteBits([urlOf(tab)], queryLower);
     const tabWindow = tab.windowId !== CONTEXT.sourceWindow && state.windows.find((x) => x.id === tab.windowId);
-    textElement.append(titleRow(tab.title || siteOf(urlOf(tab)) || translate('untitled'), 'tab', noteDetails.tag, groupTag(tab, 'dropdown-tag', 'dropdown-group-tag'), tabWindow && makeElement('span', 'dropdown-tag', tabWindow.label, 'dropdown-window-tag')),
+    // Found by its text (searching inside pages): the words where they are on the page, under its title.
+    const pageLine = rowData.inPage && (rowData.tier === 0 || rowData.textFirst) ? highlightSpan('dropdown-subtitle dropdown-page-text', rowData.inPage.snippet, queryLower) : null;
+    textElement.append(titleRow(tab.title || siteOf(urlOf(tab)) || translate('untitled'), 'tab', noteDetails.tag, pageLine && makeElement('span', 'dropdown-tag', translate('searchSource', { source: 'pages' }), 'dropdown-page-tag'),
+      siteTag(urlOf(tab), 'dropdown-tag', 'dropdown-site-tag'), groupTag(tab, 'dropdown-tag', 'dropdown-group-tag'), tabWindow && makeElement('span', 'dropdown-tag', tabWindow.label, 'dropdown-window-tag')),
       highlightSpan('dropdown-subtitle', siteOf(urlOf(tab)), queryLower));
+    if (pageLine) textElement.append(pageLine);
     if (noteDetails.line) textElement.append(noteDetails.line);
     row.append(picture, textElement);
   } else if (rowData.kind === 'mark') {
@@ -2677,7 +2798,7 @@ function dropdownRowElement(rowData, query, on, id) {
     const textElement = makeElement('span', 'dropdown-text', null, 'dropdown-text');
     const ago = rowData.archived.t ? timeAgo(rowData.archived.t / 1000) : '';
     const noteDetails = noteBits([rowData.archived.url], queryLower);
-    textElement.append(titleRow(rowData.archived.title || siteOf(rowData.archived.url), 'archived', noteDetails.tag), highlightSpan('dropdown-subtitle', [siteOf(rowData.archived.url), ago].filter(Boolean).join(' · '), queryLower));
+    textElement.append(titleRow(rowData.archived.title || siteOf(rowData.archived.url), 'archived', noteDetails.tag, siteTag(rowData.archived.url, 'dropdown-tag', 'dropdown-site-tag')), highlightSpan('dropdown-subtitle', [siteOf(rowData.archived.url), ago].filter(Boolean).join(' · '), queryLower));
     if (noteDetails.line) textElement.append(noteDetails.line);
     row.append(picture, textElement);
   } else if (rowData.kind === 'closed') {
@@ -2685,7 +2806,7 @@ function dropdownRowElement(rowData, query, on, id) {
     const textElement = makeElement('span', 'dropdown-text', null, 'dropdown-text');
     const ago = rowData.closed.timestamp ? timeAgo(rowData.closed.timestamp / 1000) : '';
     const noteDetails = noteBits(rowData.closed.fields.map(([, url]) => url), queryLower); // (a closed window: any of its tabs' notes)
-    textElement.append(titleRow(rowData.closed.title || siteOf(rowData.closed.url), 'closed', noteDetails.tag), highlightSpan('dropdown-subtitle', [rowData.closed.kind === 'window' ? '' : siteOf(rowData.closed.url), ago].filter(Boolean).join(' · '), queryLower));
+    textElement.append(titleRow(rowData.closed.title || siteOf(rowData.closed.url), 'closed', noteDetails.tag, rowData.closed.kind !== 'window' && siteTag(rowData.closed.url, 'dropdown-tag', 'dropdown-site-tag')), highlightSpan('dropdown-subtitle', [rowData.closed.kind === 'window' ? '' : siteOf(rowData.closed.url), ago].filter(Boolean).join(' · '), queryLower));
     if (noteDetails.line) textElement.append(noteDetails.line);
     row.append(picture, textElement);
   } else if (rowData.kind === 'visit') {
@@ -2718,11 +2839,11 @@ function dropdownRowElement(rowData, query, on, id) {
 }
 function renderDropdown() {
   let dropdownElement = document.querySelector('.dropdown');
-  const rows = state.query.trim() ? dropdownRows() : [];
+  const rows = state.query.trim() ? dropdownRows(state.query, { source: state.searchSource }) : [];
   state.dropdown.items = rows.filter((row) => row.kind);
   keepHighlight(state.dropdown);
   if (state.dropdown.highlighted >= state.dropdown.items.length) state.dropdown.highlighted = 0;
-  if (!dropdownShown()) { if (dropdownElement) dropdownElement.remove(); return syncCombo(); }
+  if (!dropdownShown()) { if (dropdownElement) dropdownElement.remove(); const bar = document.querySelector('.dropdown-sources'); if (bar) bar.remove(); return syncCombo(); }
   if (!dropdownElement) {
     dropdownElement = makeElement('div', 'dropdown', null, 'search-dropdown');
     dropdownElement.setAttribute('role', 'listbox');
@@ -2743,15 +2864,57 @@ function renderDropdown() {
     return row;
   }));
   syncCombo();
-  // Under the search box, as wide as it (at least 460 px), within the window.
+  // Under the search box, as wide as it (at least 460 px), within the window: the filter's buttons, then the list.
   const box = elements.search.closest('.search').getBoundingClientRect();
   const width = Math.min(window.innerWidth - 24, Math.max(460, box.width));
-  dropdownElement.style.width = width + 'px';
-  dropdownElement.style.left = Math.max(12, Math.min(window.innerWidth - width - 12, box.left + box.width / 2 - width / 2)) + 'px';
-  dropdownElement.style.top = (box.bottom + 6) + 'px';
-  dropdownElement.style.maxHeight = Math.max(160, window.innerHeight - box.bottom - 24) + 'px';
+  const left = Math.max(12, Math.min(window.innerWidth - width - 12, box.left + box.width / 2 - width / 2)) + 'px';
+  const sources = renderSources(rows);
+  Object.assign(sources.style, { width: width + 'px', left, top: (box.bottom + 6) + 'px' });
+  const top = box.bottom + 6 + sources.offsetHeight;
+  Object.assign(dropdownElement.style, { width: width + 'px', left, top: top + 'px', maxHeight: Math.max(160, window.innerHeight - top - 24) + 'px' });
   const on = dropdownElement.querySelector('.dropdown-row.on');
   if (on) on.scrollIntoView({ block: 'nearest' });
+}
+// ---- the search's filter: a row of buttons on top of its results, one per kind (All, Tabs, In pages, Closed, Archive,
+// Bookmarks, History: those Settings -> Search looks through), each with how many results it has. A press, or
+// Alt+↓ / Alt+↑ from the search box, shows only that kind; "in:" typed in the box does the same (utils/query.js).
+const sourceOn = (source) => source === 'all' || source === 'tabs' || (source === 'pages' ? preference('searchPages') : source === 'closed' ? preference('searchClosed')
+  : source === 'archive' ? preference('searchArchive') : source === 'bookmarks' ? preference('searchBookmarks') && !!chrome.bookmarks : preference('searchHistory') && !!chrome.history);
+function renderSources(rows) {
+  let bar = document.querySelector('.dropdown-sources');
+  if (!bar) {
+    bar = makeElement('div', 'dropdown-sources', null, 'search-sources');
+    bar.setAttribute('role', 'toolbar');
+    bar.addEventListener('mousedown', (event) => event.preventDefault()); // the focus (and the caret) stay in the search box
+    elements.app.append(bar);
+  }
+  bar.setAttribute('aria-label', translate('searchSourcesAria'));
+  const counts = rows.counts || {}, shown = rows.source || state.searchSource;
+  bar.replaceChildren(...SEARCH_SOURCES.filter(sourceOn).map((source) => {
+    const count = counts[source] || 0;
+    const button = makeElement('button', 'source-chip' + (count ? '' : ' none'), null, 'search-source-' + source);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(source === shown));
+    button.title = translate('searchSourcesTip', { key: IS_MAC ? '⌥↓ / ⌥↑' : 'Alt+↓ / Alt+↑' });
+    button.append(makeElement('span', 'source-label', translate('searchSource', { source }), 'search-source-label'), makeElement('span', 'count-badge', String(count), 'search-source-count'));
+    button.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) setSearchSource(source); });
+    return button;
+  }));
+  return bar;
+}
+function setSearchSource(source) {
+  if (!SEARCH_SOURCES.includes(source)) return;
+  state.searchSource = source;
+  state.dropdown.highlighted = 0;
+  state.dropdown.highlightedKey = null;
+  renderDropdown();
+  elements.live.textContent = translate('searchSourceShown', { source, count: state.dropdown.items.length });
+}
+// Alt+↓ / Alt+↑: the next or the one before, among those shown.
+function cycleSearchSource(direction) {
+  const on = SEARCH_SOURCES.filter(sourceOn);
+  const at = on.indexOf(state.searchSource);
+  setSearchSource(on[(Math.max(0, at) + direction + on.length) % on.length]);
 }
 // `text`: what was typed (the search box's, or the palette's), for "Open …" and "Search Google for …".
 async function dropdownActivate(row, text = state.query.trim()) {
@@ -6184,6 +6347,7 @@ const PALETTE_ACTIONS = [
   { id: 'sort-recent', group: 'tabazing', icon: 'sort', after: 'switcher', when: () => state.sort !== 'recent', title: () => translate('paletteSortRecent'), keywords: () => translate('paletteKeywordsSort'), run: () => setSort('recent') },
   { id: 'sort-order', group: 'tabazing', icon: 'sort', after: 'switcher', when: () => state.sort !== 'order', title: () => translate('paletteSortOrder'), keywords: () => translate('paletteKeywordsSort'), run: () => setSort('order') },
   { id: 'sort-name', group: 'tabazing', icon: 'sort', after: 'switcher', when: () => state.sort !== 'name', title: () => translate('paletteSortName'), keywords: () => translate('paletteKeywordsSort'), run: () => setSort('name') },
+  { id: 'sort-site', group: 'tabazing', icon: 'sort', after: 'switcher', when: () => state.sort !== 'site', title: () => translate('paletteSortSite'), keywords: () => translate('paletteKeywordsSort'), run: () => setSort('site') },
   { id: 'capture-all', group: 'tabazing', icon: 'camera', after: 'switcher', when: () => state.hostAllowed && missingPreviews().length > 0, title: () => translate('paletteCaptureAll'), keywords: () => translate('paletteKeywordsCapture'),
     subtitle: () => translate('tabs', { count: missingPreviews().length }), error: () => translate('errorCapture'), run: () => captureAll() },
   { id: 'tour', group: 'tabazing', icon: 'bolt', opensView: true, title: () => translate('settingsTour'), keywords: () => translate('paletteKeywordsTour'), run: () => tourStep(0) },
@@ -7191,6 +7355,14 @@ function settingsPanes(preferences, anchor) {
     applyLines();
     relayout();
   });
+  // How many results the search's list shows at once (Settings -> Search).
+  const searchLimit = select('search-limit', translate('settingsSearchLimit'), SEARCH_LIMITS.map((count) => [String(count), new Intl.NumberFormat(uiLang()).format(count)]), String(preferences.searchLimit));
+  searchLimit.addEventListener('change', async () => {
+    const value = Number(searchLimit.value);
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), searchLimit: value };
+    await updatePreferences({ searchLimit: value }).catch(() => {});
+    if (state.query.trim()) renderDropdown();
+  });
   // Shortcuts: Chrome's (filled in by settingsCommands), then the keys inside Windowful tabs, as the ⓘ card has them.
   const chromeH = makeElement('h3', '', translate('settingsKeysChrome'), 'settings-keys-chrome-title');
   chromeH.id = 'settings-keys-chrome';
@@ -7213,12 +7385,16 @@ function settingsPanes(preferences, anchor) {
     cards: pane('cards', check('lite', translate('settingsLite'), 'lite', async () => { applyLite(); await reload(); }), fine(translate('settingsLiteNote'), 'settings-lite-note'),
       check('pinnedFirst', translate('settingsPinnedFirst'), 'pinned-first', () => refresh()), shows('showAge', translate('settingsShowAge'), 'show-age'),
       shows('showClosed', translate('settingsShowClosed'), 'show-closed'), shows('showSnoozed', translate('settingsShowSnoozed'), 'show-snoozed'),
+      shows('showSiteTags', translate('settingsShowSiteTags'), 'show-site-tags'), fine(translate('settingsShowSiteTagsNote'), 'settings-show-site-tags-note'),
       // Off: out of the group view too, for good (turned on again later, it doesn't jump back into a group).
       check('showGroups', translate('settingsShowGroups'), 'show-groups', async () => { if (state.group !== null) { state.group = null; await setGroup(null).catch(() => {}); } refresh(); }),
       fine(translate('settingsShowGroupsNote'), 'settings-show-groups-note'),
       check('groupWrap', translate('settingsGroupWrap'), 'group-wrap'), fine(translate('settingsGroupWrapNote'), 'settings-group-wrap-note'),
       check('allWindows', translate('settingsAllWindows'), 'all-windows', async () => { state.scope = 'all'; await reload(); }), fine(translate('settingsAllWindowsNote'), 'settings-all-windows-note')),
-    search: pane('search', searches('searchHistory', translate('settingsSearchHistory'), 'search-history'), searches('searchBookmarks', translate('settingsSearchBookmarks'), 'search-bookmarks')),
+    search: pane('search', searches('searchPages', translate('settingsSearchPages'), 'search-pages'), fine(translate('settingsSearchPagesNote'), 'settings-search-pages-note'),
+      searches('searchHistory', translate('settingsSearchHistory'), 'search-history'), searches('searchBookmarks', translate('settingsSearchBookmarks'), 'search-bookmarks'),
+      searches('searchArchive', translate('settingsSearchArchive'), 'search-archive'), searches('searchClosed', translate('settingsSearchClosed'), 'search-closed'),
+      field(translate('settingsSearchLimit'), 'settings-search-limit-label', searchLimit), fine(translate('settingsSearchOperators'), 'settings-search-operators-note')),
     behave: pane('behave', check('ownWindow', translate('settingsOwnWindow'), 'own-window'), fine(translate('settingsOwnWindowNote'), 'settings-own-window-note'),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
@@ -7275,7 +7451,8 @@ function shortcutGroups() {
       [[translate('keyboardClick', { key: CTRL_KEY }), ctrlPrefix + 'Space'], translate('keyTick')], [[translate('keyboardClickBox', { key: 'Shift' })], translate('keyRange')], [['Shift+←→↑↓'], translate('keyExtend')],
       [[translate('keyboardDrag')], translate('keyDrag')],
     ]],
-    ['search', translate('keysGroupSearch'), [[[ctrlPrefix + 'F'], translate('keySearch')], [[translate('keyboardType')], translate('keyType')], [['↑', '↓'], translate('keyResults')]]],
+    ['search', translate('keysGroupSearch'), [[[ctrlPrefix + 'F'], translate('keySearch')], [[translate('keyboardType')], translate('keyType')], [['↑', '↓'], translate('keyResults')],
+      [[altPrefix + '↓', altPrefix + '↑'], translate('keySearchSource')], [['in:', 'site:'], translate('keySearchOperators')]]],
     ['palette', translate('keysGroupPalette'), [[[PALETTE_KEY], translate('keyPalette')], [['>', ctrlPrefix + 'K'], translate('keyPaletteIn')], [['Shift+Enter'], translate('keyPaletteStay')]]],
     ['views', translate('keysGroupViews'), [
       [[IS_MAC ? '⌘Y' : 'Ctrl+H'], translate('keyHistory')], [[IS_MAC ? '⌘⌥B' : 'Ctrl+Shift+O'], translate('keyBookmarks')],
@@ -7502,6 +7679,8 @@ function onKeyDown(event) {
   if (altOnly && event.code === 'KeyS') { event.preventDefault(); if (!event.repeat) star(state.entries[state.selected]); return; }
   if (altOnly && event.code === 'KeyP') { event.preventDefault(); if (!event.repeat) captureOne(state.entries[state.selected]); return; }
   if (event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) { event.preventDefault(); return cycleScope(ahead(key)); }
+  // Alt+↓ / Alt+↑ with the search's results showing: its filter (all, tabs, in pages, closed...), the next or the one before.
+  if (altOnly && !event.shiftKey && (key === 'ArrowDown' || key === 'ArrowUp') && dropdownShown()) { event.preventDefault(); if (!event.repeat) cycleSearchSource(key === 'ArrowDown' ? 1 : -1); return; }
   // Shift+F10 or the menu key: the selected card's menu (everything its buttons do, and ticking it).
   if ((key === 'F10' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) || key === 'ContextMenu') {
     event.preventDefault();
@@ -7552,7 +7731,7 @@ function onKeyDown(event) {
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return; // one layer per press: a held Esc doesn't go on to close Windowful tabs
-      if (elements.search.value) { elements.search.value = ''; state.query = ''; refresh(); }
+      if (elements.search.value) { elements.search.value = ''; state.query = ''; state.searchSource = 'all'; refresh(); }
       else if (state.duplicatesView) duplicatesView(false);
       else if (state.picked.size) clearPicks();
       else if (state.inGroup !== null) leaveGroup(); // the group view, back to all the tabs (Esc again closes Windowful tabs)
@@ -7709,6 +7888,7 @@ function listen() {
       return openPalette({ from: 'switcher', text: rest, saved: state.query });
     }
     state.query = elements.search.value; state.dropdown.hidden = false; state.dropdown.highlighted = 0; state.dropdown.highlightedKey = null;
+    if (!state.query.trim()) state.searchSource = 'all'; // (a new search starts with everything)
     startSearch(state.query.trim());
     if (!searchFrame) searchFrame = requestAnimationFrame(flushSearch); // once per frame, however fast the typing
   });
@@ -7718,7 +7898,7 @@ function listen() {
   // brings it back.
   document.addEventListener('mousedown', (event) => {
     if (event.target === elements.search) return showDropdownAgain();
-    if (!(event.target instanceof Element) || event.target.closest('.search, .dropdown')) return;
+    if (!(event.target instanceof Element) || event.target.closest('.search, .dropdown, .dropdown-sources')) return;
     if (!state.dropdown.hidden && state.dropdown.items.length) { state.dropdown.hidden = true; renderDropdown(); }
   }, true);
   elements.newTab.addEventListener('click', (event) => {
@@ -8247,6 +8427,7 @@ export {
   PALETTE_ACTIONS, PALETTE_BY_ID, paletteActions, inEnglish, actionFields, paletteItems, PALETTE_ICON, paletteActionRow, paletteQuickRow,
   lookups, lookupItem, paletteLookupRow, paletteFrame, renderPalette, paletteHighlight, paletteMove, openPalette, exitPalette, paletteRun, copyQuick, runAction,
   paletteKey, onPaletteInput, nextZoom, zoomTab, toggleFullscreen, PALETTE_KEY, dropFrom,
+  siteField, siteTag, searchPages, sourceOn, renderSources, setSearchSource, cycleSearchSource, tabScore, pageMatches, searchWords, ROW_SOURCES, PAGE_ROWS,
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,
   pageOf, markFolders, bookmarkDialog, noteBits, groupTag, groupMenu, newGroup, editGroup, groupEditor, ungroupTabs, groupToWindow, collapseGroup, sourceGroup, groupEntry, openBigGroup, nextColor,

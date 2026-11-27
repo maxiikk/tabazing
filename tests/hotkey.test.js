@@ -47,6 +47,7 @@ function unload() {
   window.removeEventListener('keydown', hotkey.onAlt, true);
   window.removeEventListener('keyup', hotkey.onAlt, true);
   window.removeEventListener('blur', hotkey.onBlur, true);
+  if (hotkey.onVisibility) document.removeEventListener('visibilitychange', hotkey.onVisibility);
   delete window.__tabazingHotkey;
 }
 
@@ -242,5 +243,40 @@ describe('hotkey.js', () => {
       expect(onKey).not.toHaveBeenCalled();
       expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('searching inside pages: the text the page shows', () => {
+  const texts = () => sent().filter((message) => message.type === MESSAGE.PAGE_TEXT).map((message) => message.text);
+  const leave = () => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); };
+  afterEach(() => { delete document.visibilityState; document.body.innerHTML = ''; });
+
+  it('is sent a moment after loading, and again as you leave the tab, only when it changed; never scripts or fields', async () => {
+    unload();
+    document.body.innerHTML = '<h1>Build 901</h1><p>The retry\n   policy</p><script>var secret = 1;</script><textarea>typed in</textarea>';
+    vi.useFakeTimers();
+    load();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(texts()).toEqual(['Build 901 The retry policy']);
+    leave();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(texts()).toHaveLength(1); // (the same text: not sent again)
+    document.body.append(Object.assign(document.createElement('p'), { textContent: 'A new comment' }));
+    leave();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(texts()[1]).toBe('Build 901 The retry policy A new comment');
+  });
+
+  it('stops for good when the background says it isn’t wanted (Settings -> Search inside pages is off)', async () => {
+    unload();
+    document.body.innerHTML = '<p>first</p>';
+    chrome.runtime.sendMessage.mockResolvedValue({ more: false });
+    vi.useFakeTimers();
+    load();
+    await vi.advanceTimersByTimeAsync(5000);
+    document.body.innerHTML = '<p>second</p>';
+    leave();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(texts()).toEqual(['first']);
   });
 });

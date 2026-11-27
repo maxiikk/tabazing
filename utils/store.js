@@ -734,7 +734,7 @@ export function toggleStar(url, title) {
 }
 
 // ---------- switcher layout (storage.local) ----------
-export const SORTS = Object.freeze(['recent', 'order', 'name']);
+export const SORTS = Object.freeze(['recent', 'order', 'name', 'site']);
 export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'behave', 'keys']); // Settings' categories
 // Names the view's fields had before 6.16.6; read once more so the history's look and range and the open folders
 // survive the update (the next updateView() writes the new names only).
@@ -798,6 +798,7 @@ export function hideClosed(keys, show = false) {
 }
 
 // ---------- settings (storage.local) ----------
+export const SEARCH_LIMITS = Object.freeze([8, 14, 24]); // Settings -> Search: how many results the list shows
 export async function getPreferences() {
   return cleanPreferences((await localArea.get(KEY.PREFERENCES))[KEY.PREFERENCES] || {});
 }
@@ -821,6 +822,9 @@ function cleanPreferences(raw) {
     pinnedFirst: on(raw.pinnedFirst), showClosed: on(raw.showClosed), showSnoozed: on(raw.showSnoozed), showAge: on(raw.showAge), showGroups: on(raw.showGroups), groupWrap: raw.groupWrap === true,
     ownWindow: raw.ownWindow === true, titleLines: raw.titleLines === 1 ? 1 : 2,
     searchHistory: on(raw.searchHistory), searchBookmarks: on(raw.searchBookmarks),
+    searchPages: on(raw.searchPages), searchArchive: on(raw.searchArchive), searchClosed: on(raw.searchClosed), // what the search looks through
+    searchLimit: SEARCH_LIMITS.includes(raw.searchLimit) ? raw.searchLimit : 14, // results the search's list shows at once
+    showSiteTags: on(raw.showSiteTags), // "PR 42", "Build 901"... on the cards of Azure DevOps, GitHub, Jira, Wrike pages
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
   };
