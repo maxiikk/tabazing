@@ -46,7 +46,7 @@ afterEach(() => {
   if (currentSwitcher) currentSwitcher.state.done = true;
   currentSwitcher = null;
   if (parentDescriptor) { Object.defineProperty(window, 'parent', parentDescriptor); parentDescriptor = null; frameParent = null; }
-  for (const id of ['archive-overlay', 'note-popover', 'settings-backdrop', 'settings', 'menu', 'big-preview', 'note-tooltip']) allByTestId(id).forEach((element) => element.remove());
+  for (const id of ['archive-overlay', 'note-popover', 'settings-backdrop', 'settings', 'menu', 'submenu', 'big-preview', 'note-tooltip']) allByTestId(id).forEach((element) => element.remove());
   if (window.close.mockClear) window.close.mockClear();
 });
 

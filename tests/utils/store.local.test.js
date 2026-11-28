@@ -42,15 +42,37 @@ describe('review counters', () => {
 
 describe('onboarding flags', () => {
   it('getOnboard validates', async () => {
-    expect(await store.getOnboard()).toEqual({ at: 0, flyout: false, tour: false });
+    expect(await store.getOnboard()).toEqual({ at: 0, flyout: false, tour: false, seen: '' });
     localArea._data.set(KEY.ONBOARD, { at: 'x', flyout: 1, tour: 0, junk: true });
-    expect(await store.getOnboard()).toEqual({ at: 0, flyout: true, tour: false });
+    expect(await store.getOnboard()).toEqual({ at: 0, flyout: true, tour: false, seen: '' });
   });
 
-  it('updateOnboard merges a patch', async () => {
+  it('getOnboard keeps the version whose notes "What’s new" showed last, when it is a version', async () => {
+    for (const seen of ['6.24.1', '6.25', '7.0.0-beta.2', '1.0.0.3']) {
+      localArea._data.set(KEY.ONBOARD, { at: 5, flyout: true, tour: true, seen });
+      expect(await store.getOnboard(), seen).toEqual({ at: 5, flyout: true, tour: true, seen });
+    }
+    for (const seen of [6, '', 'six', '6.x', '<b>6</b>', null, '1'.repeat(70)]) {
+      localArea._data.set(KEY.ONBOARD, { at: 5, flyout: true, tour: true, seen });
+      expect((await store.getOnboard()).seen, String(seen)).toBe('');
+    }
+  });
+
+  it('updateOnboard merges a patch, and writes only what getOnboard reads', async () => {
     await store.updateOnboard({ at: 5 });
-    expect(await store.updateOnboard({ tour: true })).toEqual({ at: 5, flyout: false, tour: true });
-    expect(await store.getOnboard()).toEqual({ at: 5, flyout: false, tour: true });
+    expect(await store.updateOnboard({ tour: true })).toEqual({ at: 5, flyout: false, tour: true, seen: '' });
+    expect(await store.getOnboard()).toEqual({ at: 5, flyout: false, tour: true, seen: '' });
+    await store.updateOnboard({ seen: 'not a version', junk: 1 });
+    expect(localArea._data.get(KEY.ONBOARD)).toEqual({ at: 5, flyout: false, tour: true, seen: '' });
+  });
+
+  it('updateOnboard takes a function of the flags as they are', async () => {
+    await store.updateOnboard({ tour: true, seen: '6.24.1' });
+    const change = vi.fn((onboard) => (onboard.seen ? {} : { seen: '6.20.0' }));
+    expect(await store.updateOnboard(change)).toEqual({ at: 0, flyout: false, tour: true, seen: '6.24.1' }); // (one is known: kept)
+    expect(change).toHaveBeenCalledWith({ at: 0, flyout: false, tour: true, seen: '6.24.1' });
+    await store.updateOnboard({ seen: '' });
+    expect(await store.updateOnboard(change)).toEqual({ at: 0, flyout: false, tour: true, seen: '6.20.0' });
   });
 });
 
@@ -205,12 +227,88 @@ describe('notes', () => {
   });
 });
 
+describe('names given to tabs', () => {
+  it('setTitle keeps one line, trimmed, by normalized URL; an empty name takes it off', async () => {
+    const titles = await store.setTitle('https://a.com/x/#frag', '  Sprint\n   board  ');
+    expect(titles).toEqual({ 'https://a.com/x': { u: 'https://a.com/x/#frag', n: 'Sprint board', t: NOW } });
+    expect(await store.getTitles()).toEqual(titles);
+    expect(await store.setTitle('https://a.com/x', ' \t ')).toEqual({});
+    expect(await store.getTitles()).toEqual({});
+  });
+
+  it('caps the name, and writes nothing when nothing changed or the URL is unusable', async () => {
+    await store.setTitle('https://a.com', 'y'.repeat(LIMITS.TITLE_MAX + 50));
+    expect((await store.getTitles())['https://a.com/'].n).toHaveLength(LIMITS.TITLE_MAX);
+    await store.setTitle('https://b.com', 'Bee');
+    localArea.set.mockClear();
+    await store.setTitle('https://b.com/', ' Bee ');
+    await store.setTitle('https://c.com', '');
+    expect(await store.setTitle('not a url', 'Name')).toHaveProperty(['https://b.com/']);
+    expect(await store.setTitle('https://x.com/' + 'p'.repeat(LIMITS.MAX_URL_KEY), 'Long')).not.toHaveProperty(['https://x.com/' + 'p'.repeat(LIMITS.MAX_URL_KEY)]);
+    expect(localArea.set).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newest MAX_TITLES', async () => {
+    const many = {};
+    for (let i = 0; i < LIMITS.MAX_TITLES; i++) many[`https://p${i}/`] = { u: `https://p${i}/`, n: 'name', t: NOW - 100000 + i };
+    localArea._data.set(KEY.TITLES, many);
+    const titles = await store.setTitle('https://new.com', 'New one');
+    expect(Object.keys(titles)).toHaveLength(LIMITS.MAX_TITLES);
+    expect(titles).toHaveProperty(['https://new.com/']);
+    expect(titles).not.toHaveProperty(['https://p0/']);
+  });
+
+  it('getTitles validates', async () => {
+    localArea._data.set(KEY.TITLES, {
+      'https://a/': { u: 5, n: ' x '.repeat(LIMITS.TITLE_MAX), t: 1 },
+      'https://b/': { n: '  ', t: 1 }, 'https://c/': { n: 'x', t: 0 }, 'https://d/': { n: 3, t: 1 }, 'https://e/': null, '': { n: 'x', t: 1 },
+    });
+    expect(await store.getTitles()).toEqual({ 'https://a/': { u: '5', n: ('x '.repeat(LIMITS.TITLE_MAX)).slice(0, LIMITS.TITLE_MAX).trim(), t: 1 } });
+    localArea._data.set(KEY.TITLES, ['x']);
+    expect(await store.getTitles()).toEqual({});
+  });
+
+  it('mergeTitles (a restore) names the pages that have no name, keeps the ones that have, and never goes past MAX_TITLES', async () => {
+    await store.setTitle('https://kept.com', 'Mine');
+    const result = await store.mergeTitles([
+      { url: 'https://kept.com/', title: 'Theirs', t: NOW - 5 }, { url: 'https://new.com', title: ' New  one ', t: NOW - 10 }, { url: 'https://future.com', title: 'Later', t: NOW + 1000 },
+      { url: 'not a url', title: 'x' }, { url: 'https://empty.com', title: '  ' },
+    ]);
+    expect(result).toEqual({ added: 2, updated: 0, skipped: 3 });
+    expect(await store.getTitles()).toEqual({
+      'https://kept.com/': { u: 'https://kept.com', n: 'Mine', t: NOW },
+      'https://new.com/': { u: 'https://new.com', n: 'New one', t: NOW - 10 },
+      'https://future.com/': { u: 'https://future.com', n: 'Later', t: NOW }, // (a time still to come: now)
+    });
+    const full = {};
+    for (let i = 0; i < LIMITS.MAX_TITLES; i++) full[`https://p${i}/`] = { u: `https://p${i}/`, n: 'name', t: NOW - 100000 + i };
+    localArea._data.set(KEY.TITLES, full);
+    localArea.set.mockClear();
+    expect(await store.mergeTitles([{ url: 'https://one-more.com', title: 'More' }])).toEqual({ added: 0, updated: 0, skipped: 1 });
+    expect(localArea.set).not.toHaveBeenCalled();
+  });
+});
+
 describe('stars', () => {
   it('toggleStar stars and unstars by normalized URL', async () => {
     expect(await store.toggleStar('https://a.com/#x', 'A')).toBe(true);
     expect(await store.getStars()).toEqual({ 'https://a.com/': { u: 'https://a.com/#x', ti: 'A', t: NOW } });
     expect(await store.toggleStar('https://a.com', 'A')).toBe(false);
     expect(await store.getStars()).toEqual({});
+  });
+
+  it('setStar stars or takes the star off whatever it is now; a page starred already keeps its star as it is, and nothing is written for nothing', async () => {
+    expect(await store.setStar('https://a.com/', 'A', false)).toBe(false);
+    expect(await store.getStars()).toEqual({});
+    expect(await store.setStar('https://a.com/#x', 'A', true)).toBe(true);
+    vi.setSystemTime(NOW + 1000);
+    localArea.set.mockClear();
+    expect(await store.setStar('https://a.com', 'Again', true)).toBe(true);
+    expect(localArea.set).not.toHaveBeenCalled();
+    expect(await store.getStars()).toEqual({ 'https://a.com/': { u: 'https://a.com/#x', ti: 'A', t: NOW } });
+    expect(await store.setStar('https://a.com', 'A', false)).toBe(false);
+    expect(await store.getStars()).toEqual({});
+    expect(await store.setStar('', 'x', true)).toBe(false);
   });
 
   it('caps the title, rejects unusable URLs', async () => {
@@ -294,10 +392,16 @@ describe('prefs', () => {
     pinnedFirst: true, showClosed: true, showSnoozed: true, showAge: true, showGroups: true, groupWrap: false, ownWindow: false, titleLines: 2,
     searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
     searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
-    markUpdated: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false, pageKeys: true,
+    markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false, pageKeys: true, browserMenus: true,
+    workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
     animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
+    cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
+    showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
   };
-  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'learnSearch', 'pageKeys', 'animations', 'showNumbers', 'showPlayer', 'showWindowList']; // on unless set to false
+  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
+    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep']; // on unless set to false
+  // Settings -> Cards: each choice list, its first the default.
+  const CARD_CHOICES = { cardSize: 'CARD_SIZE_CHOICES', cardButtons: 'CARD_BUTTON_CHOICES', cardPicture: 'CARD_PICTURE_CHOICES', pictureHeight: 'PICTURE_HEIGHT_CHOICES', cardSpacing: 'CARD_SPACING_CHOICES', textSize: 'TEXT_SIZE_CHOICES', showHost: 'SHOW_HOST_CHOICES' };
 
   it('defaults', async () => {
     expect(await store.getPreferences()).toEqual(defaults);
@@ -305,15 +409,25 @@ describe('prefs', () => {
 
   it('accepts every valid value', async () => {
     for (const lang of ['auto', 'en', 'el', 'de', 'it', 'fr', 'es', 'ru', 'ar', 'he', 'ro']) { localArea._data.set(KEY.PREFERENCES, { lang }); expect((await store.getPreferences()).lang).toBe(lang); }
-    for (const cardSize of ['small', 'list']) { localArea._data.set(KEY.PREFERENCES, { cardSize }); expect((await store.getPreferences()).cardSize).toBe(cardSize); }
+    for (const cardSize of ['small', 'large', 'list']) { localArea._data.set(KEY.PREFERENCES, { cardSize }); expect((await store.getPreferences()).cardSize).toBe(cardSize); }
+    for (const [key, list] of Object.entries(CARD_CHOICES)) {
+      expect(store[list][0], key).toBe(defaults[key]);
+      for (const value of store[list]) { localArea._data.set(KEY.PREFERENCES, { [key]: value }); expect((await store.getPreferences())[key], key).toBe(value); }
+    }
+    expect([store.CARD_BUTTON_CHOICES, store.CARD_PICTURE_CHOICES, store.PICTURE_HEIGHT_CHOICES, store.CARD_SPACING_CHOICES, store.TEXT_SIZE_CHOICES, store.SHOW_HOST_CHOICES])
+      .toEqual([['hover', 'always', 'close', 'none'], ['shot', 'icon', 'none'], ['tall', 'short'], ['comfortable', 'compact'], ['normal', 'small', 'large'], ['auto', 'always', 'never']]);
     for (const theme of ['dark', 'light', 'system', 'midnight', 'ocean', 'forest', 'paper', 'contrast']) { localArea._data.set(KEY.PREFERENCES, { theme }); expect((await store.getPreferences()).theme).toBe(theme); }
     for (const searchLimit of store.SEARCH_LIMITS) { localArea._data.set(KEY.PREFERENCES, { searchLimit }); expect((await store.getPreferences()).searchLimit).toBe(searchLimit); }
     for (const autoSleep of store.AUTO_SLEEP_MINUTES) { localArea._data.set(KEY.PREFERENCES, { autoSleep }); expect((await store.getPreferences()).autoSleep).toBe(autoSleep); }
     for (const autoArchive of store.AUTO_ARCHIVE_DAYS) { localArea._data.set(KEY.PREFERENCES, { autoArchive }); expect((await store.getPreferences()).autoArchive).toBe(autoArchive); }
     localArea._data.set(KEY.PREFERENCES, { noDuplicates: true });
     expect((await store.getPreferences()).noDuplicates).toBe(true);
-    localArea._data.set(KEY.PREFERENCES, { startup: true, allWindows: true, accent: '#abcdef', groupWrap: true, lite: true });
-    expect(await store.getPreferences()).toEqual({ ...defaults, startup: true, allWindows: true, accent: '#ABCDEF', groupWrap: true, lite: true });
+    for (const workspaceWindow of store.WORKSPACE_WINDOW_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceWindow }); expect((await store.getPreferences()).workspaceWindow).toBe(workspaceWindow); }
+    for (const workspaceJoin of store.WORKSPACE_JOIN_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceJoin }); expect((await store.getPreferences()).workspaceJoin).toBe(workspaceJoin); }
+    for (const workspaceLeave of store.WORKSPACE_LEAVE_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceLeave }); expect((await store.getPreferences()).workspaceLeave).toBe(workspaceLeave); }
+    expect([store.WORKSPACE_WINDOW_CHOICES, store.WORKSPACE_JOIN_CHOICES, store.WORKSPACE_LEAVE_CHOICES]).toEqual([['current', 'new'], ['join', 'keep', 'off'], ['keep', 'sleep', 'close']]); // (the first: the default)
+    localArea._data.set(KEY.PREFERENCES, { startup: true, allWindows: true, accent: '#abcdef', groupWrap: true, lite: true, showUsedTime: true });
+    expect(await store.getPreferences()).toEqual({ ...defaults, startup: true, allWindows: true, accent: '#ABCDEF', groupWrap: true, lite: true, showUsedTime: true });
     localArea._data.set(KEY.PREFERENCES, { ...Object.fromEntries(SWITCHES.map((switchName) => [switchName, false])), ownWindow: true, titleLines: 1, iconTips: 3 });
     expect(await store.getPreferences()).toEqual({ ...defaults, ...Object.fromEntries(SWITCHES.map((switchName) => [switchName, false])), ownWindow: true, titleLines: 1, iconTips: 3 });
   });
@@ -331,6 +445,10 @@ describe('prefs', () => {
     for (const searchLimit of [0, 13, '8', 1000]) { localArea._data.set(KEY.PREFERENCES, { searchLimit }); expect((await store.getPreferences()).searchLimit).toBe(14); }
     localArea._data.set(KEY.PREFERENCES, { autoSleep: 5, autoArchive: '7', noDuplicates: 'yes' });
     expect(await store.getPreferences()).toMatchObject({ autoSleep: 0, autoArchive: 0, noDuplicates: false });
+    localArea._data.set(KEY.PREFERENCES, { workspaceWindow: 'other', workspaceJoin: true, workspaceLeave: 'Close' });
+    expect(await store.getPreferences()).toMatchObject({ workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep' });
+    localArea._data.set(KEY.PREFERENCES, { cardButtons: 'never', cardPicture: 'SHOT', pictureHeight: 2, cardSpacing: null, textSize: 'huge', showHost: true, showUsedTime: 'true', cardSize: 'medium' });
+    expect(await store.getPreferences()).toEqual(defaults);
   });
 
   it('updatePrefs merges a patch; reads validate it', async () => {

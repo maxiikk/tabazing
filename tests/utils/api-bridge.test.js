@@ -3,18 +3,22 @@
 // go through a port to the background, the events and its questions come back that way. Where the APIs are all
 // there (Chrome, the rest of the tests) it changes nothing.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { BRIDGED_CALLS, BRIDGED_EVENTS } from '../../utils/api-bridge.js';
 
-let saved, port, posted, listeners, storageListeners;
+let saved, port, posted, listeners, disconnectListeners, storageListeners;
 beforeEach(() => {
   saved = globalThis.chrome;
   posted = [];
   listeners = new Set();
+  disconnectListeners = [];
   storageListeners = [];
   port = {
     name: null,
     postMessage: vi.fn((message) => posted.push(message)),
     onMessage: { addListener: (listener) => listeners.add(listener) },
-    onDisconnect: { addListener: () => {} },
+    onDisconnect: { addListener: (listener) => disconnectListeners.push(listener) },
   };
   globalThis.chrome = {
     runtime: { id: 'tabazing@test', connect: vi.fn(({ name }) => { port.name = name; return port; }), onMessage: { addListener: vi.fn() }, getURL: (path = '') => `moz-extension://u/${path}` },
@@ -25,6 +29,8 @@ beforeEach(() => {
 });
 afterEach(() => { globalThis.chrome = saved; vi.resetModules(); });
 const fromBackground = (message) => listeners.forEach((listener) => listener(message));
+// The port closes (Firefox stopped the background): what the bridge was told when it opened its latest one.
+const portClosed = () => disconnectListeners.at(-1)();
 
 describe('in a frame with a content script’s APIs', () => {
   it('puts the missing namespaces in place, and storage.session; opens its port at once', async () => {
@@ -75,6 +81,66 @@ describe('in a frame with a content script’s APIs', () => {
     fromBackground({ question: 10, body: { type: 'other' } });
     expect(posted).toContainEqual({ answer: 10, value: null });
   });
+
+  it('the background stopped (its port closed): the calls waiting fail, onBackgroundStopped’s listeners are told, the next call opens a port again', async () => {
+    const bridge = await import('../../utils/api-bridge.js');
+    const stopped = vi.fn();
+    bridge.onBackgroundStopped(stopped);
+    const answered = chrome.tabs.query({});
+    fromBackground({ id: 1, result: [] }); // (it was there)
+    await answered;
+    const waiting = chrome.tabs.get(4);
+    portClosed();
+    await expect(waiting).rejects.toThrow('the background went away');
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(chrome.runtime.connect).toHaveBeenCalledTimes(1);
+    chrome.tabs.query({});
+    expect(chrome.runtime.connect).toHaveBeenCalledTimes(2);
+    expect(posted.at(-1)).toEqual({ id: 3, call: 'tabs.query', args: [{}] });
+  });
+
+  it('a port closed before the background ever answered on it (it isn’t there): nobody is told, so nothing reads again and again', async () => {
+    const bridge = await import('../../utils/api-bridge.js');
+    const stopped = vi.fn();
+    bridge.onBackgroundStopped(stopped);
+    chrome.tabs.query({}).catch(() => {});
+    portClosed();
+    expect(stopped).not.toHaveBeenCalled();
+  });
+});
+
+describe('the lists', () => {
+  // switcher.js and every module it imports (statically or not), by path: their source.
+  function sources(entry) {
+    const found = new Map();
+    const visit = (path) => {
+      if (found.has(path) || !path.endsWith('.js')) return;
+      const text = readFileSync(path, 'utf8');
+      found.set(path, text);
+      for (const [, , relative] of text.matchAll(/(?:from |import\()(['"])(\.[^'"]+)\1/g)) visit(resolve(dirname(path), relative));
+    };
+    visit(resolve(process.cwd(), entry));
+    return found;
+  }
+  // What a framed switcher has of its own (a content script's APIs), and what it never calls in Firefox.
+  const OWN = /^(runtime|i18n|storage\.local|storage\.onChanged)\./;
+  const NEVER_IN_FIREFOX = new Set(['extension.isAllowedFileSchemeAccess']); // (fileLinksOpen: Firefox opens no file: link)
+
+  it('every chrome.* call the switcher makes (and the modules it imports) is bridged, and every event it listens to; nothing else is', () => {
+    const files = sources('switcher.js');
+    expect(files.size).toBeGreaterThan(20);
+    const calls = new Set(), events = new Set();
+    for (const text of files.values()) {
+      for (const [, path, method] of text.matchAll(/\bchrome\.((?:storage\.)?[a-zA-Z]+)\.([a-zA-Z]+)\(/g)) calls.add(`${path}.${method}`);
+      for (const [, name] of text.matchAll(/\bchrome\.([a-zA-Z]+\.on[A-Z][a-zA-Z]+)\.addListener\(/g)) events.add(name);
+    }
+    const bridged = new Set(Object.entries(BRIDGED_CALLS).flatMap(([path, methods]) => methods.map((method) => `${path}.${method}`)));
+    expect([...calls].filter((call) => !OWN.test(call) && !NEVER_IN_FIREFOX.has(call) && !bridged.has(call))).toEqual([]);
+    expect([...bridged].filter((call) => !calls.has(call))).toEqual([]); // (the background makes no other call for a page)
+    expect(calls).toContain('tabs.query'); // (the scan finds them)
+    expect([...events].filter((name) => !OWN.test(name) && !BRIDGED_EVENTS.includes(name))).toEqual([]);
+    expect(events).toContain('tabs.onRemoved');
+  });
 });
 
 describe('where every API is there', () => {
@@ -83,7 +149,8 @@ describe('where every API is there', () => {
     const tabs = chrome.tabs;
     const connect = vi.fn();
     chrome.runtime.connect = connect;
-    await import('../../utils/api-bridge.js');
+    const bridge = await import('../../utils/api-bridge.js');
+    bridge.onBackgroundStopped(() => {}); // (nothing to hear: no port)
     expect(chrome.tabs).toBe(tabs);
     expect(connect).not.toHaveBeenCalled();
     delete chrome.runtime.connect;

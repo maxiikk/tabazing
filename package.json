@@ -4,12 +4,13 @@
   "author": "MaxiiKK",
   "license": "MIT",
   "type": "module",
-  "description": "Development tooling only: the tests, `npm run i18n` (writes _locales/ from dictionaries/) and `npm run icons` (draws icons/*.png). The extension itself has no build step and no dependencies.",
+  "description": "Development tooling only: the tests, `npm run i18n` (writes _locales/ from dictionaries/, and utils/changelog.js from CHANGELOG.md: `npm run changelog`) and `npm run icons` (draws icons/*.png). The extension itself has no build step and no dependencies.",
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run --config vitest.e2e.config.js",
-    "i18n": "node scripts/i18n.js",
+    "i18n": "node scripts/i18n.js && node scripts/changelog.js",
+    "changelog": "node scripts/changelog.js",
     "icons": "node scripts/icons.js",
     "firefox": "node scripts/firefox.js",
     "test:firefox": "vitest run --config vitest.firefox.config.js"

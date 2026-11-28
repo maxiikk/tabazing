@@ -288,6 +288,14 @@ describe('cleanupPreviews', () => {
     expect(localArea._data.get(KEY.PREVIEW_CLEANUP)).toBe(NOW);
   });
 
+  it('keeps the previews of the workspaces’ tabs, open or closed (a closed one’s card shows its picture)', async () => {
+    const old = NOW - LIMITS.PREVIEW_TIME_TO_LIVE_MILLISECONDS - 1;
+    localArea._data.set(KEY.WORKSPACES, { list: [{ id: 'shop', name: 'Shop', tabs: [{ id: 'a', url: 'https://member.com/board#top' }, { url: 42 }, null] }, { id: 'old', name: 'Old', pages: ['https://page.com/'] }, 'junk'], current: null });
+    for (const url of ['https://member.com/board', 'https://page.com/', 'https://gone.com/']) seed(url, { t: old });
+    await store.cleanupPreviews();
+    expect(Object.keys(index()).sort()).toEqual(['https://member.com/board', 'https://page.com/']); // (one kept before 6.25: its pages)
+  });
+
   it('the 7-day cutoff is inclusive', async () => {
     seed('https://edge/', { t: NOW - LIMITS.PREVIEW_TIME_TO_LIVE_MILLISECONDS });
     seed('https://inside/', { t: NOW - LIMITS.PREVIEW_TIME_TO_LIVE_MILLISECONDS + 1 });

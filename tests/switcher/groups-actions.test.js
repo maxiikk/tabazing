@@ -4,6 +4,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { waitFor, tick, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, cardOf, tabByTitle, entryByTitle, toastText, toastButton } from '../helpers/quiet-boot.js';
+import { menuLabels, menuItem, openSubmenu, chooseMenu, topMenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 
 const sessionStore = chrome.storage.session;
@@ -22,7 +23,6 @@ const tile = () => byTestId('card-group');
 const kinds = (switcher) => switcher.state.entries.filter((entry) => entry.kind === 'tab' || entry.kind === 'group').map((entry) => (entry.kind === 'group' ? 'G' : entry.tab.title));
 const tileEntry = (switcher) => switcher.state.entries.find((entry) => entry.kind === 'group');
 const groupOfTab = (title) => chrome._data.groups.find((group) => group.id === chrome._data.tabs.find((x) => x.title === title).groupId);
-const menuItem = (label) => allByTestId('menu-item').find((item) => item.textContent === label);
 const openMenu = (switcher, i) => { switcher.select(i); key('F10', { shiftKey: true }); };
 
 describe('groups stay groups', () => {
@@ -390,16 +390,19 @@ describe('dragging ("By order")', () => {
 });
 
 describe('the menus', () => {
-  it('a tab\'s menu: "Add to group…" lists the window\'s groups and "New group…"; "Remove from group" for a grouped one', async () => {
+  it('a tab\'s menu: Move to ▸ Tab group ▸ lists the window\'s groups (their colours) and "New group…"; "Remove from group" for a grouped one', async () => {
     const switcher = await boot({ tabs: [...TABS(), { title: 'C', url: 'https://c.example/' }], preferences: { showGroups: false }, context: { direction: 0 }, ...withGroup() });
     openMenu(switcher, switcher.state.entries.indexOf(entryByTitle(switcher, 'A')));
-    expect(menuItem(translate('groupRemoveFrom'))).toBe(undefined);
-    menuItem(translate('groupAddTo')).click();
-    await tick();
-    expect(allByTestId('menu-item').map((menuItem) => menuItem.textContent)).toEqual(['Work', translate('groupNew')]);
+    await openSubmenu(translate('tabMoveTo'));
+    await openSubmenu(translate('moveToGroup'));
+    expect(menuLabels()).toEqual(['Work', translate('groupNew')]);
+    expect(allByTestId('menu-item-dot', topMenu()).map((dot) => dot.dataset.groupColor)).toEqual(['blue']);
     menuItem('Work').click();
     await waitFor(() => chrome._data.tabs.find((x) => x.title === 'A').groupId === GROUP);
     openMenu(switcher, switcher.state.entries.indexOf(entryByTitle(switcher, 'W2')));
+    await openSubmenu(translate('tabMoveTo'));
+    await openSubmenu(translate('moveToGroup'));
+    expect(menuLabels()).toEqual([translate('groupNew'), translate('groupRemoveFrom')]);
     menuItem(translate('groupRemoveFrom')).click();
     await waitFor(() => chrome._data.tabs.find((x) => x.title === 'W2').groupId === -1);
     expect(toastText()).toBe(translate('groupRemovedCount', { count: 1 }));
@@ -408,9 +411,7 @@ describe('the menus', () => {
   it('"New group…": a name and one of Chrome\'s colours, then the tabs go into it', async () => {
     const switcher = await boot({ tabs: TABS(), context: { direction: 0 }, ...withGroup() });
     openMenu(switcher, switcher.state.entries.indexOf(entryByTitle(switcher, 'B')));
-    menuItem(translate('groupAddTo')).click();
-    await tick();
-    menuItem(translate('groupNew')).click();
+    await chooseMenu(translate('tabMoveTo'), translate('moveToGroup'), translate('groupNew'));
     const popup = byTestId('group-editor');
     expect(popup.getAttribute('role')).toBe('dialog');
     expect(byTestId('group-editor-title', popup).textContent).toBe(translate('groupNewTitle'));
@@ -424,14 +425,12 @@ describe('the menus', () => {
     expect(byTestId('group-editor')).toBe(null);
   });
 
-  it('the ticked tabs\' More: "Add to group…"', async () => {
+  it('the ticked tabs\' More: Move to ▸ Tab group ▸', async () => {
     const switcher = await boot({ tabs: TABS(), preferences: { showGroups: false }, ...withGroup() });
     switcher.pick(entryByTitle(switcher, 'A'));
     switcher.pick(entryByTitle(switcher, 'B'));
     byTestId('actions-more').click();
-    menuItem(translate('groupAddTo')).click();
-    await tick();
-    menuItem('Work').click();
+    await chooseMenu(translate('tabMoveTo'), translate('moveToGroup'), 'Work');
     await waitFor(() => ['A', 'B'].every((x) => chrome._data.tabs.find((y) => y.title === x).groupId === GROUP));
   });
 
@@ -448,15 +447,15 @@ describe('the menus', () => {
     expect(chrome._data.groups[0]).toMatchObject({ title: 'Job', color: 'pink' });
   });
 
-  it('a tile\'s "Move group to new window" moves it as a group; Undo puts it back', async () => {
+  it('a tile\'s Move to ▸ New window moves it as a group; Undo puts it back', async () => {
     const switcher = await boot({ tabs: TABS(), context: { direction: 0 }, ...withGroup() });
     openMenu(switcher, switcher.state.entries.indexOf(tileEntry(switcher)));
-    menuItem(translate('groupToWindow')).click();
+    await chooseMenu(translate('tabMoveTo'), translate('paletteNewWindow'));
     await waitFor(() => chrome._data.tabs.find((x) => x.title === 'W1').windowId !== 1);
     const windowId = chrome._data.tabs.find((x) => x.title === 'W1').windowId;
     expect(chrome._data.tabs.filter((x) => x.windowId === windowId).map((x) => x.title)).toEqual(['W1', 'W2', 'W3']); // (its blank New Tab gone)
     expect(groupOfTab('W1').id).toBe(GROUP);
-    toastButton().click();
+    (await waitFor(() => toastButton())).click(); // (once the tabs are read again)
     await waitFor(() => chrome._data.tabs.filter((x) => x.windowId === 1).length === 5 && groupOfTab('W1') && groupOfTab('W1').windowId === 1);
     expect(groupOfTab('W1')).toMatchObject({ title: 'Work', color: 'blue' });
   });
@@ -464,10 +463,11 @@ describe('the menus', () => {
   it('a tile\'s Collapse / Expand in Chrome, Sleep, Mute, Archive action on the whole group', async () => {
     const switcher = await boot({ tabs: TABS(), context: { direction: 0 }, ...withGroup() });
     openMenu(switcher, switcher.state.entries.indexOf(tileEntry(switcher)));
-    menuItem(translate('groupCollapse')).click();
+    await chooseMenu(translate('actionMore'), translate('groupCollapse'));
     await waitFor(() => byTestId('card-group-collapsed', tile())); // (read again: the tile says so)
     expect(chrome._data.groups[0].collapsed).toBe(true);
     openMenu(switcher, switcher.state.entries.indexOf(tileEntry(switcher)));
+    await openSubmenu(translate('actionMore'));
     expect(menuItem(translate('groupExpand'))).not.toBe(undefined);
     menuItem(translate('actionMute')).click();
     await waitFor(() => chrome._data.tabs.filter((x) => x.groupId === GROUP).every((x) => x.mutedInfo.muted));

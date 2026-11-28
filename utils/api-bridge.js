@@ -2,17 +2,18 @@
 // i18n and storage (without storage.session), none of tabs, windows, history, bookmarks... It also can't hear what the
 // background broadcasts. So there the switcher keeps a port open to the background (BRIDGE_PORT), which makes the calls
 // it can't (callBridged in background.js) and sends back the events it listens to and the background's questions to it.
+// Firefox stops the background when it is unused, and the port closes with it (onBackgroundStopped).
 // Imported before anything else in switcher.js: what is missing is in place before the modules that use it run. In Chrome,
 // in Firefox's own windows, and in the tests, the APIs are all there and nothing here is used.
 
 /** The calls the switcher (and the modules it imports) make, by namespace: the only ones the background makes for it. */
 export const BRIDGED_CALLS = Object.freeze({
-  tabs: ['query', 'get', 'create', 'update', 'remove', 'move', 'group', 'ungroup', 'reload', 'discard', 'getZoom', 'setZoom'],
-  windows: ['get', 'getAll', 'getLastFocused', 'create', 'update', 'remove'],
+  tabs: ['query', 'get', 'create', 'update', 'remove', 'move', 'group', 'ungroup', 'reload', 'getZoom', 'setZoom'],
+  windows: ['get', 'getAll', 'create', 'update', 'remove'],
   tabGroups: ['query', 'get', 'update', 'move'],
   sessions: ['getRecentlyClosed', 'restore'],
   history: ['search', 'deleteUrl', 'addUrl'],
-  bookmarks: ['get', 'getTree', 'getChildren', 'getSubTree', 'search', 'create', 'update', 'move', 'remove', 'removeTree'],
+  bookmarks: ['get', 'getTree', 'getChildren', 'search', 'create', 'update', 'move', 'remove', 'removeTree'],
   scripting: ['executeScript'],
   commands: ['getAll', 'openShortcutSettings'],
   permissions: ['contains', 'request'],
@@ -20,20 +21,23 @@ export const BRIDGED_CALLS = Object.freeze({
   'storage.session': ['get', 'set', 'remove'],
 });
 /** The events it listens to, which the background passes on ('storage.onChanged': its session area only). */
-export const BRIDGED_EVENTS = Object.freeze(['tabs.onCreated', 'tabs.onUpdated', 'tabs.onRemoved', 'tabGroups.onCreated', 'tabGroups.onUpdated', 'tabGroups.onRemoved', 'storage.onChanged']);
+export const BRIDGED_EVENTS = Object.freeze(['tabs.onUpdated', 'tabs.onRemoved', 'tabGroups.onCreated', 'tabGroups.onUpdated', 'tabGroups.onRemoved', 'storage.onChanged']);
 export const BRIDGE_PORT = 'tabazing:bridge';
 
 const missing = typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.connect === 'function' && !chrome.tabs;
 const eventListeners = new Map(); // 'tabs.onRemoved' -> Set of listeners
 const messageListeners = new Set(); // what onBackgroundMessage was given
+const stopListeners = new Set(); // what onBackgroundStopped was given
 let port = null;
 let nextId = 1;
 const pending = new Map(); // call id -> { resolve, reject }
 
 function openPort() {
   port = chrome.runtime.connect({ name: BRIDGE_PORT });
+  let heard = false; // (a background that never answered on it didn't stop: it isn't there)
   port.onMessage.addListener((message) => {
     if (!message || typeof message !== 'object') return;
+    heard = true;
     if (message.id && pending.has(message.id)) {
       const { resolve, reject } = pending.get(message.id);
       pending.delete(message.id);
@@ -51,6 +55,7 @@ function openPort() {
     port = null;
     for (const { reject } of pending.values()) reject(new Error('the background went away'));
     pending.clear();
+    if (heard) for (const listener of stopListeners) { try { listener(); } catch (error) { console.error(error); } }
   });
 }
 function call(path, args) {
@@ -86,4 +91,12 @@ export function onBackgroundMessage(listener) {
 export function onStorageChange(listener) {
   chrome.storage.onChanged.addListener(listener);
   if (missing) bridgedEvent('storage.onChanged').addListener(listener);
+}
+/**
+ * The background stopped (Firefox stops it when it is unused, and the port to it closes): from then on nothing it passes
+ * on (the events, its questions) arrives here, until the next call opens the port again, which starts it. `listener`: what
+ * to read again then. Never called where nothing is bridged.
+ */
+export function onBackgroundStopped(listener) {
+  if (missing) stopListeners.add(listener);
 }

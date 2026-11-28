@@ -21,6 +21,39 @@ import { languages, localeFile, manifestKeys as chromeKeys, backgroundMessagesFi
 const read = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
 const BOOKS = { en: EN, el: EL, de: DE, it: IT, fr: FR, es: ES, ru: RU, ar: AR, he: HE, ro: RO };
 
+// The options of every plural (and selectordinal) in a message, nested ones too, as written: [{ selector: text }].
+function pluralOptions(message) {
+  const closing = (open) => { for (let i = open, depth = 0; i < message.length; i++) { if (message[i] === '{') depth++; else if (message[i] === '}' && --depth === 0) return i; } return message.length; };
+  const out = [];
+  for (let start = message.indexOf('{'); start >= 0; start = message.indexOf('{', start + 1)) { // (every brace: the plurals inside an option too)
+    const head = /^\{\s*\w+\s*,\s*(?:plural|selectordinal)\s*,/.exec(message.slice(start));
+    if (!head) continue;
+    const options = {}, end = closing(start);
+    for (let i = start + head[0].length, option; (option = /^\s*(?:offset:\d+\s*)?(=?\w+)\s*\{/.exec(message.slice(i, end)));) {
+      const open = i + option[0].length - 1, close = closing(open);
+      options[option[1]] = message.slice(open + 1, close);
+      i = close + 1;
+    }
+    out.push(options);
+  }
+  return out;
+}
+
+// Other words for what each dictionary says one way (in the comments), which no message may use, so a new one says it as
+// the rest do; Hebrew speaks to no one in the plural imperative ("אפשר ל…", or the present). The command palette's
+// keywords may: they are what people might type.
+const OTHER_WORDS = {
+  el: /χώρο[ςυ]? δουλειάς|περιβάλλον εργασίας/i, // χώρος εργασίας
+  de: /Markierung|Registerkarte|Arbeitsumgebung|Kurzbefehl|Tastenkombination/, // Arbeitsbereich, Tab, Hinweis, Tastenkürzel
+  it: /spazi[oi] di lavoro|linguett/i, // area di lavoro, scheda
+  fr: /\bfiches?\b|\btuiles?\b/i, // carte (a group's tile: vignette)
+  es: /área de trabajo|\bfichas?\b/i, // espacio de trabajo, pestaña, tarjeta
+  ru: /рабоч(ая|ей|ую) област|воркспейс/i, // рабочее пространство
+  ar: /مساحة الشغل|بيئة العمل/, // مساحة العمل
+  he: /לשונית|מרחב עבודה|(^|\s)(הקלידו|הדביקו|לחצו|בחרו|גררו|פתחו|סגרו|נסו|הקישו)(?=[\s.,:;!?]|$)/, // כרטיסייה, סביבת עבודה
+  ro: /scurtătur|zon[ăa] de lucru|\btaburi(le)?\b/i, // comandă rapidă, spațiu de lucru, filă
+};
+
 describe('the dictionaries folder', () => {
   it('has a dictionary for every language the extension offers, and nothing else', () => {
     expect(languages()).toEqual([...LANGS].sort());
@@ -29,6 +62,16 @@ describe('the dictionaries folder', () => {
   it('is the only place translations live: nothing but _locales and utils/background-messages.js (generated) holds strings elsewhere', () => {
     expect(() => readdirSync(resolve(process.cwd(), 'utils/msgs'))).toThrow();
     expect(readdirSync(resolve(process.cwd(), '_locales')).sort()).toEqual(languages());
+  });
+  it('the plurals are read with their options, nested ones too (sanity check of what the checks below read)', () => {
+    expect(pluralOptions('{state, select, open {{total, plural, one {# a} other {# b}}} other {x}}, {count, plural, =0 {none} offset:1 one {#} other {{name}: #}}'))
+      .toEqual([{ one: '# a', other: '# b' }, { '=0': 'none', one: '#', other: '{name}: #' }]);
+  });
+  it('the other words for a term are caught (sanity check of the check below)', () => {
+    expect(OTHER_WORDS.de.test('Markierungen auf den Karten anzeigen')).toBe(true);
+    expect(OTHER_WORDS.ro.test('Scurtătură: {key}')).toBe(true);
+    expect(OTHER_WORDS.he.test('הקלידו את האותיות שעל כרטיס כדי לעבור אליו.')).toBe(true);
+    expect(OTHER_WORDS.he.test('אפשר להקליד את האותיות שעל כרטיס כדי לעבור אליו.')).toBe(false);
   });
   it('utils/background-messages.js is generated from them (run `npm run i18n` if this fails)', () => {
     expect(read('utils/background-messages.js').replace(/\r\n/g, '\n')).toBe(backgroundMessagesFile());
@@ -57,6 +100,26 @@ describe.each(Object.keys(BOOKS))('dictionaries/%s.json', (lang) => {
       expect(value, messageKey).not.toMatch(/\$\d/);
       expect(messageKey).not.toMatch(/_(zero|one|two|few|many|other)$/);
     }
+  });
+  it('names each key once (read from the file: parsed, the last of two would silently win and the first one’s text be lost)', () => {
+    const keys = [...read(`dictionaries/${lang}.json`).matchAll(/^\s*("(?:[^"\\]|\\.)*")\s*:/gm)].map((match) => JSON.parse(match[1]));
+    expect(keys.filter((messageKey, i) => keys.indexOf(messageKey) !== i)).toEqual([]);
+    expect(keys).toEqual(Object.keys(book));
+  });
+  it('no plural form says the same as `other` (left out, it is `other` that shows)', () => {
+    for (const [messageKey, value] of Object.entries(book)) {
+      for (const options of pluralOptions(value)) {
+        const same = Object.keys(options).filter((selector) => selector !== 'other' && !selector.startsWith('=') && options[selector] === options.other);
+        expect(same, messageKey).toEqual([]);
+      }
+    }
+  });
+  it('no ASCII apostrophe in a message (ICU reads it as a quote before a brace: ’ instead)', () => {
+    for (const [messageKey, value] of Object.entries(book)) expect(value, messageKey).not.toContain("'");
+  });
+  it('says a workspace, a tab, a tag, a shortcut… as the rest of the dictionary does (no other word for them)', () => {
+    if (!OTHER_WORDS[lang]) return;
+    for (const [messageKey, value] of Object.entries(book)) if (!messageKey.startsWith('paletteKeywords')) expect(value, messageKey).not.toMatch(OTHER_WORDS[lang]);
   });
   it('every plural message reads naturally for 0, 1, 2, 5, 21 and 1000 (nothing left unfilled)', () => {
     for (const [messageKey, value] of Object.entries(book)) {

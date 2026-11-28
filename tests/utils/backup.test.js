@@ -25,6 +25,7 @@ function seedProfile() {
 async function seedData(profile) {
   await localArea.set({
     notes: { 'https://note.example/': { u: 'https://note.example/', n: 'tab note', t: NOW } },
+    titles: { 'https://named.example/': { u: 'https://named.example/', n: 'My name', t: NOW } },
     bmNotes: { [profile.wiki.id]: { u: 'https://wiki.example/', n: 'wiki note', t: NOW } },
     stars: { 'https://star.example/': { u: 'https://star.example/', ti: 'Star', t: NOW } },
     snoozed: [{ id: 's1', url: 'https://later.example/', title: 'Later', at: NOW + 864e5, windowId: 1, pinned: false, t: NOW, group: null }],
@@ -53,15 +54,16 @@ describe('making a backup', () => {
   it('is named windowful-tabs-backup-<date> and has one "backup" folder with a JSON file per kind', async () => {
     expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
-    expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/bookmark-notes.json',
+    expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
       'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
   });
 
-  it('holds every kind of data: notes, bookmark notes (by address and folder), stars, bookmarks, the archive, snoozed tabs, settings', async () => {
+  it('holds every kind of data: notes, names given to tabs, bookmark notes (by address and folder), stars, bookmarks, the archive, snoozed tabs, settings', async () => {
     const { data } = await backupOfProfile();
     expect(data.notes).toEqual([{ url: 'https://note.example/', note: 'tab note', t: NOW }]);
+    expect(data.titles).toEqual([{ url: 'https://named.example/', title: 'My name', t: NOW }]);
     expect(data['bookmark-notes']).toEqual([{ url: 'https://wiki.example/', title: 'Wiki', path: ['Bookmarks bar', 'Work'], note: 'wiki note', t: NOW }]);
     expect(data.stars).toEqual([{ url: 'https://star.example/', title: 'Star', t: NOW }]);
     expect(data.archive.map((x) => x.url)).toEqual(['https://kept.example/']);
@@ -93,6 +95,8 @@ describe('restoring', () => {
     expect(result.folders.added).toBe(2); // Work, Tabs Archive
     expect(result.archive).toEqual({ added: 0, updated: 0, skipped: 1 }); // (in the bookmarks already)
     expect(Object.values(await store.getNotes()).map((x) => x.n)).toEqual(['tab note']);
+    expect(await store.getTitles()).toEqual({ 'https://named.example/': { u: 'https://named.example/', n: 'My name', t: NOW } });
+    expect(result.titles).toEqual({ added: 1, updated: 0, skipped: 0 });
     expect(Object.values(await store.getStars()).map((x) => x.u)).toEqual(['https://star.example/']);
     expect((await store.getSnoozed()).map((x) => x.url)).toEqual(['https://later.example/']);
     // the bookmark note is on the new Wiki bookmark (its new id)
@@ -113,7 +117,7 @@ describe('restoring', () => {
     expect(Object.keys(await store.getBookmarkNotes())).toEqual(Object.keys(once.bookmarkNotes));
     expect(Object.keys(await store.getStars())).toEqual(Object.keys(once.stars));
     expect((await store.getSnoozed()).length).toBe(once.snoozed.length);
-    for (const field of ['bookmarks', 'folders', 'archive', 'notes', 'bookmarkNotes', 'stars', 'snoozed']) expect(result[field].added, field).toBe(0);
+    for (const field of ['bookmarks', 'folders', 'archive', 'notes', 'titles', 'bookmarkNotes', 'stars', 'snoozed']) expect(result[field].added, field).toBe(0);
   });
 
   it('never deletes: what is here and not in the backup stays, untouched', async () => {
@@ -223,6 +227,16 @@ describe('restoring', () => {
     const preferences = await store.getPreferences();
     expect(preferences).toMatchObject({ theme: 'light', accent: '#F87171', cardSize: 'small' });
     expect((await localArea.get('prefs')).prefs.evil).toBe(undefined);
+  });
+
+  it('a name given to a tab here stays (the backup’s goes only on pages that have none)', async () => {
+    const { data } = await backupOfProfile();
+    freshProfile();
+    await localArea.set({ titles: { 'https://named.example/': { u: 'https://named.example/', n: 'Our name', t: NOW } } });
+    data.titles.push({ url: 'https://other.example/', title: 'Other', t: NOW }, { url: 'not a url', title: 'x' }, { url: 'https://empty.example/', title: '  ' }, { url: 'https://number.example/', title: 5 }, null);
+    const result = await backup.restoreBackup(data);
+    expect(Object.fromEntries(Object.entries(await store.getTitles()).map(([url, name]) => [url, name.n]))).toEqual({ 'https://named.example/': 'Our name', 'https://other.example/': 'Other' });
+    expect(result.titles).toEqual({ added: 1, updated: 0, skipped: 5 });
   });
 
   it('broken entries are left out, the rest restored, nothing thrown', async () => {
@@ -376,19 +390,28 @@ describe('restoring: the hard cases', () => {
 });
 
 describe('workspaces and the newer settings', () => {
-  const SHOP = { id: 'shop', name: 'Shop', color: 'green', key: 1, sites: ['dev.azure.com/contoso/shop'], groups: ['Release'], pinned: true, pages: ['https://dev.azure.com/contoso/Shop'] };
-  it('a backup has the workspaces (without this computer’s ids); a restore adds those whose name isn’t here, once', async () => {
+  const SHOP = { id: 'shop', name: 'Shop', color: 'green', key: 1, icon: '🛒', tabs: [{ id: 'pr', url: 'https://dev.azure.com/contoso/Shop/pr/1', title: 'PR 1', pinned: true, used: 5 }], sites: ['dev.azure.com/contoso/shop'], groups: ['Release'], pinned: true };
+  it('a backup has the workspaces and their tabs (without this computer’s ids); a restore adds those whose name isn’t here, once', async () => {
     await localArea.set({ workspaces: { list: [SHOP], current: 'shop' } });
     const { files } = await backup.makeBackup({ version: '9.9.9' });
     const data = backup.readBackup(asFiles(files));
-    expect(data.workspaces).toEqual([{ name: 'Shop', color: 'green', key: 1, sites: ['dev.azure.com/contoso/shop'], groups: ['Release'], pinned: true, pages: ['https://dev.azure.com/contoso/Shop'] }]);
+    expect(data.workspaces).toEqual([{ name: 'Shop', color: 'green', key: 1, icon: '🛒', tabs: [{ url: 'https://dev.azure.com/contoso/Shop/pr/1', title: 'PR 1', pinned: true }], sites: ['dev.azure.com/contoso/shop'], groups: ['Release'], pinned: true }]);
     freshProfile();
     await localArea.set({ workspaces: { list: [{ ...SHOP, id: 'mine', name: 'Mine', key: 1 }], current: null } });
     const result = await backup.restoreBackup(data);
     expect(result.workspaces).toEqual({ added: 1, updated: 0, skipped: 0 });
     const { getWorkspaces } = await import('../../utils/workspaces.js');
-    expect((await getWorkspaces()).list.map((x) => [x.name, x.key])).toEqual([['Mine', 1], ['Shop', 0]]); // (its key was taken here)
+    const { list } = await getWorkspaces();
+    expect(list.map((x) => [x.name, x.key, x.icon])).toEqual([['Mine', 1, '🛒'], ['Shop', 0, '🛒']]); // (its key was taken here)
+    expect(list[1].tabs).toEqual([{ id: expect.any(String), url: 'https://dev.azure.com/contoso/Shop/pr/1', title: 'PR 1', pinned: true, used: 0 }]);
     expect((await backup.restoreBackup(data)).workspaces).toEqual({ added: 0, updated: 0, skipped: 1 });
+  });
+  it('a restore gives one of the same name the tabs it doesn’t have; an older backup’s pages are tabs', async () => {
+    await localArea.set({ workspaces: { list: [SHOP], current: null } });
+    const older = { workspaces: [{ name: 'Shop', color: 'green', key: 1, sites: [], groups: [], pinned: false, pages: ['https://dev.azure.com/contoso/Shop/pr/1', 'https://board.example/'] }] };
+    expect((await backup.restoreBackup(older)).workspaces).toEqual({ added: 0, updated: 1, skipped: 0 });
+    const { getWorkspaces } = await import('../../utils/workspaces.js');
+    expect((await getWorkspaces()).list[0].tabs.map((x) => x.url)).toEqual(['https://dev.azure.com/contoso/Shop/pr/1', 'https://board.example/']);
   });
   it('the newer settings go into the backup and come back when asked, the invalid ones left as they are', async () => {
     await localArea.set({ prefs: { searchPages: false, searchLimit: 24, autoArchive: 14, noDuplicates: true, pageKeys: false, showSiteTags: false } });

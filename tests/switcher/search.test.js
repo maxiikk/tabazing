@@ -97,6 +97,21 @@ describe('search scoring', () => {
     expect(switcher.matches('zz', 'Pull Request')).toBe(false);
   });
 
+  it('a field made ahead (keptField: what a workspace’s closed tab keeps) scores as its text does, and isn’t kept in fieldIndex', () => {
+    const text = 'Pull Request #12 - GitHub', field = switcher.keptField(text);
+    expect(switcher.fieldIndex.has(text)).toBe(false);
+    expect(switcher.fieldOf(field)).toBe(field);
+    expect(switcher.searchScore('pul gh 12', field)).toBe(switcher.searchScore('pul gh 12', text));
+    expect(switcher.pageTier('pull', field)).toBe(switcher.pageTier('pull', text));
+    expect(switcher.keptField('')).toBe('');
+  });
+
+  it('firstRows: the first rows sorting them all would give, in that order (a keystroke can find thousands)', () => {
+    const rows = Array.from({ length: 500 }, (unused, i) => ({ score: (i * 7919) % 97, order: i }));
+    const order = (first, second) => second.score - first.score || first.order - second.order;
+    for (const limit of [0, 1, 14, 50, 600]) expect(switcher.firstRows(rows, order, limit)).toEqual([...rows].sort(order).slice(0, limit));
+  });
+
   it('queryWords and fieldHit', () => {
     expect(switcher.queryWords('  a  bb c ')).toEqual(['a', 'bb', 'c']);
     expect(switcher.fieldHit('zz pull', 'Pull')).toBe(true); // any one word is enough

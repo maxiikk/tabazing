@@ -27,8 +27,13 @@ beforeAll(async () => {
 });
 afterAll(async () => { await browser?.close(); await servers?.close(); });
 
+// The page shown: the one whose document is visible. The pages are asked one after another, so a tab switch made meanwhile
+// can find none (the one switched to asked before it showed, the one switched from after it was hidden): asked again then.
 async function shownPage() {
-  for (const page of pages) if (await page.evaluate(() => document.visibilityState === 'visible').catch(() => false)) return page;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    for (const page of pages) if (await page.evaluate(() => document.visibilityState === 'visible').catch(() => false)) return page;
+    await sleep(25);
+  }
   return null;
 }
 // Alt+`code`, Alt held `holdMilliseconds`; resolves to the title of the tab shown afterwards (once it changed, or after 2 s).
@@ -62,4 +67,21 @@ describe('Alt+Q / Alt+W in Chrome', () => {
     }
     expect(outcomes.filter((outcome) => outcome.includes('expected')), outcomes.join('\n')).toEqual([]);
   }, 120_000);
+
+  // The page's switcher frame still loading its code then: Alt let go went to it, unheard, and the switcher stayed open.
+  it('tapped the moment a page has loaded (its switcher still loading in it): it lands all the same', async () => {
+    const outcomes = [];
+    for (let i = 0; i < 4; i++) {
+      const before = await (await shownPage()).title();
+      const page = await browser.newPage();
+      await page.setViewport({ width: 1280, height: 800 });
+      await page.goto(`${servers.main}/p/Fresh${i}`);
+      await page.bringToFront();
+      pages.push(page);
+      for (let wait = 0; wait < 100 && !(await page.evaluate(() => !!document.querySelector('[data-testid="overlay-frame"]'))); wait++) await sleep(20);
+      const landed = await press('KeyW', 30);
+      outcomes.push(`Fresh${i}: ${landed}${landed === before ? '' : ` (expected ${before})`}`);
+    }
+    expect(outcomes.filter((outcome) => outcome.includes('expected')), outcomes.join('\n')).toEqual([]);
+  }, 60_000);
 });

@@ -10,13 +10,14 @@
 // today, but a bug elsewhere shouldn't be able to turn bad data into bad
 // behaviour.
 
-import { KEY, LIMITS, SNOOZE_ALARM, previewKey, sharpKey, tabMetaKey, PREVIEW_PREFIXES, WINDOW_STATES, MODES } from './constants.js';
+import { KEY, LIMITS, SNOOZE_ALARM, previewKey, sharpKey, tabMetaKey, PREVIEW_PREFIXES, WINDOW_STATES, MODES, launchShow } from './constants.js';
 import { normalizeUrl, isWorthReopening } from './extension.js';
 import { emptyReview } from './review.js';
 import { isAccent, DEFAULT_ACCENT } from './accent.js';
 import { getArchived } from './archive.js';
 import { cleanGroup } from './groups.js';
 import { LANGS } from './i18n.js';
+import { isVersion } from './releases.js';
 
 const sessionArea = chrome.storage.session;
 const localArea = chrome.storage.local;
@@ -129,14 +130,23 @@ export async function getPreviews(urls) {
 
 // URLs that open tabs have right now (null if Chrome can't tell us). A preview
 // for one of these is kept as long as the tab is open, however old it is.
-// Starred and archived pages count as open: their previews are kept even while no tab shows them.
+// Starred and archived pages count as open: their previews are kept even while no tab shows them; so do the workspaces'
+// tabs (a closed one's card shows its picture).
 async function openKeys() {
   try {
-    const [tabs, stars, archived] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), getStars(), getArchived()]);
-    return new Set([...tabs.map((tab) => keyOf(tab.url || tab.pendingUrl)).filter(Boolean), ...Object.keys(stars), ...archived.map((entry) => keyOf(entry.url)).filter(Boolean)]);
+    const [tabs, stars, archived, members] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), getStars(), getArchived(), memberUrls()]);
+    return new Set([...tabs.map((tab) => keyOf(tab.url || tab.pendingUrl)).filter(Boolean), ...Object.keys(stars), ...archived.map((entry) => keyOf(entry.url)).filter(Boolean), ...members.map(keyOf).filter(Boolean)]);
   } catch {
     return null;
   }
+}
+// The addresses of the workspaces' tabs (KEY.WORKSPACES, read as stored: utils/workspaces.js imports this file), or of the
+// pages of one kept before 6.25 (they are its tabs, from the next time the workspaces are written).
+async function memberUrls() {
+  const stored = (await localArea.get(KEY.WORKSPACES))[KEY.WORKSPACES];
+  const list = stored && Array.isArray(stored.list) ? stored.list : [];
+  const urlsOf = (workspace) => (Array.isArray(workspace.tabs) ? workspace.tabs.map((member) => member && member.url) : Array.isArray(workspace.pages) ? workspace.pages : []);
+  return list.flatMap((workspace) => (workspace && typeof workspace === 'object' ? urlsOf(workspace) : [])).filter((url) => typeof url === 'string');
 }
 
 // openKeys() at most once, and only if asked: a save may need it for both its caps and its sharp copy.
@@ -443,13 +453,21 @@ export function updateReview(change) {
 }
 
 // ---------- first-run flags (storage.local) ----------
+// `seen`: the version whose notes "What’s new" showed last ('' if none is known): the switcher shows the newer ones'
+// once (switcher.js firstRun). The background sets it at install (nothing is new then) and at an update (the version
+// updated from, unless one is known).
+const cleanOnboard = (stored) => ({
+  at: stored && isTime(stored.at) ? stored.at : 0, flyout: !!(stored && stored.flyout), tour: !!(stored && stored.tour),
+  seen: stored && isVersion(stored.seen) ? stored.seen : '',
+});
 export async function getOnboard() {
-  const stored = (await localArea.get(KEY.ONBOARD))[KEY.ONBOARD];
-  return { at: stored && isTime(stored.at) ? stored.at : 0, flyout: !!(stored && stored.flyout), tour: !!(stored && stored.tour) };
+  return cleanOnboard((await localArea.get(KEY.ONBOARD))[KEY.ONBOARD]);
 }
+/** Change some of the flags: `patch` holds them, or is a function of the flags as they are that returns them. */
 export function updateOnboard(patch) {
   return withLock('onboard', async () => {
-    const next = { ...(await getOnboard()), ...patch };
+    const current = await getOnboard();
+    const next = cleanOnboard({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) });
     await localArea.set({ [KEY.ONBOARD]: next });
     return next;
   });
@@ -557,6 +575,44 @@ export function forgetChanged(tabId) {
   });
 }
 
+// ---------- tabs not visited yet (storage.session) ----------
+// A tab opened in the background (a link opened in a new tab, for one) that nobody has looked at since: { [tabId]: when it
+// opened }, until it is looked at or closes. Only the background writes it.
+export async function getUnseen() {
+  const stored = (await sessionArea.get(KEY.UNSEEN))[KEY.UNSEEN];
+  const out = {};
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) for (const [key, at] of Object.entries(stored)) if (/^\d{1,10}$/.test(key) && isTime(at)) out[key] = at;
+  return out;
+}
+export function markUnseen(tabId, at = Date.now()) {
+  if (!isId(tabId)) return Promise.resolve();
+  return serial(async () => {
+    const all = { ...(await getUnseen()), [tabId]: at };
+    const kept = Object.entries(all).sort((first, second) => second[1] - first[1]).slice(0, LIMITS.MAX_UNSEEN);
+    await sessionArea.set({ [KEY.UNSEEN]: Object.fromEntries(kept) });
+  });
+}
+// Looked at or closed. Writes only when the tab was there (this runs on every tab switch).
+export function forgetUnseen(tabId) {
+  return serial(async () => {
+    const all = await getUnseen();
+    if (!(tabId in all)) return;
+    delete all[tabId];
+    await sessionArea.set({ [KEY.UNSEEN]: all });
+  });
+}
+// Chrome swapped the tab for another one (tabs.onReplaced): the same tab, still not looked at.
+export function moveUnseen(oldId, newId) {
+  if (!isId(newId)) return Promise.resolve();
+  return serial(async () => {
+    const all = await getUnseen();
+    if (!(oldId in all)) return;
+    all[newId] = all[oldId];
+    delete all[oldId];
+    await sessionArea.set({ [KEY.UNSEEN]: all });
+  });
+}
+
 export async function getWoken(now = Date.now()) {
   const stored = (await sessionArea.get(KEY.WOKEN))[KEY.WOKEN];
   const out = {};
@@ -627,6 +683,54 @@ export function mergeNotes(items) {
       out.added++;
     }
     if (out.added || out.updated) await localArea.set({ [KEY.NOTES]: notes });
+    return out;
+  });
+}
+
+// ---------- names given to tabs (storage.local) ----------
+// A tab renamed in the switcher (its menu's Rename…, F2) is shown with that name there instead of its page's title. Kept by
+// normalized URL, like notes, so the name stays with the page (after a restart too), whichever tab shows it.
+const cleanTitle = (name) => String(name || '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.TITLE_MAX).trim(); // one line
+export async function getTitles() {
+  const stored = (await localArea.get(KEY.TITLES))[KEY.TITLES];
+  const out = {};
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+    for (const [key, entry] of Object.entries(stored)) {
+      const name = entry && typeof entry.n === 'string' ? cleanTitle(entry.n) : '';
+      if (key && key.length <= LIMITS.MAX_URL_KEY && name && isTime(entry.t)) out[key] = { u: String(entry.u || '').slice(0, LIMITS.MAX_URL_KEY), n: name, t: entry.t };
+    }
+  }
+  return out;
+}
+// Name the page; an empty name gives it back its own title. The oldest names go past MAX_TITLES. Returns every name.
+export function setTitle(url, name) {
+  const key = keyOf(url);
+  const title = cleanTitle(name);
+  return withLock('titles', async () => {
+    const titles = await getTitles();
+    if (!key || (titles[key] ? titles[key].n === title : !title)) return titles; // nothing changed
+    if (title) titles[key] = { u: url, n: title, t: Date.now() }; else delete titles[key];
+    Object.keys(titles).sort((firstKey, secondKey) => titles[secondKey].t - titles[firstKey].t).slice(LIMITS.MAX_TITLES).forEach((x) => delete titles[x]);
+    await localArea.set({ [KEY.TITLES]: titles });
+    return titles;
+  });
+}
+// A restore: these names ([{ url, title, t }]) on their pages, where a page has none yet (one that has a name keeps it) and
+// while there is room (none that is there goes). Resolves to { added, updated, skipped }.
+export function mergeTitles(items) {
+  return withLock('titles', async () => {
+    const titles = await getTitles();
+    const out = { added: 0, updated: 0, skipped: 0 };
+    let count = Object.keys(titles).length;
+    for (const x of items) {
+      const key = keyOf(x.url);
+      const title = cleanTitle(x.title);
+      if (!key || !title || titles[key] || count >= LIMITS.MAX_TITLES) { out.skipped++; continue; }
+      titles[key] = { u: x.url, n: title, t: isTime(x.t) && x.t <= Date.now() ? x.t : Date.now() };
+      count++;
+      out.added++;
+    }
+    if (out.added) await localArea.set({ [KEY.TITLES]: titles });
     return out;
   });
 }
@@ -742,15 +846,20 @@ export function mergeStars(items) {
   });
 }
 // Star or unstar a page. Returns the new state (true = starred).
-export function toggleStar(url, title) {
+export function toggleStar(url, title) { return changeStar(url, title, (starred) => !starred); }
+// Star a page (`on`) or take its star off, whatever it is now (a page starred already keeps its star as it is). Returns
+// the new state.
+export function setStar(url, title, on) { return changeStar(url, title, () => !!on); }
+// `wanted(starred)`: whether the page is to be starred, from whether it is.
+function changeStar(url, title, wanted) {
   const key = keyOf(url);
   if (!key) return Promise.resolve(false);
   return withLock('stars', async () => {
     const stars = await getStars();
-    let on;
-    if (stars[key]) { delete stars[key]; on = false; } else {
+    const on = wanted(!!stars[key]);
+    if (on === !!stars[key]) return on;
+    if (!on) delete stars[key]; else {
       stars[key] = { u: url, ti: String(title || '').slice(0, 300), t: Date.now() };
-      on = true;
       const keys = Object.keys(stars).sort((firstKey, secondKey) => stars[secondKey].t - stars[firstKey].t);
       keys.slice(LIMITS.MAX_STARS).forEach((x) => delete stars[x]); // over the cap: the oldest stars go
     }
@@ -828,6 +937,21 @@ export const THEMES = Object.freeze(['system', 'dark', 'light', 'midnight', 'oce
 export const SEARCH_LIMITS = Object.freeze([8, 14, 24]); // Settings -> Search: how many results the list shows
 export const AUTO_SLEEP_MINUTES = Object.freeze([0, 60, 240, 1440, 4320, 10080]); // Settings -> Put tabs to sleep: never, 1 h, 4 h, 1, 3, 7 days
 export const AUTO_ARCHIVE_DAYS = Object.freeze([0, 7, 14, 30]); // Settings -> Archive tabs: never, after 7, 14, 30 days
+// Settings -> Workspaces (utils/workspace-tabs.js), the first of each the default: where the tabs of a workspace opened again
+// go, what a tab opened from one of its tabs does, and what happens to the tabs of the one switched away from.
+export const WORKSPACE_WINDOW_CHOICES = Object.freeze(['current', 'new']);
+export const WORKSPACE_JOIN_CHOICES = Object.freeze(['join', 'keep', 'off']);
+export const WORKSPACE_LEAVE_CHOICES = Object.freeze(['keep', 'sleep', 'close']);
+// Settings -> Cards, the first of each the default: how big the cards are, which buttons they have (and when they show),
+// their picture (a screenshot, the site's icon, none: the title row alone) and its height, the room around them, their text,
+// and when the site's name is beside the title (auto: on wide cards without tags).
+export const CARD_SIZE_CHOICES = Object.freeze(['default', 'small', 'large', 'list']);
+export const CARD_BUTTON_CHOICES = Object.freeze(['hover', 'always', 'close', 'none']);
+export const CARD_PICTURE_CHOICES = Object.freeze(['shot', 'icon', 'none']);
+export const PICTURE_HEIGHT_CHOICES = Object.freeze(['tall', 'short']);
+export const CARD_SPACING_CHOICES = Object.freeze(['comfortable', 'compact']);
+export const TEXT_SIZE_CHOICES = Object.freeze(['normal', 'small', 'large']);
+export const SHOW_HOST_CHOICES = Object.freeze(['auto', 'always', 'never']);
 export async function getPreferences() {
   return cleanPreferences((await localArea.get(KEY.PREFERENCES))[KEY.PREFERENCES] || {});
 }
@@ -846,7 +970,7 @@ function cleanPreferences(raw) {
   const on = (x) => x !== false; // switches that default to on: only an explicit `false` turns one off
   return {
     lang: raw.lang === 'auto' || LANGS.includes(raw.lang) ? raw.lang : 'auto', startup: raw.startup === true,
-    cardSize: ['small', 'list'].includes(raw.cardSize) ? raw.cardSize : 'default', accent: isAccent(raw.accent) ? raw.accent.toUpperCase() : DEFAULT_ACCENT,
+    cardSize: CARD_SIZE_CHOICES.includes(raw.cardSize) ? raw.cardSize : 'default', accent: isAccent(raw.accent) ? raw.accent.toUpperCase() : DEFAULT_ACCENT,
     allWindows: raw.allWindows === true, theme: THEMES.includes(raw.theme) ? raw.theme : 'system',
     pinnedFirst: on(raw.pinnedFirst), showClosed: on(raw.showClosed), showSnoozed: on(raw.showSnoozed), showAge: on(raw.showAge), showGroups: on(raw.showGroups), groupWrap: raw.groupWrap === true,
     ownWindow: raw.ownWindow === true, titleLines: raw.titleLines === 1 ? 1 : 2,
@@ -855,15 +979,35 @@ function cleanPreferences(raw) {
     searchLimit: SEARCH_LIMITS.includes(raw.searchLimit) ? raw.searchLimit : 14, // results the search's list shows at once
     showSiteTags: on(raw.showSiteTags), // "PR 42", "Build 901"... on the cards of Azure DevOps, GitHub, Jira, Wrike pages
     markUpdated: on(raw.markUpdated), // "Updated" on a tab whose title or icon changed while you weren't looking
+    markUnseen: on(raw.markUnseen), // "New" on a tab opened in the background, until you look at it
     learnSearch: on(raw.learnSearch), // the search puts first what you chose before for the same words (utils/choices.js)
     autoSleep: AUTO_SLEEP_MINUTES.includes(raw.autoSleep) ? raw.autoSleep : 0, // put tabs not used for this many minutes to sleep (0: never)
     autoArchive: AUTO_ARCHIVE_DAYS.includes(raw.autoArchive) ? raw.autoArchive : 0, // move tabs not used for this many days into the archive (0: never)
     noDuplicates: raw.noDuplicates === true, // a new tab whose page is open already: switch to that tab instead
-    pageKeys: on(raw.pageKeys), // the shortcuts on web pages (Alt+Shift+C, S, Z, F, P, M, D, 0-9: hotkey.js)
+    workspaceWindow: WORKSPACE_WINDOW_CHOICES.includes(raw.workspaceWindow) ? raw.workspaceWindow : 'current', // a workspace none of whose tabs is open opens them in the window you are in, or in a new one
+    workspaceJoin: WORKSPACE_JOIN_CHOICES.includes(raw.workspaceJoin) ? raw.workspaceJoin : 'join', // a tab opened from one of its tabs (or in its window, or while it is in use): in it until it closes, kept in it, or not in it
+    workspaceLeave: WORKSPACE_LEAVE_CHOICES.includes(raw.workspaceLeave) ? raw.workspaceLeave : 'keep', // the workspace switched away from: its tabs stay open, go to sleep, or close (kept in it)
+    workspaceLazy: on(raw.workspaceLazy), // a workspace's tabs opened again load only when you go to them
+    workspaceFollow: on(raw.workspaceFollow), // one of a workspace's tabs that goes to another page takes it along (its address and title follow)
+    showWorkspaceTags: on(raw.showWorkspaceTags), // a tab's workspace on its card, outside that workspace
+    pageKeys: on(raw.pageKeys), // the shortcuts on web pages (Alt+Shift+C, S, Z, F, J, P, M, D, A, `, 0-9: hotkey.js)
+    browserMenus: on(raw.browserMenus), // the items on the browser's right-click menus of pages, links (and Firefox's tabs): utils/context-menus.js
     animations: on(raw.animations), // off: nothing moves or fades (Lite mode without leaving out the previews)
     showNumbers: on(raw.showNumbers), // the 1-9 on the first cards (Alt+1-9 work either way)
     showPlayer: on(raw.showPlayer), // the media player in the header
     showWindowList: on(raw.showWindowList), // the window list on the left, with the tabs of every window shown
+    cardButtons: CARD_BUTTON_CHOICES.includes(raw.cardButtons) ? raw.cardButtons : 'hover', // a card's buttons: on hover, always, only ×, none (its menu has everything)
+    cardPicture: CARD_PICTURE_CHOICES.includes(raw.cardPicture) ? raw.cardPicture : 'shot', // a card's picture: the page's screenshot, the site's icon (no screenshots read), none
+    pictureHeight: PICTURE_HEIGHT_CHOICES.includes(raw.pictureHeight) ? raw.pictureHeight : 'tall', // that picture 16:10, or short (16:7)
+    cardSpacing: CARD_SPACING_CHOICES.includes(raw.cardSpacing) ? raw.cardSpacing : 'comfortable', // the room in and between the cards
+    textSize: TEXT_SIZE_CHOICES.includes(raw.textSize) ? raw.textSize : 'normal', // the cards' titles and tags
+    showHost: SHOW_HOST_CHOICES.includes(raw.showHost) ? raw.showHost : 'auto', // the site's name beside a tab's title
+    showFavicons: on(raw.showFavicons), // the site's icon before a card's title
+    showTags: on(raw.showTags), // the tags on a card's picture (window, group, site, days ago, Updated, New, workspace...): off, none at all
+    showNotePreview: on(raw.showNotePreview), // the first line of a tab's note on its card
+    showUsedTime: raw.showUsedTime === true, // "5m ago", "2h ago" on every card (instead of "days ago")
+    showGroupEdge: on(raw.showGroupEdge), // a grouped tab's card edged in its group's colour
+    dimAsleep: on(raw.dimAsleep), // sleeping tabs' cards greyed (off: only "Asleep" on them)
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
   };
@@ -1090,6 +1234,7 @@ export function cleanLaunch(launchContext, token, at) {
     shotBy: isTime(launchContext.shotBy) ? launchContext.shotBy : 0, // ...or until then (epoch milliseconds): the background stops waiting for it then too
     resume: launchContext.resume === true, // back after capturing one tab's preview: a note says what was shown (takeResume)
     query: typeof launchContext.query === 'string' ? launchContext.query.slice(0, 300) : '', // what the search box starts with (Alt+Shift+F on a page: its site's tabs)
+    show: launchShow(launchContext.show) ? launchContext.show : '', // what to show at once ('whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace:<id>'), or ''
     token: typeof token === 'string' ? token : '', // this launch's name, between the switcher, its page and the background
     at: isTime(at) ? at : Date.now(),
   });

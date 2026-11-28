@@ -306,7 +306,7 @@ describe('finishCard: the mouse on a card', () => {
     expect(selectedTitle()).toBe('Charlie');
     expect(byTestId('menu')).not.toBe(null);
     expect(byTestId('menu').style.left).toBe('150px');
-    const labels = allByTestId('menu-item').map((menuItem) => menuItem.textContent);
+    const labels = allByTestId('menu-item-label').map((label) => label.textContent);
     expect(labels).toContain('Close'); // the menu is about this tab: no "this tab" / "tab" in its items
     expect(labels.filter((label) => /\b(this )?tab\b/i.test(label))).toEqual([]);
   });
@@ -561,8 +561,8 @@ describe('renderTools: filters, Starred, duplicates, merge', () => {
     const head = byTestId('open-head');
     const toolbar = byTestId('view-toolbar');
     expect(head.contains(byTestId('open-heading'))).toBe(true);
-    expect([...head.children]).toEqual([byTestId('open-title'), byTestId('open-end')]); // the title first, then (at the other end) what acts on the open tabs
-    expect([...byTestId('open-title').children]).toEqual([byTestId('group-leave'), byTestId('group-dot'), byTestId('open-heading'), byTestId('group-count'), byTestId('workspaces')]); // (the group view's parts hidden; the workspaces last)
+    expect([...head.children]).toEqual([byTestId('open-title'), byTestId('workspaces'), byTestId('open-end')]); // the title first, the workspaces beside it, then (at the other end) what acts on the open tabs
+    expect([...byTestId('open-title').children]).toEqual([byTestId('group-leave'), byTestId('group-dot'), byTestId('open-heading'), byTestId('group-count')]); // (the group view's parts hidden)
     for (const id of ['group-leave', 'group-dot', 'group-count']) expect(byTestId(id).hidden, id).toBe(true);
     expect(toolbar.parentElement).toBe(byTestId('open-end'));
     expect([...byTestId('open-end').children]).toEqual([byTestId('open-actions'), toolbar]); // merge / duplicates, then sort and the chips

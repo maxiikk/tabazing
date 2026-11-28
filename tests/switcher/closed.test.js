@@ -4,6 +4,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { waitFor, tick, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, cardOf, toastText, toastButton, closedMessage } from '../helpers/quiet-boot.js';
+import { menuLabels, menuItem, openSubmenu, chooseMenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 
 const twoTabs = [{ title: 'A', url: 'https://a.example/' }, { title: 'B', url: 'https://b.example/' }];
@@ -14,7 +15,6 @@ const withClosed = (more = {}) => ({ tabs: twoTabs, ...more, beforeImport: async
 const gone = () => cardOf('Gone', 'closed');
 const titles = (switcher) => switcher.state.entries.filter((entry) => entry.kind === 'closed').map((entry) => entry.item.title);
 const pick = (switcher) => switcher.select(switcher.state.entries.findIndex((entry) => entry.kind === 'closed'));
-const menuItem = (label) => allByTestId('menu-item').find((button) => button.textContent === label);
 const openMenu = (switcher) => { pick(switcher); key('F10', { shiftKey: true }); };
 async function search(switcher, text) {
   byTestId('search').focus();
@@ -31,7 +31,7 @@ describe('a recently closed card', () => {
     expect(byTestId('quick-note', quick).dataset.note).toBe('read later');
     expect(byTestId('quick-more', quick).getAttribute('aria-haspopup')).toBe('menu');
     byTestId('quick-more', quick).click();
-    expect(allByTestId('menu-item')[0].textContent).toBe(translate('closedReopen'));
+    expect(menuLabels()[0]).toBe(translate('closedReopen'));
     expect(switcher.state.done).toBe(false);
   });
 
@@ -81,8 +81,8 @@ describe('a recently closed card', () => {
   it('Snooze: it moves to Snoozed and opens again then; Undo brings it back here', async () => {
     const switcher = await boot(withClosed());
     openMenu(switcher);
-    menuItem(translate('closedSnooze')).click();
-    allByTestId('menu-item')[0].click(); // in an hour
+    await openSubmenu(translate('actionSnooze'));
+    menuItem(menuLabels()[0]).click(); // in an hour
     await waitFor(() => switcher.state.snoozed.length === 1);
     expect(switcher.state.snoozed[0]).toMatchObject({ url: GONE, title: 'Gone', windowId: 1 });
     expect(titles(switcher)).toEqual([]);
@@ -100,14 +100,18 @@ describe('a recently closed card', () => {
     expect(toastText()).toBe(translate('archivedCount', { count: 1 }));
   });
 
-  it('Copy link copies its address', async () => {
+  it('Copy ▸ copies its address, or its title', async () => {
     const clip = { writeText: vi.fn(async () => {}) };
     Object.defineProperty(navigator, 'clipboard', { value: clip, configurable: true });
     const switcher = await boot(withClosed());
     openMenu(switcher);
-    menuItem(translate('copyLink')).click();
+    await chooseMenu(translate('menuCopy'), translate('copyLink'));
     await waitFor(() => clip.writeText.mock.calls.length);
     expect(clip.writeText).toHaveBeenCalledWith(GONE);
+    openMenu(switcher);
+    await chooseMenu(translate('menuCopy'), translate('copyTitle'));
+    await waitFor(() => clip.writeText.mock.calls.length === 2);
+    expect(clip.writeText).toHaveBeenLastCalledWith('Gone');
   });
 });
 

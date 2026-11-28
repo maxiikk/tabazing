@@ -11,7 +11,7 @@ afterEach(() => setLang('en'));
 
 describe('message and storage names', () => {
   it('are frozen', () => {
-    for (const object of [C.MESSAGE, C.FRAME_MESSAGE, C.KEY, C.LIMITS, C.NUDGE, C.REVIEW, C.WINDOW_STATES, C.MODES, C.CLOSE_REASONS]) expect(Object.isFrozen(object)).toBe(true);
+    for (const object of [C.MESSAGE, C.FRAME_MESSAGE, C.KEY, C.LIMITS, C.NUDGE, C.REVIEW, C.WINDOW_STATES, C.MODES, C.CLOSE_REASONS, C.LAUNCH_SHOWS]) expect(Object.isFrozen(object)).toBe(true);
   });
   it('MSG values are unique and namespaced', () => {
     const values = Object.values(C.MESSAGE);
@@ -41,6 +41,20 @@ describe('message and storage names', () => {
     expect(C.MODES).toEqual(['overlay', 'window']);
     expect(C.CLOSE_REASONS).toEqual(['cancel', 'switch', 'restore', 'blur']);
     expect(C.SNOOZE_ALARM).toBe('tabazing:snooze');
+  });
+  it('the alarms’ names differ', () => {
+    const names = [C.SNOOZE_ALARM, C.TIDY_ALARM, C.MENUS_ALARM];
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(name).toMatch(/^tabazing:[a-z]+$/);
+  });
+  it('lists what a launch can show at once', () => {
+    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace']);
+  });
+  it('launchShow: one of them, as { kind, detail }; a workspace’s card only with its id, the others with nothing after them', () => {
+    expect(C.launchShow('settings')).toEqual({ kind: 'settings', detail: '' });
+    expect(C.launchShow('save-window')).toEqual({ kind: 'save-window', detail: '' });
+    expect(C.launchShow('workspace:mf3k2x9a1b')).toEqual({ kind: 'workspace', detail: 'mf3k2x9a1b' });
+    for (const show of ['workspace', 'workspace:', 'workspace:Shop', 'workspace:a b', 'workspace:' + 'a'.repeat(25), 'settings:x', 'palette', '', 1, null, ['settings']]) expect(C.launchShow(show), String(show)).toBe(null);
   });
   it('pages exist in the extension', () => {
     for (const pagePath of [C.SWITCHER_PAGE, C.SWEEP_PAGE]) expect(existsSync(root(pagePath)), pagePath).toBe(true);
@@ -73,6 +87,11 @@ describe('site links', () => {
   it('point at the site', () => {
     expect(C.SITE_URL).toMatch(/^https:\/\/[^/]+$/);
     expect(new URL(C.REVIEW_URL).host).toBe('chromewebstore.google.com');
+  });
+  it('the version is the manifest’s; every version’s changes are the CHANGELOG on GitHub', () => {
+    expect(C.VERSION).toBe(VERSION);
+    expect(C.CHANGELOG_URL).toBe(C.REPO_URL + '/blob/master/CHANGELOG.md');
+    expect(new URL(C.CHANGELOG_URL).host).toBe('github.com');
   });
   it('siteUrl carries only where, the version and the UI language', () => {
     expect(C.siteUrl('/x', 'menu')).toBe(`${C.SITE_URL}/x?from=menu&v=${VERSION}&lang=en`);

@@ -10,7 +10,16 @@
 // Azure DevOps project, a repository, a Jira project, a Wrike account), else the site; `scopeName` is how it is shown.
 // siteScope() gives that for any address: sorting by site and "this site's tabs" go by it.
 
-const memo = new Map(); // url -> info (the same addresses come up on every keystroke and every draw)
+// Remembered: the same addresses come up on every keystroke and every draw, the workspaces' kept tabs among them (40 x 300).
+// Bounded (the oldest go first), above what a search goes through, so a search doesn't push out what it reads next.
+export const SITE_ADDRESSES = 20000;
+const memo = new Map(); // url -> info
+const scopes = new Map(); // url -> siteScope(url)
+function remember(map, url, value) {
+  if (map.size >= SITE_ADDRESSES) map.delete(map.keys().next().value);
+  map.set(url, value);
+  return value;
+}
 
 const decode = (part) => { try { return decodeURIComponent(part); } catch { return part; } };
 const number = (value) => (/^\d{1,12}$/.test(value || '') ? value : '');
@@ -123,9 +132,7 @@ export function siteInfo(url) {
       else if (host === 'wrike.com' || host.endsWith('.wrike.com')) info = wrike(parsed);
     }
   } catch { info = null; }
-  if (memo.size > 5000) memo.clear();
-  memo.set(url, info);
-  return info;
+  return remember(memo, url, info);
 }
 
 /**
@@ -134,6 +141,10 @@ export function siteInfo(url) {
  * "example.com". An address that isn't one: its text.
  */
 export function siteScope(url) {
+  if (typeof url !== 'string') return scopeOf(url);
+  return scopes.get(url) || remember(scopes, url, Object.freeze(scopeOf(url)));
+}
+function scopeOf(url) {
   const info = siteInfo(url);
   try {
     const parsed = new URL(url);

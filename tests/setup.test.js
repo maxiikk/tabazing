@@ -34,6 +34,25 @@ describe('fake chrome.storage', () => {
   });
 });
 
+describe('fake chrome.contextMenus', () => {
+  it('keeps the items made, refuses an id made twice or a parent there isn’t (in the callback), and is emptied by removeAll', async () => {
+    const errors = [];
+    const made = (properties) => chrome.contextMenus.create(properties, () => errors.push(chrome.runtime.lastError && chrome.runtime.lastError.message));
+    made({ id: 'parent', title: 'Parent', contexts: ['page'] });
+    made({ id: 'child', parentId: 'parent', title: 'Child', type: 'checkbox' });
+    made({ id: 'child', title: 'Again' });
+    made({ id: 'orphan', parentId: 'none', title: 'Orphan' });
+    expect(errors).toEqual([undefined, undefined, 'Cannot create item with duplicate id child', 'Cannot find menu item with id none']);
+    expect(chrome.runtime.lastError).toBe(undefined); // (only inside the callback)
+    expect([...chrome._data.menus.keys()]).toEqual(['parent', 'child']);
+    await chrome.contextMenus.update('child', { checked: true });
+    expect(chrome._data.menus.get('child')).toMatchObject({ title: 'Child', checked: true });
+    await expect(chrome.contextMenus.update('orphan', { checked: true })).rejects.toThrow('Cannot find menu item with id orphan');
+    await chrome.contextMenus.removeAll();
+    expect(chrome._data.menus.size).toBe(0);
+  });
+});
+
 describe('fake chrome.tabs.move / update', () => {
   const order = () => chrome._data.tabs.filter((tab) => tab.windowId === 1).sort((first, second) => first.index - second.index).map((tab) => tab.title);
   const seed = () => ['A', 'B', 'C', 'D'].map((title) => chrome._addTab({ windowId: 1, title }));
@@ -45,6 +64,15 @@ describe('fake chrome.tabs.move / update', () => {
     expect(order()).toEqual(['D', 'B', 'C', 'A']);
     await chrome.tabs.move(fourthTab.id, { index: -1 });
     expect(order()).toEqual(['B', 'C', 'A', 'D']);
+  });
+  it('moves several tabs one after another from the index asked for, in their order', async () => {
+    const [firstTab, secondTab, thirdTab, fourthTab] = seed();
+    await chrome.tabs.move([fourthTab.id, thirdTab.id], { index: 0 });
+    expect(order()).toEqual(['D', 'C', 'A', 'B']);
+    await chrome.tabs.move([firstTab.id, secondTab.id], { index: -1 });
+    expect(order()).toEqual(['D', 'C', 'A', 'B']);
+    await chrome.tabs.move([firstTab.id, secondTab.id], { index: 1 });
+    expect(order()).toEqual(['D', 'A', 'B', 'C']);
   });
   it('moves a pinned tab to the end of the pinned ones, an unpinned one just after them', async () => {
     const [, secondTab, thirdTab] = seed();

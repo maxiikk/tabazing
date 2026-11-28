@@ -16,7 +16,9 @@ import { cpus } from 'node:os';
 import { startServers, launch, sleep } from './helpers/harness.js';
 
 const TABS = Number(process.env.PERF_TABS) || 60; // (PERF_TABS=300 npm run test:e2e -- performance: the same with more tabs)
-const OPENS = 3;
+const OPENS = Number(process.env.PERF_OPENS) || 3; // (PERF_OPENS=9: steadier medians, to compare two versions)
+// PERF_WORKSPACES=40x300: that many workspaces of that many tabs each (the first tabs of each are open ones), the first in use.
+const [WORKSPACE_COUNT, WORKSPACE_TABS] = (/^(\d+)x(\d+)$/.exec(process.env.PERF_WORKSPACES || '') || [0, 0, 0]).slice(1).map(Number);
 const IDLE_BUDGET = { module: 1500, render: 600, search: 150, shown: 300, onScreen: 300 }; // milliseconds
 const LOADED_BUDGET = 3000; // press -> on screen, however busy the machine: it must still open
 
@@ -30,6 +32,16 @@ beforeAll(async () => {
   await extensionPage.evaluate(() => chrome.storage.local.set({ onb: { at: 1, tour: true, flyout: true } })); // no tour over the switcher
   const urls = Array.from({ length: TABS }, (unused, i) => `${server.main}/p/Page${i}`);
   await extensionPage.evaluate((list) => Promise.all(list.map((url) => chrome.tabs.create({ url, active: false }))), urls);
+  if (WORKSPACE_COUNT) {
+    const list = Array.from({ length: WORKSPACE_COUNT }, (unused, workspaceIndex) => ({
+      id: 'w' + workspaceIndex, name: 'Workspace ' + workspaceIndex, color: 'blue', key: workspaceIndex < 9 ? workspaceIndex + 1 : 0,
+      tabs: Array.from({ length: WORKSPACE_TABS }, (unused2, memberIndex) => ({
+        id: 'm' + memberIndex, title: 'Kept page ' + memberIndex + ' of workspace ' + workspaceIndex,
+        url: memberIndex < 2 ? urls[(workspaceIndex * 2 + memberIndex) % urls.length] : `https://site${memberIndex % 50}.example/kept/${workspaceIndex}/${memberIndex}`,
+      })),
+    }));
+    await extensionPage.evaluate((workspaces) => chrome.storage.local.set({ workspaces }), { list, current: 'w0', last: null });
+  }
   // A preview for each, as a capture stores it: a 560 x 350 WebP drawn and saved by the extension's own code.
   const page = extensionPage;
   // (as text: vitest rewrites an import() written in this file, and this runs in the extension's page)

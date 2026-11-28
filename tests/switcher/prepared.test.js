@@ -3,7 +3,7 @@
 // if anything changed meanwhile).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadPage, waitFor, tick, key, stopSwitcher } from '../helpers/switcher.js';
-import { byTestId, titles, selectedTitle } from '../helpers/switcher-ui.js';
+import { byTestId, allByTestId, titles, selectedTitle } from '../helpers/switcher-ui.js';
 import { createStandby } from '../../utils/store.js';
 import { MESSAGE, LIMITS } from '../../utils/constants.js';
 
@@ -18,10 +18,11 @@ afterEach(() => {
 
 // Loads the frame as the overlay host does: it says "standby", the host answers with PREPARE and the standby token
 // (`token`: another one, or none). Resolves once it has drawn (or after a while, if it doesn't).
-// `grouped`: the titles of the tabs in group 7 ("Work").
-async function loadPrepared({ tabs = ['Alpha', 'Bravo', 'Charlie'], grouped = [], token, preferences } = {}) {
+// `grouped`: the titles of the tabs in group 7 ("Work"); `others`: those of the tabs in another window (2).
+async function loadPrepared({ tabs = ['Alpha', 'Bravo', 'Charlie'], grouped = [], others = [], token, preferences } = {}) {
   loadPage();
   chrome._addWindow({ id: 1, focused: true });
+  others.forEach((title, i) => chrome._addTab({ windowId: 2, active: i === 0, title, url: `https://${title.toLowerCase()}.example/` }));
   if (grouped.length) chrome._addGroup({ id: 7, title: 'Work', color: 'blue', windowId: 1 });
   const made = tabs.map((title, i) => chrome._addTab({ windowId: 1, active: i === 0, title, url: `https://${title.toLowerCase()}.example/`, ...(grouped.includes(title) ? { groupId: 7 } : {}) }));
   await chrome.storage.local.set({ onb: { tour: true, flyout: true, at: Date.now() }, ...(preferences ? { prefs: preferences } : {}) });
@@ -37,7 +38,7 @@ async function loadPrepared({ tabs = ['Alpha', 'Bravo', 'Charlie'], grouped = []
   vi.resetModules();
   chrome._clearListeners();
   switcher = await import('../../switcher.js');
-  if (token === undefined) await waitFor(() => !byTestId('app').hidden && titles().length === tabs.length).catch(() => {});
+  if (token === undefined) await waitFor(() => !byTestId('app').hidden && titles().length === tabs.length + others.length).catch(() => {});
   else await tick(60);
   // The launch: stored by the background, passed on by the host when a shortcut is pressed.
   const launch = async (context = {}) => {
@@ -166,6 +167,49 @@ describe('prepared frame', () => {
     expect(selectedTitle()).toBe('Alpha');
   });
 
+  it('a launch that asks to show something (the toolbar button’s menu) shows it over what was drawn', async () => {
+    const { launch } = await loadPrepared();
+    await launch({ direction: 0, via: 'icon', show: 'settings' });
+    await waitFor(() => switcher.settingsOpen());
+    expect(byTestId('settings')).not.toBeNull();
+  });
+
+  it('Alt+Shift+J on its page (its launch shows the jump letters): every card has its letters at once, a tab opened meanwhile too', async () => {
+    const { launch } = await loadPrepared();
+    chrome._addTab({ windowId: 1, title: 'Delta', url: 'https://delta.example/' });
+    await launch({ direction: 0, show: 'jump' });
+    await waitFor(() => titles().includes('Delta'));
+    expect(document.documentElement.classList.contains('jumping')).toBe(true);
+    expect(switcher.state.jump.labels.size).toBe(4);
+    expect(document.querySelectorAll('[data-testid="card-jump"]')).toHaveLength(4);
+  });
+
+  it('Alt+Shift+J on its page: the letters show once it has read the tabs again; a label typed meanwhile goes to its card, not into the search box', async () => {
+    const { made, launch } = await loadPrepared();
+    let release = null;
+    chrome.tabs.query.mockImplementationOnce((...values) => new Promise((resolve) => { release = () => resolve(chrome.tabs.query(...values)); }));
+    await launch({ direction: 0, show: 'jump' });
+    await waitFor(() => release);
+    expect(document.documentElement.classList.contains('jumping')).toBe(false); // (the cards are not current yet)
+    const event = key('a', { code: 'KeyA', target: byTestId('search') });
+    expect(event.defaultPrevented).toBe(true);
+    release();
+    await waitFor(() => chrome.tabs.update.mock.calls.length > 0);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(made[1].id, { active: true }); // ('a': the first card, not the current tab)
+    expect(byTestId('search').value).toBe('');
+    expect(switcher.state.jump).toBe(null);
+  });
+
+  it('asked for while it was still opening (Alt+Shift+J then: READY’s answer), the letters show once it has', async () => {
+    const { parent, launch } = await loadPrepared();
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message && message.type === MESSAGE.READY ? { extra: 0, show: 'jump' } : undefined));
+    await launch({ hold: true, direction: 1 });
+    await waitFor(() => readyPosted(parent) && switcher.state.jump);
+    expect(document.documentElement.classList.contains('jumping')).toBe(true);
+    expect(switcher.state.holding).toBe(false); // (letting go of Alt switches to nothing now)
+    expect(switcher.state.jump.labels.size).toBe(3);
+  });
+
   it('a tab opened between preparing and the launch is drawn right after the launch', async () => {
     const { launch } = await loadPrepared();
     chrome._addTab({ windowId: 1, title: 'Delta', url: 'https://delta.example/' });
@@ -218,12 +262,45 @@ describe('prepared frame', () => {
     expect(chrome.tabs.query.mock.calls.length).toBe(again);
   });
 
+  it('a window named meanwhile shows its name after the launch', async () => {
+    const { launch } = await loadPrepared({ others: ['Xray'], preferences: { allWindows: true } });
+    const labels = () => allByTestId('window-label').map((label) => label.textContent);
+    expect(labels()).toContain('Window 2');
+    await chrome.storage.local.set({ windowNames: { 2: { name: 'Research', urls: [], t: 1 } } });
+    await launch();
+    await waitFor(() => labels().includes('Research'));
+    expect(labels()).not.toContain('Window 2');
+  });
+
   it('settings changed meanwhile are applied after the launch', async () => {
     const { launch } = await loadPrepared();
     await chrome.storage.local.set({ prefs: { theme: 'light' } });
     await launch();
     await waitFor(() => !switcher.state.done && document.documentElement.classList.contains('light'));
     expect(document.documentElement.classList.contains('light')).toBe(true);
+  });
+
+  it('cards set to look otherwise meanwhile (Settings -> Cards) are drawn so after the launch', async () => {
+    const { launch } = await loadPrepared();
+    expect(byTestId('card-thumb')).not.toBe(null);
+    await chrome.storage.local.set({ prefs: { cardPicture: 'none', cardButtons: 'none', cardSpacing: 'compact', dimAsleep: false } });
+    await launch();
+    await waitFor(() => !switcher.state.done && document.documentElement.classList.contains('spacing-compact') && !byTestId('card-thumb'));
+    expect(document.documentElement.classList.contains('asleep-undimmed')).toBe(true);
+    expect(allByTestId('card-tab').every((card) => !card.querySelector('button'))).toBe(true);
+  });
+
+  it('a workspace drawn in use that closed before the launch (in use no more): it opens on all tabs, not kept on screen as one closed while shown', async () => {
+    const shop = { id: 'shop', name: 'Shop', color: 'green', key: 1, tabs: ['alpha', 'bravo', 'charlie', 'gone'].map((name) => ({ id: name, url: `https://${name}.example/`, title: name })) };
+    await chrome.storage.local.set({ workspaces: { list: [shop], current: 'shop', last: null } });
+    const { launch } = await loadPrepared();
+    expect(allByTestId('card-member')).toHaveLength(1); // (drawn ahead: its view, its closed tab after its open ones)
+    await chrome.storage.local.set({ workspaces: { list: [shop], current: null, last: 'shop' } });
+    await launch();
+    await waitFor(() => !byTestId('card-member'));
+    expect(switcher.state.workspace).toBe(null);
+    expect(switcher.state.workspaceLook).toBe(null);
+    expect(byTestId('workspace-note').hidden).toBe(true);
   });
 
   it('after the launch, keys act and the background\'s "is one open?" is answered', async () => {
@@ -372,6 +449,33 @@ describe('prepared frame: showing itself', () => {
     await chrome.storage.session.set({ mru: [made[0].id, made[1].id, made[2].id] });
     fromParent({ tabazing: 'released' });
     direct({ direction: 1, hold: true });
+    await waitFor(() => chrome.tabs.update.mock.calls.length > 0);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(made[1].id, { active: true });
+  });
+
+  // (Chrome: its page puts a prepared frame on screen, with the keyboard, the moment the launch reaches the page; the
+  // background's word of that launch can reach the frame after the key-up of a quick tap does)
+  const altKey = (type, init = {}) => window.dispatchEvent(new KeyboardEvent(type, { key: 'Alt', code: 'AltLeft', bubbles: true, cancelable: true, ...init }));
+  it('Alt let go in the frame itself before the launch got here (it already had the keyboard): the quick tap still switches', async () => {
+    const { made, direct } = await loadPrepared();
+    await chrome.storage.session.set({ mru: [made[0].id, made[1].id, made[2].id] });
+    altKey('keyup');
+    direct({ direction: 1, hold: true });
+    await waitFor(() => chrome.tabs.update.mock.calls.length > 0);
+    expect(chrome.tabs.update).toHaveBeenCalledWith(made[1].id, { active: true });
+  });
+
+  it('...but Alt pressed again before the launch got here is held: it stays open, holding, until Alt is let go', async () => {
+    const { parent, made, direct } = await loadPrepared();
+    await chrome.storage.session.set({ mru: [made[0].id, made[1].id, made[2].id] });
+    altKey('keyup');
+    altKey('keydown', { altKey: true });
+    direct({ direction: 1, hold: true });
+    await waitFor(() => readyPosted(parent) && chrome.runtime.sendMessage.mock.calls.some(([message]) => message && message.type === MESSAGE.READY));
+    await tick(50);
+    expect(chrome.tabs.update).not.toHaveBeenCalled();
+    expect(switcher.state.holding).toBe(true);
+    altKey('keyup');
     await waitFor(() => chrome.tabs.update.mock.calls.length > 0);
     expect(chrome.tabs.update).toHaveBeenCalledWith(made[1].id, { active: true });
   });

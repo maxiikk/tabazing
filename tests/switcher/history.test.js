@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { waitFor, tick, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, cardOf, tabByTitle, toastText, toastButton } from '../helpers/quiet-boot.js';
+import { menuLabels, menuItem, openSubmenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 
 const defaultTabs = [{ title: 'A', url: 'https://a.example/' }, { title: 'B', url: 'https://b.example/' }];
@@ -18,8 +19,6 @@ function seedHistory(count, step = 60000) {
 const cards = () => allByTestId('card-history');
 const titles = () => cards().map((card) => byTestId('card-title', card).textContent);
 const selectedTitle = () => byTestId('card-title', cards().find((card) => card.getAttribute('aria-selected') === 'true')).textContent;
-const menuLabels = () => allByTestId('menu-item').map((button) => button.textContent);
-const menuItem = (label) => allByTestId('menu-item').find((button) => button.textContent === label);
 async function openHistory(switcher) {
   byTestId('history-button').click();
   await waitFor(() => switcher.historyOpen() && (cards().length > 0 || byTestId('history-empty')?.hidden === false));
@@ -298,9 +297,18 @@ describe('the menu and the keys', () => {
     await openHistory(switcher);
     byTestId('quick-more', cards()[0]).click();
     expect(menuLabels()).toEqual([
-      translate('historyOpen'), translate('historyNewWindow'), translate('historyBehind'), translate('historyBig'), translate('copyLink'), translate('star'), translate('noteAdd'),
-      translate('markMenu'), translate('historySnooze'), translate('tabArchive'), translate('bookmarksViewSelect'), translate('historyMoreFrom'), translate('historyRemove'), translate('historyForgetSite'),
+      translate('historyOpen'), translate('historyNewWindow'), translate('historyBehind'), translate('historyBig'),
+      translate('star'), translate('noteAdd'), translate('menuCopy'), translate('actionSnooze'), translate('tabArchive'), translate('markMenu'),
+      translate('bookmarksViewSelect'), translate('historyMoreFrom'), translate('historyRemove'), translate('historyForgetSite'),
     ]);
+    // (the keys the view takes for them, beside them)
+    expect(['historyOpen', 'historyBehind', 'bookmarksViewSelect'].map((label) => menuItem(translate(label)).getAttribute('aria-keyshortcuts'))).toEqual(['Enter', 'Control+Enter', 'Control+Space']);
+    await openSubmenu(translate('menuCopy'));
+    expect(menuLabels()).toEqual([translate('copyLink'), translate('paletteCopyMarkdown'), translate('copyTitle')]);
+    key('Escape');
+    await openSubmenu(translate('actionSnooze'));
+    expect(menuLabels().at(-1)).toBe(translate('snoozePick'));
+    key('Escape');
     menuItem(translate('historyMoreFrom')).click();
     await waitFor(() => byTestId('history-search').value === 'p1.example');
     await waitFor(() => titles().length === 1);

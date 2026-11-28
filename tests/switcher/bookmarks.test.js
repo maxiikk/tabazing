@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { waitFor, tick, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, toastText, toastButton } from '../helpers/quiet-boot.js';
+import { menuLabels, menuItem, openSubmenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 
 const defaultTabs = [{ title: 'A', url: 'https://a.example/' }, { title: 'B', url: 'https://b.example/' }];
@@ -23,8 +24,6 @@ const rows = () => [...byTestId('bookmarks-tree').children];
 const titles = () => rows().map((row) => byTestId('bookmarks-view-title', row).textContent);
 const row = (title) => rows().find((candidate) => byTestId('bookmarks-view-title', candidate).textContent === title);
 const selectedTitle = () => byTestId('bookmarks-view-title', rows().find((row) => row.getAttribute('aria-selected') === 'true')).textContent;
-const menuLabels = () => allByTestId('menu-item').map((button) => button.textContent);
-const menuItem = (label) => allByTestId('menu-item').find((button) => button.textContent === label);
 const mark = (id) => chrome._findBookmark(id);
 const kidTitles = (id) => mark(id).children.map((child) => child.title);
 async function open(switcher) {
@@ -479,8 +478,7 @@ describe('a bookmark\'s note', () => {
     await chrome.storage.local.set({ bmNotes: { 12345: { u: 'https://gone.example/', n: 'orphan', t: Date.now() } } });
     const switcher = await boot({ tabs: defaultTabs });
     await open(switcher);
-    await waitFor(async () => true);
-    await tick(20);
+    await waitFor(async () => !((await chrome.storage.local.get('bmNotes')).bmNotes || {})[12345]);
     expect((await chrome.storage.local.get('bmNotes')).bmNotes[12345]).toBe(undefined);
     expect(switcher.bookmarkNoteOf('12345')).toBe('');
   });
@@ -493,9 +491,17 @@ describe('the menu and the keys', () => {
     await open(switcher);
     byTestId('quick-more', row('Docs')).click();
     expect(menuLabels()).toEqual([
-      translate('historyOpen'), translate('historyNewWindow'), translate('historyBehind'), translate('historyBig'), translate('copyLink'), translate('star'), translate('noteAdd'),
-      translate('historySnooze'), translate('bookmarksViewSelect'), translate('bookmarksViewEdit'), translate('bookmarksViewDelete'),
+      translate('historyOpen'), translate('historyNewWindow'), translate('historyBehind'), translate('historyBig'),
+      translate('star'), translate('noteAdd'), translate('menuCopy'), translate('actionSnooze'),
+      translate('bookmarksViewSelect'), translate('bookmarksViewEdit'), translate('bookmarksViewDelete'),
     ]);
+    // The keys the view takes, beside what they do.
+    expect(['historyOpen', 'historyBehind', 'bookmarksViewSelect', 'bookmarksViewEdit'].map((label) => menuItem(translate(label)).getAttribute('aria-keyshortcuts'))).toEqual(['Enter', 'Control+Enter', 'Control+Space', 'F2']);
+    await openSubmenu(translate('menuCopy'));
+    expect(menuLabels()).toEqual([translate('copyLink'), translate('paletteCopyMarkdown'), translate('copyTitle')]);
+    key('Escape');
+    await openSubmenu(translate('actionSnooze'));
+    expect(menuLabels().at(-1)).toBe(translate('snoozePick'));
   });
 
   it('↑ ↓ from the box, → opens a folder, ← closes it, * opens those beside, Enter opens, Ctrl+Enter behind, Space previews, Del deletes', async () => {

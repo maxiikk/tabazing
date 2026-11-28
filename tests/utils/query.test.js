@@ -14,7 +14,11 @@ describe('parseQuery', () => {
     expect(parseQuery('')).toEqual({ text: '', source: null, site: '' });
   });
   it('every `in:` names one of the sources the filter offers', () => {
-    for (const word of ['tabs', 'pages', 'text', 'closed', 'archive', 'bookmarks', 'history']) expect(SEARCH_SOURCES).toContain(parseQuery('in:' + word).source);
+    for (const word of ['tabs', 'pages', 'text', 'closed', 'workspace', 'workspaces', 'archive', 'bookmarks', 'history']) expect(SEARCH_SOURCES).toContain(parseQuery('in:' + word).source);
+  });
+  it('in:workspace (or in:workspaces) keeps the workspaces’ closed tabs, after the recently closed ones', () => {
+    expect(parseQuery('wiki in:Workspaces')).toEqual({ text: 'wiki', source: 'workspace', site: '' });
+    expect(SEARCH_SOURCES.indexOf('workspace')).toBe(SEARCH_SOURCES.indexOf('closed') + 1);
   });
 });
 

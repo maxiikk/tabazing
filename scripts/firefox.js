@@ -4,7 +4,8 @@
 //   - the background runs as a script (Firefox has no extension service workers);
 //   - Firefox's own settings: the add-on's id, the oldest Firefox it runs in, what it collects (nothing);
 //   - what only Chrome knows is left out: the favicon permission (Firefox gives extensions no favicon service: the
-//     background keeps the icons itself, utils/browser.js), and keys Firefox would warn about.
+//     background keeps the icons itself, utils/browser.js), and keys Firefox would warn about;
+//   - the right-click menus' permission under Firefox's own name, menus (its API, which has the tab strip's menu too).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +23,7 @@ export function firefoxManifest(manifest) {
   const out = structuredClone(manifest);
   out.background = { scripts: [manifest.background.service_worker], type: manifest.background.type };
   delete out.minimum_chrome_version;
-  out.permissions = out.permissions.filter((permission) => permission !== 'favicon');
+  out.permissions = out.permissions.filter((permission) => permission !== 'favicon').map((permission) => (permission === 'contextMenus' ? 'menus' : permission));
   for (const script of out.content_scripts) delete script.match_origin_as_fallback;
   for (const resource of out.web_accessible_resources) delete resource.use_dynamic_url;
   out.browser_specific_settings = { gecko: { id: GECKO_ID, strict_min_version: FIREFOX_MIN, data_collection_permissions: { required: ['none'] } } };

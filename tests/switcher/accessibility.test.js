@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitFor, tick, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, cardOf, tabByTitle, toastButton } from '../helpers/quiet-boot.js';
+import { menuLabels, menuItem, openSubmenu, chooseMenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 
 const defaultTabs = [
@@ -15,8 +16,6 @@ const defaultTabs = [
 ];
 const selected = () => allByTestId('card-tab').find((card) => card.getAttribute('aria-selected') === 'true');
 const selectedTitle = () => byTestId('card-title', selected()).textContent;
-const menuLabels = () => allByTestId('menu-item').map((button) => button.textContent);
-const menuItem = (label) => allByTestId('menu-item').find((button) => button.textContent === label);
 const focused = () => document.activeElement;
 // The rest of the switcher, made inert while a dialog, the archive or a big preview is open.
 const REST = ['header', 'tools', 'body', 'actions'];
@@ -202,34 +201,72 @@ describe('Settings', () => {
 });
 
 describe("the card's menu (Shift+F10, the menu key)", () => {
-  it('lists every action of the card\'s buttons, starting with Select', async () => {
+  it('opens on a short first view, in groups, the families in submenus; the focus on its first item', async () => {
     const switcher = await boot({ tabs: defaultTabs, context: { direction: 0 } });
     switcher.select(1);
     const event = key('F10', { shiftKey: true });
     expect(event.defaultPrevented).toBe(true);
     expect(byTestId('menu')).not.toBe(null);
     expect(menuLabels()).toEqual([
-      translate('menuSelect'), translate('star'), translate('copyLink'), translate('paletteCopyMarkdown'), translate('relatedShow'), translate('capturePreview'), translate('tabReload'), translate('tabDuplicate'), translate('sleepThis'),
-      translate('tabMute'), translate('tabPin'), translate('snoozeThis'), translate('tabArchive'), translate('noteAdd'), translate('groupAddTo'), translate('workspaceAddSite'), translate('markMenu'), translate('tabClose'),
+      translate('star'), translate('tabPin'), translate('renameTab'), translate('noteAdd'),
+      translate('workspaceAddTo'), translate('tabMoveTo'), translate('menuCopy'),
+      translate('actionSnooze'), translate('tabArchive'), translate('sleepThis'),
+      translate('actionMore'),
+      translate('tabClose'), translate('menuCloseMany'),
     ]);
+    expect(allByTestId('menu-separator', byTestId('menu'))).toHaveLength(4);
     expect(focused()).toBe(allByTestId('menu-item')[0]);
+    // The rest, one submenu away (nothing it had before is gone).
+    await openSubmenu(translate('actionMore'));
+    expect(menuLabels()).toEqual([
+      translate('tabReload'), translate('tabDuplicate'), translate('tabMute'),
+      translate('relatedShow'), translate('capturePreview'), translate('markMenu'), translate('menuSelect'),
+      translate('sleepOthers'), translate('muteOthers'),
+    ]);
+    key('Escape');
+    await openSubmenu(translate('menuCloseMany'));
+    expect(menuLabels()).toEqual([translate('tabCloseOthers', { count: 2 }), translate('tabCloseRight', { count: 1 }), translate('tabCloseLeft', { count: 1 })]);
+    key('Escape');
+    await openSubmenu(translate('menuCopy'));
+    expect(menuLabels()).toEqual([translate('copyLink'), translate('paletteCopyMarkdown'), translate('copyTitle')]);
   });
 
-  it('Select ticks the card (aria-checked), and the focus goes back to the search box', async () => {
+  it('Select (in More) ticks the card (aria-checked), and the focus goes back to the search box', async () => {
     const switcher = await boot({ tabs: defaultTabs, context: { direction: 0 } });
     switcher.select(1);
     key('ContextMenu');
-    menuItem(translate('menuSelect')).click();
+    await chooseMenu(translate('actionMore'), translate('menuSelect'));
     expect(switcher.state.picked.has(tabByTitle(switcher, 'B').id)).toBe(true);
     expect(cardOf('B').getAttribute('aria-checked')).toBe('true');
     expect(cardOf('A').getAttribute('aria-checked')).toBe('false');
     expect(byTestId('menu')).toBe(null);
+    expect(byTestId('submenu')).toBe(null);
     expect(focused()).toBe(byTestId('search'));
     key('F10', { shiftKey: true });
-    expect(menuItem(translate('menuUnselect'))).not.toBe(undefined);
-    menuItem(translate('menuUnselect')).click();
+    await chooseMenu(translate('actionMore'), translate('menuUnselect'));
     expect(switcher.state.picked.size).toBe(0);
     expect(cardOf('B').getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('its items say their shortcuts (shown, and as aria-keyshortcuts); the label alone is the name', async () => {
+    const switcher = await boot({ tabs: defaultTabs, context: { direction: 0 } });
+    switcher.select(1);
+    key('F10', { shiftKey: true });
+    const hints = Object.fromEntries(allByTestId('menu-item').filter((item) => byTestId('menu-item-hint', item)).map((item) => [byTestId('menu-item-label', item).textContent, item.getAttribute('aria-keyshortcuts')]));
+    expect(hints).toEqual({ [translate('star')]: 'Alt+S', [translate('renameTab')]: 'F2', [translate('workspaceAddTo')]: 'Alt+A', [translate('tabClose')]: 'Delete' });
+    expect(byTestId('menu-item-hint', menuItem(translate('tabClose'))).textContent).toBe('Del');
+    expect(byTestId('menu-item-hint', menuItem(translate('tabClose'))).getAttribute('aria-hidden')).toBe('true');
+    // An item with a submenu says so (and whether it is open).
+    const more = menuItem(translate('actionMore'));
+    expect(more.getAttribute('aria-haspopup')).toBe('menu');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(byTestId('menu-item-chevron', more)).not.toBe(null);
+    await openSubmenu(translate('actionMore'));
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(byTestId('submenu').getAttribute('role')).toBe('menu');
+    expect(byTestId('submenu').getAttribute('aria-label')).toBe(translate('actionMore'));
+    expect(menuItem(translate('relatedShow')).getAttribute('aria-keyshortcuts')).toBe('Alt+L');
+    expect(menuItem(translate('menuSelect')).getAttribute('aria-keyshortcuts')).toBe('Control+Space');
   });
 
   it('its items call what the buttons call: star, pin, close', async () => {
@@ -261,13 +298,17 @@ describe("the card's menu (Shift+F10, the menu key)", () => {
     expect(focused()).toBe(byTestId('search'));
   });
 
-  it('Snooze opens its choices, and the note item the note card (× back to the search box)', async () => {
+  it('Snooze opens its choices beside it (Esc: back to it, then out), and the note item the note card (× back to the search box)', async () => {
     const switcher = await boot({ tabs: defaultTabs, context: { direction: 0 } });
     switcher.select(1);
     key('F10', { shiftKey: true });
-    menuItem(translate('snoozeThis')).click();
-    expect(allByTestId('menu-item').length).toBe(switcher.snoozeChoices().length + 1); // and "Pick a time…"
+    await openSubmenu(translate('actionSnooze'));
+    expect(menuLabels()).toHaveLength(switcher.snoozeChoices().length + 1); // and "Pick a time…"
     key('Escape');
+    expect(byTestId('submenu')).toBe(null);
+    expect(focused()).toBe(menuItem(translate('actionSnooze')));
+    key('Escape');
+    expect(byTestId('menu')).toBe(null);
     expect(focused()).toBe(byTestId('search'));
     key('F10', { shiftKey: true });
     menuItem(translate('noteAdd')).click();
@@ -283,9 +324,11 @@ describe("the card's menu (Shift+F10, the menu key)", () => {
     switcher.select(switcher.state.entries.findIndex((entry) => entry.kind === 'closed'));
     key('F10', { shiftKey: true });
     expect(menuLabels()).toEqual([
-      translate('closedReopen'), translate('closedNewWindow'), translate('closedBackground'), translate('copyLink'), translate('star'), translate('noteAdd'), translate('markMenu'),
-      translate('closedSnooze'), translate('tabArchive'), translate('closedRemove'),
+      translate('closedReopen'), translate('closedNewWindow'), translate('closedBackground'), translate('star'), translate('noteAdd'),
+      translate('menuCopy'), translate('actionSnooze'), translate('tabArchive'), translate('markMenu'), translate('closedRemove'),
     ]);
+    await openSubmenu(translate('menuCopy'));
+    expect(menuLabels()).toEqual([translate('copyLink'), translate('paletteCopyMarkdown'), translate('copyTitle')]);
   });
 
   it('a closed window: reopen it, copy its links, bookmark them, remove it', async () => {
@@ -294,7 +337,9 @@ describe("the card's menu (Shift+F10, the menu key)", () => {
     switcher.refresh();
     switcher.select(switcher.state.entries.findIndex((entry) => entry.kind === 'closed'));
     key('F10', { shiftKey: true });
-    expect(menuLabels()).toEqual([translate('closedReopenWindow'), translate('actionCopy'), translate('markMenu'), translate('closedRemove')]);
+    expect(menuLabels()).toEqual([translate('closedReopenWindow'), translate('menuCopy'), translate('markMenu'), translate('closedRemove')]);
+    await openSubmenu(translate('menuCopy'));
+    expect(menuLabels()).toEqual([translate('actionCopy'), translate('actionCopyMarkdown')]);
   });
 });
 
@@ -604,7 +649,7 @@ describe('where menus and small cards open (switcher.js dropFrom)', () => {
 
 describe('the menu (☰)', () => {
   const items = () => [...byTestId('drawer').querySelectorAll('button.drawer-item')];
-  it('a drawer from the left with History, Bookmarks, Archive and Settings, each with its icon and name', async () => {
+  it('a drawer from the left with History, Bookmarks, Archive, Backup, Settings and What’s new, each with its icon and name', async () => {
     await boot({ tabs: defaultTabs });
     expect(byTestId('header').firstElementChild).toBe(byTestId('menu-button'));
     for (const id of ['settings-button', 'archive-button', 'history-button', 'bookmarks-button']) expect(byTestId('header').contains(byTestId(id)), id).toBe(false);
@@ -613,7 +658,7 @@ describe('the menu (☰)', () => {
     byTestId('menu-button').click();
     expect(byTestId('drawer-back').hidden).toBe(false);
     expect(byTestId('menu-button').getAttribute('aria-expanded')).toBe('true');
-    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'archive-button', 'backup-button', 'settings-button']);
+    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'archive-button', 'backup-button', 'settings-button', 'whats-new-button']);
     expect(items().every((button) => button.querySelector('svg') && button.querySelector('.drawer-label').textContent)).toBe(true);
     expect(focused()).toBe(byTestId('history-button'));
     for (const id of REST) expect(byTestId(id).hasAttribute('inert'), id).toBe(true);
@@ -625,7 +670,7 @@ describe('the menu (☰)', () => {
     key('ArrowDown');
     expect(focused()).toBe(byTestId('bookmarks-button'));
     key('ArrowUp'); key('ArrowUp');
-    expect(focused()).toBe(byTestId('settings-button'));
+    expect(focused()).toBe(byTestId('whats-new-button'));
     key('Escape');
     expect(byTestId('drawer-back').hidden).toBe(true);
     expect(focused()).toBe(byTestId('menu-button'));

@@ -29,7 +29,7 @@ When a change set spans several levels, use the highest one that applies.
 1. Make the change.
 2. Add or update unit tests for it in `tests/` (see Tests below), then run the tests of the affected functionality, e.g. `npx vitest run tests/switcher/archive`. Fix failures before going on; never commit with failing tests.
 3. Edit `"version"` in `manifest.json` to the new number.
-4. Record the changes in `CHANGELOG.md` before committing — every version gets an entry (see Changelog below).
+4. Record the changes in `CHANGELOG.md` before committing — every version gets an entry (see Changelog below) — then run `npm run changelog`: it writes `utils/changelog.js`, the notes "What’s new" shows (`tests/scripts/changelog.test.js` fails until it matches `CHANGELOG.md` and holds the version in `manifest.json`).
 5. `git add` the changed files, commit, and `git push` to `origin master`.
 
 ### Changelog
@@ -38,7 +38,7 @@ When a change set spans several levels, use the highest one that applies.
 
 - Newest version first. Work not yet released collects under `## [Unreleased]`; on a version bump, rename that heading to `## [x.y.z] - YYYY-MM-DD` (ISO date) and start a new empty `## [Unreleased]` above it.
 - Group entries under these headings, in this order, leaving out empty ones: `### Added`, `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security`.
-- Write for people using the extension: what changed for them, one line each, not the commit log.
+- Write for people using the extension: what changed for them, one line each, not the commit log. The latest versions' entries are shown in the extension itself ("What’s new", in English, after an update), so explain each feature well. A line may have points of its own (indented `- ` lines under it); `code`, **bold** and links show as such (a link as its text). `scripts/changelog.js` stops at anything else (another heading, text that isn't a `- ` line), naming the line.
 - Keep the link references at the bottom up to date: `[x.y.z]` compares the previous release's commit with this one's. A release can't name its own commit, so its link compares with `HEAD` until the next release replaces `HEAD` with that commit's short hash.
 
 ## Translations
@@ -55,9 +55,9 @@ When a change set spans several levels, use the highest one that applies.
 The same code runs in Firefox 140+. `npm run firefox` (`scripts/firefox.js`) builds `dist/firefox/` and its zip with Firefox's manifest: a manifest key only Chrome knows must be left out there (`firefoxManifest`).
 
 - What differs between the browsers lives in `utils/browser.js` (`IS_FIREFOX`, the extension's origin, bookmark folders by kind, closing times). Never hard-code `chrome-extension://`, a `chrome://` page (use `BROWSER_PAGES` in `switcher.js`; Firefox lets no extension open its `about:` pages), the bookmark ids `'0'` / `'1'` / `'2'`, or `sessions` times as seconds.
-- In Firefox the switcher framed in a page has only a content script's APIs and hears no background broadcast: `utils/api-bridge.js` makes the calls through the background. A `chrome.*` call `switcher.js` (or a module it imports) starts making goes in `BRIDGED_CALLS`, an event it starts listening to in `BRIDGED_EVENTS`, a function it passes to `scripting.executeScript` in `INJECTED` (`background.js`); listen to the background's messages with `onBackgroundMessage`, to storage with `onStorageChange`.
+- In Firefox the switcher framed in a page has only a content script's APIs and hears no background broadcast: `utils/api-bridge.js` makes the calls through the background. A `chrome.*` call `switcher.js` (or a module it imports) starts making goes in `BRIDGED_CALLS`, an event it starts listening to in `BRIDGED_EVENTS`, a function it passes to `scripting.executeScript` in `INJECTED` (`background.js`); a call or event it stops using leaves its list (`tests/utils/api-bridge.test.js` checks both lists against the code). Listen to the background's messages with `onBackgroundMessage`, to storage with `onStorageChange`. Firefox stops the background when it is unused, and the frame's port with it: `onBackgroundStopped` says so.
 - A message never names the browser: `{browser}` ("Chrome" / "Firefox", filled in by `translate()`), with a `select` on it where Firefox says it otherwise (`{browser, select, Firefox {…} other {…}}`).
-- Run `npm run test:firefox` (`tests/e2e/firefox/`, the installed Firefox) after changing the bridge, how pages host the switcher, the background or the manifest.
+- Run `npm run test:firefox` (`tests/e2e/firefox/`, real Firefox through puppeteer) after changing the bridge, how pages host the switcher, the background, the right-click menus or the manifest. It uses `FIREFOX_PATH`, else the installed Firefox, else the newest one in puppeteer's cache: on a machine without Firefox, run `npx puppeteer browsers install firefox@stable` once. The harness (`tests/e2e/helpers/firefox.js`) starts it with `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`, without which Firefox refuses the tests' scripts in the extension's pages and in its own window (its tab strip and right-click menus, which the tests open and click).
 
 ## Tests
 

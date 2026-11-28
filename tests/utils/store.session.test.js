@@ -1,6 +1,6 @@
 // storage.session state: MRU, discarded tabs, tab meta + closed-tab log, launch tokens, overlay, resume, capture notes.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { KEY, LIMITS, tabMetaKey } from '../../utils/constants.js';
+import { KEY, LIMITS, LAUNCH_SHOWS, tabMetaKey } from '../../utils/constants.js';
 
 const localArea = chrome.storage.local;
 const sessionArea = chrome.storage.session;
@@ -334,7 +334,7 @@ describe('launch tokens', () => {
     expect(token).toMatch(/^[0-9a-f-]{36}$/);
     expect(sessionArea._data.get(KEY.LAUNCH)).toEqual({ token, t: NOW, context: launchContext });
     const launch = await store.consumeLaunch(token);
-    expect(launch).toEqual({ sourceTab: 4, sourceWindow: 2, sourceState: 'maximized', direction: -1, hold: true, mode: 'overlay', via: 'icon', palette: false, released: false, shot: false, shotBy: 0, resume: false, query: '', token, at: NOW });
+    expect(launch).toEqual({ sourceTab: 4, sourceWindow: 2, sourceState: 'maximized', direction: -1, hold: true, mode: 'overlay', via: 'icon', palette: false, released: false, shot: false, shotBy: 0, resume: false, query: '', show: '', token, at: NOW });
     expect(Object.isFrozen(launch)).toBe(true);
     expect(await store.consumeLaunch(token)).toBeNull();
   });
@@ -347,10 +347,20 @@ describe('launch tokens', () => {
   it('cleanLaunch checks a context the background sent straight, as consumeLaunch does a stored one', () => {
     expect(store.cleanLaunch({ ...launchContext, shot: true, shotBy: NOW + 150, resume: true, released: true }, 'tok', NOW - 5)).toEqual({
       sourceTab: 4, sourceWindow: 2, sourceState: 'maximized', direction: -1, hold: true, mode: 'overlay', via: 'icon', palette: false, released: true,
-      shot: true, shotBy: NOW + 150, resume: true, query: '', token: 'tok', at: NOW - 5,
+      shot: true, shotBy: NOW + 150, resume: true, query: '', show: '', token: 'tok', at: NOW - 5,
     });
     expect(store.cleanLaunch({ ...launchContext, shot: 'yes', shotBy: 'soon', resume: 1 }, 5, 'then')).toMatchObject({ shot: false, shotBy: 0, resume: false, token: '', at: NOW });
+    // what shows at once: the jump letters (Alt+Shift+J on a page), What's new, Settings; nothing else
+    for (const show of ['jump', 'whats-new', 'settings']) expect(store.cleanLaunch({ ...launchContext, show }, 'tok', NOW).show).toBe(show);
+    for (const show of ['palette', 'JUMP', 1, null]) expect(store.cleanLaunch({ ...launchContext, show }, 'tok', NOW).show).toBe('');
     for (const bad of [null, undefined, 'x', {}, { sourceTab: 1 }, { sourceTab: -1, window: 1 }]) expect(store.cleanLaunch(bad, 'tok', NOW)).toBeNull();
+  });
+
+  it('show: what to show at once, one of LAUNCH_SHOWS (a workspace’s card with its id), else nothing', async () => {
+    for (const show of LAUNCH_SHOWS.map((kind) => (kind === 'workspace' ? 'workspace:shop1' : kind))) expect(store.cleanLaunch({ ...launchContext, show }, 'tok', NOW).show).toBe(show);
+    for (const show of ['backup', 'WHATS-NEW', '', 1, null, ['settings'], { show: 'settings' }, 'workspace', 'workspace:<b>', ['workspace:shop1'], 'settings:shop1']) expect(store.cleanLaunch({ ...launchContext, show }, 'tok', NOW).show, String(show)).toBe('');
+    const token = await store.createLaunch({ ...launchContext, show: 'whats-new' });
+    expect(await store.consumeLaunch(token)).toMatchObject({ show: 'whats-new' });
   });
 
   it('each launch gets a new token, and only the latest is valid', async () => {
@@ -382,7 +392,7 @@ describe('launch tokens', () => {
 
   it('defaults bad optional fields', async () => {
     const token = await store.createLaunch({ sourceTab: 0, window: 0, state: 'minimized', direction: 7, hold: 'yes', mode: 'popup', via: 'evil' });
-    expect(await store.consumeLaunch(token)).toEqual({ sourceTab: 0, sourceWindow: 0, sourceState: 'normal', direction: 1, hold: false, mode: 'window', via: 'key', palette: false, released: false, shot: false, shotBy: 0, resume: false, query: '', token, at: NOW });
+    expect(await store.consumeLaunch(token)).toEqual({ sourceTab: 0, sourceWindow: 0, sourceState: 'normal', direction: 1, hold: false, mode: 'window', via: 'key', palette: false, released: false, shot: false, shotBy: 0, resume: false, query: '', show: '', token, at: NOW });
     const secondToken = await store.createLaunch({ sourceTab: 1, window: 1, direction: 0, via: 'startup' });
     expect(await store.consumeLaunch(secondToken)).toMatchObject({ direction: 0, via: 'startup' });
   });
@@ -534,6 +544,51 @@ describe('woken snoozed tabs', () => {
     expect(await store.getWoken()).toEqual({ 6: NOW });
     sessionArea.set.mockClear();
     await store.forgetWoken(99);
+    expect(sessionArea.set).not.toHaveBeenCalled();
+  });
+});
+
+describe('tabs not visited yet', () => {
+  it('records each tab with when it opened, and validates on read', async () => {
+    expect(await store.getUnseen()).toEqual({});
+    await store.markUnseen(5);
+    await store.markUnseen(7, NOW - 1000);
+    expect(await store.getUnseen()).toEqual({ 5: NOW, 7: NOW - 1000 });
+    expect(sessionArea._data.get(KEY.UNSEEN)).toEqual({ 5: NOW, 7: NOW - 1000 });
+    sessionArea._data.set(KEY.UNSEEN, { 1: NOW, x: NOW, 3: 'soon', 4: -5 });
+    expect(await store.getUnseen()).toEqual({ 1: NOW });
+    for (const value of [null, [], 'x']) { sessionArea._data.set(KEY.UNSEEN, value); expect(await store.getUnseen()).toEqual({}); }
+  });
+
+  it('ignores a bad tab id, and keeps the newest MAX_UNSEEN', async () => {
+    await store.markUnseen(undefined);
+    await store.markUnseen(-1);
+    expect(sessionArea._data.has(KEY.UNSEEN)).toBe(false);
+    sessionArea._data.set(KEY.UNSEEN, Object.fromEntries(Array.from({ length: LIMITS.MAX_UNSEEN }, (unused, i) => [i + 1, NOW - 100000 + i])));
+    await store.markUnseen(9999);
+    const kept = await store.getUnseen();
+    expect(Object.keys(kept)).toHaveLength(LIMITS.MAX_UNSEEN);
+    expect(kept[9999]).toBe(NOW);
+    expect(kept[1]).toBeUndefined(); // (the oldest went)
+  });
+
+  it('forgetUnseen removes one, and writes nothing for a tab that is not there', async () => {
+    await store.markUnseen(5);
+    await store.markUnseen(6);
+    await store.forgetUnseen(5);
+    expect(await store.getUnseen()).toEqual({ 6: NOW });
+    sessionArea.set.mockClear();
+    await store.forgetUnseen(99);
+    expect(sessionArea.set).not.toHaveBeenCalled();
+  });
+
+  it('moveUnseen follows a replaced tab, only when the old one was there', async () => {
+    await store.markUnseen(5, NOW - 50);
+    await store.moveUnseen(5, 8);
+    expect(await store.getUnseen()).toEqual({ 8: NOW - 50 });
+    sessionArea.set.mockClear();
+    await store.moveUnseen(99, 100);
+    await store.moveUnseen(8, -1);
     expect(sessionArea.set).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { tick, waitFor, key } from '../helpers/switcher.js';
 import { boot, frame, byTestId, allByTestId, cardOf, tabByTitle, entryByTitle, toastText, toastButton, closedMessage } from '../helpers/quiet-boot.js';
+import { menuLabels, menuItem, openSubmenu, chooseMenu } from '../helpers/menus.js';
 import { MESSAGE } from '../../utils/constants.js';
 import { translate } from '../../utils/translations.js';
 
@@ -245,12 +246,12 @@ describe('the quick-actions bar', () => {
 
   it('lists every action, the rarer ones under More, each with its own error note', async () => {
     const switcher = await boot({ tabs: THREE_TABS });
-    expect(switcher.ACTIONS.map((action) => action.id)).toEqual(['close', 'copy', 'markdown', 'window', 'sleep', 'snooze', 'archive', 'group', 'bookmark', 'pin', 'mute']);
+    expect(switcher.ACTIONS.map((action) => action.id)).toEqual(['close', 'copy', 'workspace', 'move', 'markdown', 'snooze', 'archive', 'sleep', 'pin', 'mute', 'bookmark']);
     expect(switcher.ACTIONS.filter((action) => !action.more).map((action) => action.id)).toEqual(['close', 'copy']);
     expect(switcher.ACTIONS.every((action) => !action.confirm)).toBe(true);
     expect(Object.fromEntries(switcher.ACTIONS.map((action) => [action.id, action.error()]))).toEqual({
-      close: translate('errorClose'), copy: translate('copyFailed'), markdown: translate('copyFailed'), window: translate('errorMove'), sleep: translate('errorSleep'),
-      snooze: translate('errorSnooze'), archive: translate('errorArchive'), group: translate('actionFailed'), bookmark: translate('markError'), pin: translate('errorPin'), mute: translate('errorMute'),
+      close: translate('errorClose'), copy: translate('copyFailed'), markdown: translate('copyFailed'), move: translate('errorMove'), sleep: translate('errorSleep'),
+      snooze: translate('errorSnooze'), archive: translate('errorArchive'), workspace: translate('actionFailed'), bookmark: translate('markError'), pin: translate('errorPin'), mute: translate('errorMute'),
     });
     const pin = switcher.ACTIONS.find((action) => action.id === 'pin');
     expect(pin.label([{ pinned: true }])).toBe(translate('actionUnpin'));
@@ -260,14 +261,51 @@ describe('the quick-actions bar', () => {
     expect(mute.label([])).toBe(translate('actionMute'));
   });
 
-  it("More opens a menu of the rarer actions, and its items action on the ticked tabs", async () => {
+  it("More opens a menu of the rarer actions, with icons, in groups, and its items act on the ticked tabs", async () => {
     const switcher = await boot({ tabs: THREE_TABS });
     switcher.pick(entryByTitle(switcher, 'B'));
+    expect(byTestId('actions-more').getAttribute('aria-haspopup')).toBe('menu');
     byTestId('actions-more').click();
-    const items = allByTestId('menu-item').map((menuItem) => menuItem.textContent);
-    expect(items).toEqual([translate('actionCopyMarkdown'), translate('actionNewWindow'), translate('actionSleep'), translate('actionSnooze'), translate('actionArchive'), translate('groupAddTo'), translate('markMenu'), translate('actionPin'), translate('actionMute')]);
-    allByTestId('menu-item')[7].click(); // Pin
+    expect(menuLabels()).toEqual([
+      translate('workspaceAddTo'), translate('tabMoveTo'), translate('actionCopyMarkdown'),
+      translate('actionSnooze'), translate('actionArchive'), translate('actionSleep'),
+      translate('actionPin'), translate('actionMute'), translate('markMenu'),
+    ]);
+    expect(allByTestId('menu-separator')).toHaveLength(2);
+    for (const item of allByTestId('menu-item')) expect(byTestId('menu-item-icon', item).querySelector('svg')).toBeTruthy();
+    for (const label of [translate('workspaceAddTo'), translate('tabMoveTo'), translate('actionSnooze')]) expect(menuItem(label).getAttribute('aria-haspopup')).toBe('menu');
+    menuItem(translate('actionPin')).click();
     await waitFor(() => live(tabByTitle(switcher, 'B')?.id ?? 2).pinned);
+  });
+
+  it("More's Move to has the windows, the edges and the tab groups; Snooze its times; both for the ticked tabs", async () => {
+    const switcher = await boot({ tabs: THREE_TABS });
+    switcher.pick(entryByTitle(switcher, 'B'));
+    switcher.pick(entryByTitle(switcher, 'C'));
+    byTestId('actions-more').click();
+    await openSubmenu(translate('tabMoveTo'));
+    expect(menuLabels()).toEqual([translate('paletteNewWindow'), translate('moveStart'), translate('moveEnd'), translate('moveToGroup')]);
+    expect(allByTestId('menu-item-hint', byTestId('submenu'))).toEqual([]); // (Alt+Shift+Home moves the selected card, not these)
+    await openSubmenu(translate('moveToGroup'));
+    expect(menuLabels()).toEqual([translate('groupNew')]);
+    key('Escape');
+    key('Escape');
+    await openSubmenu(translate('actionSnooze'));
+    expect(menuLabels()).toHaveLength(switcher.snoozeChoices().length + 1);
+    menuItem(menuLabels()[0]).click(); // in an hour
+    await waitFor(() => !live(tabByTitle(switcher, 'C')?.id ?? 3));
+    expect((await chrome.storage.local.get('snoozed')).snoozed.map((item) => item.title)).toEqual(['B', 'C']);
+  });
+
+  it("More offers Add to workspace only when a ticked tab can be in one (a web page or a file)", async () => {
+    const switcher = await boot({ tabs: THREE_TABS });
+    const workspace = switcher.ACTIONS.find((action) => action.id === 'workspace');
+    expect(workspace.when([{ url: 'chrome://settings/' }])).toBe(false);
+    expect(workspace.when([{ url: 'chrome://settings/' }, { url: 'https://b.example/' }])).toBe(true);
+    switcher.pick(entryByTitle(switcher, 'B'));
+    byTestId('actions-more').click();
+    await openSubmenu(translate('workspaceAddTo'));
+    expect(menuLabels()).toEqual([translate('workspaceNewWith', { count: 1 })]);
   });
 
   it.each([
@@ -277,15 +315,25 @@ describe('the quick-actions bar', () => {
     ['pin', (tabs) => expect(tabs.map((x) => live(x.id).pinned)).toEqual([true, true])],
     ['mute', (tabs) => expect(tabs.map((x) => live(x.id).mutedInfo.muted)).toEqual([true, true])],
     ['close', (tabs) => expect(tabs.map((x) => live(x.id))).toEqual([undefined, undefined])],
-    ['window', (tabs) => { expect(chrome.windows.create).toHaveBeenCalledWith({ tabId: tabs[0].id, focused: false }); expect(closedMessage()).toBeUndefined(); }],
     ['archive', (tabs) => expect(chrome.bookmarks.create).toHaveBeenCalledWith(expect.objectContaining({ url: tabs[1].url }))],
-    ['snooze', () => expect(allByTestId('menu-item').length).toBeGreaterThanOrEqual(4)],
   ])('%s runs on the tabs it is given', async (id, check) => {
     const switcher = await boot({ tabs: THREE_TABS });
     const tabs = [tabByTitle(switcher, 'B'), tabByTitle(switcher, 'C')];
     const anchor = document.body.appendChild(document.createElement('button'));
     await switcher.ACTIONS.find((action) => action.id === id).run(tabs, anchor);
     check(tabs, switcher);
+  });
+
+  it.each([
+    ['move', (labels) => expect(labels).toContain(translate('paletteNewWindow'))],
+    ['snooze', (labels) => expect(labels.at(-1)).toBe(translate('snoozePick'))],
+    ['workspace', (labels) => expect(labels).toEqual([translate('workspaceNewWith', { count: 2 })])],
+  ])('%s offers its submenu for the tabs it is given', async (id, check) => {
+    const switcher = await boot({ tabs: THREE_TABS });
+    const tabs = [tabByTitle(switcher, 'B'), tabByTitle(switcher, 'C')];
+    const anchor = document.body.appendChild(document.createElement('button'));
+    const items = await switcher.ACTIONS.find((action) => action.id === id).submenu(tabs, anchor);
+    check(items.filter(Boolean).map((item) => item.label));
   });
 });
 
@@ -831,31 +879,55 @@ describe('one-tab quick buttons', () => {
     expect(byTestId('quick-more', box).getAttribute('aria-haspopup')).toBe('menu');
   });
 
-  it('⋯ opens the card menu at the button, the same one as Shift+F10', async () => {
-    await boot({ tabs: THREE_TABS });
+  it('⋯ opens the card menu at the button, the same one as Shift+F10, and selects its card (its shortcuts act on it)', async () => {
+    const switcher = await boot({ tabs: THREE_TABS, context: { direction: 0 } });
+    expect(switcher.state.entries[switcher.state.selected].tab.title).toBe('A');
     byTestId('quick-more', cardOf('B')).click();
     await waitFor(() => byTestId('menu'));
     expect(byTestId('menu').anchor).toBe(byTestId('quick-more', cardOf('B')));
-    const items = allByTestId('menu-item').map((menuItem) => menuItem.textContent);
-    expect(items).toContain(translate('copyLink'));
-    expect(items).toContain(translate('tabReload'));
-    expect(items).toContain(translate('tabClose'));
-    allByTestId('menu-item').find((menuItem) => menuItem.textContent === translate('copyLink')).click();
+    expect(switcher.state.entries[switcher.state.selected].tab.title).toBe('B');
+    expect(cardOf('B').getAttribute('aria-selected')).toBe('true');
+    expect(menuLabels()).toContain(translate('tabClose'));
+    await openSubmenu(translate('actionMore'));
+    expect(menuLabels()).toContain(translate('tabReload'));
+    key('Escape');
+    await chooseMenu(translate('menuCopy'), translate('copyLink'));
     await waitFor(() => clipboard.writeText.mock.calls.length);
     expect(clipboard.writeText).toHaveBeenCalledWith('https://b.example/');
   });
 
-  it('every item of the card menu has an icon before its label', async () => {
+  it('Copy ▸ copies the link, the title and link as Markdown, or the title (its own name first)', async () => {
     const switcher = await boot({ tabs: THREE_TABS });
     switcher.cardMenu(entryByTitle(switcher, 'B'));
+    await chooseMenu(translate('menuCopy'), translate('paletteCopyMarkdown'));
+    await waitFor(() => clipboard.writeText.mock.calls.length === 1);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith('- [B](https://b.example/)');
+    switcher.cardMenu(entryByTitle(switcher, 'B'));
+    await chooseMenu(translate('menuCopy'), translate('copyTitle'));
+    await waitFor(() => clipboard.writeText.mock.calls.length === 2);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith('B');
+    expect(toastText()).toBe(translate('copiedTitle', { count: 1 }));
+    switcher.state.titles = { [switcher.urlKey('https://b.example/')]: { u: 'https://b.example/', n: 'Bee', t: 1 } };
+    await switcher.copyLinks([tabByTitle(switcher, 'B'), tabByTitle(switcher, 'C')], 'title');
+    expect(clipboard.writeText).toHaveBeenLastCalledWith('Bee\nC');
+    expect(toastText()).toBe(translate('copiedTitle', { count: 2 }));
+    clipboard.writeText.mockRejectedValueOnce(new Error('no'));
+    await switcher.copyLinks([tabByTitle(switcher, 'B')], 'title');
+    expect(toastText()).toBe(translate('copyFailed'));
+  });
+
+  it('every item of the card menu and its More has an icon before its label (shortcuts and chevrons after it)', async () => {
+    const switcher = await boot({ tabs: THREE_TABS });
+    switcher.cardMenu(entryByTitle(switcher, 'B'));
+    await openSubmenu(translate('actionMore'));
     const items = allByTestId('menu-item');
-    expect(items.length).toBeGreaterThan(8);
+    expect(items.length).toBeGreaterThan(16);
     for (const menuItem of items) {
-      const icon = byTestId('menu-item-icon', menuItem);
+      const icon = byTestId('menu-item-icon', menuItem), hint = byTestId('menu-item-hint', menuItem);
       expect(icon, menuItem.textContent).toBeTruthy();
       expect(icon.querySelector('svg')).toBeTruthy();
       expect(menuItem.firstElementChild).toBe(icon);
-      expect(byTestId('menu-item-label', menuItem).textContent).toBe(menuItem.textContent); // the icon adds no text
+      expect(menuItem.textContent).toBe(byTestId('menu-item-label', menuItem).textContent + (hint ? hint.textContent : '')); // the icon and the chevron add no text
     }
   });
 
@@ -872,7 +944,7 @@ describe('one-tab quick buttons', () => {
     chrome.tabs.reload.mockRejectedValueOnce(new Error('nope'));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     switcher.cardMenu(entryByTitle(switcher, 'B'));
-    allByTestId('menu-item').find((menuItem) => menuItem.textContent === translate('tabReload')).click();
+    await chooseMenu(translate('actionMore'), translate('tabReload'));
     await waitFor(() => toastText() === translate('errorReload'));
   });
 });
@@ -900,6 +972,34 @@ describe('duplicates', () => {
     switcher.duplicatesView(false);
     expect(switcher.state.picked.size).toBe(0);
     expect(switcher.state.entries).toHaveLength(3);
+  });
+
+  it('the toolbar button’s "Close duplicate tabs" (its launch says so): the copies first, none closed yet; their button closes them, with Undo', async () => {
+    const switcher = await boot({ tabs: DUPLICATE_TABS, context: { show: 'duplicates', direction: 0, via: 'icon' } });
+    expect(Object.keys(switcher.SHOWN_AT_LAUNCH)).toContain('duplicates');
+    expect(switcher.state.duplicatesView).toBe(true);
+    expect(switcher.state.entries.map((entry) => entry.tab.title)).toEqual(['D1', 'D2']);
+    expect(chrome.tabs.remove).not.toHaveBeenCalled();
+    byTestId('duplicates-close').click();
+    await waitFor(() => order().length === 2);
+    expect(toastButton().textContent).toMatch(/^Undo/);
+    expect(closedMessage()).toBe(undefined);
+  });
+
+  it('...no page open more than once: it says so, and the cards stay as they are', async () => {
+    const switcher = await boot({ tabs: THREE_TABS, context: { show: 'duplicates', direction: 0, via: 'icon' } });
+    expect(switcher.state.duplicatesView).toBe(false);
+    expect(toastText()).toBe(translate('duplicatesNoneOpen'));
+    expect(switcher.state.entries).toHaveLength(3);
+  });
+
+  it('...an open switcher asked again (MESSAGE.CYCLE): the copies, the menu open over the cards closed', async () => {
+    const switcher = await boot({ tabs: DUPLICATE_TABS });
+    switcher.cardMenu(entryByTitle(switcher, 'A'));
+    expect(allByTestId('menu-item').length).toBeGreaterThan(0);
+    chrome.runtime.onMessage._emit({ type: MESSAGE.CYCLE, direction: 0, hold: false, show: 'duplicates' }, { id: chrome.runtime.id }, vi.fn());
+    expect(switcher.state.duplicatesView).toBe(true);
+    expect(allByTestId('menu-item')).toHaveLength(0);
   });
 });
 
@@ -1025,7 +1125,7 @@ describe('undo and ticks after snoozing, archiving and other actions', () => {
     byTestId('card-pick', cardOf('A')).click();
     byTestId('card-pick', cardOf('C')).click();
     byTestId('quick-more', cardOf('D')).click();
-    allByTestId('menu-item').find((item) => item.textContent === translate('sleepThis')).click();
+    menuItem(translate('sleepThis')).click();
     await tick(20);
     expect(switcher.state.picked.size).toBe(2);
   });

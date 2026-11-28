@@ -15,7 +15,10 @@ export const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resol
 export const QUIET_MILLISECONDS = 1500;
 
 // One handler, two listeners: the main origin (127.0.0.1:A) and a cross-site one (localhost:B) for iframes.
-// /p/<name> and /frame/<name>: an empty page titled <name> with page-media.js; files added with serve().
+// /p/<name> and /frame/<name>: an empty page titled <name> with page-media.js; /slow/<name>: the same, its title only
+// SLOW_TITLE_MILLISECONDS after its address (as a slow site's: the browser has its address, not yet its title); files
+// added with serve().
+const SLOW_TITLE_MILLISECONDS = 700;
 export async function startServers() {
   const files = new Map();
   const handler = (request, response) => {
@@ -26,10 +29,14 @@ export async function startServers() {
       response.writeHead(200, { 'content-type': file.type, 'content-length': file.body.length });
       return response.end(file.body);
     }
-    const match = /^\/(p|frame)\/([\w-]+)$/.exec(path);
+    const match = /^\/(p|frame|slow)\/([\w-]+)$/.exec(path);
     if (!match) { response.writeHead(404); return response.end(); }
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    response.end(`<!doctype html><meta charset="utf-8"><title>${match[2]}</title><script src="/page-media.js"></script><body></body>`);
+    const page = `<title>${match[2]}</title><script src="/page-media.js"></script><body></body>`;
+    if (match[1] !== 'slow') return response.end(`<!doctype html><meta charset="utf-8">${page}`);
+    response.write(`<!doctype html><meta charset="utf-8">${' '.repeat(2048)}`); // (enough for the browser to start on it)
+    const timer = setTimeout(() => response.end(page), SLOW_TITLE_MILLISECONDS);
+    response.on('close', () => clearTimeout(timer));
   };
   const listen = () => new Promise((resolve) => { const httpServer = http.createServer(handler); httpServer.listen(0, () => resolve(httpServer)); });
   const [mainServer, crossServer] = await Promise.all([listen(), listen()]);
@@ -43,15 +50,15 @@ export async function startServers() {
 
 // Headless (the new headless, which loads extensions) Chrome for Testing: branded Chrome 137+ no longer
 // loads unpacked extensions from the command line. --mute-audio only silences the output: element.muted, the
-// volume and the decoded-audio counters the hook reads are unchanged by it.
-export async function launch() {
+// volume and the decoded-audio counters the hook reads are unchanged by it. `folder`: the extension's (a copy of it).
+export async function launch({ folder = REPO } = {}) {
   const browser = await puppeteer.launch({
     headless: true,
     enableExtensions: true,
     pipe: true,
     args: [
-      `--disable-extensions-except=${REPO}`,
-      `--load-extension=${REPO}`,
+      `--disable-extensions-except=${folder}`,
+      `--load-extension=${folder}`,
       '--autoplay-policy=no-user-gesture-required',
       '--mute-audio',
       '--js-flags=--expose-gc',
@@ -59,14 +66,15 @@ export async function launch() {
   });
   const serviceWorkerTarget = await browser.waitForTarget((target) => target.type() === 'service_worker' && target.url().endsWith('/background.js'));
   const id = new URL(serviceWorkerTarget.url()).host;
-  return { browser, extension: new Extension(browser, id) };
+  return { browser, extension: new Extension(browser, id, folder) };
 }
 
 // The extension's side: its service worker, its storage, its view of the tabs.
 export class Extension {
-  constructor(browser, id) {
+  constructor(browser, id, folder = REPO) {
     this.browser = browser;
     this.id = id;
+    this.folder = folder;
     this.serviceWorkerTarget = browser.targets().filter((target) => this.isWorker(target)).pop();
     // After a reload puppeteer still lists the old worker's target: the newest one is the live one.
     browser.on('targetcreated', (target) => { if (this.isWorker(target)) this.serviceWorkerTarget = target; });
@@ -77,9 +85,10 @@ export class Extension {
   // Reloads the extension, as "Reload" on chrome://extensions does: puppeteer loads the unpacked folder
   // again (CDP Extensions.loadUnpacked). chrome.runtime.reload() can't be used: Chrome for Testing leaves an
   // extension loaded with --load-extension unloaded after it (its pages then fail with ERR_BLOCKED_BY_CLIENT).
+  // A newer version in the folder by then: an update (runtime.onInstalled, reason 'update').
   async reload() {
     const old = this.serviceWorkerTarget;
-    await this.browser.installExtension(REPO);
+    await this.browser.installExtension(this.folder);
     if (this.serviceWorkerTarget === old) await this.browser.waitForTarget((target) => this.isWorker(target) && target !== old);
   }
   async run(callback, ...parameters) { return (await this.worker()).evaluate(callback, ...parameters); }

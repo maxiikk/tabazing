@@ -1,0 +1,187 @@
+// The browser's own right-click menus (chrome.contextMenus, which Firefox also calls `menus`): what they hold, and keeping
+// them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
+// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs. On a
+// link: add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window as a workspace,
+// closing duplicate tabs, Settings, What's new. In Firefox, on a tab of its tab strip too: the page's items, for that tab.
+// Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
+// and what a click does is background.js's (menuClicked).
+import { KEY } from './constants.js';
+import { memberOf, memberById } from './workspaces.js';
+import { snoozeTimes } from './snooze.js';
+
+/** The pages the page's items show on, and the links the link's items do: web pages and files. */
+export const MENU_PAGES = Object.freeze(['http://*/*', 'https://*/*', 'file:///*']);
+/** The snooze items, by the end of their ids (menuSnoozeAt). */
+export const MENU_SNOOZES = Object.freeze(['hour', 'evening', 'tomorrow', 'tomorrow-evening', 'week']);
+
+// A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".
+const plain = (title) => String(title).replace(/&/g, '&&');
+const nameOf = (workspace) => plain((workspace.icon ? workspace.icon + ' ' : '') + workspace.name);
+
+/**
+ * Every item, in order (each parent before its items), as chrome.contextMenus.create takes them, without what changes as you
+ * go (menuStates). `workspaces`: { list } (utils/workspaces.js); `texts`: the titles (background.js: menuTexts); `tabStrip`:
+ * the browser has a menu on the tabs of its tab strip (Firefox), where the page's items show too, for that tab (but
+ * copying, which only the page itself can do); `pages`: false leaves out the items of pages, links and tabs (Settings ->
+ * Behaviour: browserMenus), and keeps the toolbar button's.
+ */
+export function menuItems({ list }, texts, { tabStrip = false, pages = true } = {}) {
+  const page = { contexts: ['page', 'frame', ...(tabStrip ? ['tab'] : [])], documentUrlPatterns: MENU_PAGES };
+  const inPage = { contexts: ['page', 'frame'], documentUrlPatterns: MENU_PAGES };
+  const link = { contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES };
+  const button = { contexts: ['action'] };
+  const items = [];
+  const add = (id, title, where, more = {}) => items.push({ id, ...(title === null ? {} : { title: plain(title) }), ...where, ...more });
+  const separator = (id, where, more = {}) => add(id, null, where, { type: 'separator', ...more });
+  const each = (prefix, parentId, where, type = 'normal') => { for (const workspace of list) items.push({ id: prefix + ':' + workspace.id, title: nameOf(workspace), parentId, type, ...where }); };
+  if (pages) {
+    // On a page: its workspaces (only "New workspace with this page" while there is none)...
+    add('add', texts.add, page);
+    each('add', 'add', page, 'checkbox');
+    if (list.length) separator('add-separator', page, { parentId: 'add' });
+    add('add-new', texts.addNew, page, { parentId: 'add' });
+    if (list.length) {
+      add('switch', texts.switchTo, page);
+      add('switch:all', texts.allTabs, page, { parentId: 'switch', type: 'radio' });
+      each('switch', 'switch', page, 'radio');
+    }
+    // ...what is done to it...
+    separator('page-separator', page);
+    add('star', texts.star, page, { type: 'checkbox' });
+    add('snooze', texts.snooze, page);
+    for (const when of MENU_SNOOZES) add('snooze:' + when, texts.snoozes[when], page, { parentId: 'snooze' });
+    add('archive', texts.archive, page);
+    // ...and what it is.
+    separator('copy-separator', page);
+    add('copy', texts.copy, inPage);
+    add('site', texts.site, page);
+    // On a link (while there is a workspace).
+    if (list.length) {
+      add('link-add', texts.addLink, link);
+      each('link-add', 'link-add', link);
+      add('link-open', texts.openLink, link);
+      each('link-open', 'link-open', link);
+    }
+  }
+  // On the toolbar button (at most ACTION_MENU_TOP_LEVEL_LIMIT, 6, at the top).
+  if (list.length) {
+    add('workspaces', texts.workspaces, button);
+    add('workspaces:all', texts.allTabs, button, { parentId: 'workspaces', type: 'radio' });
+    each('workspaces', 'workspaces', button, 'radio');
+  }
+  add('save-window', texts.saveWindow, button);
+  add('duplicates', texts.duplicates, button);
+  add('settings', texts.settings, button);
+  add('whats-new', texts.whatsNew, button);
+  return items;
+}
+
+/** The member of `workspace` the open `tab` is: the one it is bound to (KEY.WORKSPACE_TABS: `bindings`), else the one at its address; or null. */
+export function pageMember(workspace, tab, bindings = {}) {
+  const bound = bindings[tab.id] && bindings[tab.id][workspace.id];
+  return memberById(workspace, bound) || memberOf(workspace, tab.url || tab.pendingUrl);
+}
+
+/**
+ * What changes as you go, by item id ({ checked } or { visible }): which workspace is in use; for the page shown (`tab`; null:
+ * none known, those are left as they are) whether it is starred (`starred`) and which workspaces it is one of the tabs of;
+ * whether it is too late to snooze until this evening (tomorrow evening instead, as in the switcher).
+ */
+export function menuStates({ list, current }, tab, { starred = false, bindings = {}, now = new Date() } = {}) {
+  const late = snoozeTimes(now).lateForEvening;
+  const states = { 'snooze:evening': { visible: !late }, 'snooze:tomorrow-evening': { visible: late } };
+  if (list.length) {
+    for (const prefix of ['switch', 'workspaces']) {
+      states[prefix + ':all'] = { checked: !current };
+      for (const workspace of list) states[prefix + ':' + workspace.id] = { checked: workspace.id === current };
+    }
+  }
+  if (tab) {
+    states.star = { checked: !!starred };
+    for (const workspace of list) states['add:' + workspace.id] = { checked: !!pageMember(workspace, tab, bindings) };
+  }
+  return states;
+}
+
+/** What an item's id names: { item, detail } ('switch:abc' -> { item: 'switch', detail: 'abc' }; 'star' -> { item: 'star', detail: '' }). */
+export function menuChoice(id) {
+  const text = String(id), at = text.indexOf(':');
+  return at < 0 ? { item: text, detail: '' } : { item: text.slice(0, at), detail: text.slice(at + 1) };
+}
+
+/** When the snooze item `when` (MENU_SNOOZES) snoozes until, from `now`, or null. This evening, once it is too late for it, is tomorrow evening (a menu made before 17:00). */
+export function menuSnoozeAt(when, now = new Date()) {
+  const times = snoozeTimes(now);
+  if (when === 'evening') return times.lateForEvening ? times.tomorrowEvening : times.evening;
+  return { hour: times.hour, tomorrow: times.tomorrow, 'tomorrow-evening': times.tomorrowEvening, week: times.week }[when] ?? null;
+}
+
+// A short fingerprint of a long text (53 bits: cyrb53), with its length: what the items made are, kept small.
+function fingerprint(text) {
+  let first = 0xdeadbeef, second = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    first = Math.imul(first ^ code, 2654435761);
+    second = Math.imul(second ^ code, 1597334677);
+  }
+  first = Math.imul(first ^ (first >>> 16), 2246822507) ^ Math.imul(second ^ (second >>> 13), 3266489909);
+  second = Math.imul(second ^ (second >>> 16), 2246822507) ^ Math.imul(first ^ (first >>> 13), 3266489909);
+  return (4294967296 * (2097151 & second) + (first >>> 0)).toString(36) + '.' + text.length;
+}
+
+// What the menus hold: { signature: the items as made (their fingerprint), states: { id: its state as given, in JSON } };
+// null: unknown (all made again next); undefined: not read yet. Kept in storage.session too (KEY.MENUS): the browser keeps
+// the menus while this worker sleeps, so the one it starts again makes them only when they changed. Nothing is kept there
+// once the browser has started again, or the extension was installed or updated: they are all made again then.
+let made;
+const keep = () => chrome.storage.session.set({ [KEY.MENUS]: made }).catch(() => {});
+async function known() {
+  if (made !== undefined) return made;
+  const kept = (await chrome.storage.session.get(KEY.MENUS).catch(() => ({})))[KEY.MENUS];
+  if (made === undefined) made = kept && typeof kept.signature === 'string' && kept.states && typeof kept.states === 'object' ? kept : null; // (not forgotten meanwhile)
+  return made;
+}
+/** Are the menus known to be there, as made last (by this worker or one before it in this browser session)? */
+export async function menusKnown() { return !!(await known()); }
+/**
+ * Make the menus `items` (menuItems), each with its state from `states` (menuStates): all of them again (removeAll, then
+ * create) when they aren't the ones made last (another language, a workspace added or renamed, the browser has just
+ * started), else only the states that changed. `api`: chrome.contextMenus (Firefox: chrome.menus). Resolves to whether
+ * anything changed. One run at a time (background.js waits for each).
+ */
+export async function applyMenus(api, items, states) {
+  const signature = fingerprint(JSON.stringify(items));
+  const current = await known();
+  if (!current || current.signature !== signature) {
+    made = null;
+    await chrome.storage.session.remove(KEY.MENUS).catch(() => {}); // (until all are made: a worker stopped halfway makes them again)
+    await api.removeAll();
+    const given = {};
+    for (const item of items) {
+      const state = states[item.id] || {};
+      given[item.id] = JSON.stringify(state);
+      try { api.create({ ...item, ...state }, () => void chrome.runtime.lastError); } catch {} // (one the browser refuses: the others still go in)
+    }
+    made = { signature, states: given };
+    await keep();
+    return true;
+  }
+  const changes = Object.entries(states).filter(([id, state]) => Object.hasOwn(current.states, id) && current.states[id] !== JSON.stringify(state));
+  if (!changes.length) return false;
+  for (const [id, state] of changes) current.states[id] = JSON.stringify(state);
+  await Promise.all(changes.map(([id, state]) => Promise.resolve().then(() => api.update(id, state)).catch(() => {})));
+  await keep();
+  return true;
+}
+/** A click changes a checkmark by itself: every state is given again by the next applyMenus. */
+export async function forgetMenuStates() {
+  const current = await known();
+  if (!current) return;
+  for (const id of Object.keys(current.states)) current.states[id] = '';
+  await keep();
+}
+/** The browser may have dropped the menus (the extension was updated): the next applyMenus makes them all again. */
+export function forgetMenus() {
+  made = null;
+  chrome.storage.session.remove(KEY.MENUS).catch(() => {});
+}

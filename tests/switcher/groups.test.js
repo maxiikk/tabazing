@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitFor, tick, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, cardOf, tabByTitle, toastButton } from '../helpers/quiet-boot.js';
+import { menuLabels, menuItem, openSubmenu, chooseMenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 
 const session = chrome.storage.session;
@@ -384,15 +385,48 @@ describe('Settings -> Show tab groups as tiles', () => {
 
 describe('a tile\'s menu', () => {
   const openMenu = (switcher) => { switcher.select(switcher.state.entries.findIndex((entry) => entry.kind === 'group')); key('F10', { shiftKey: true }); };
-  const item = (label) => allByTestId('menu-item').find((button) => button.textContent === label);
+  const item = menuItem;
 
-  it('open, name and colour, copy, bookmark, move to a new window, collapse, sleep, mute, snooze, archive, ungroup, close', async () => {
+  it('first open, name and colour; then add to a workspace, move, copy; snooze, archive, sleep; More; ungroup, close', async () => {
     const switcher = await boot({ tabs: TABS(), ...withGroup() });
     openMenu(switcher);
-    expect(allByTestId('menu-item').map((button) => button.textContent)).toEqual([
-      translate('groupOpen'), translate('groupEdit'), translate('actionCopy'), translate('markMenu'), translate('groupToWindow'), translate('groupCollapse'), translate('actionSleep'), translate('actionMute'),
-      translate('actionSnooze'), translate('actionArchive'), translate('groupUngroup'), translate('groupClose'),
+    expect(menuLabels()).toEqual([
+      translate('groupOpen'), translate('groupEdit'),
+      translate('workspaceAddTo'), translate('tabMoveTo'), translate('menuCopy'),
+      translate('actionSnooze'), translate('actionArchive'), translate('actionSleep'),
+      translate('actionMore'),
+      translate('groupUngroup'), translate('groupClose'),
     ]);
+    expect(['groupOpen', 'workspaceAddTo', 'groupClose'].map((label) => item(translate(label)).getAttribute('aria-keyshortcuts'))).toEqual(['Enter', 'Alt+A', 'Delete']);
+    await openSubmenu(translate('actionMore'));
+    expect(menuLabels()).toEqual([translate('groupCollapse'), translate('actionMute'), translate('markMenu'), translate('menuSelect')]);
+    key('Escape');
+    await openSubmenu(translate('tabMoveTo'));
+    expect(menuLabels()).toEqual([translate('paletteNewWindow'), translate('moveStart'), translate('moveEnd')]);
+    key('Escape');
+    await openSubmenu(translate('menuCopy'));
+    expect(menuLabels()).toEqual([translate('actionCopy'), translate('actionCopyMarkdown')]);
+  });
+
+  it('Move to ▸ offers only the edge it is not at; End of the window moves the whole group there, with Undo', async () => {
+    const switcher = await boot({ tabs: [...work(), { title: 'B', url: 'https://b.example/' }], ...withGroup() });
+    openMenu(switcher);
+    await openSubmenu(translate('tabMoveTo'));
+    expect(menuLabels()).toEqual([translate('paletteNewWindow'), translate('moveEnd')]);
+    menuItem(translate('moveEnd')).click();
+    await waitFor(() => chrome.tabGroups.move.mock.calls.length);
+    expect(chrome.tabGroups.move).toHaveBeenCalledWith(GROUP, { index: -1 });
+    await waitFor(() => toastButton());
+  });
+
+  it('Select (in More) ticks all its tabs', async () => {
+    const switcher = await boot({ tabs: TABS(), ...withGroup() });
+    openMenu(switcher);
+    await chooseMenu(translate('actionMore'), translate('menuSelect'));
+    expect([...switcher.state.picked].sort()).toEqual(work().map((x) => tabByTitle(switcher, x.title).id).sort());
+    openMenu(switcher);
+    await openSubmenu(translate('actionMore'));
+    expect(menuLabels()).toContain(translate('menuUnselect'));
   });
 
   it('Ungroup: the tabs stay open, as cards of their own', async () => {
@@ -430,7 +464,6 @@ describe('a tile looks like a tab group (styles/switcher.css)', () => {
 });
 
 describe('group views with filters, scopes, undo and captures', () => {
-  const menuItem = (label) => allByTestId('menu-item').find((item) => item.textContent === label);
   const asleepFilterOnW2 = (switcher) => { switcher.state.toSleep.add(tabByTitle(switcher, 'W2').id); switcher.setFilter('asleep'); };
   const openTileMenu = (switcher) => { switcher.select(switcher.state.entries.findIndex((entry) => entry.kind === 'group')); key('F10', { shiftKey: true }); };
 
@@ -442,10 +475,10 @@ describe('group views with filters, scopes, undo and captures', () => {
     expect(chrome._data.tabs.filter((x) => x.groupId === GROUP)).toEqual([]);
   });
 
-  it('under such a filter, Move group to new window, then Undo: every tab back in this window', async () => {
+  it('under such a filter, Move to ▸ New window, then Undo: every tab back in this window', async () => {
     const switcher = await boot({ tabs: TABS(), ...withGroup() });
     asleepFilterOnW2(switcher); openTileMenu(switcher);
-    menuItem(translate('groupToWindow')).click();
+    await chooseMenu(translate('tabMoveTo'), translate('paletteNewWindow'));
     await waitFor(() => toastButton());
     toastButton().click();
     await waitFor(() => chrome._data.tabs.find((x) => x.title === 'W2').windowId === 1);

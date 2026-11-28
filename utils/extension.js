@@ -13,15 +13,18 @@ export function isOwnUrl(url, path = '') {
 // Drops the #fragment and any trailing slash, so https://a.com, https://a.com/
 // and https://a.com/#top share one preview. Returns '' for anything unusable.
 // Remembered: the switcher asks for the same few hundred addresses many times per redraw, and each
-// answer means parsing the URL. Bounded, and very long addresses (data: URLs) aren't kept.
+// answer means parsing the URL; every read of the workspaces asks for each of their tabs (40 x 300).
+// Bounded (the oldest go first), and very long addresses (data: URLs) aren't kept.
+export const NORMALIZED_URLS = 20000;
 const normalized = new Map();
 export function normalizeUrl(url) {
   if (typeof url !== 'string' || !url) return '';
   let normalizedUrl = normalized.get(url);
   if (normalizedUrl === undefined) {
     normalizedUrl = parseNormal(url);
+    if (normalizedUrl === url) normalizedUrl = url; // (kept once, not twice: most addresses are their own key)
     if (url.length <= 2048) {
-      if (normalized.size >= 5000) normalized.clear();
+      if (normalized.size >= NORMALIZED_URLS) normalized.delete(normalized.keys().next().value);
       normalized.set(url, normalizedUrl);
     }
   }

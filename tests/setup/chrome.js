@@ -67,7 +67,7 @@ function area(name) {
 }
 
 // ---- tabs, windows, bookmarks, history, sessions: plain arrays tests can seed
-const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), lang: 'en' };
+const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), lang: 'en' };
 
 function freshBookmarks() {
   return {
@@ -157,6 +157,7 @@ const chrome = {
     reload: vi.fn(),
     onMessage: event(), onInstalled: event(), onStartup: event(), onConnect: event(),
   },
+  extension: { isAllowedFileSchemeAccess: vi.fn(async () => false) }, // ("Allow access to file URLs": off, as Chrome installs it)
   storage: { local: area('local'), session: area('session'), sync: area('sync'), onChanged },
   tabs: {
     TAB_ID_NONE: -1,
@@ -198,13 +199,16 @@ const chrome = {
     }),
     move: vi.fn(async (ids, options) => {
       const out = [];
+      let index = options.index;
       for (const id of [].concat(ids)) {
-        // Like Chrome: the tab ends up AT `index` among the window's other tabs (-1 = the end).
+        // Like Chrome: the tab ends up AT `index` among the window's other tabs (-1 = the end); several go one after
+        // another from there.
         const tab = needTab(id);
         const from = tab.windowId;
         tab.windowId = options.windowId ?? tab.windowId;
         if (tab.windowId !== from) { tab.groupId = -1; data.groups = data.groups.filter((group) => data.tabs.some((x) => x.groupId === group.id)); }
-        place(tab, options.index === -1 ? Infinity : options.index);
+        place(tab, index === -1 ? Infinity : index);
+        if (index !== -1) index++;
         reindex(from);
         out.push(tabOut(tab));
       }
@@ -375,6 +379,28 @@ const chrome = {
     onAdded: event(), onRemoved: event(),
   },
   scripting: { executeScript: vi.fn(async () => [{ result: undefined }]), insertCSS: vi.fn(async () => {}) },
+  // The right-click menus: each item as made (its create properties, then what update changed), by id in the order made
+  // (chrome._data.menus). Like Chrome: an id made twice, or an item under a parent there isn't, is refused (runtime.lastError
+  // in its callback).
+  contextMenus: {
+    ACTION_MENU_TOP_LEVEL_LIMIT: 6,
+    create: vi.fn((properties, callback) => {
+      const refused = data.menus.has(properties.id) ? `Cannot create item with duplicate id ${properties.id}`
+        : properties.parentId !== undefined && !data.menus.has(properties.parentId) ? `Cannot find menu item with id ${properties.parentId}` : '';
+      if (!refused) data.menus.set(properties.id, clone(properties));
+      chrome.runtime.lastError = refused ? { message: refused } : undefined;
+      if (callback) callback();
+      chrome.runtime.lastError = undefined;
+      return properties.id;
+    }),
+    update: vi.fn(async (id, properties) => {
+      if (!data.menus.has(id)) throw new Error(`Cannot find menu item with id ${id}`);
+      Object.assign(data.menus.get(id), clone(properties));
+    }),
+    remove: vi.fn(async (id) => { data.menus.delete(id); }),
+    removeAll: vi.fn(async () => { data.menus.clear(); }),
+    onClicked: event(),
+  },
   action: {
     setBadgeText: vi.fn(async () => {}), setBadgeBackgroundColor: vi.fn(async () => {}), setBadgeTextColor: vi.fn(async () => {}),
     setTitle: vi.fn(async () => {}), onClicked: event(),
@@ -401,6 +427,7 @@ chrome._reset = () => {
   Object.assign(data, { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: freshBookmarks(), nextMark: 100, history: [], closed: [], lang: 'en' });
   data.alarms.clear();
   data.zoom.clear();
+  data.menus.clear();
   chrome.runtime.lastError = undefined;
   // mockReset also undoes a test's mockImplementation (vitest 3+: back to the original implementation)
   const walk = (object) => { for (const value of Object.values(object)) { if (typeof value === 'function' && value.mock) value.mockReset(); else if (value && typeof value === 'object' && !(value instanceof Map) && value !== data) walk(value); } };

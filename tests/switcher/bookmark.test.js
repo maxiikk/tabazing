@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { waitFor, tick, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, entryByTitle, toastText, toastButton } from '../helpers/quiet-boot.js';
+import { menuItem, chooseMenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 
 const threeTabs = [{ title: 'A', url: 'https://a.example/' }, { title: 'B', url: 'https://b.example/' }, { title: 'C', url: 'https://c.example/' }];
@@ -18,7 +19,7 @@ const seed = () => {
 async function openFor(switcher, title) {
   switcher.select(switcher.state.entries.indexOf(entryByTitle(switcher, title)));
   key('F10', { shiftKey: true });
-  allByTestId('menu-item').find((button) => button.textContent === translate('markMenu')).click();
+  await chooseMenu(translate('actionMore'), translate('markMenu')); // (a tab's: in More)
   await waitFor(() => byTestId('bookmark-form'));
 }
 const type = (box, text) => { box.value = text; box.dispatchEvent(new Event('input')); };
@@ -124,7 +125,7 @@ describe('the Bookmark dialog', () => {
     switcher.pick(entryByTitle(switcher, 'A'));
     switcher.pick(entryByTitle(switcher, 'C'));
     byTestId('actions-more').click();
-    allByTestId('menu-item').find((button) => button.textContent === translate('markMenu')).click();
+    menuItem(translate('markMenu')).click();
     await waitFor(() => byTestId('bookmark-form'));
     expect(byTestId('dialog-title').textContent).toBe(translate('markTitleCount', { count: 2 }));
     expect(byTestId('bookmark-name')).toBe(null);
@@ -138,7 +139,7 @@ describe('the Bookmark dialog', () => {
     const switcher = await boot({ tabs: threeTabs, beforeImport: () => { chrome._data.closed = [{ lastModified: Math.floor(Date.now() / 1000) - 60, tab: { sessionId: 'c1', url: 'https://gone.example/', title: 'Gone' } }]; } });
     switcher.select(switcher.state.entries.findIndex((entry) => entry.kind === 'closed'));
     key('F10', { shiftKey: true });
-    allByTestId('menu-item').find((button) => button.textContent === translate('markMenu')).click();
+    menuItem(translate('markMenu')).click();
     await waitFor(() => byTestId('bookmark-form'));
     expect(byTestId('bookmark-name').value).toBe('Gone');
   });

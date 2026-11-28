@@ -1,6 +1,6 @@
 // background.js: start-up work, setup/install/startup, tab and window events (MRU), badge, snoozed tabs.
 import { describe, it, expect, vi } from 'vitest';
-import { MESSAGE, KEY, LIMITS, SNOOZE_ALARM } from '../utils/constants.js';
+import { MESSAGE, KEY, LIMITS, SNOOZE_ALARM, VERSION } from '../utils/constants.js';
 import { environment, flush, freshWorker, seed, launch, patternQuery } from './helpers/background.js';
 
 freshWorker();
@@ -23,9 +23,9 @@ describe('worker start', () => {
     seed();
     await reimport();
     expect(sessionData().get(KEY.BOOT_AT)).toBe(Date.now());
-    expect(chrome.action.setBadgeBackgroundColor).toHaveBeenCalledWith({ color: '#1B2A4A' });
-    expect(chrome.action.setBadgeTextColor).toHaveBeenCalledWith({ color: '#D2FF3C' });
     await vi.advanceTimersByTimeAsync(300);
+    expect(chrome.action.setBadgeBackgroundColor).toHaveBeenCalledWith({ color: '#1B2A4A' }); // (no workspace in use: its own)
+    expect(chrome.action.setBadgeTextColor).toHaveBeenCalledWith({ color: '#D2FF3C' });
     expect(chrome.action.setBadgeText).toHaveBeenCalledWith({ text: '1' });
   });
 
@@ -170,7 +170,7 @@ describe('onInstalled', () => {
     chrome._addTab({ windowId: chromeWindow.id, url: 'chrome://settings/' });
     await chrome.runtime.onInstalled._emit({ reason: 'install' })[0];
     await flush();
-    expect(localData().get(KEY.ONBOARD)).toEqual({ at: Date.now(), flyout: false, tour: false });
+    expect(localData().get(KEY.ONBOARD)).toEqual({ at: Date.now(), flyout: false, tour: false, seen: VERSION }); // (nothing is new to a fresh install)
     expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: tab.id }, func: background().injectFlyout }));
     expect(hotkeyInjections()).toEqual([{ tabId: tab.id, allFrames: true }, { tabId: fileTab.id, allFrames: true }]);
     expect(localData().get(KEY.PREVIEW_CLEANUP)).toBe(Date.now()); // setup({ fresh: true })
@@ -195,6 +195,31 @@ describe('onInstalled', () => {
     expect(hotkeyInjections()).toEqual([{ tabId: tab.id, allFrames: true }]);
   });
 
+  it('update: "What’s new" counts from the version updated from (people updating see the new versions’ notes once)', async () => {
+    localData().set(KEY.ONBOARD, { at: 5, flyout: true, tour: true });
+    await chrome.runtime.onInstalled._emit({ reason: 'update', previousVersion: '6.24.1' })[0];
+    await flush();
+    expect(localData().get(KEY.ONBOARD)).toEqual({ at: 5, flyout: true, tour: true, seen: '6.24.1' });
+  });
+
+  it('update: a version whose notes were seen already stays; one updated from that isn’t a version is no news', async () => {
+    localData().set(KEY.ONBOARD, { at: 5, flyout: true, tour: true, seen: '6.20.0' });
+    await chrome.runtime.onInstalled._emit({ reason: 'update', previousVersion: '6.24.1' })[0];
+    await flush();
+    expect(localData().get(KEY.ONBOARD).seen).toBe('6.20.0'); // (6.21 and later not seen yet: they all show)
+    localData().set(KEY.ONBOARD, { at: 5, flyout: true, tour: true });
+    for (const previousVersion of [undefined, '', 'beta', 6]) await chrome.runtime.onInstalled._emit({ reason: 'update', previousVersion })[0];
+    await flush();
+    expect(localData().get(KEY.ONBOARD)).toEqual({ at: 5, flyout: true, tour: true });
+  });
+
+  it('other reasons (the browser updated) leave it alone', async () => {
+    localData().set(KEY.ONBOARD, { at: 5, flyout: true, tour: true });
+    await chrome.runtime.onInstalled._emit({ reason: 'chrome_update', previousVersion: '6.24.1' })[0];
+    await flush();
+    expect(localData().get(KEY.ONBOARD)).toEqual({ at: 5, flyout: true, tour: true });
+  });
+
   it('a tab that refuses the script does not stop the others', async () => {
     patternQuery();
     const { tab, w: chromeWindow } = seed('https://a.com/');
@@ -209,7 +234,7 @@ describe('onStartup', () => {
   it('marks a new session and sets up', async () => {
     const { tab } = seed();
     sessionData().set(KEY.BOOT_AT, 1);
-    await chrome.runtime.onStartup._emit()[0];
+    await Promise.all(chrome.runtime.onStartup._emit()); // (every listener: the named windows have one too)
     expect(sessionData().get(KEY.BOOT_AT)).toBe(Date.now());
     expect(mru()).toEqual([tab.id]);
     await vi.advanceTimersByTimeAsync(LIMITS.STARTUP_OPEN_MILLISECONDS);
@@ -219,7 +244,7 @@ describe('onStartup', () => {
   it('opens Windowful tabs once the tabs are back, when the setting is on', async () => {
     const { tab } = seed();
     localData().set(KEY.PREFERENCES, { startup: true });
-    await chrome.runtime.onStartup._emit()[0];
+    await Promise.all(chrome.runtime.onStartup._emit()); // (every listener: the named windows have one too)
     await vi.advanceTimersByTimeAsync(LIMITS.STARTUP_OPEN_MILLISECONDS - 1);
     expect(launch()).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);

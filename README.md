@@ -1,10 +1,10 @@
 # Windowful tabs
 
-**Alt+Tab for your browser tabs, in Chrome and Firefox.** Windowful tabs shows every open tab as a card with a live preview of the page, so you can see where you are going before you get there. Hold Alt and tap Q to flick between tabs, or open it and type to find any tab, a tab you closed earlier, a bookmark or a page from your history. It also stars, notes, snoozes, archives, sleeps, mutes and tidies tabs, one at a time or many at once.
+**Alt+Tab for your browser tabs, in Chrome and Firefox.** Windowful tabs shows every open tab as a card with a live preview of the page, so you can see where you are going before you get there. Hold Alt and tap Q to flick between tabs, or open it and type to find any tab, a tab you closed earlier, a bookmark or a page from your history. Workspaces keep each project's tabs together, also after you close them. It also stars, notes, renames, snoozes, archives, sleeps, mutes, moves, sorts and tidies tabs, one at a time or many at once, and the browser's own right-click menus have its most used actions too.
 
 Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.24.1** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.25.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -13,7 +13,7 @@ Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: you
 ## Contents
 
 1. [Installation](#installation)
-2. [Opening Windowful tabs](#opening-tabazing)
+2. [Opening Windowful tabs](#opening-windowful-tabs)
 3. [Feature guide](#feature-guide)
 4. [Privacy and permissions](#privacy-and-permissions)
 5. [Development](#development)
@@ -28,7 +28,7 @@ Windowful tabs runs in **Chrome 123 or later** and **Firefox 140 or later** ([Fi
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose this folder (the one that contains `manifest.json`).
-4. Pin the Windowful tabs icon to the toolbar if you like. The icon shows how many tabs you have open.
+4. Pin the Windowful tabs icon to the toolbar if you like. The icon shows how many tabs you have open, in the colour of the [workspace](#workspaces) in use (its usual colours on all tabs), and its tooltip names that workspace ("Windowful tabs · 🛒 Shop (Alt+Q)").
 
 Right after installing, a small card on the page you are on says "Windowful tabs is ready – Press Alt+Q and keep holding Alt to see your tabs; let go to switch".
 
@@ -47,6 +47,7 @@ Everything works as in Chrome, over the page and in its own window, with these d
 - **The command palette** offers only what Firefox lets an extension open: its keyboard shortcuts dialog. Firefox refuses extensions every `about:` page (settings, add-ons, downloads, passwords, clearing data), so those actions aren't offered; **History** and **Bookmarks** open Windowful tabs' own History and Bookmarks views, and the History view has no **Clear browsing data** button.
 - **Site icons:** Firefox gives extensions no icon service, so Windowful tabs keeps each site's icon itself, from your tabs (the 1000 most recently seen sites, as small pictures, with your other data). A page from a site you haven't had open since shows a plain globe.
 - **Previews** are taken by Firefox as in Chrome: the tab on screen only.
+- **Right-click menus:** Firefox also has Windowful tabs' page items on a tab of its tab strip ([Right-click menus](#right-click-menus)).
 - In Firefox the texts say "Firefox", "private window" and "Firefox Add-ons" where Chrome's say "Chrome", "Incognito window" and "Chrome Web Store".
 
 ---
@@ -59,7 +60,8 @@ Everything works as in Chrome, over the page and in its own window, with these d
 | **Alt+W** | Option+W | The same, but selects the **next card in the list** (wrapping around from the last card to the first). Sorted by recently used, the first Alt+W goes to the tab you used just before, like Alt+Tab, even when that is a pinned tab shown first; every step after that follows the cards as shown, pinned tabs included. |
 | **Alt+E** | Option+E | Opens Windowful tabs with the current tab selected and **keeps it open**, so you can search, use the arrow keys or the mouse. |
 | **Alt+R** | ⌥R | Opens Windowful tabs straight into the [command palette](#command-palette): commands, sums, conversions and search in one box. |
-| Toolbar icon | Toolbar icon | Opens Windowful tabs and keeps it open. The first three times, a note reminds you that Alt+Q does this from anywhere. |
+| Toolbar icon | Toolbar icon | Opens Windowful tabs and keeps it open. The first three times, a note reminds you that Alt+Q does this from anywhere. **Right-click** it for its own menu: workspaces, saving the window as a workspace, closing duplicate tabs, Settings and What's new ([Right-click menus](#right-click-menus)). |
+| **Alt+Shift+J** | ⌥⇧J | On a web page: opens Windowful tabs with a [jump letter](#jump-letters) on every card. |
 
 While you hold Alt after Alt+Q or Alt+W:
 
@@ -73,11 +75,11 @@ While you hold Alt after Alt+Q or Alt+W:
 
 **Closing it.** Press **Esc** or switch to another window. Windowful tabs also closes after you pick a tab. Clicking empty space (the backdrop, the header, between cards) does not close it, so a missed click never loses your place.
 
-**The menu.** The **☰** button at the top left opens a drawer from the left with **History**, **Bookmarks**, **Archive** and **Settings** (each with its icon and name; History and Bookmarks show their shortcuts). A press on one closes the drawer and opens that dialog; **Esc**, its **×** or a press beside it closes it. **↑ / ↓** move between its buttons. The header itself keeps only ☰, **New tab**, the search box (and the media player), ⓘ and GitHub.
+**The menu.** The **☰** button at the top left opens a drawer from the left with **History**, **Bookmarks**, **Archive**, **Backup & Restore**, **Settings** and **What's new** (each with its icon and name; History and Bookmarks show their shortcuts). A press on one closes the drawer and opens that dialog; **Esc**, its **×** or a press beside it closes it. **↑ / ↓** move between its buttons. The header itself keeps only ☰, **New tab**, the search box (and the media player), ⓘ and GitHub.
 
 **The source.** The GitHub button at the top right, after ⓘ, opens Windowful tabs' repository in a new tab.
 
-**All the shortcuts.** The **ⓘ** button at the top right opens a card that lists every keyboard and mouse shortcut, grouped into opening and switching, moving around, acting on cards, search, the command palette, and what Esc does. It takes the keyboard focus; **Tab** stays inside it, and **Esc**, its **×**, a click outside or ⓘ again closes it. Settings → **Shortcuts** lists the same keys, next to the Chrome shortcuts that open Windowful tabs.
+**All the shortcuts.** The **ⓘ** button at the top right opens a card that lists every keyboard and mouse shortcut, grouped into opening and switching, moving around, acting on cards, search, the command palette, the History and Bookmarks views, workspaces, the shortcuts on web pages, and what Esc does. It takes the keyboard focus; **Tab** stays inside it, and **Esc**, its **×**, a click outside or ⓘ again closes it. Settings → **Shortcuts** lists the same keys, next to the Chrome shortcuts that open Windowful tabs.
 
 **A narrow window.** The header wraps cleanly down to about 800 px wide: below 1100 px the media player moves to its own row under the search box, and below 900 px New tab shows only its icon. The cards always start right below the header.
 
@@ -85,7 +87,9 @@ While you hold Alt after Alt+Q or Alt+W:
 
 **"Looking for a tab?"** If you often click through tabs one by one (Ctrl+Tab, Ctrl+PgDn), a small note may suggest Alt+Q instead. It appears at most once a day and three times in total. It stops once you are using Windowful tabs, and **Don't show again** turns it off for good.
 
-**First-run tour.** The first time you open Windowful tabs, a short tour walks through switching (hold Alt and press Q; let go to switch), moving around, search, the command palette, workspaces and the other tools for many work tabs (search inside pages, its filter, related tabs), the buttons on each card (notes among them), snooze and archive, selecting many tabs (every card shows its tick box for that step), sorting, the window list and the media player (when they are on screen) and settings. Use **Next**, **Back** or **Skip**, or the ← → arrow keys. Esc closes it. **Settings → Replay the tour** shows it again.
+**First-run tour.** The first time you open Windowful tabs, a short tour walks through switching (hold Alt and press Q; let go to switch), moving around (the jump letters, Alt+J, and renaming a tab, F2, among the keys), search, the command palette, tab groups (when you have one), workspaces and the other tools for many work tabs (Alt+A, Alt+Shift+digits, Alt+Shift+` and Alt+Shift+] / [, search inside pages, its filter, related tabs, and the browser's own right-click menu while Settings shows it), the buttons on each card as Settings → Cards → **Buttons on cards** has them (notes among them), snooze and archive, the History and Bookmarks views, selecting many tabs (every card shows its tick box for that step), sorting, the window list and the media player (when they are on screen) and settings. Use **Next**, **Back** or **Skip**, or the ← → arrow keys. Esc closes it. **Settings → Replay the tour** shows it again.
+
+**What's new.** After an update, the next time you open Windowful tabs (once Alt is let go: never in the middle of a quick Alt+Q) a dialog shows what changed in the versions since you last looked, newest first: each version with its date and its changes under New, Changed, Fixed and so on, up to six versions at a time. **Got it** or Esc closes it; **All changes** opens every version's changes ([CHANGELOG.md](CHANGELOG.md)) on GitHub. It shows once per update, never on a fresh install (the tour comes first), and never over something you opened right away (the menu, a view, a card's menu, the big preview, a rename): then it waits for a later open. Until you have read them (you only ever flick Alt+Q, say), a small dot on ☰ and on its **What's new** says new notes are waiting. **What's new** in the menu (☰), in the toolbar button's right-click menu, or in the command palette (which also says the version you have) shows the latest versions' notes again. The headings, dates and buttons are in your language; the notes themselves are in English.
 
 ---
 
@@ -93,30 +97,37 @@ While you hold Alt after Alt+Q or Alt+W:
 
 ### Cards and previews
 
-Each open tab is a card that shows the page title, its favicon and a screenshot of the page.
+Each open tab is a card that shows the page title (or the [name you gave the tab](#rename-a-tab)), its favicon and a screenshot of the page.
 
 - Chrome only lets extensions screenshot the tab that is currently on screen. Windowful tabs takes a picture every time you look at a tab, so previews fill in as you use your tabs. A tab you have not looked at since Chrome started shows its icon and "No preview yet".
 - Right after Windowful tabs opens, the previews of the cards that fit on the screen are read first; the others follow a moment later. Until a card's preview arrives it shows just its icon on a plain tile.
 - **Lite mode** (Settings → Cards → **Lite mode**): every card shows its page's icon instead of a screenshot, no screenshots are taken at all, and nothing animates. Lighter on slow computers and with hundreds of tabs.
+- **How the cards look** is yours to choose in Settings → Cards ([all the settings](#settings)): a **Card style** at the top, **Rich** (screenshots, every button on hover, the tags), **Simple** (the site's icon and only ×) or **Plain** (the title row alone: no picture, no buttons, no tags), then their size (Small, Default, **Large**, List), the picture (a screenshot, the site's **icon**, or **none**: plain rows) and its height, compact spacing, the text size, the site's name, the icons, the tags, a note's first line, when each tab was last used, a grouped tab's coloured edge, whether sleeping tabs are dimmed, the numbers, and the buttons (on hover, always, only ×, or none). They are for these cards: the History, Bookmarks and Archive views keep their own look. Whatever the buttons, everything a card can do is in [its menu](#the-cards-menu): right-click, **Shift+F10** or the menu key, or **touch and hold** the card on a touch screen.
 - With more than 48 open cards, the default card size uses slightly narrower cards, so more fit on the screen.
 - **Pinned tabs come first**, followed by the rest in the order you chose under [Sort](#sort-and-filters). Settings → **Pinned tabs first** turns this off.
-- The **first nine cards are numbered**. Press **Alt+number** (⌥+number on a Mac) to switch to that tab.
-- Titles get **two lines** on the default-size cards (Settings → **Title lines** → One line keeps them to one; small cards always use one).
-- Small tags sit on the top left of the preview (in the List size, compactly in the row):
-  - how long ago you last looked at the tab ("3 days ago", for tabs not viewed for a day or more; Settings → **Show "days ago" tags** turns them off)
-  - which window it is in (when you view tabs from several windows)
+- The **first nine cards are numbered**. Press **Alt+number** (⌥+number on a Mac) to switch to that tab (Settings → Cards → **Show the numbers 1–9 on the first cards** off hides the numbers; the keys still work). For any card, **Alt+J** puts a [jump letter](#jump-letters) on each.
+- Titles get **two lines** on the default-size and large cards (Settings → Cards → **Title lines** → One line keeps them to one; small cards always use one).
+- Small tags sit on the top left of the preview (in a row, compactly after the title; Settings → Cards → **Show tags on cards** off shows none at all):
+  - **Updated**, for a tab that changed while you weren't looking ([Updated in the background](#updated-in-the-background)), and **New**, for one that opened behind and you haven't visited yet ([Not visited yet](#new-tabs-not-visited-yet))
+  - its [workspace](#workspaces) (its colour, icon and name, outside that workspace's view), or **Until closed** for a tab that only joined the workspace shown
+  - its tab group's name (when groups aren't tiles, or sorted By site)
+  - what an Azure DevOps, GitHub, GitLab, Jira or Wrike page is (**PR 42**, **#4567**: [below](#azure-devops-github-gitlab-jira-and-wrike))
+  - how long ago you last looked at the tab ("3 days ago", for tabs not viewed for a day or more; Settings → **Show "days ago" tags** turns them off), or "5m ago" on every card with **Show when each tab was last used**
+  - which window it is in (when you view tabs from several windows): its number, or the [name you gave it](#named-windows)
   - **Back from snooze**, for a tab a snooze has just reopened, until you look at it
   - a pin for pinned tabs
-- The site name shows next to the title on wide cards that have no tags.
+- The site name shows next to the title on wide cards that have no tags (Settings: always, or never).
+- A tab's note shows its first line at the foot of its picture (Settings can turn that off).
 - A speaker in the header marks a tab playing sound (click it to mute or unmute).
-- The **☆ star** and **× close** buttons appear at the end of the header while the pointer is on the card (they are for the mouse: the keyboard has Shift+F10 and the keys); while hidden they take no room from the title. A starred page's star stays in view.
-- Asleep tabs (unloaded by Chrome to save memory) show a moon with "Asleep".
+- The **☆ star** and **× close** buttons appear at the end of the header while the pointer is on the card (they are for the mouse: the keyboard has Shift+F10 and the keys); while hidden they take no room from the title. A starred page's star stays in view. With **Buttons on cards** set to Only ×, the card keeps just its × (and its tick box); with None, no button at all.
+- Asleep tabs (unloaded by Chrome to save memory) show a moon with "Asleep", and are dimmed (Settings → Cards → **Dim sleeping tabs**).
 - Hover a card to see its full title and address. Hovering doesn't select it: the selected card (lifted, what Enter opens) stays where the keyboard put it, and a click switches to the tab.
 
 #### Capture preview / Capture all previews
 
 - **One tab:** a card with no preview has a **Capture preview** button (or press **Alt+P** / Option+P with the card selected). Windowful tabs shows that tab for a moment, takes its picture and comes back.
 - **Many tabs:** when some tabs have no preview, a small **camera button with the count** appears in the toolbar; its tooltip says "N without preview · Capture all" (or "Capture these" when the view is narrowed) and what it does. A small progress window opens, and each tab is shown briefly (up to 100 per run) before you are taken back where you were. Click **Stop** in that window to stop early. Asleep tabs are skipped so they are not woken up.
+- Neither is offered while the cards show no screenshots (Lite mode, or Settings → Cards → **Picture** set to the site's icon or none).
 - Some pages cannot be captured, such as Chrome's own pages and the Web Store. If Chrome's **Site access** for Windowful tabs is not set to "On all sites", previews cannot be taken; Windowful tabs says so and offers an **Allow on all sites** button.
 
 #### Big preview
@@ -131,24 +142,57 @@ On a Mac, "Alt" is the Option key (⌥).
 | Key | Windows / Linux | Mac | What it does |
 |---|---|---|---|
 | Move | ← → ↑ ↓ | ← → ↑ ↓ | Move the selection between cards. With the search list open, ↑ ↓ move through the results. |
+| First / last / a screen | Home, End, PgUp, PgDn | Home, End, PgUp, PgDn | The first card, the last one (not while typing in the search box), a screen up or down. |
 | Next / previous | Tab / Shift+Tab, while holding Alt | Tab / Shift+Tab, while holding ⌥ | Step to the next / previous card in the list (wrapping around), like Alt+Tab. Without Alt held, Tab moves the keyboard focus through Windowful tabs' buttons and fields, as on any page. |
-| Card actions | Shift+F10 or the Menu key | Shift+F10 | Open a menu of everything you can do with the selected card: select it, star, copy link, capture, reload, duplicate, put to sleep, mute, pin, snooze, archive, note, bookmark, close. (Right-clicking a card, or its **⋯** button, opens the same menu.) |
+| Card actions | Shift+F10 or the Menu key | Shift+F10 | Open the selected card's menu: what is used most first, the rest one step away in submenus (see [The card's menu](#the-cards-menu)). Each item shows its own shortcut. (Right-clicking a card, its **⋯** button, or touching and holding it opens the same menu.) On a window in the window list, or a workspace's button, its own menu. |
 | Jump | Alt+1 … Alt+9 | ⌥1 … ⌥9 | Switch to that numbered card. Works at any time, including while still holding Alt after Alt+Q. Plain digits do the same while you are not typing in the search box; there they type, so you can find titles that start with a number. |
+| Jump letters | Alt+J | ⌥J | A letter (or two) on every card: type them to go there ([Jump letters](#jump-letters)). Alt+J again or Esc puts them away. |
+| Rename | F2 | F2 | Give the selected tab a name of your own ([Rename a tab](#rename-a-tab)). |
 | Tick | Ctrl+Space | ⌘Space | Tick or untick the selected card (see [Selecting many tabs](#selecting-many-tabs-and-the-actions-bar)). |
 | Tick a range | Shift+← → ↑ ↓ | Shift+← → ↑ ↓ | Tick from the selected card to where the arrow goes, like in a file list; going back shrinks the range. Not while typing in the search box, where they select text. |
-| Open | Enter | Enter | Switch to the selected tab, or open the highlighted search result. |
+| Open | Enter | Enter | Switch to the selected tab, or open the highlighted search result. On a [workspace's](#workspaces) closed tab, open it again and go there. |
+| Open behind | Ctrl+Enter | ⌘Enter | On a workspace's closed tab (its card, or its search result): open it in the background; Windowful tabs stays. |
 | Address / Google | Shift+Enter | Shift+Enter | Open what you typed as an address, or search Google for it. |
 | Big preview | Space | Space | Show the selected card's preview in full size (when nothing is typed). |
-| Close tab | Del | ⌘⌫ | Close the selected tab (on a group's tile, all its tabs; Undo brings them back in the group). On a snoozed tab, cancels the snooze. On a "Starred, not open" card, removes the star. On a recently closed one, removes it from the list. |
+| Close tab | Del | ⌘⌫ | Close the selected tab (on a group's tile, all its tabs; Undo brings them back in the group). On a snoozed tab, cancels the snooze. On a "Starred, not open" card, removes the star. On a recently closed one, removes it from the list. On a workspace's closed tab, takes it out of the workspace (right after Del closed tabs, it waits for a second press). |
+| Move the tab | Alt+Shift+← / → | ⌥⇧← / ⌥⇧→ | Move the selected tab (or tab group) one place along its window's tab strip, the way the arrow points ([Moving tabs](#moving-tabs)). |
+| Move to an end | Alt+Shift+Home / End | ⌥⇧Home / ⌥⇧End | Move the selected tab (or group) to the start or the end of its window. |
 | Leave group | Esc, or Backspace | Esc, or ⌫ | In a [tab group](#tab-groups), go back to all tabs (Backspace with the search box empty). |
-| Undo | Ctrl+Z | ⌘Z | Undo what you last did in Windowful tabs: reopen closed tabs, or move merged or moved tabs back (when the search box is empty). |
+| Undo | Ctrl+Z | ⌘Z | Undo what you last did in Windowful tabs: reopen closed tabs, move merged or moved tabs back, put a sorted window back in its order, put tabs taken out of a workspace (or moved to another) back, bring back a deleted workspace (when the search box is empty, or a note offers Undo). |
 | Star | Alt+S | ⌥S | Star or unstar the selected page. |
 | Capture | Alt+P | ⌥P | Take a preview of the selected tab. |
+| Related tabs | Alt+L | ⌥L | The selected tab with the tabs that belong with it ([Related tabs](#related-tabs)). |
+| Opened from | Alt+B | ⌥B | Select the card of the tab the selected one was opened from. |
+| Add to a workspace | Alt+A | ⌥A | A menu of your workspaces, to add the selected tab (or the ticked ones, or the highlighted search result) to one: click it or press its digit. |
+| Workspaces | Alt+Shift+1 … 9, Alt+Shift+0 | ⌥⇧1 … 9, ⌥⇧0 | Switch to the workspace with that digit; 0: all tabs again. |
+| Workspace before | Alt+Shift+` | ⌥⇧` | Back to the workspace used before (or to all tabs). |
+| Next / previous workspace | Alt+Shift+] / Alt+Shift+[ | ⌥⇧] / ⌥⇧[ | The next workspace, or the one before, in the order of their buttons (round from the last to the first). |
 | Search | Ctrl+F | ⌘F | Jump to the search box. Just typing anywhere works too. |
+| Search filter | Alt+↓ / Alt+↑ | ⌥↓ / ⌥↑ | With the search's results showing: only the next (or the previous) kind of result ([The filter](#the-filter-one-kind-of-result)). |
+| Command palette | Ctrl+K, Alt+R, or > in the empty search box | ⌘K, ⌥R, or > | The [command palette](#command-palette). |
+| History / Bookmarks | Ctrl+H / Ctrl+Shift+O | ⌘Y / ⌘⌥B | The [History](#history) and [Bookmarks](#bookmarks) views. |
 | Windows | Ctrl+← / Ctrl+→ | ⌃← / ⌃→ | Show the previous or next window's tabs, or all windows (when there is more than one window). |
-| Back / close | Esc | Esc | In this order: clears the search, leaves the duplicates view, clears the ticks, leaves the tab group, closes Windowful tabs. |
+| Back / close | Esc | Esc | In this order: clears the search, leaves the related tabs, leaves the duplicates view, clears the ticks, leaves the tab group, closes Windowful tabs. |
 
-All of these, and the mouse shortcuts below, are also listed in the **ⓘ** card at the top right.
+All of these, and the mouse shortcuts below, are also listed in the **ⓘ** card at the top right, and in Settings → **Shortcuts**.
+
+### Jump letters
+
+Press **Alt+J** (⌥J; or the command palette's **Jump to a tab by its letters**, or **Alt+Shift+J** on any web page) and every card gets a big letter, or two, on its picture: type them and you are on that tab at once, as Enter would take you there (a group's tile opens its group), without arrows or the mouse.
+
+- The cards on screen get the shortest letters (the home row's first), then the rest in their order, the tab you are on last. While you search, only the cards that match get any.
+- A note at the bottom says what to do and shows what you typed; the cards whose letters no longer fit step back.
+- **Backspace** takes back a letter; **Esc**, **Alt+J** again, a click or any other key puts the letters away (that key then does what it does).
+- It works with every card size, in every language, and with keyboards in other alphabets: the letter at the key's place counts (Greek, Russian, Hebrew…).
+
+### Rename a tab
+
+**Rename…** in a card's menu, or **F2** on the selected card, gives a tab a name of your own ("Sprint board" instead of "Boards - Azure DevOps"). A small card opens at its title, the name selected: **Save** (Enter) keeps it, Esc or a press outside leaves it as it was, **Use the page's title** takes the name off (so does saving it empty, or saving the page's own title).
+
+- The name shows on its card, in the search's results, the big preview, Recently closed, the archive, sorting By name, "Go to window" in the palette, and when you copy it (Markdown, Copy title). The tooltip keeps the page's title, and the browser's own tab strip is left as it is.
+- The search finds the tab by its name and by its page's title.
+- Names are kept by address, like notes: every tab of that page shows it, also after a restart. A workspace's closed tab can be renamed too (its menu, or F2).
+- Undo brings back the name before. Names are in your [backups](#backup--restore) (`titles.json`).
 
 ### Shortcuts on web pages
 
@@ -160,25 +204,49 @@ While you are on any web page, without opening Windowful tabs (Alt+Shift is ⌥�
 | **Alt+Shift+S** | Stars the page, or takes its star off. |
 | **Alt+Shift+Z** | Back to the tab you used before (as a quick Alt+Q tap, with nothing shown). |
 | **Alt+Shift+F** | Opens Windowful tabs on the tabs of this page's site or project: `site:` and its address are typed in the search box (`site:dev.azure.com/contoso/shop`). |
+| **Alt+Shift+J** | Opens Windowful tabs with a [jump letter](#jump-letters) on every card: type it to go there. |
 | **Alt+Shift+P** | Pins or unpins the tab. |
 | **Alt+Shift+M** | Mutes or unmutes the tab. |
 | **Alt+Shift+D** | Duplicates the tab (right after it, in its tab group). |
-| **Alt+Shift+1** … **9** | Switches to the [workspace](#workspaces) with that digit; **Alt+Shift+0** back to all tabs. |
+| **Alt+Shift+1** … **9** | Switches to the [workspace](#workspaces) with that digit (its tab you used last is shown; with none open, its tabs open again); **Alt+Shift+0** back to all tabs. |
+| **Alt+Shift+A** | Adds the page to the workspace in use (it stays in it after it closes). |
+| **Alt+Shift+`** | Back to the workspace used before (or to all tabs). |
+| **Alt+Shift+]** / **Alt+Shift+[** | The next workspace, or the one before, in the order of their buttons, round from the last to the first (from all tabs: the first, or the last). |
 
-A short note at the bottom of the page says what happened ("Starred", "Link copied as Markdown"). They never act while you type in a field or an editor (there the keys are its own: on a Mac, Option+Shift types characters such as € or Ç), and a digit only when a workspace has it (0 while there is one), so the pages' own Alt+Shift shortcuts keep working otherwise. These keys work on web pages, not on the browser's own pages (`chrome://`, the New Tab page), where Chrome lets no extension listen. Settings → Shortcuts → **Shortcuts on web pages** turns them off, and then these keys are the pages' own again.
+A short note at the bottom of the page says what happened ("Starred", "Link copied as Markdown"). They never act while you type in a field or an editor (there the keys are its own: on a Mac, Option+Shift types characters such as € or Ç). The workspace keys act only while they mean something: a digit when a workspace has it (0 while there is one), A while there is a workspace, ` while there is one to go back to, ] and [ while there are two or more; so the pages' own Alt+Shift shortcuts keep working otherwise. These keys work on web pages, not on the browser's own pages (`chrome://`, the New Tab page), where Chrome lets no extension listen. Settings → Shortcuts → **Shortcuts on web pages** turns them off, and then these keys are the pages' own again.
+
+### Right-click menus
+
+The browser's own right-click menus have a **Windowful tabs** entry too, so the most used actions are a right-click away without opening anything:
+
+| Right-click | What it offers |
+|---|---|
+| **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). |
+| **A link** (while you have a workspace) | **Add link to workspace ▸**: the page it leads to becomes one of the workspace's tabs, closed until you open it. **Open link in workspace ▸**: it becomes one of its tabs and opens in the workspace's window (or this one), and you are in that workspace. |
+| **The toolbar button** | **Workspaces ▸** to switch (while you have one), **Save this window as a workspace** (Windowful tabs asks its name, icon and colour, as its palette does; the window's tabs are its tabs, and it is the one in use), **Close duplicate tabs** (Windowful tabs opens on the pages that are open more than once, each copy marked **Stays** or **Closes**, as its own **N duplicates** button shows them; one more click closes them, with Undo), **Settings**, **What's new**. |
+| **A tab in the tab strip** (Firefox) | The web page's items, for that tab (copying, which only the page itself can do, is on the page's menu). What they did is said on the page on screen, and **Switch to workspace ▸** one that tab is in shows that tab. |
+
+Each one says on the page what it did, as the shortcuts on web pages do ("Added to Shop", "Snoozed 1 tab until 18:00"). A snoozed or archived tab closes, and the note shows on the tab the window shows in its place. A checkmark does what it shows once you click it: ticking **Add to workspace ▸** Shop or **Star this page** adds or stars, unticking takes out or takes the star off, even when the checkmark you saw was still that of the page you were on a moment before.
+
+The menus follow as you go: the checkmarks are those of the page on screen, the workspace in use and your stars, and **This evening** gives way to **Tomorrow evening** at 17:00 (and back at midnight), as in Windowful tabs' own Snooze.
+
+**Settings → Behaviour → Show Windowful tabs in Chrome's right-click menus** (on by default): off, the menus of pages and links (and Firefox's tabs) have no Windowful tabs entry; the toolbar button's menu keeps its items.
 
 ### Mouse
 
 | Action | Result |
 |---|---|
-| Click a card | Switch to that tab, or reopen a closed, snoozed or starred page. Always, even while some tabs are ticked. |
+| Click a card | Switch to that tab, or reopen a closed, snoozed or starred page, or a workspace's closed tab. Always, even while some tabs are ticked. |
 | Shift+click a card's preview | Big preview. |
-| Ctrl+click (Cmd+click) a card | Tick or untick it. |
+| Ctrl+click (Cmd+click) a card | Tick or untick it. On a workspace's closed tab: open it behind Windowful tabs, which stays. |
 | Click the tick box on a card | Tick or untick it. |
 | Shift+click a tick box | Tick every tab between the last one you ticked and this one. |
 | Right-click a card, or its **⋯** | The card's menu (everything it can do). |
-| Middle-click (press the wheel) | Close the tab. |
+| Touch and hold a card (a touch screen) | The card's menu, as a right-click. |
+| Middle-click (press the wheel) | Close the tab (what Del does). On a workspace's closed tab, or a starred page that isn't open: open it behind Windowful tabs. |
 | Drag a card | Onto a tab group's tile: put the tab in that group, at its end (in any sort). Sorted **By order** (see below), also: move the tab in the tab strip. More below, under **Drag and drop**. |
+| Click / Ctrl+click / right-click a workspace's button | Switch to it / open a closed one in a new window / its menu ([Workspaces](#workspaces)). |
+| Double-click a window in the window list | Name it ([Named windows](#named-windows)); right-click it for its menu. |
 | Alt + mouse wheel | Step through cards while holding Alt after Alt+Q or Alt+W. |
 
 #### Drag and drop
@@ -187,29 +255,57 @@ While you drag, the places that take what you drag are outlined, and the one und
 
 | Drag | Onto | What happens |
 |---|---|---|
-| A **recently closed** tab, a **snoozed** tab or a **starred** page that isn't open | The open tabs (anywhere on their list) | It opens there **in the background**: you stay where you are and Windowful tabs stays open. A closed tab leaves Recently closed; a snoozed one its snooze. Sorted **By order**, drop it beside a card to open it right there. In a group's view it opens in that group. |
+| A **recently closed** tab, a **snoozed** tab, a **starred** page that isn't open or a workspace's **closed tab** | The open tabs (anywhere on their list) | It opens there **in the background**: you stay where you are and Windowful tabs stays open. A closed tab leaves Recently closed; a snoozed one its snooze. Sorted **By order**, drop it beside a card to open it right there. In a group's view it opens in that group. |
 | The same | A tab group's tile | It opens in the background **at the end of that group**. |
 | The same | A window in the list on the left | It opens in the background in that window. |
 | Open tabs (or the ticked ones), a group's tile | A window in the list on the left | They move to the end of that window; **Undo** moves them back. |
 | Open tabs, a recently closed tab or a starred page | **Snoozed** | The snooze choices open, for them. |
 | Open tabs, a group's tile | **Recently closed** | They close (**Undo** reopens them). |
 | A link, from another window or app | The open tabs, a group's tile or a window | It opens there in the background. |
+| Open tabs (or the ticked ones), a group's tile, a closed tab, a link | A **workspace's button** | They go into that workspace (Undo takes them out again). |
 
 ### Workspaces
 
-A workspace is a set of tabs that belong together: a project's pull requests, pipelines and work items, Wrike, a client, a side project. Switch to one and Windowful tabs shows only its tabs (Alt+Q / Alt+W go through them), its recently closed and snoozed ones, and its tabs first in the search; until you switch to another one, or back to all tabs. It stays the one in use the next time you open Windowful tabs, and after the browser restarts.
+A workspace keeps the tabs of one project together (its pull requests, pipelines and work items, Wrike, a client, a side project), also after you close them. Its tabs are of three kinds:
 
-- **Its buttons** sit by the **Open tabs** heading, small, in one row: **All**, then each workspace with its colour, its name and how many tabs it has (the one in use pressed), then **+**. A press switches. With none yet, only **+ Workspace** shows.
-- **Its shortcut:** **Alt+Shift+1** … **Alt+Shift+9** switch to the workspace with that digit, inside Windowful tabs and on any web page; **Alt+Shift+0** shows all tabs again. From a page, the workspace's tab you used last is shown; already on one of its tabs (or with none open), Windowful tabs opens on its tabs; with none open and pages to open, those open.
-- **The command palette** has "Workspace: *name*" for each, "All tabs (no workspace)" and "New workspace of *site*".
-- **Making one:** **+** makes one of the selected card's site or project (its name, its address, the next free colour and digit) and opens it in Settings; a card's menu has **Add this site to a workspace…**. Right-click a workspace's button to edit it or delete it (Undo brings it back).
-- **Settings → Workspaces** has every workspace's **Name**, **Colour**, **Shortcut** (Alt+Shift+1–9, each digit for one workspace), and what belongs to it:
-  - **Addresses**, one per line: a tab belongs to it when its address has one of them in it, without `https://` and `www.`: `dev.azure.com/contoso/shop`, `wrike.com`, `github.com/acme/api`; a `*` stands for anything (`*atlassian.net/browse/SHOP-`).
+- **Its own tabs** stay in it when they close: the ones you added (Alt+A, a card's menu, a drop on its button, the browser's right-click menu, Alt+Shift+A on a page) or made it of. Switching to it opens them again.
+- **Tabs that joined it** are in it until they close: tabs opened from one of its tabs, in its own window, or while it is in use and open (Settings → Workspaces can keep them in it for good, or leave them out). When you close their window, they become its own tabs (only web pages, and while it has room), so closing a workspace's window keeps all of it (on a Mac, closing the last window while the browser runs on: once you open another one); and when the browser starts again, or Windowful tabs is updated, the tabs the browser puts back join it again, recognized by their address.
+- **Tabs its rules take in** (addresses, tab group names, pinned tabs: Settings → Workspaces) show with it while they are open, but don't make it open, and don't stay in it once closed.
+
+Switch to one and Windowful tabs shows only its tabs (Alt+Q / Alt+W go through them), then its closed ones, its recently closed and snoozed pages, and its tabs first in the search; until you switch to another one, or back to all tabs. It stays the one in use the next time you open Windowful tabs, and after the browser restarts; the toolbar button's tab count takes its colour, and its tooltip names it. Going to a tab of another workspace (in the tab strip, the search, or by going to another window) makes that one the one in use. A workspace is open while one of its own tabs, or a tab that joined it, is open; once you close the last of them (or close the workspace), it is no longer in use and all tabs show again (the next time Windowful tabs opens: open meanwhile, it keeps showing the workspace's closed tabs, and if you reopen them there, with Ctrl+Z, it is the one in use again). New tabs join a workspace only while it is open (or one you just switched to that has no tabs yet, such as a new one, until you leave it).
+
+- **Its buttons** sit by the **Open tabs** heading, or on a row of their own under it when they don't fit there: **All**, then each workspace with its colour, its icon, its name and how many of its tabs are open, then **+**. A closed one (none of its tabs open) is dimmed and shows how many tabs it keeps; its tooltip says how many of its tabs are open ("3 of 7 tabs open"), its shortcut and what a press does. With none yet, only **+ Workspace** shows. When there are more than fit, the row scrolls sideways (the mouse wheel over it too), its edges fade where there are more, and the one in use is always scrolled into view; **All** and **+** stay put. With 15 or more (or more than fit), **All workspaces ▾** lists every one: type the first letters of a name to go to it.
+  - **A press switches.** To an open one: only its tabs show. To a closed one: all its tabs open again, in their order, pinned ones pinned (in this window, or in a new one: Settings), the one you used last on screen at once, the others loading only when you go to them (Settings), and Windowful tabs closes on it, with a note on the page saying how many opened. **Ctrl+press** (or Shift+press) opens a closed one in a new window.
+  - **Right-click** (or the **⋯** beside the one in use, or Shift+F10 on its button) for the rest: **Switch to it** or **Open its *N* tabs** (its Alt+Shift+digit shows beside it); **Open in a new window**; for a closed one, **Show its tabs (without opening them)**; **Open the *N* closed tabs**; **Add the selected tab(s)**; **Copy its links**; **Move its tabs to a new window**; **Put its tabs to sleep**; **Close it (its tabs stay in it)** (Undo opens them again in the window they closed from, and makes it the one in use again if it was); **Rename and edit…**; **Duplicate**; **Move left** / **Move right**; **Delete** (one with tabs always asks first, right there: "Delete Shop and its 12 tabs?"; its open tabs stay open, and Undo or Ctrl+Z brings it back with its tabs, in its place, in use if it was, with its shortcut unless another one took it meanwhile; not when 40 workspaces were made meanwhile, which it says).
+  - **Closing the workspace you are on** (Windowful tabs is over one of its pages) asks first, saying how many tabs close and that they stay in it, since Windowful tabs closes with them and can't offer Undo; the page you land on then says how to open them again (its Alt+Shift shortcut).
+  - **Drop cards on it** (tabs, the ticked tabs, a group's tile, a closed tab, a link from elsewhere) and they go into it.
+- **Its window:** a workspace opened in a new window keeps that window: tabs opened there join it, and its closed tabs open there. After a restart, the window the browser puts back is that workspace's window again, recognized by its tabs' addresses (at least half of them the same), while its pages there are all that workspace's (or New Tab pages); no other window ever becomes a workspace's window, however many of its tabs it holds. With **A closed workspace's tabs open: In a new window** (Settings), opening one of its closed tabs, all of them, or a link in it also uses a new window while none of its tabs is open.
+- **Its view shows all its open tabs**, in whatever window they are (each from another window tagged with that window's name), even while Windowful tabs shows only this window's tabs (Settings); choosing one goes to that window.
+- **Its closed tabs** follow its open ones, as cards like a tab's, greyed, with "Closed" on them (and their kept screenshot). Choosing one (a click, Enter) opens it again in the workspace's window and switches to it; **Ctrl+click**, a middle-click or **Ctrl+Enter** opens it behind Windowful tabs, which stays. Its **bin** or **Del** takes it out of the workspace (Undo or Ctrl+Z puts it back where it was); right after you closed tabs with Del or ×, the next Del there waits for a second press, with a note, so a run of Del doesn't take closed tabs out too. Its menu has **Reopen**, **Reopen in the background** and **Reopen in a new window**; Star, **Rename…** (F2) and a note; **Copy ▸** and **Move to workspace ▸**; **Remove from *name***. **Open the *N* closed tabs** by the sort list opens them all, behind (Undo closes them again). A snoozed tab of the workspace shows once, as snoozed: switching to the workspace or opening its closed tabs leaves it to come back at its time.
+- **Looking inside a closed one** ("Show its tabs" in its menu) shows its closed tabs here without opening any, and the workspace in use stays as it is (none of its tabs is put to sleep or closed); Esc leaves without changing anything. Choosing one of them opens just that tab, and you are in that workspace then; **Open its *N* tabs** in the note above them opens them all.
+- **When the one shown closes** while Windowful tabs is open (you closed its last tab, or closed it), its closed tabs stay on screen, with a note that it is closed and a button that opens them again.
+- **Tabs that only joined it** say **Until closed** in its view; their menu's **Keep in *name*** (also on a tab its rules take in) keeps them in it for good. One of its own tabs' menu has **Remove from *name*** (the tab stays open), and its **Move to ▸** has **Workspace ▸** (into another one, out of this one, with one Undo, or Ctrl+Z, for both).
+- **Outside a workspace's view**, a tab of one has a tag with its colour, icon and name, and a dot for each other workspace it is in (Settings → Workspaces can turn the tags off). The tag is outlined when the tab is in that workspace only until it closes, and its tooltip says "until closed".
+- **Adding tabs:** **Alt+A** (or a card's **Add to workspace ▸**, or the ticked tabs' **More → Add to workspace ▸**) opens a menu of the workspaces: a click, or the workspace's digit, adds the selected tab (or the ticked ones; while the search's results show, the highlighted one, even a closed tab, a bookmark or a page of your history), and Undo takes them out again. **New workspace with it…** at its end makes one of them. For one tab, as in the browser's own menu, each workspace it is in is ticked: clicking a ticked one takes it out. On any web page, **Alt+Shift+A** adds the page to the workspace in use, and the browser's right-click menu and links have [their own items](#right-click-menus).
+- **An empty workspace** says it has no tabs yet, with buttons to add the tab you opened Windowful tabs over or this window's tabs, and the other ways to add some.
+- **Making one:** **+** offers one of the selected tab(s), of this window's tabs, of the selected tab group, or an empty one; then a small card asks its name (its site's, the window's or the group's, to start with), an icon (an emoji: a few to pick from) and its colour. **Create** (Enter) makes it, with the next free Alt+Shift digit, and it is the one in use (Undo takes it away). The palette's **Save this window as a workspace** and the toolbar button's right-click menu do the same with this window's tabs.
+- **Its shortcut:** **Alt+Shift+1** … **Alt+Shift+9** switch to the workspace with that digit, inside Windowful tabs and on any web page; **Alt+Shift+0** shows all tabs again; **Alt+Shift+`** goes back to the workspace used before; **Alt+Shift+]** and **Alt+Shift+[** go to the next workspace and the one before, in the order of their buttons (round from the last to the first). From a page, the workspace's tab you used last is shown; with none open, its tabs open again.
+- **The search** finds the workspaces' closed tabs too, each saying which workspace it is in ("In Shop"); choosing one opens it in its workspace. **in:workspace** (or the **Closed in workspaces** filter button) shows only them.
+- **The command palette** has "Workspace: *name*" for each, "All tabs (no workspace)", "Back to workspace *name*", "New workspace from this tab", "Save this window as a workspace", "Add this tab to a workspace…", and for the one in use "Close workspace *name*" and "Open the closed tabs of *name*".
+- **Settings → Workspaces** has, on top, **How they behave**:
+  - **A closed workspace's tabs open**: In the window you are in (default) or In a new window.
+  - **New tabs opened from a workspace** (from one of its tabs, in its own window, or while it is in use): Join it until they close (default), Stay in it, also after they close, or Stay out of it.
+  - **When you switch to another workspace, the tabs of the one you leave**: Stay open (default), Go to sleep, or Close, staying in it. They are left only once the new one has a tab on screen, never the page you switched from nor the one shown, and a window that would lose all its tabs keeps a New Tab page; going through the buttons inside Windowful tabs leaves only the workspace you started from, once Windowful tabs closes, and nothing if it closes on one of that workspace's tabs.
+  - **Load a reopened workspace's tabs only when you go to them** (on): the one shown opens first, the others open behind it a few at a time and go to sleep as soon as their address is there.
+  - **When one of its tabs goes to another page, the workspace keeps the new page** (on).
+  - **Tag tabs with their workspace outside its view** (on).
+
+  Then **Your workspaces**, each as a card that opens from its row (its colour, icon, name, how many of its tabs are open, its shortcut): its **Name**, **Icon**, **Colour** and **Shortcut** (Alt+Shift+1–9, each digit for one workspace); **its tabs**, in the order they open (each with its icon, title and site, "open" while it is; ↑ ↓ reorder them, × takes one out; **Add this window's tabs**); **Also include automatically**, closed at first:
+  - **Addresses**, one per line: an open tab is in it when its address has one of them in it, without `https://` and `www.`: `dev.azure.com/contoso/shop`, `wrike.com`, `github.com/acme/api`; a `*` stands for anything (`*atlassian.net/browse/SHOP-`).
   - **Tab groups**, by their names: every tab in a group of that name.
   - **Pinned tabs belong to it too**, if you like.
-  - **Pages to open**: opened when you switch to it from a page and none of its tabs is open (its board, its pipelines).
-  Changes are saved as you type. Up to 20 workspaces.
-- Workspaces are in your [backups](#backup--restore).
+  (These take in open tabs only while they are open. They show with the workspace, but don't make it open: switching to a workspace none of whose own tabs is open opens them, and closing it leaves the pinned tabs they take in open. A workspace with rules only shows, when you switch to it, the tab they take in that you used last.) Then **Switch to it** (**All tabs (no workspace)** for the one in use), **Open in a new window** or **Close it (its tabs stay in it)**, **Duplicate**, **Move up** / **Move down** and **Delete** (one with tabs asks first). Changes are saved as you type (at once on Enter, when you leave the field, or as Settings or Windowful tabs close). **New workspace** at the end makes one at once (of the selected tab, this window's tabs, a tab group, or empty), its card open and its name selected to type; the workspace in use stays as it is. Up to 40 workspaces, of up to 300 tabs each.
+- Workspaces and their own tabs are in your [backups](#backup--restore); the tabs that only joined one, and which window is whose, are not.
 
 ### Search
 
@@ -217,18 +313,19 @@ Type anywhere and the text goes into the search box, which says what it searches
 
 | Icon / source | What it covers |
 |---|---|
-| Open tab | Your open tabs, by their title, address and note, and by **the text they show** (see [Searching inside pages](#searching-inside-pages)). A tag shows the window if it is a different one. |
+| Open tab | Your open tabs, by their title (and the [name you gave them](#rename-a-tab)), address and note, and by **the text they show** (see [Searching inside pages](#searching-inside-pages)). A tag shows the window if it is a different one. |
 | Recently closed | Tabs and windows closed in the **last 7 days**. |
+| Closed tab of a workspace | Every [workspace's](#workspaces) closed tabs, each saying which workspace it is in ("In Shop"). |
 | Archived | Pages in your [Archive](#archive). |
 | Bookmark | Your Chrome bookmarks, with their folder path (unless Settings → Search → **Include bookmarks** is off). |
 | History | Pages from your browsing history: the last 90 days, plus Chrome's own history search for older pages (unless Settings → Search → **Include history** is off). |
 
 - An icon at the right of each row shows where the result comes from. If the same page is found in several places, it is listed once, under the most useful source (an open tab comes before its bookmark, for example).
-- **By what a page is:** besides its title, address and note, a tab is found by its state: **pinned**, **asleep**, **playing**, **muted**, **starred**, with a **note**, in a **group**; and other pages by where they are: **closed** (recently closed), **archived**, **snoozed**, **bookmarked**, **history**. In your language and in English; with other words too ("pinned youtube"). These words count from their start and exactly (three letters or more), never as typos. The same goes for the command palette and the History and Bookmarks boxes.
+- **By what a page is:** besides its title, address and note, a tab is found by its state: **pinned**, **asleep**, **playing**, **muted**, **starred**, with a **note**, in a **group**, **updated** in the background, **new** (or **unvisited**: not visited yet); and other pages by where they are: **closed** (recently closed), **archived**, **snoozed**, **bookmarked**, **history**. In your language and in English; with other words too ("pinned youtube"). These words count from their start and exactly (three letters or more), never as typos. The same goes for the command palette and the History and Bookmarks boxes.
 - **Accents are optional:** "eglise" finds "Église" and "καρτελα" "Καρτέλα".
 - **It learns what you choose.** The result you chose for some words comes first the next time you type them, or the start of them: choose your pipeline's run once for "pipe", and "pi" brings it first after that. Each choice counts less as the weeks go by; pages of your history you visit often, or visited today, also come before others that match as well. Kept on this computer only; Settings → Search → **Learn from the results you choose** turns it off, and **Forget what the search has learned** empties it.
 - **Typos are fine.** Words can match at the start of a word, as initials ("pr" finds "Pull request"), anywhere in a word, as letters in order ("gh" finds "GitHub"), or with one wrong, missing, extra or swapped letter (two in long words). Words that contain digits must be typed exactly. Search also looks at the **notes** you wrote on tabs.
-- **↑ / ↓** move through the list, **Enter** opens the highlighted row, and a click does the same. Pointing at a row doesn't move the highlight (as with the cards); the same goes for the command palette. Open tabs are switched to. Closed tabs are reopened with their back/forward history when Chrome still has it. Bookmarks and history entries switch to the tab if the page is already open, or open a new tab otherwise. A click elsewhere hides the list (typing brings it back); while it is hidden, Enter opens the selected card instead.
+- **↑ / ↓** move through the list, **Enter** opens the highlighted row, and a click does the same. Pointing at a row doesn't move the highlight (as with the cards); the same goes for the command palette. Open tabs are switched to. Closed tabs are reopened with their back/forward history when Chrome still has it. A workspace's closed tab opens again in its workspace (**Ctrl+Enter**: behind Windowful tabs). Bookmarks and history entries switch to the tab if the page is already open, or open a new tab otherwise. A click elsewhere hides the list (typing brings it back); while it is hidden, Enter opens the selected card instead.
 - **Nothing found?** The list offers **Open \<address\>** when what you typed looks like a web address, and **Search Google for "…"**. **Shift+Enter** does this at any time.
 - The count in the search box shows how many open and closed tabs matched.
 - While searching, the bar at the bottom offers a **Select all N matching tabs** link, so you can act on every match at once (see [Selecting many tabs](#selecting-many-tabs-and-the-actions-bar)).
@@ -237,9 +334,9 @@ Type anywhere and the text goes into the search box, which says what it searches
 
 #### The filter: one kind of result
 
-On top of the results, a row of buttons shows how many results each kind has: **All**, **Tabs**, **In pages**, **Closed**, **Archive**, **Bookmarks**, **History** (only those Settings → Search looks through). Press one, or **Alt+↓ / Alt+↑** (⌥↓ / ⌥↑) from the search box, to see only that kind; the list then shows up to 60 of them. Emptying the search box goes back to **All**.
+On top of the results, a row of buttons shows how many results each kind has: **All**, **Tabs**, **In pages**, **Closed**, **Closed in workspaces** (while you have a workspace), **Archive**, **Bookmarks**, **History** (only those Settings → Search looks through). Press one, or **Alt+↓ / Alt+↑** (⌥↓ / ⌥↑) from the search box, to see only that kind; the list then shows up to 60 of them. Emptying the search box goes back to **All**.
 
-You can also type it: `in:tabs`, `in:pages`, `in:closed`, `in:archive`, `in:bookmarks` or `in:history` anywhere in the box, and **`site:`** keeps the results of one site or project: `site:wrike`, `site:github.com/acme/api`, `site:dev.azure.com/contoso/shop`. With `site:` alone and no words, the list is everything of that site. These words aren't searched for themselves, and **Shift+Enter** hands them to Google as typed (where `site:` works too).
+You can also type it: `in:tabs`, `in:pages`, `in:closed`, `in:workspace`, `in:archive`, `in:bookmarks` or `in:history` anywhere in the box, and **`site:`** keeps the results of one site or project: `site:wrike`, `site:github.com/acme/api`, `site:dev.azure.com/contoso/shop`. With `site:` alone and no words, the list is everything of that site. These words aren't searched for themselves, and **Shift+Enter** hands them to Google as typed (where `site:` works too).
 
 #### Searching inside pages
 
@@ -287,10 +384,13 @@ After an action, Windowful tabs gives you the page back when the action was abou
 | Group | Actions |
 |---|---|
 | Chrome | New tab · New window · New Incognito window · Reopen the last closed tab · Chrome settings · Windowful tabs in Chrome's extension settings · Extensions · Extension keyboard shortcuts · Chrome history · Downloads · Bookmarks manager · Clear browsing data · Passwords |
-| This tab (the one Windowful tabs was opened over) | Reload · Duplicate · Pin / Unpin · Mute / Unmute · Close tab · Close the other tabs in this window (not pinned ones) · Move this tab to a new window · Zoom in / Zoom out / Reset zoom (Chrome's own steps, 25 % to 500 %) · Full screen / Exit full screen · Copy link · Copy title and link (Markdown) · Bookmark this page · Related tabs · Group / Close the tabs of this site or project |
-| Windowful tabs | Close duplicate tabs · Merge all into this window · Put tabs not used for a week to sleep · Close / Archive the tabs not used for a week · Snooze this tab… · Archive this tab · Open the archive · Windowful tabs settings · Keyboard and mouse shortcuts · Theme: dark / light / match system / midnight / ocean / forest / paper / high contrast · Sort by recently used / order / name / site · Capture all previews · Replay the tour · Media: play, pause, next, previous |
+| This tab (the one Windowful tabs was opened over) | Reload · Duplicate · Pin / Unpin · Mute / Unmute · Close tab · Close the other tabs in this window (not pinned ones) · Close the tabs to the right of this one / to the left of this one · Move this tab to a new window · Zoom in / Zoom out / Reset zoom (Chrome's own steps, 25 % to 500 %) · Full screen / Exit full screen · Copy link · Copy title and link (Markdown) · Bookmark this page · Related tabs (Alt+L) · Group / Close the tabs of this site or project · Put the other tabs to sleep · Mute the other tabs · Add this tab to a group… · Remove this tab from its group · New workspace from this tab · Add this tab to a workspace… |
+| This window and the others | Merge all into this window · Go to window: *name* (each other window, with its number of tabs and the tab it shows) · Name this window… · Sort this window's tabs by site / by title / most recently used first · Put each site's tabs in a tab group · Copy the links of this window's tabs · Copy this window's tabs as Markdown · Copy the links of every window's tabs |
+| Workspaces | Workspace: *name* (each one, with its Alt+Shift digit) · All tabs (no workspace) · Back to workspace *name* · Save this window as a workspace · Close workspace *name* · Open the closed tabs of *name* |
+| Tab groups | Open this tab's group · Leave the tab group · Ungroup this tab's group · Close this tab's group |
+| Windowful tabs | Jump to a tab by its letters (Alt+J) · Open links… · Close duplicate tabs · Put tabs not used for a week to sleep · Close / Archive the tabs not used for a week · Snooze this tab… · Archive this tab · Open the archive · Open the History view · Open the Bookmarks view · Windowful tabs settings · Keyboard and mouse shortcuts · What's new (with the version you have) · Theme: dark / light / match system / midnight / ocean / forest / paper / high contrast · Sort by recently used / order / name / site · Capture all previews · Replay the tour · Media: play, pause, next, previous |
 
-Closing, moving and archiving tabs keep their usual **Undo**.
+Closing, moving, sorting, grouping and archiving tabs keep their usual **Undo**. "Go to window" isn't kept among the recently run actions (a window lasts one browser session).
 
 **Quick answers** (worked out on your computer):
 
@@ -324,7 +424,35 @@ When a tab is playing a video or music, a small player appears in the header, ri
 ### Windows
 
 - **Show tabs from all windows** (Settings) lists the tabs of every Chrome window. When it is off, Windowful tabs shows only the window you opened it in.
-- With more than one window shown, a **window list** appears on the left. It starts with **Merge all into this window**, then **All windows**, then each window with a small picture of the tab it is showing and its number of tabs. Click a window, or press **Ctrl+← / Ctrl+→**, to see only that window's tabs. Cards from other windows carry a "Window N" tag.
+- With more than one window shown, a **window list** appears on the left (Settings → Cards → **Show the window list** can hide it). It starts with **Merge all into this window**, then **All windows**, then each window with a small picture of the tab it is showing, its name and its number of tabs. Click a window, or press **Ctrl+← / Ctrl+→**, to see only that window's tabs. Cards from other windows carry a tag with the window's name, or "Window N" (windows are numbered among all your windows, the same whether the list shows or not).
+- **Go to window:** the command palette lists **Go to window: *name*** for each of your other windows, with how many tabs it has and the tab it shows.
+
+#### Named windows
+
+Give a window a name ("Research", "Shopping"): **double-click** it in the window list, choose **Rename window…** in its menu, or the palette's **Name this window…** (also when the window list isn't shown). A small card asks the name; **Save** (Enter) keeps it, and an empty name gives the window its number back.
+
+- The name shows in the window list, on the window tags of its tabs' cards, in **Move to ▸**, on its merge button, in the palette, and as a new workspace's name when you save the window as one.
+- **Names last across restarts:** Windowful tabs recognizes each window by its first tabs, and when the browser starts again it gives each name back to the window most like it (at least half of its first 20 tabs the same). A window you close while others stay open loses its name; the last one closed keeps it, waiting for its window to come back (for a day).
+
+#### A window's menu
+
+Each window in the window list has a **⋯** button (or right-click it, or Shift+F10 / the menu key on it): **Go to this window**, **Rename window…**, **Merge into this window**; **Copy ▸** (**Copy links**, **Copy as Markdown**), **Sort its tabs ▸**; **Close window** (Undo reopens it with its tabs' history and its name). The window you are in has no Go to, Merge or Close.
+
+#### Moving tabs
+
+- **Move to ▸** (a tab's menu, and the ticked tabs' **More**): another window (by its name, with how many tabs it has), **New window**, **Start of the window** or **End of the window** (pinned tabs stay among the pinned ones), and, for one tab, **Split the window here**: that tab and every tab after it go into a new window. Then **Tab group ▸** ([Tab groups](#tab-groups)), and for one of a workspace's own tabs **Workspace ▸** ([Workspaces](#workspaces)). A tab group's tile has **New window** and the start or end of its window. Each move has Undo.
+- **With the keyboard:** **Alt+Shift+← / →** (⌥⇧← / ⌥⇧→) move the selected tab one place along its window's tab strip, **Alt+Shift+Home / End** to the start or the end of its window. A tab group's tile moves the whole group. A tab steps over a tab group as one place and never lands inside one; a tab in a group moves within it and, at its edge, first steps out of it (as the browser's own Ctrl+Shift+PgUp / PgDn do). Pinned tabs stay among the pinned ones. A note says where it is now ("Moved to place 3 of 12"), and one Undo takes a whole run of presses back. In Arabic and Hebrew the arrows go the way they point. (On a Mac, not while you type in the search box, where they select words.)
+
+#### Sort a window's tabs, or group them by site
+
+These put the browser's tab strip itself in order (Windowful tabs' own [Sort](#sort-and-filters) only orders its cards):
+
+- **Sort this window's tabs by site**, **… by title** or **…, most recently used first** (the palette; a window's menu → **Sort its tabs ▸** By site, By name, By recently used). Pinned tabs stay first as they are, each tab group stays together (its tabs sorted within it), then the other tabs. Undo puts every tab back.
+- **Put each site's tabs in a tab group** (the palette, or **Sort its tabs ▸**): a tab group for every site or project with two or more of the window's tabs outside groups (not pinned), named after it ("acme/api", "Shop"), each in a colour of its own; a group of that name there already takes its tabs. Undo takes them out again.
+
+#### Copy the links of many tabs
+
+The palette's **Copy the links of this window's tabs**, **Copy this window's tabs as Markdown** and **Copy the links of every window's tabs** (this window's first, then the others, a blank line between windows), and a window's menu → **Copy ▸**, copy them in the tab strip's order. The ticked tabs' **Copy links** and **More → Copy as Markdown** do the same for any tabs.
 
 #### Merge windows
 
@@ -345,7 +473,7 @@ Sort and the filter chips sit at the right end of the **Open tabs** heading, sin
 | **By name** | Title, A to Z. |
 | **By site** | A section per site or project, the most recently used first: an Azure DevOps project, a GitHub repository, a Jira project, Wrike, or any other site (its host). Each section has its icon, its name and how many tabs it has, and collapses with a click (remembered). Sites with a single tab share one **Other sites** section at the end. Tab groups don't become tiles here: each tab is with its site's, tagged with its group. Alt+Q / Alt+W step through the cards as shown, site by site. |
 
-Pinned tabs come first in every order (unless Settings → **Pinned tabs first** is off).
+Pinned tabs come first in every order (unless Settings → **Pinned tabs first** is off). These order Windowful tabs' cards; to put the browser's tab strip itself in order, see [Sort a window's tabs](#sort-a-windows-tabs-or-group-them-by-site).
 
 **Filters** (chips next to Sort): pick one at a time, and click it again to turn it off. A chip only appears when some tab matches it. Each chip shows just its icon and how many tabs it applies to; point at it for its name (screen readers hear the name and the count, such as "Pinned: 2").
 
@@ -356,11 +484,14 @@ Pinned tabs come first in every order (unless Settings → **Pinned tabs first**
 | **Pinned** | Pinned tabs. |
 | **Asleep** | Tabs that are unloaded, or marked to sleep. |
 | **Notes** | Tabs that have a note. |
-| **Updated** (⚡) | Tabs whose title or icon changed while you weren't looking at them (see [Updated in the background](#updated-in-the-background)). |
+| **Updated in the background** (⚡) | Tabs whose title or icon changed while you weren't looking at them (see [Updated in the background](#updated-in-the-background)). |
+| **Not visited yet** (◉) | Tabs that opened behind the one you were on and that you haven't looked at yet (see [New: tabs not visited yet](#new-tabs-not-visited-yet)). |
 
 ### Buttons on each card
 
-Hover a card to show its quick buttons at the top right of the preview (only the mouse can press them; the keyboard has the card's menu, Shift+F10). With the **List** card size, they sit in the card's single row. On a narrow card they wrap rather than run off its edge. Only the most used ones are on the card; **⋯** opens the card's menu with everything else.
+Hover a card to show its quick buttons at the top right of the preview (only the mouse can press them; the keyboard has the card's menu, Shift+F10). With the **List** card size (or no picture), they sit in the card's single row. On a narrow card they wrap rather than run off its edge. Only the most used ones are on the card; **⋯** opens the card's menu with everything else.
+
+Settings → Cards → **Buttons on cards** chooses how they show: **Shown on hover** (default), **Always shown** (in a row of their own under the picture, so they never cover it), **Only ×, to close** (the × of tabs and tiles, the bin of closed pages, the × of snoozed tabs), or **None** (no button at all, not even the tick box). Whichever you choose, every action stays in the card's menu: right-click the card, press Shift+F10 or the menu key, or touch and hold it.
 
 | Button | What it does |
 |---|---|
@@ -368,39 +499,51 @@ Hover a card to show its quick buttons at the top right of the preview (only the
 | Snooze (clock) | Closes the tab now and reopens it later. See [Snooze](#snooze). |
 | Archive (box) | Moves the tab into the archive. See [Archive](#archive). |
 | Note | Adds or edits a note. See [Notes](#notes). |
-| ⋯ | The card's menu: select, star, copy link, capture preview, reload, duplicate, put to sleep, mute / unmute, pin / unpin, snooze, archive, note, **Bookmark…**, close. Right-clicking the card opens the same menu at the pointer, and Shift+F10 (or the Menu key) on the selected card. |
+| ⋯ | The card's menu (see [The card's menu](#the-cards-menu)). Right-clicking the card opens the same menu at the pointer, and Shift+F10 (or the Menu key) on the selected card. |
 
-The card header also has a **☆ star** and an **× close** button.
+The card header also has a **☆ star** and an **× close** button. A recently closed card has its note button and **⋯**, and a bin that takes it off the list; a workspace's closed tab, a bin that takes it out of the workspace.
+
+### The card's menu
+
+Right-click a card, press its **⋯**, or select it and press **Shift+F10** (or the Menu key): its menu has everything the card can do, also what its buttons do. It opens short, what is used most first, in groups, the rest one step away:
+
+- **A tab:** **Star** (Alt+S), **Pin**, **Rename…** (F2), **Add a note** (or **Edit note**); **Add to workspace ▸** (Alt+A; in the view of the workspace in use also **Keep in *name*** or **Remove from *name***), **Move to ▸** (another window, **New window**, **Start of the window** / **End of the window**, **Split the window here**, a **Tab group ▸**, and for one of a workspace's own tabs **Workspace ▸**), **Copy ▸** (**Copy link**, **Copy title and link (Markdown)**, **Copy title**); **Snooze ▸**, **Archive**, **Put to sleep** (and **Mute** while it plays sound); **More ▸** (**Reload**, **Duplicate**, **Mute**; **Related tabs** (Alt+L), **Capture preview** (Alt+P), **Bookmark…**, **Select** (Ctrl+Space); **Group the N tabs of …**, **Put the other tabs to sleep**, **Mute the other tabs**); **Close** (Del) and **Close multiple tabs ▸** (**Close the N other tabs**, and, when it has tabs on both sides, **… to the right** and **… to the left**; **Close the N tabs of …**).
+- **A tab group's tile** ([Tab groups](#tab-groups)), **a recently closed tab** ([Recently closed](#recently-closed)), **a workspace's closed tab** ([Workspaces](#workspaces)), **a snoozed tab** (**Open now**; Star, Copy ▸; **Cancel the snooze**) and **a starred page that isn't open** (**Open**, **Open in the background**, **Open in a new window**; Copy ▸; Unstar) have menus of the same shape.
+- Opening a card's menu selects that card, so the shortcuts it shows act on it.
+- An item with **▸** opens a submenu beside it: rest the pointer on it, click it, or press **→** (**←** right to left). **←** or **Esc** goes back to it; Esc again closes the menu. On the way from an item into its open submenu, the pointer can cross other items (diagonally, say): they wait while it keeps heading there.
+- Type a letter to jump to the next item that starts with it (the same letter again: the one after); type a few letters quickly to spell more of its name (an arrow key, Home or End ends the word: the next letter starts a new one). Accents and a workspace's emoji don't get in the way. Enter or Space presses the item.
+- An item's shortcut shows at its end (Alt+S, F2, Del, Alt+Shift+Home…; on a Mac with its symbols: ⌥S, ⌘⌫), so next time you can skip the menu. In a list of workspaces, a workspace's digit picks it.
+- Menus and submenus stay on screen: near the right edge a submenu opens on the left of its menu, near the bottom it moves up. Arabic and Hebrew mirror the arrows and the side.
 
 ### Stars
 
-- Click **☆** on a card, or press **Alt+S** (⌥S), to star a page. Click or press again to remove the star.
+- Click **☆** on a card, or press **Alt+S** (⌥S), to star a page. Click or press again to remove the star. On any web page, **Alt+Shift+S** or its right-click menu's **Star this page** does the same.
 - Stars belong to the page's address, not to the tab. A starred page stays starred after you close it, and it is kept by Windowful tabs, not in Chrome's bookmarks.
 - The **Starred** chip (a star and a number, at the end of the Open tabs heading) shows how many pages are starred. Click it to see only starred tabs, plus starred pages that are **not open**, which you can reopen with one click. Pressing Del on one of those removes its star.
 
 ### Notes
 
-1. Click the **note** button on a card.
+1. Click the **note** button on a card (or choose **Add a note** in its menu: the note opens at its title when the card shows no buttons).
 2. Type your note (up to 1,000 characters). It is saved as you type. Click outside, press Esc or click the × to close it.
 3. To remove a note, click **Clear**, or leave the box empty.
 
-Notes belong to the page's address, so a note stays with the page when you close the tab. A card with a note has a highlighted note button, and hovering it shows the note. Search finds pages by their notes whatever state they are in (open, recently closed, archived, bookmarked or in your history): a result found by its note shows the note under its title, with the words you typed marked; one found some other way that has a note carries a **Note** tag. The **Notes** filter shows every open tab that has one.
+Notes belong to the page's address, so a note stays with the page when you close the tab. A card with a note has a highlighted note button, and hovering it shows the note. Search finds pages by their notes whatever state they are in (open, recently closed, archived, bookmarked or in your history): a result found by its note shows the note under its title, with the words you typed marked; one found some other way that has a note carries a **Note** tag. The **Notes** filter shows every open tab that has one, and a card shows its note's first line at the foot of its picture (Settings → Cards → **Show the first line of a tab's note**).
 
 ### Snooze
 
 Snoozing closes a tab now and has Windowful tabs reopen it later, in the background, in the window it came from.
 
-1. Click the **clock** button on a card, or select several tabs and choose **More → Snooze…**.
+1. Click the **clock** button on a card, choose **Snooze ▸** in its menu (the times show beside it), or select several tabs and choose **More → Snooze ▸**. On any web page, its right-click menu has **Snooze ▸** too.
 2. Choose when: **In 1 hour**, **In 3 hours**, **This evening** (18:00, offered before 17:00), **Tomorrow morning** (9:00), **Tomorrow evening** (18:00, offered from 17:00 on, instead of this evening) or **Next week** (Monday 9:00). Or **Pick a time…**: a small card with a date and time box opens; choose any time still to come and press **Snooze** (Enter works too). A time that has already passed is refused with a note. Esc or **Cancel** closes it.
 3. A message confirms the time and offers **Undo**.
 
-Snoozed tabs appear in a **Snoozed** section below your open tabs, soonest first, each marked "back \<time\>" (Settings → **Show Snoozed** hides the section). Click one to open it now, or press its **×** (or Del) to cancel the snooze without reopening. If a snoozed tab comes due while Chrome is closed, it reopens the next time Chrome starts. A tab a snooze has reopened carries a **Back from snooze** tag until you look at it. Chrome's own pages (such as `chrome://` pages) cannot be snoozed.
+Snoozed tabs appear in a **Snoozed** section below your open tabs, soonest first, each marked "back \<time\>" (Settings → **Show Snoozed** hides the section). Click one (or **Open now** in its menu) to open it now, or press its **×** (or Del, or **Cancel the snooze** in its menu) to cancel the snooze without reopening. If a snoozed tab comes due while Chrome is closed, it reopens the next time Chrome starts. A tab a snooze has reopened carries a **Back from snooze** tag until you look at it. Chrome's own pages (such as `chrome://` pages) cannot be snoozed.
 
 ### Archive
 
 The archive is for tabs you want to keep but not have open. Archiving a tab saves it as a bookmark in a **"Tabs Archive"** folder under **Other bookmarks**, then closes it.
 
-- **Archive a tab:** click the **box** button on its card, or select several tabs and choose **More → Archive**. A message offers **Undo**, which takes the tabs out of the archive and reopens them where they were.
+- **Archive a tab:** click the **box** button on its card (or **Archive** in its menu), select several tabs and choose **More → Archive**, or choose **Archive this tab** in a web page's right-click menu. A message offers **Undo**, which takes the tabs out of the archive and reopens them where they were.
 - **See the archive:** choose **Archive** in the menu (☰). It opens as a dialog, like Settings, listing every archived tab as a compact row, newest first, with its preview when one is available (otherwise its icon) and when it was archived; **↑ / ↓**, **Home / End** move.
   - **Open** a page by clicking it, or select it with the arrow keys and press **Enter**. It opens in a new tab and is **taken out of the archive**. A **middle-click** or **Ctrl+Enter** opens it in the background instead: Windowful tabs stays open (Undo puts it back in the archive and closes that tab).
   - **Remove** a page without opening it with the trash button on its row, or **Del** (⌘⌫). Undo is offered.
@@ -420,7 +563,7 @@ The archive is for tabs you want to keep but not have open. Archiving a tab save
 - **Big preview:** the expand button, **Shift+click**, or **Space** (outside the search box); **← →** step through the history, **Enter** opens that page, **Esc** goes back. A page without a preview shows its address, last visit and number of visits.
 - **Tick several** with their boxes, **Ctrl+click** or **Ctrl+Space**; **Shift+click** ticks a range, **Ctrl+A** everything shown. The bar then offers **Open**, **Copy links**, **Remove** and **Clear**.
 - **Remove from history:** the trash button, or **Del** (⌘⌫), for the ticked pages or the selected one. This removes every visit to those pages from Chrome's history; **Undo** puts them back (as a visit now, since Chrome can't restore the old visits).
-- **⋯** (or right-click, or Shift+F10): **Open**, **Open in a new window**, **Open in the background**, **Big preview**, **Copy link**, **Star**, **Note**, **Bookmark…**, **Snooze: open it later**, **Archive**, **Select**, **More from this site** (searches for its site), **Remove from history** and **Remove all from this site** (it asks first, saying how many pages).
+- **⋯** (or right-click, or Shift+F10): **Open** (Enter), **Open in a new window**, **Open in the background** (Ctrl+Enter), **Big preview**, **Star**, **Note**, **Copy ▸** (its link, its title and link as Markdown, its title), **Snooze ▸**, **Archive**, **Bookmark…**, **Select** (Ctrl+Space), **More from this site** (searches for its site), **Remove from history** and **Remove all from this site** (it asks first, saying how many pages).
 - **Esc** empties the search box first, then unticks, then closes the view.
 
 ### Bookmarks
@@ -439,7 +582,7 @@ The archive is for tabs you want to keep but not have open. Archiving a tab save
 - **Open all** of a folder behind Windowful tabs, **in a new window**, or **in a new tab group** named after the folder; more than 15 tabs at once asks first.
 - **Stars and bookmarks:** stars are Windowful tabs' own and stay on this computer; bookmarks are Chrome's and sync. When some starred pages aren't bookmarked yet, **Bookmark N stars** puts them in a "Windowful tabs stars" folder (Undo takes it out).
 - The **Tabs Archive** folder is marked as Windowful tabs' archive, and its ⋯ opens the Archive view.
-- **⋯** (or right-click, or Shift+F10): a bookmark's **Open**, **Open in a new window**, **Open in the background**, **Big preview**, **Copy link**, **Star**, **Note**, **Snooze**, **Select**, **Edit…**, **Delete**; a folder's **Add a bookmark here**, **New folder inside**, **Open all** (here, in a new window, in a new tab group), **Sort by name**, **Sort by date added**, **Select**, **Rename…**, **Delete folder**.
+- **⋯** (or right-click, or Shift+F10): a bookmark's **Open** (Enter), **Open in a new window**, **Open in the background** (Ctrl+Enter), **Big preview**, **Star**, **Note**, **Copy ▸**, **Snooze ▸**, **Select** (Ctrl+Space), **Edit…** (F2), **Delete**; a folder's **Add a bookmark here**, **New folder inside**, **Open all** (here, in a new window, in a new tab group), **Sort by name**, **Sort by date added**, **Select**, **Rename…** (F2), **Delete folder**.
 - **Esc** empties the search box (or Duplicates) first, then unticks, then closes the view. On a narrow window each row keeps only its ⋯ (and a note's button).
 
 ### Recently closed
@@ -449,7 +592,8 @@ The archive is for tabs you want to keep but not have open. Archiving a tab save
 - Settings → **Show Recently closed** hides the section (search still finds closed tabs).
 - **Search reaches further back:** it finds anything closed in the **last 7 days**, using Chrome's own list plus Windowful tabs' local log of closed tabs.
 - Each closed entry has a **trash** button at the end of its header (shown while the mouse is on the card): it takes the entry off the list, as **Remove from list** does (Undo puts it back).
-- Each closed tab has its **note** button and **⋯** (or right-click it, or Shift+F10): **Reopen**, **Reopen in a new window**, **Reopen in the background** (Windowful tabs stays open and the tab joins your open tabs; it opens afresh, so the menu says "without its history" where Reopen would bring that back), **Copy link**, **Star**, **Note**, **Bookmark…**, **Snooze: reopen later**, **Archive** and **Remove from list** (also **Del**; Undo puts it back). A closed window offers Reopen window, Copy links, Bookmark… and Remove from list.
+- Each closed tab has its **note** button and **⋯** (or right-click it, or Shift+F10): **Reopen**, **Reopen in a new window**, **Reopen in the background** (Windowful tabs stays open and the tab joins your open tabs; it opens afresh, so the menu says "without its history" where Reopen would bring that back), **Star**, **Note**, **Copy ▸** (its link, its title and link as Markdown, its title), **Snooze ▸**, **Archive**, **Bookmark…** and **Remove from list** (also **Del**; Undo puts it back). A closed window offers Reopen window, Copy ▸, Bookmark… and Remove from list.
+- In a [workspace's](#workspaces) view, the section shows only the pages closed in it, and not its own tabs: those are its closed tabs' cards already.
 
 ### Tab groups
 
@@ -459,16 +603,17 @@ The archive is for tabs you want to keep but not have open. Archiving a tab save
 - **Inside a group** Windowful tabs shows only its tabs, framed in its colour, with the group's name as the heading: everything works there as usual (search lists the group's tabs first), and **New tab** (the header's or the palette's) opens the tab in the group.
 - Windowful tabs **stays inside the group** every time you open it from one of its tabs. You leave with **‹ All tabs**, **Esc** (one level back, as elsewhere; Esc again closes Windowful tabs), **Backspace** in the empty search box, or the palette's **Leave the tab group**. Opening Windowful tabs from a tab outside the group (you went elsewhere) also leaves it.
 - **Alt+Q / Alt+W** treat a group as one card, its tile: stepping onto it doesn't open it, **letting go of Alt on it does** (instead of switching tabs). Inside a group they step through its tabs, and letting go switches to one, as usual. **Before its first tab** (Alt+Q) or **after its last** (Alt+W) they step out of the group, to the card before or after its tile among all your tabs; that may be another group's tile, which again opens only if you let go of Alt there. Settings → Cards → **Alt+Q / Alt+W go round inside a tab group** makes them wrap at the group's ends instead.
-- A tile's **⋯** menu: **Open group**, **Name and colour…**, **Copy links**, **Bookmark…**, **Move group to new window**, **Collapse / Expand in Chrome**, **Put to sleep**, **Mute / Unmute**, **Snooze…**, **Archive**, **Ungroup** (the tabs stay open) and **Close group**.
-- A tab's menu has **Add to group…** (the window's groups, or **New group…**, which asks for a name and one of Chrome's colours) and, for a grouped tab, **Remove from group**; ticked tabs get **Add to group…** under **More**. The command palette offers the same for the current tab and its group.
+- A tile's **⋯** menu: **Open group**, **Name and colour…**; **Add to workspace ▸**, **Move to ▸** (a new window, the start or the end of its window), **Copy ▸** (its links, as Markdown); **Snooze ▸**, **Archive**, **Put to sleep**; **More ▸** (**Collapse / Expand in Chrome**, **Mute / Unmute**, **Bookmark…**, **Select**); **Ungroup** (the tabs stay open) and **Close group**.
+- A tab's menu has **Move to ▸ Tab group ▸**: the window's groups (each with its colour), **New group…** (which asks for a name and one of Chrome's colours) and, for a grouped tab, **Remove from group**; ticked tabs have the same under **More → Move to ▸**. The command palette offers the same for the current tab and its group.
 - With **By order**, drag a tile to move the whole group; in any order, drop tabs (or a closed tab, a link) on a tile to put them in that group, or drag the tile onto a window to move the whole group there.
-- Groups stay groups: **Merge windows** and **Move group to new window** move a group as a group, **Move to new window** takes the tabs' group along, and **Undo**, a snoozed tab waking up and a recently closed tab reopened put tabs back in their group. **Close duplicates** keeps the copy that's in a group.
+- Groups stay groups: **Merge windows**, a tile's **Move to ▸ New window** and **Alt+Shift+arrows** on a tile move a group as a group, a tab's **Move to ▸ New window** takes its group along, and **Undo**, a snoozed tab waking up and a recently closed tab reopened put tabs back in their group. **Close duplicates** keeps the copy that's in a group.
 - Filters and the Starred filter narrow tiles to the tabs they let through. Search finds groups by name (Enter opens one) and tags each grouped tab with its group.
-- Settings → Cards → **Show tab groups as tiles** (on by default): turn it off to give every tab its own card again, each tagged with its group's name.
+- Settings → Cards → **Show tab groups as tiles** (on by default): turn it off to give every tab its own card again, each tagged with its group's name (and edged in its colour: **Edge the cards of grouped tabs in their group's colour**).
+- To put many tabs in groups at once: [a site's tabs](#a-sites-tabs) into one group, every site's tabs of a window into groups of their own ([Sort a window's tabs, or group them by site](#sort-a-windows-tabs-or-group-them-by-site)), [related tabs](#related-tabs), or [Open links…](#open-links) into a new tab group.
 
 ### Bookmarks
 
-**Bookmark…** (in a tab's menu, a recently closed tab's, a group tile's, the actions bar's **More** for ticked tabs, and the command palette's **Bookmark this page**) saves pages as Chrome bookmarks in the folder you choose:
+**Bookmark…** (in a tab's menu and a group tile's, under **More ▸**, in a recently closed tab's menu, the actions bar's **More** for ticked tabs, and the command palette's **Bookmark this page**) saves pages as Chrome bookmarks in the folder you choose:
 
 - A dialog shows the **name** (for one page) and every bookmarks folder as a tree. Type in **Find a folder…** to narrow it down; ↑ / ↓ choose a folder; **New folder** makes one inside the chosen folder. **Save** (or Enter) saves; Esc or **Cancel** closes it.
 - It starts on the folder you saved into last. If the page is already bookmarked, it says where; saving into that same folder only renames the bookmark instead of adding it twice.
@@ -476,10 +621,11 @@ The archive is for tabs you want to keep but not have open. Archiving a tab save
 
 ### Undo
 
-Closing tabs in Windowful tabs (the × button, Del, middle-click, the **Close** action or closing duplicates), merging windows and moving tabs to a new window each show a message with an **Undo** button. **Ctrl+Z** (⌘Z) works too. Because everything can be undone, none of these asks "are you sure?" first.
+Closing tabs in Windowful tabs (the × button, Del, middle-click, the **Close** action, **Close multiple tabs ▸**, closing duplicates), merging windows, moving tabs (to another window, a new one, along the tab strip, to its start or end), sorting a window's tabs or grouping them by site, closing a window, and changing a workspace (its tabs taken out or moved to another, the workspace deleted) each show a message with an **Undo** button. **Ctrl+Z** (⌘Z) works too. Because everything can be undone, none of these asks "are you sure?" first (only deleting a workspace that has tabs, and closing the workspace whose page Windowful tabs is over, do).
 
 - **Closed tabs** come back in the same window and position, pinned if they were pinned. A tab Chrome still lists as just closed is restored through Chrome itself, **with its back/forward history**; the window then shows the tab it showed before. Others are opened afresh, in the background.
-- **Merged or moved tabs** go back to their windows and places; a window that was closed by the merge is made again, behind Windowful tabs.
+- **Merged or moved tabs** go back to their windows and places; a window that was closed by the merge is made again, behind Windowful tabs. A sorted or grouped window gets its tabs back in their order, and their groups.
+- **Closing the tab Windowful tabs was on:** when "Close the other tabs" (or "… to the right / left", or closing ticked tabs) also closes the page Windowful tabs was shown over, Windowful tabs closes with it before it can offer Undo. Open it again within a minute and it offers Undo (and Ctrl+Z) for all of them.
 - You can undo several steps in a row, up to the last 20, while Windowful tabs stays open.
 - The message stays while the pointer or the keyboard focus is on it, so its Undo can't disappear under you, and it sits above the actions bar instead of covering it.
 
@@ -492,13 +638,15 @@ Closing tabs in Windowful tabs (the × button, Del, middle-click, the **Close** 
 |---|---|
 | **Close** | Closes the selected tabs at once. Undo brings them back, and they appear under Recently closed. |
 | **Copy links** | Copies their addresses, one per line. |
+| **More → Add to workspace ▸** | Adds them to the workspace you pick, or **New workspace with these N tabs…** (web pages only). |
+| **More → Move to ▸** | Another window, **New window** (a window of their own, opened behind Windowful tabs, which stays open so you can undo it; in an overlay, with the tab Windowful tabs is drawn over among them, Windowful tabs goes along and closes), the start or the end of their window, or a **Tab group ▸**. |
 | **More → Copy as Markdown** | Copies `- [Title](link)` lines, which paste as clickable titles in Notion, Obsidian, GitHub, Slack or Docs. |
-| **More → Move to new window** | Moves them into a window of their own, opened behind Windowful tabs, which stays open so you can undo it. (In an overlay, with the tab Windowful tabs is drawn over among them, Windowful tabs goes along and closes.) |
-| **More → Put to sleep** | Marks them to be unloaded. |
-| **More → Snooze…** | Snoozes them all until the time you choose. |
+| **More → Snooze ▸** | Snoozes them all until the time you choose. |
 | **More → Archive** | Archives them all. |
+| **More → Put to sleep** | Marks them to be unloaded. |
 | **More → Pin / Unpin** | Pins them, or unpins them if they are all pinned already. |
 | **More → Mute / Unmute** | Mutes them, or unmutes them if they are all muted already. |
+| **More → Bookmark…** | Bookmarks them, in the folder you choose. |
 
 **Clear** (or Esc) deselects everything. When sorted By order, dragging one selected card moves all the selected tabs.
 
@@ -506,20 +654,29 @@ Closing tabs in Windowful tabs (the × button, Del, middle-click, the **Close** 
 
 When the same page is open in more than one tab, the **Open tabs** row shows **N duplicates**, next to Sort. Windowful tabs compares addresses and ignores the `#…` part and a trailing slash.
 
-1. Click it. Windowful tabs shows only the duplicated pages, grouped by page. Each card is marked **Stays** or **Closes**. The copy that stays is the pinned one if any, otherwise the one you used most recently.
+1. Click it (or the command palette's **Close duplicate tabs**, or the same item in the toolbar button's right-click menu). Windowful tabs shows only the duplicated pages, grouped by page. Each card is marked **Stays** or **Closes**. The copy that stays is the pinned one if any, then one in a tab group, otherwise the one you used most recently.
 2. Click **Close N copies**. They close at once; Undo is offered.
 3. **Back**, or Esc, leaves the view without closing anything.
 
 ### Updated in the background
 
-A tab whose **title or icon changes while you aren't looking at it** gets an orange **Updated** tag: a build or pipeline finished (Azure DevOps and GitHub change the icon), a comment arrived, a count in the title went up ("(3) Inbox"), a page finished a long job. The tag goes once you look at the tab. The **Updated** filter (⚡) shows only those tabs, and the search finds them by "updated".
+A tab whose **title or icon changes while you aren't looking at it** gets an orange **Updated** tag: a build or pipeline finished (Azure DevOps and GitHub change the icon), a comment arrived, a count in the title went up ("(3) Inbox"), a page finished a long job. The tag goes once you look at the tab. The **Updated in the background** filter (⚡) shows only those tabs, and the search finds them by "updated".
 
 - Changes in a page's first seconds after it loaded don't count: that is the page settling, not news.
 - Settings → Cards → **Mark tabs that change in the background** turns it off.
 
+### New: tabs not visited yet
+
+A tab that opens behind the one you are on (a link opened in a new tab, say) shows a small **New** tag on its card until you visit it.
+
+- The **Not visited yet** filter (◉) shows only those tabs, the search finds them by "new" or "unvisited" (in your language too), and a tab group's tile counts them.
+- Tabs the browser puts back as it starts, and tabs coming back that you just closed (Undo, a reopened window), are not new. While a tab says **Back from snooze**, that tag shows instead.
+- It is kept in memory only, until you visit the tab or it closes.
+- Settings → Cards → **Mark tabs opened in the background as new** turns it off.
+
 ### Related tabs
 
-**Alt+L** (⌥L), the card's menu (**Related tabs**) or the command palette shows a tab together with the tabs that belong with it, as a view of its own; each card says why:
+**Alt+L** (⌥L), the card's menu (**More ▸ Related tabs**) or the command palette shows a tab together with the tabs that belong with it, as a view of its own; each card says why:
 
 | Tag | Why |
 |---|---|
@@ -532,12 +689,17 @@ A tab whose **title or icon changes while you aren't looking at it** gets an ora
 
 The last two read [the text the pages show](#searching-inside-pages), so they need Search inside pages on. **Put them in a group** makes them one tab group (Undo takes them out again); **Back**, or Esc, leaves the view. **Alt+B** (⌥B) selects the card of the tab the selected one was opened from, at any time.
 
+### Close the tabs around one
+
+A tab's menu (⋯, right-click, Shift+F10) → **Close multiple tabs ▸** has **Close the N other tabs** (the rest of its window), and, when it has tabs on both sides, **Close the N tabs to the right** and **Close the N tabs to the left**, then **Close the N tabs of …** (its site's, below). The command palette has **Close the other tabs in this window**, **Close the tabs to the right of this one** and **… to the left of this one** for the tab Windowful tabs was opened over. Pinned tabs are never closed, and **Undo** (Ctrl+Z) brings them all back where they were.
+
 ### A site's tabs
 
 A tab's menu (⋯, right-click, Shift+F10) and the command palette offer, when its site or project has other tabs:
 
-- **Group the N tabs of …**: they go into one tab group named after the site or project ("acme/api", "Shop"), in the tab's window (into the tab's own group when it is in one). Undo takes them out again.
-- **Close the N tabs of …**: they all close; Undo brings them back.
+- **Group the N tabs of …** (in **More ▸**): they go into one tab group named after the site or project ("acme/api", "Shop"), in the tab's window (into the tab's own group when it is in one). Undo takes them out again.
+- **Close the N tabs of …** (in **Close multiple tabs ▸**): they all close; Undo brings them back.
+- On a web page, **Alt+Shift+F** or its right-click menu's **Show this site's tabs** opens Windowful tabs on them.
 
 The site or project is the one [Sort by site](#sort-and-filters) uses: an Azure DevOps project, a GitHub repository, a Jira project, else the host.
 
@@ -557,25 +719,35 @@ Sleeping a tab unloads it from memory. It keeps its place and reloads when you o
 - Choose **Put to sleep** in a card's menu (⋯, right-click or Shift+F10), or select tabs and choose **More → Put to sleep**. The card is marked "Goes to sleep when you close Windowful tabs". The tab is unloaded once you close Windowful tabs, so the switcher stays smooth. Choose **Don't put to sleep** to change your mind.
 - Chrome won't unload the tab you are looking at.
 - Tabs that Chrome itself unloaded (Memory Saver) are marked **Asleep**. The **Asleep** filter shows both kinds.
+- **Put the other tabs to sleep** (a card's menu → **More ▸**, or the command palette) does it for every other tab, in every window, at once: not the tab each window shows, tabs playing sound, pinned tabs or those asleep already. They go to sleep when you close Windowful tabs, as above; a note says how many, with **Undo**.
+- **Mute the other tabs** (the same places) silences every other tab playing sound, in every window, with **Undo**.
+- A workspace's menu has **Put its tabs to sleep**, and Settings can put tabs to sleep [when not used for a while](#tidying-up-tabs-you-dont-use).
 
 ### New tab
 
-The **New tab** button in the header opens a new tab in the current window.
+The **New tab** button in the header opens a new tab in the current window (inside a tab group's view, in that group).
+
+### Open links…
+
+The command palette's **Open links…** opens a box to paste any text into (a mail, a chat message, a list): every web address in it opens once, each in a tab of its own.
+
+- Addresses written without `https://` count too (`example.com/page`, `www.example.org`), and lists separated by commas, semicolons or bars; file names and abbreviations (`README.md`, `main.rs`, `e.g.`) don't. Quotation marks of any language, a trailing ellipsis and the commas and full stops of Arabic, Chinese and Japanese text aren't taken as part of an address. `file:` addresses count only where the browser lets Windowful tabs open them (Chrome with "Allow access to file URLs" on; never Firefox).
+- It says how many links it found as you paste. **Open in**: **This window** (behind Windowful tabs), **A new window**, or **A new tab group**. **Open N tabs** (or Ctrl+Enter) opens them; more than 20 at once ask first ("Open 25 tabs at once?": press it again, or **Back**).
 
 ### Backup & Restore
 
 **Backup & Restore** in the menu (☰) opens a dialog, like Settings, for keeping everything Windowful tabs knows in a file of your own, and bringing it back (on this computer or another).
 
-- **Download backup** downloads **`windowful-tabs-backup-<date>.zip`** (as Chrome downloads anything: to your Downloads folder, or where you choose). It holds one folder, **`backup`**, with a JSON file for each kind of data: `notes.json` (the notes on tabs), `bookmark-notes.json` (the notes on bookmarks, each with its bookmark's address and folder), `stars.json`, `bookmarks.json` (all your bookmarks and folders), `archive.json`, `snoozed.json`, `workspaces.json`, `settings.json` (all of them, the newer ones too) and `info.json` (the Windowful tabs version and the date). Previews, what the search learned and the text of pages are not included.
+- **Download backup** downloads **`windowful-tabs-backup-<date>.zip`** (as Chrome downloads anything: to your Downloads folder, or where you choose). It holds one folder, **`backup`**, with a JSON file for each kind of data: `notes.json` (the notes on tabs), `titles.json` (the [names you gave tabs](#rename-a-tab)), `bookmark-notes.json` (the notes on bookmarks, each with its bookmark's address and folder), `stars.json`, `bookmarks.json` (all your bookmarks and folders), `archive.json`, `snoozed.json`, `workspaces.json` (each workspace with its name, icon, colour, shortcut, its own tabs and its rules), `settings.json` (all of them, the newer ones too) and `info.json` (the Windowful tabs version and the date). Previews, what the search learned and the text of pages are not included, nor what lasts one browser session or belongs to this computer's windows: the names of windows, the tabs that only joined a workspace (until they close), and which tabs are New or Updated.
 - **Choose backup folder…** restores from the `backup` folder (unzip the backup first); **Choose .zip file…** restores from the zip itself.
 - **A restore only adds.** Nothing you have is ever deleted, and nothing is made twice:
   - a bookmark that is here already is skipped: one of exactly that address (`…#inbox` and `…#sent` are two pages) in the same folder, or else in any folder (you moved it). Each bookmark you have stands for one in the backup, so a page you kept in two folders comes back in both;
   - a folder goes into the one of the same name in the same place, so there is no second "Work", and a folder is only made when something goes into it (one you moved doesn't come back empty);
   - a bookmark Chrome refuses (an address it calls invalid) is left out, and the rest is still restored; bookmarks managed by your organization are never copied;
-  - a star, an archived tab or a snoozed tab that is there already is skipped (as is a snooze whose time has passed);
-  - a workspace is added when none here has the same name, keeping its shortcut when no workspace here has that digit;
+  - a star, a tab's name, an archived tab or a snoozed tab that is there already is skipped (as is a snooze whose time has passed);
+  - a workspace is added when none here has the same name, keeping its shortcut when no workspace here has that digit; one that has the same name gets the backup's tabs it doesn't have yet (a backup made before 6.25 brings each workspace's pages back as its tabs);
   - a **note** in the backup goes over the note on the same page, and a **bookmark note** over the note on the same bookmark (the bookmark of that address in that folder, when it is bookmarked more than once); notes keep the time they were written;
-  - when the stars, notes or snoozed tabs are at their limit, what doesn't fit is left out: the ones you have stay.
+  - when the stars, notes, tab names or snoozed tabs are at their limit, what doesn't fit is left out: the ones you have stay.
 - **Settings** are restored only when you tick **Also restore Settings** (they then replace your current ones; a value that isn't valid leaves that setting as it is).
 - A folder holding several backups gives the newest one, never a mix of them. A file that isn't a backup (or a damaged zip) says so, and changes nothing.
 - Two restores never run at once (from two windows, say): the second waits for the first, so it makes nothing twice.
@@ -584,26 +756,42 @@ The **New tab** button in the header opens a new tab in the current window.
 
 ### Settings
 
-Choose **Settings** in the menu (☰, at the top left). Settings opens as a dialog over the dimmed switcher, with its title and a **×** at the top, the categories down the left and the chosen category's settings on the right (they scroll inside on a short window). In a window narrower than about 640 px the categories become a row of tabs above the settings. **↑** / **↓** (and **←** / **→** when they are a row), **Home** and **End** move between the categories; **Tab** goes on into the settings. Windowful tabs opens Settings on the category you last used. **Esc**, the **×** or a click outside the dialog closes it, and the keyboard focus goes back to the gear. Every change is saved at once; a new language redraws Settings in it straight away.
+Choose **Settings** in the menu (☰, at the top left). Settings opens as a dialog over the dimmed switcher, with its title and a **×** at the top, the categories down the left and the chosen category's settings on the right (they scroll inside on a short window). In a window narrower than about 640 px the categories become a row of tabs above the settings. **↑** / **↓** (and **←** / **→** when they are a row), **Home** and **End** move between the categories; **Tab** goes on into the settings. Windowful tabs opens Settings on the category you last used. **Esc**, the **×** or a click outside the dialog closes it, and the keyboard focus goes back to the menu button (☰). Every change is saved at once; a new language redraws Settings in it straight away.
 
 | Category | Setting | Options |
 |---|---|---|
 | Appearance | **Language** | Auto (Chrome's language), English, Ελληνικά, Deutsch, Italiano, Français, Español, Русский, العربية, עברית, Română. |
 | | **Theme** | Match system (default), Dark, Light, **Midnight** (true black, for OLED screens), **Ocean** (deep blue), **Forest** (deep green), **Paper** (a warm light one) and **High contrast** (black and white, every edge light and solid, the focus a full ring of the accent). In the light ones the selected card's edge, focus rings and other outlines use a darkened accent so they stay visible. The command palette switches to any of them ("Theme: Ocean"). |
 | | **Accent colour** | A set of colour swatches, or **Pick any colour**. |
-| | **Card size** | Default, Small, List (one line per tab, no screenshot). |
-| | **Title lines** | Two lines (default) or one line, on the default-size cards. |
 | | **Animations** | On (default). Off: nothing moves or fades, everything shows at once (as Lite mode, but with the previews). |
 | | **Show the media player** | On (default): the player in the header while something plays. |
-| Cards | **Pinned tabs first** | On (default): pinned tabs lead every sort order. |
+| Cards | **Card style** | **Rich** (default: screenshots, every button on hover, the tags), **Simple** (the site's icon and only ×) or **Plain** (the title row alone: no picture, no buttons, no tags) set the three settings marked * below at once; any other mix of them shows as **Custom**. |
+| | *Size:* **Card size** | Default, Small, **Large** (about 420 px wide, for big screens; the History view's cards follow it), List (one line per tab, no screenshot). |
+| | **Picture height** | Tall (16:10, default) or Short (16:7: more cards on the screen). |
+| | **Spacing** | Comfortable (default) or Compact (less room in and between the cards). |
+| | **Text size** | Small, Normal (default) or Large: the cards' titles, site names, tags and notes. |
+| | **Title lines** | Two lines (default) or one line, on the default-size and large cards. |
+| | *What a card shows:* **Picture** * | A screenshot of the page (default), the site's icon (big; no screenshots are read), or none (each card is a row with its title, at its size's width). |
+| | **Lite mode** | Off (default). On: icons instead of screenshots, none taken, nothing animates. |
+| | **Site name beside the title** | When there's room (default: wide cards without tags), always, or never. |
+| | **Show site icons beside the titles** | On (default). |
+| | **Show tags on cards** * | On (default). Off: no tags at all (window, tab group, site, "days ago", Updated, New, workspace…). |
+| | **Show what Azure DevOps, GitHub, GitLab, Jira and Wrike pages are** | On (default): the "PR 42", "#4567", "Build 901" tags. |
 | | **Show "days ago" tags** | On (default): the "3 days ago" tags on cards. |
+| | **Show when each tab was last used** | Off (default). On: "5m ago", "2h ago" on every card, instead of "days ago". |
+| | **Mark tabs that change in the background** | On (default): the "Updated" tag and filter. |
+| | **Mark tabs opened in the background as new** | On (default): the "New" tag and filter. |
+| | **Show the first line of a tab's note** | On (default): at the foot of its picture (in a row, after its title). |
+| | **Edge the cards of grouped tabs in their group's colour** | On (default), outside that group's own view. |
+| | **Dim sleeping tabs** | On (default). Off: they look like the others, with only "Asleep" on them (in a row, a moon). |
+| | **Show the numbers 1–9 on the first cards** | On (default). Off: Alt+1–9 still switch to them. |
+| | *Buttons and menus:* **Buttons on cards** * | Shown on hover (default), always shown (the quick buttons in a row under the picture), only × (to close), or none. Every action stays in the card's menu: right-click the card, press Shift+F10 or the menu key, or touch and hold it. |
+| | *Tabs, groups and windows:* **Pinned tabs first** | On (default): pinned tabs lead every sort order. |
 | | **Show Recently closed** | On (default): the Recently closed section below the open tabs. |
 | | **Show Snoozed** | On (default): the Snoozed section. |
-| | **Show tabs from all windows** | Off: only the window you open Windowful tabs in. On: every window, with the window list on the left. |
-| | **Show what Azure DevOps, GitHub, GitLab, Jira and Wrike pages are** | On (default): the "PR 42", "#4567", "Build 901" tags. |
-| | **Mark tabs that change in the background** | On (default): the "Updated" tag and filter. |
-| | **Show the numbers 1–9 on the first cards** | On (default). Off: Alt+1–9 still switch to them. |
 | | **Show the window list (with tabs from all windows)** | On (default): the list of windows on the left. |
+| | **Show tab groups as tiles**, **Alt+Q / Alt+W go round inside a tab group** | See [Tab groups](#tab-groups). |
+| | **Show tabs from all windows** | Off: only the window you open Windowful tabs in. On: every window, with the window list on the left. |
 | Search | **Search inside pages** | On (default): find open tabs by the text they show (see [Searching inside pages](#searching-inside-pages)). |
 | | **Include history** | On (default): search your browsing history. |
 | | **Include bookmarks** | On (default): search your bookmarks. |
@@ -615,14 +803,21 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **Put tabs to sleep when not used for** | Never (default), 1 hour, 4 hours, 1, 3 or 7 days (see [Tidying up](#tidying-up-tabs-you-dont-use)). |
 | | **Move tabs into the archive when not used for** | Never (default), 7, 14 or 30 days. |
 | | **Switch to the open tab instead of opening a page twice** | Off (default) (see [A page open twice](#a-page-open-twice)). |
+| | **Show Windowful tabs in Chrome's right-click menus** | On (default): its items on the right-click menus of pages and links (see [Right-click menus](#right-click-menus)). Off: none there; the toolbar button's menu keeps its own. |
 | | **Open Windowful tabs when Chrome starts** | Shows all your tabs, where you left off, a few seconds after Chrome opens. |
 | | **Replay the tour** | Shows the first-run tour again. |
-| Workspaces | *each workspace* | Its name, colour, shortcut (Alt+Shift+1–9), addresses, tab groups, pinned tabs and pages to open (see [Workspaces](#workspaces)). **New workspace** makes one. |
-| Shortcuts | **Shortcuts on web pages** | On (default): Alt+Shift+C, S, Z, F, P, M, D and 0–9 on web pages (see [Shortcuts on web pages](#shortcuts-on-web-pages)). |
+| Workspaces | *How they behave:* **A closed workspace's tabs open** | In the window you are in (default), or In a new window (see [Workspaces](#workspaces)). |
+| | **New tabs opened from a workspace** | Join it until they close (default), Stay in it, also after they close, or Stay out of it. |
+| | **When you switch to another workspace, the tabs of the one you leave** | Stay open (default), Go to sleep, or Close, staying in it. |
+| | **Load a reopened workspace's tabs only when you go to them** | On (default). |
+| | **When one of its tabs goes to another page, the workspace keeps the new page** | On (default). |
+| | **Tag tabs with their workspace outside its view** | On (default). |
+| | *Your workspaces* | Each as a card: its name, icon, colour, shortcut (Alt+Shift+1–9), its tabs, and what it takes in by itself (**Also include automatically**: addresses, tab groups, pinned tabs); switch to it, open it in a new window or close it, duplicate, move, delete. **New workspace** makes one. |
+| Shortcuts | **Shortcuts on web pages (Alt+Shift with a letter or a digit)** | On (default): Alt+Shift+C, S, Z, F, J, P, M, D, A, `, ], [ and 0–9 on web pages (see [Shortcuts on web pages](#shortcuts-on-web-pages)). Off: these keys are the pages' own. |
 | | **Chrome shortcuts** | Previous card (Alt+Q), Next card (Alt+W), Open and stay (Alt+E) and Command palette (Alt+R), each with the key Chrome has for it now, or **Not set** (then the key works only on web pages). Chrome lets you change them only on its own page: **Change**, or **Change in Chrome**, opens `chrome://extensions/shortcuts`. The list reads the keys again when you come back to Windowful tabs' window. |
 | | **Inside Windowful tabs** | The keys that work inside Windowful tabs, the same list as the ⓘ card. |
 
-Settings, the sort order and your stars, notes and snoozed tabs are remembered between sessions.
+Settings, the sort order, your workspaces and your stars, notes, tab names and snoozed tabs are remembered between sessions.
 
 ### Messages and errors
 
@@ -640,9 +835,10 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 - **What is stored, and for how long** (all in Chrome's local extension storage, on this device):
   - **Page previews** are kept by page address. A preview no open tab uses is deleted **7 days** after it was last captured or used. Storage is capped at 300 previews (plus up to 80 sharp copies for the big preview).
   - **Closed-tabs log:** address, title and icon of tabs you closed (and the name and colour of the tab group each was in), kept **7 days** (up to 200 entries), for search.
-  - **Stars, notes and snoozed tabs** (address, title, time, and a snoozed tab's group name and colour) until you remove them. **Notes on bookmarks** are kept by bookmark, on this computer only, until you remove them or the bookmark.
-  - **Workspaces**: their names, colours, shortcuts, addresses, tab group names and pages to open, and which one is in use.
-  - **Settings and sort order**, the first-run, nudge and feedback-prompt counters, the ids of the last few command-palette actions you ran, and what the History and Bookmarks views bring back (the history's look and time range, the open folders and the selected row; not their searches).
+  - **Stars, notes, the names you gave tabs and snoozed tabs** (address, title or name, time, and a snoozed tab's group name and colour) until you remove them (up to 1000 names, the oldest going first). **Notes on bookmarks** are kept by bookmark, on this computer only, until you remove them or the bookmark.
+  - **Workspaces**: their names, icons, colours, shortcuts, their tabs (address, title, pinned, when last shown), addresses and tab group names, and which one is in use (and the one before); and the open tabs that joined one until they close (the workspace, the address, pinned), so they join it again when the browser puts them back.
+  - **Window names** you gave: the name and the addresses of the window's first 20 tabs (to recognize it after a restart), while the window is open, and for a day after the last window closed.
+  - **Settings and sort order**, the first-run, nudge and feedback-prompt counters, the version whose release notes What's new showed last, the ids of the last few command-palette actions you ran, and what the History and Bookmarks views bring back (the history's look and time range, the open folders and the selected row; not their searches).
   - **Quick answers** in the command palette are worked out on your computer, except money and the weather (above). The last exchange rates read are kept on this device; the weather is kept in memory for ten minutes.
 
   - **Tab usage order**, and the tab group Windowful tabs is showing, kept only in memory and cleared when Chrome closes.
@@ -650,22 +846,24 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **What each tab is playing** (title, artist, playing or paused, which buttons the site offers) for the media player, kept only in memory and forgotten when the tab closes or loads another page.
   - **The text each open tab shows** (its first 15,000 characters), for searching inside pages: kept only in memory, never on disk, forgotten when the tab or the browser closes, or when Settings turns it off.
   - **What the search learned**: which result you chose for which words (a few hundred at most, each counting less over the weeks), until you forget it in Settings.
-  - **Which tabs changed in the background**, kept only in memory until you look at them.
+  - **Which tabs changed in the background**, and which opened behind and are **New**, kept only in memory until you look at them.
+  - **Which open tab is which workspace's**, which window is a workspace's own, and what the browser's right-click menus show: kept only in memory, cleared when the browser closes.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |
 |---|---|
-| `tabs` | List your tabs and their titles and addresses, and switch, close, move, pin, mute, reload, duplicate and unload them. |
+| `tabs` | List your tabs and their titles and addresses, and switch, close, move, sort, pin, mute, reload, duplicate and unload them, and open a workspace's tabs. |
 | Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, and read the text a page shows for searching inside pages (kept in memory only). |
 | `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, and press play, pause, previous or next in a page from the media player. |
-| `storage` | Save previews, stars, notes, snoozed tabs, settings and the closed-tabs log on this device. |
+| `storage` | Save previews, stars, notes, tab and window names, snoozed tabs, workspaces, settings and the closed-tabs log on this device. |
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |
 | `favicon` | Show each site's icon on its card and in search results. |
 | `sessions` | List recently closed tabs and windows, and restore them with their history. |
-| `alarms` | Wake up at the right time to reopen snoozed tabs. |
+| `alarms` | Wake up at the right time to reopen snoozed tabs, to look for tabs to tidy (when Settings asks for it), and to swap the right-click menu's "This evening" and "Tomorrow evening". |
 | `bookmarks` | Keep the "Tabs Archive" folder, search your bookmarks, and show, add, edit and delete them in the Bookmarks view when you ask. |
 | `history` | Search your browsing history from the search box, show it in the History view, and remove a page from it when you ask. |
-| `tabGroups` | Show your tab groups (their names and colours) as tiles, and keep a tab in its group when Undo reopens it. |
+| `tabGroups` | Show your tab groups (their names and colours) as tiles, make the groups you ask for (a site's tabs, links opened together), and keep a tab in its group when Undo reopens it. |
+| `contextMenus` (Firefox: `menus`) | Add the Windowful tabs items to the right-click menus of pages, links and the toolbar button (and, in Firefox, of tabs). It asks for nothing more. |
 
 ---
 
@@ -679,6 +877,7 @@ The extension itself has no build step and no runtime dependencies. Load the fol
 - Firefox gives the switcher framed in a page only a content script's APIs (no tabs, windows, history, bookmarks, no `storage.session`) and lets no background broadcast reach it: `utils/api-bridge.js` puts the missing calls in place, made by the background through a port (`callBridged` in `background.js`, only those on its list). A call the switcher starts making must be added to `BRIDGED_CALLS`.
 - Firefox can't tell a frame whether it is visible (IntersectionObserver v2): the page's overlay host checks it and tells the switcher (`FRAME_MESSAGE.VISIBLE`, with the launch token).
 - Site icons come from `utils/favicons.js` (Chrome's are its `/_favicon/` page).
+- The right-click menus (`utils/context-menus.js`) use Chrome's `contextMenus` and Firefox's `menus`, which Firefox's manifest asks for instead and which also reaches its tab strip.
 - `{browser}` in a message is the browser's name, filled in by `translate()` itself.
 
 ### Layout
@@ -686,7 +885,7 @@ The extension itself has no build step and no runtime dependencies. Load the fol
 - The root holds `manifest.json`, the service worker (`background.js`), the content scripts (`hotkey.js`, `media-hook.js`, `media-relay.js`) and each page's script (`switcher.js`, `sweep.js`).
 - `markup/`: the HTML pages (`switcher.html`, `sweep.html`).
 - `styles/`: their stylesheets, in the manner of today's Material UI (neutral surfaces with thin borders and soft shadows, the accent for what is primary or selected, a translucent accent halo for the keyboard focus; menus and small cards drop down from what opened them, `switcher.js` dropFrom), and `styles/fonts/` with Roboto (bundled, SIL Open Font License: extension pages load nothing from the web).
-- `utils/`: the shared modules (storage, translations, capture, media…), imported by the scripts above.
+- `utils/`: the shared modules (storage, translations, capture, media, workspaces, window names, the right-click menus…), imported by the scripts above. `utils/background-messages.js` (the background's texts) and `utils/changelog.js` (the release notes What's new shows) are generated, never edited by hand.
 - `dictionaries/`: every string, one file per language; `_locales/` is generated from it.
 - `icons/` (the PNGs Chrome shows, drawn from `icon.svg` by `npm run icons`: `scripts/icons.js`), `scripts/` (dev tooling), `tests/`.
 
@@ -701,6 +900,7 @@ npx vitest run tests/switcher/archive    # run part of it
 npm run test:watch                       # re-run on change
 npm run test:e2e                         # in real Chrome (Chrome for Testing)
 npm run test:firefox                     # in real Firefox (the one installed; FIREFOX_PATH to choose another)
+npx puppeteer browsers install firefox@stable   # once, on a machine without Firefox: test:firefox uses it then
 ```
 
 - `tests/` mirrors the source: `tests/utils/<module>.test.js`, `tests/background*.test.js`, `tests/switcher/<area>.test.js`, `tests/scripts/<script>.test.js`, `tests/hotkey.test.js`, `tests/media-hook.test.js`, `tests/media-relay.test.js`, `tests/sweep-page.test.js`. Shared test code lives in `tests/helpers/` (and `tests/e2e/helpers/` for the real-browser tests).
@@ -730,10 +930,10 @@ A counted phrase is one plural message that picks its form from the count (`#` i
 
 Arabic and Hebrew are written right to left: `localizePage()` sets `dir="rtl"` on the page, and the styles use start / end rather than left / right (`margin-inline-start`, `inset-inline-end`, `text-align: start`), so the layout turns round by itself. The **←** / **→** keys keep pointing where they go on screen: right to left, **←** is the next card.
 
-`_locales/` is generated from the dictionaries and only holds what Chrome itself shows (the extension's name, description, shortcut names and toolbar title). After changing one of those, run:
+`_locales/` is generated from the dictionaries and only holds what Chrome itself shows (the extension's name, description, shortcut names and toolbar title). The background imports no JSON: it registers only the texts it shows, from `utils/background-messages.js`, which is generated from its `translate('…')` calls. After changing one of those, run:
 
 ```sh
-npm run i18n
+npm run i18n   # _locales/, utils/background-messages.js, and utils/changelog.js (npm run changelog)
 ```
 
 The tests fail if `_locales/` and the dictionaries disagree, if a language is missing a key, or if the code uses a key no dictionary has.
@@ -744,7 +944,7 @@ See `CLAUDE.md` for the full rules. In short, every finished change is committed
 
 1. Adds or updates tests, and the affected tests pass.
 2. Bumps `"version"` in `manifest.json`: **major** for breaking changes (removed or renamed shortcuts, storage changes without migration, dropped permissions), **minor** for new features, **patch** for fixes, performance, styling, copy and refactors.
-3. Adds an entry to [CHANGELOG.md](CHANGELOG.md), following [Keep a Changelog](https://keepachangelog.com).
+3. Adds an entry to [CHANGELOG.md](CHANGELOG.md), following [Keep a Changelog](https://keepachangelog.com), then runs `npm run changelog`, which writes the latest versions' notes into `utils/changelog.js` for What's new (the tests fail until it matches `CHANGELOG.md` and holds the version in `manifest.json`).
 4. Uses the message format `<type>: <summary>`, then a blank line and `v<version> (<major|minor|patch>)`, where type is `feat`, `fix`, `perf`, `style`, `refactor`, `chore` or `i18n`. Then it is pushed to `origin master`.
 
 ## License

@@ -57,6 +57,23 @@ describe('commands and the toolbar icon', () => {
     expect(launch()).toBeUndefined();
   });
 
+  it('a launch can ask to show something at once ("What’s new", Settings: the toolbar button’s menu)', async () => {
+    const { tab, w: chromeWindow } = seed();
+    background().trigger(0, tab, 'icon', false, false, '', 'whats-new');
+    await flush();
+    expect(cycleCalls()).toEqual([{ type: MESSAGE.CYCLE, direction: 0, hold: false, show: 'whats-new' }]);
+    expect(launch().context).toEqual({ sourceTab: tab.id, window: chromeWindow.id, direction: 0, via: 'icon', hold: false, state: 'normal', mode: 'overlay', show: 'whats-new', shot: true, shotBy: expect.any(Number) });
+  });
+
+  it('a switcher already open is asked to show it instead', async () => {
+    const { tab } = seed();
+    chrome.runtime.sendMessage.mockResolvedValue({ ok: true });
+    background().trigger(0, tab, 'icon', false, false, '', 'settings');
+    await flush();
+    expect(cycleCalls()).toEqual([{ type: MESSAGE.CYCLE, direction: 0, hold: false, show: 'settings' }]);
+    expect(launch()).toBeUndefined();
+  });
+
   it('the palette opens in the popup window too, where the page can’t host it', async () => {
     const { tab } = seed('chrome://settings/');
     chrome.commands.onCommand._emit('open-palette', tab);
@@ -442,6 +459,14 @@ describe('openSwitcher', () => {
     await background().openSwitcher(1, tab);
     await background().openSwitcher(0, tab, 'key', false, true); // just the palette this time
     expect(send({ type: MESSAGE.READY }, fromSwitcherPage()).respond).toHaveBeenCalledWith({ extra: 0, palette: true });
+  });
+
+  it('what to show, asked for while it loads, is handed over by READY too', async () => {
+    const { tab } = seed('chrome://newtab/');
+    await background().openSwitcher(1, tab);
+    await background().openSwitcher(0, tab, 'icon', false, false, false, '', 'whats-new');
+    expect(chrome.windows.create).toHaveBeenCalledTimes(1);
+    expect(send({ type: MESSAGE.READY }, fromSwitcherPage()).respond).toHaveBeenCalledWith({ extra: 0, stay: true, show: 'whats-new' });
   });
 
   it('the opening lock does not outlast a clock set back', async () => {

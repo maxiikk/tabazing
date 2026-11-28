@@ -390,6 +390,44 @@ html.lines2 .grid:not(.small):not(.list) .head > :not(.title):not(.head-buttons)
 .tag.woken { background: var(--md-primary) !important; color: var(--md-on-primary) !important; }
 /* changed while nobody looked (a build finished, a comment came in), and why a card is in the related view */
 .tag.updated { background: #f59e0b !important; color: #1a1205 !important; }
+/* opened in the background and not looked at yet: "New", after a dot in the accent colour */
+.tag.unseen { display: inline-flex; align-items: center; gap: 5px; }
+.tag.unseen::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--md-primary); }
+/* the jump letters (Alt+J): a big badge in the accent colour over each card's picture (in a list, at the start of its row);
+   the pictures step back, and so do the cards whose letters don't go on with what was typed. (Latin letters, isolated: they
+   read left to right right to left too, while the badge keeps the page's direction for its place.) */
+html.jumping #scroller .card .thumb { opacity: .45; }
+html.jumping .card.jump-miss { opacity: .28; }
+html.jumping .actions { visibility: hidden; } /* (the hint takes its place) */
+.jump-label {
+  position: absolute; z-index: 3; top: 50%; inset-inline-start: 50%; translate: calc(-50% * var(--direction-sign)) -50%; pointer-events: none;
+  min-width: 46px; height: 46px; padding: 0 12px; border-radius: var(--radius-medium); display: inline-flex; align-items: center; justify-content: center;
+  background: var(--md-primary); color: var(--md-on-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-on-primary) 25%, transparent), var(--elevation-4);
+  font: 700 24px/1 ui-monospace, 'SF Mono', Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; unicode-bidi: isolate;
+}
+.grid.small .jump-label { min-width: 36px; height: 36px; padding: 0 9px; font-size: 19px; }
+.grid.list .jump-label { top: 50%; inset-inline-start: 4px; translate: 0 -50%; min-width: 28px; height: 26px; padding: 0 6px; border-radius: var(--radius-extra-small); font-size: 14px; }
+.jump-typed { opacity: .45; }
+.jump-hint {
+  position: fixed; inset-inline: 0; margin: 0 auto; width: fit-content; max-width: calc(100% - 60px); bottom: 20px; z-index: 5; pointer-events: none;
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 16px; border-radius: var(--radius-large);
+  background: var(--md-surface-container-high); border: 1px solid var(--line); box-shadow: var(--elevation-4); color: var(--md-on-surface); font-size: 14px;
+  animation: rise-in .16s var(--ease-out) both;
+}
+.jump-hint kbd { font-size: 13px; letter-spacing: .08em; }
+.jump-hint.nope { animation: nope .3s var(--ease) both; }
+@keyframes nope { 25% { translate: -6px 0; } 75% { translate: 6px 0; } }
+/* naming a tab (Rename…, F2) */
+.popover.rename-popover { width: 320px; }
+.popover.rename-popover .row { margin-top: 0; }
+/* "Open links…": a tall box for what is pasted, how many links it has, and where they open */
+.dialog:has(.links-form) { width: min(560px, 100%); }
+.links-form .links-input { min-height: 160px; max-height: 45vh; }
+.links-form .links-count { margin: 0 0 12px; }
+.links-form .links-count.links-many { color: var(--md-on-surface); font-weight: 600; }
+.links-where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 14px; color: var(--md-on-surface); }
+.links-where-heading { font-weight: 600; margin-inline-end: 4px; }
+.links-where .check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
 .tag.related { background: var(--md-secondary-container) !important; color: var(--md-on-surface) !important; }
 .quick-button { opacity: 0; transition: opacity .12s, background-color .15s var(--ease), color .15s var(--ease), border-color .15s; }
 .card:hover .quick-button, .quick-button:focus-visible, .quick-button.note.on { opacity: 1; }
@@ -497,6 +535,99 @@ html.lines2 .grid:not(.small):not(.list) .head > :not(.title):not(.head-buttons)
 .card.asleep .favicon { opacity: .6; border-radius: 50%; outline: 1.5px dashed var(--md-outline); outline-offset: 2px; }
 .card.asleep .title { color: var(--md-on-surface-variant); }
 
+/* ---------- Settings -> Cards: how each card looks (switcher.js buildCard; the html classes: applyCardLook) ---------- */
+/* (its parts, under its style: a little room between a note and what follows it) */
+#set-pane-cards > .popover-fine-print + .settings-section { margin-top: 8px; }
+#set-pane-cards .settings-section > .popover-fine-print + .settings-field { margin-top: 6px; }
+/* Large cards: a little larger title. (The history's cards, as wide as its dialog allows.) */
+.grid.large .title { font-size: 15px; }
+.archive-dialog .grid.large { --card-width: 300px; }
+/* No screenshots (Picture: the site's icon; Lite mode): the page's icon, big, on a tile in the middle of the picture. */
+.no-preview.icon-only { gap: 0; }
+.no-preview.icon-only .tile { width: 64px; height: 64px; border-radius: var(--radius-large); }
+.no-preview.icon-only .tile img { width: 32px; height: 32px; }
+.small .no-preview.icon-only .tile { width: 46px; height: 46px; border-radius: var(--radius-medium); }
+.small .no-preview.icon-only .tile img { width: 24px; height: 24px; }
+/* The first line of a tab's note: at the foot of its picture (what says what the card is moves up above it); in a row,
+   after its title, giving way first. */
+.note-line {
+  position: absolute; inset-inline-start: 8px; bottom: 8px; max-width: calc(100% - 16px); height: 22px; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px;
+  border-radius: var(--radius-extra-small); background: rgba(7, 9, 13, .78); color: #fff; font-size: 12px; font-weight: 500; box-shadow: var(--elevation-1); pointer-events: none;
+}
+.note-line svg { flex: none; width: 12px; height: 12px; color: var(--accent); }
+.note-line-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.thumb:has(> .note-line) > .pill { bottom: 36px; }
+.thumb:has(> .note-line) > .no-preview { padding-bottom: 36px; }
+.no-preview > .note-line { position: static; max-width: 92%; background: var(--md-surface-container-highest); color: var(--md-on-surface); box-shadow: none; } /* (no screenshot: in place of its words) */
+.no-preview > .note-line svg { color: var(--md-primary); }
+.grid.list .note-line { position: static; flex: 0 1000 auto; min-width: 0; max-width: 40%; height: auto; padding: 0; background: none; box-shadow: none; color: var(--md-on-surface-variant); }
+.grid.list .note-line svg { color: var(--md-primary); }
+/* (its first line says there is a note: the note's button shows with the others, on hover) */
+.card:not(:hover) .thumb:has(.note-line) .quick-button.note.on:not(:focus-visible) { opacity: 0; }
+.grid.list .card:not(:hover) .head:has(> .note-line) .quick-button.note.on:not(:focus-visible) { display: none; }
+/* Without buttons, a tab's sound is only said (its menu mutes it). */
+span.badge.audio, span.badge.audio:hover { cursor: inherit; background: none; }
+/* A grouped tab's card edged in its group's colour: its start edge thicker, its padding as much thinner (the contents stay
+   in line with the other cards'). */
+#scroller .card.group-edge { border-inline-start: 3px solid var(--group-color); padding-inline-start: 5px; }
+/* A tile as a row is as tall as a tab's row (its edge is 2 px, theirs 1 px). */
+#scroller .grid.list .card.group-tile { padding: 4px 6px; }
+/* A card off screen keeps the size it will have (.grid:not(.list) .card): its picture's share of its width, the room around
+   it (twice its padding and edge across; its header and padding down), and its row of quick buttons when they always show. */
+#scroller { --picture-share: .625; --card-across: 16px; --card-down: 65px; --card-actions: 0px; }
+#scroller .grid:not(.list) .card { contain-intrinsic-size: auto var(--card-width) auto calc((var(--card-width) - var(--card-across)) * var(--picture-share) + var(--card-down) + var(--card-actions)); }
+/* Buttons always shown (html.buttons-always): as on hover, on every card; its quick buttons in a row of their own under the
+   picture (switcher.js buildCard), clear of what is on it. Every card of a grid has that row, so the rows stay level. */
+html.buttons-always #scroller { --card-actions: 36px; }
+html.buttons-always #scroller .card :is(.star, .close-button, .quick-button) { opacity: 1; }
+html.buttons-always #scroller .head:has(.head-buttons) { padding-inline-end: 60px; }
+html.buttons-always #scroller .head:has(.head-buttons:not(.two)) { padding-inline-end: 32px; }
+html.buttons-always #scroller .grid.list .quick-button { display: inline-flex; }
+html.buttons-always #scroller .card > .quick { position: static; margin-top: 6px; min-height: 30px; flex-wrap: nowrap; }
+html.buttons-always #scroller .grid.small .card > .quick { min-height: 26px; }
+html.buttons-always #scroller .card .quick-button { box-shadow: none; }
+html.buttons-always #scroller .card:hover .flags { opacity: 1; }
+/* Short pictures (html.pictures-short, 16:7): a picture without a screenshot keeps to its icon, a word and its button. */
+html.pictures-short #scroller { --picture-share: .4375; }
+html.pictures-short #scroller .thumb { aspect-ratio: 16 / 7; }
+html.pictures-short #scroller .no-preview:not(.icon-only) { gap: 6px; padding: 8px; }
+html.pictures-short #scroller .no-preview:not(.icon-only) .tile { width: 40px; height: 40px; border-radius: var(--radius-small); }
+html.pictures-short #scroller .no-preview:not(.icon-only) .tile img { width: 22px; height: 22px; }
+html.pictures-short #scroller .no-preview .subtitle, html.pictures-short #scroller .small .no-preview .label { display: none; }
+html.pictures-short #scroller .small .thumb:has(> .note-line) > .no-preview.icon-only { padding-block: 6px 32px; }
+html.pictures-short #scroller .small .no-preview:has(> .note-line) .tile { display: none; } /* (a small one: its note and its button) */
+/* Compact (html.spacing-compact): less room in and between the cards (the gap across is switcher.js COMPACT_GRID_GAP); a
+   tile's thicker edge, a grouped tab's edge and a row are still in line with the rest. */
+html.spacing-compact #scroller { --card-across: 12px; --card-down: 56px; }
+html.spacing-compact #scroller .grid { gap: 8px 10px; }
+html.spacing-compact #scroller .card { padding: 5px 5px 6px; }
+html.spacing-compact #scroller .head { height: 26px; padding-block: 0 4px; }
+html.lines2.spacing-compact #scroller .grid:not(.small):not(.list) .head { height: 44px; padding-top: 1px; }
+html.spacing-compact #scroller .card.group-tile { padding: 4px 4px 5px; }
+html.spacing-compact #scroller .card.group-edge { padding-inline-start: 3px; }
+html.spacing-compact #scroller .grid.list .card { padding: 3px 6px; }
+html.spacing-compact #scroller .grid.list .head { height: 30px; padding-block: 0; }
+html.spacing-compact #scroller .grid.list .card.group-tile { padding: 2px 5px; }
+html.spacing-compact #scroller .grid.list .card.group-edge { padding-inline-start: 4px; }
+html.buttons-always.spacing-compact #scroller { --card-actions: 34px; }
+html.buttons-always.spacing-compact #scroller .card > .quick { margin-top: 4px; }
+/* Text size (html.text-small, html.text-large): the cards' titles, site names, tags and notes. */
+html.text-small #scroller .card .title { font-size: 13px; }
+html.text-small #scroller .small .card .title { font-size: 12px; }
+html.text-small #scroller .card :is(.host, .note-line) { font-size: 11px; }
+html.text-small #scroller .card .tag { font-size: 10px; line-height: 18px; }
+html.text-large #scroller .card .title { font-size: 16px; }
+html.text-large #scroller .small .card .title { font-size: 14.5px; }
+html.text-large #scroller .card :is(.host, .note-line) { font-size: 13.5px; }
+html.text-large #scroller .card .tag { font-size: 12.5px; line-height: 22px; }
+html.lines2.text-large #scroller .grid:not(.small):not(.list) .head { height: 50px; } /* (two lines of the larger title) */
+html.lines2.text-large.spacing-compact #scroller .grid:not(.small):not(.list) .head { height: 48px; }
+/* Sleeping tabs not dimmed (html.asleep-undimmed): their cards as the others'; their "Asleep" (in a row, their moon) says it. */
+html.asleep-undimmed #scroller .card.asleep .shot { filter: none; }
+html.asleep-undimmed #scroller .card.asleep .favicon { opacity: 1; border-radius: 4px; outline: 0; }
+html.asleep-undimmed #scroller .card.asleep .title { color: var(--md-on-surface); }
+html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none; opacity: 1; }
+
 .section-heading .subtitle { font-weight: 400; margin-inline-start: 8px; }
 
 /* ---------- sections (the duplicates view) ---------- */
@@ -551,6 +682,18 @@ html.lines2 .grid:not(.small):not(.list) .head > :not(.title):not(.head-buttons)
 .menu-item .menu-item-label { flex: 1; min-width: 0; }
 .menu-item:hover .menu-item-icon, .menu-item:focus-visible .menu-item-icon { color: var(--md-on-surface); }
 .menu-item.danger .menu-item-icon { color: inherit; }
+/* at an item's end: the shortcut that does the same (a small keycap, as in the drawer), and on an item with a submenu a
+   chevron pointing the way the submenu opens (toward the end: ▸, right to left ◂); while its submenu is open the item stays
+   lit, as hovered */
+.menu-item-hint { flex: none; color: var(--md-on-surface-variant); font-family: inherit; font-size: 11px; font-weight: 400; white-space: nowrap; }
+.menu-item.danger .menu-item-hint { color: inherit; opacity: .8; }
+.menu-item-chevron { flex: none; display: grid; place-items: center; color: var(--md-on-surface-variant); }
+.menu-item-chevron svg { transform: rotate(calc(-90deg * var(--direction-sign))); }
+.menu-item.danger .menu-item-chevron { color: inherit; }
+.menu-item[aria-expanded="true"] { background: var(--fill); }
+.menu-item[aria-expanded="true"] .menu-item-icon { color: var(--md-on-surface); }
+/* a submenu appears beside its item (switcher.js placeSubmenu): it fades in, nothing slides */
+.menu.submenu { animation-name: fadein; animation-duration: .1s; }
 
 
 /* ---------- dialogs (tour, review, Bookmark…) ---------- */
@@ -875,6 +1018,23 @@ html.alttab .bar.narrow #keys-button { grid-column: 4; }
 .drawer-item .drawer-label { flex: 1; min-width: 0; }
 .drawer-item kbd { font-size: 11px; opacity: .85; }
 .drawer-separator { height: 1px; margin: 6px 4px; background: var(--line); }
+/* after an update, until the new version's notes are read: a dot on ☰ (its corner) and at the end of its What’s new */
+.unread-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--md-primary); }
+#menu-button { position: relative; }
+#menu-button .unread-dot { position: absolute; top: 5px; inset-inline-end: 5px; box-shadow: 0 0 0 2px var(--md-surface); }
+
+/* a window's ⋯ in the window list (its menu: go there, rename, merge, copy its links, sort its tabs, close it), at its
+   top end corner like its merge button, which then sits beside it; both show on hover and while one has the focus */
+.window-more {
+  position: absolute; top: 6px; inset-inline-end: 6px; width: 24px; height: 24px; padding: 0; border-radius: var(--radius-extra-small); border: 1px solid var(--line);
+  display: none; align-items: center; justify-content: center; background: var(--md-surface-container-high); color: var(--md-on-surface-variant); cursor: pointer; box-shadow: var(--elevation-1);
+}
+.window-row:hover .window-more, .window-row:focus-within .window-more { display: inline-flex; }
+.window-more:hover { background: var(--fill-2); color: var(--md-on-surface); }
+.window-merge:has(+ .window-more) { inset-inline-end: 34px; }
+.window-more::after { content: ''; position: absolute; inset: -3px; } /* a little more to aim at */
+/* naming a window: its name, then Save or Cancel */
+.popover.window-popover .row { margin-top: 0; justify-content: flex-end; }
 @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
 
 /* ---------- the History, Bookmarks and Archive dialogs: as Settings, a panel over the dimmed switcher ---------- */
@@ -1071,9 +1231,29 @@ html.alttab .bar.narrow #keys-button { grid-column: 4; }
 .source-chip.none:not([aria-pressed="true"]) { color: var(--foreground-3); } /* (no results of that kind: quieter, still readable) */
 
 /* what a page is on Azure DevOps, GitHub, GitLab, Jira or Wrike ("PR 42"): a tag with its service's colour as a dot */
-/* workspaces: small chips by the "Open tabs" heading, in one row that scrolls sideways rather than wraps */
-.workspaces { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
-.workspaces::-webkit-scrollbar { display: none; }
+/* workspaces: small chips by the "Open tabs" heading, or on a row of their own under it when they don't fit there
+   (.workspaces-below: the heading, Sort and the filters keep their line). All, then the others in a row that scrolls sideways
+   (the wheel too) rather than wraps, its edges fading while there is more that way; "All workspaces ▾" and + stay in view. */
+.workspaces { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; } /* (4 px, and the row's 2 px of padding: 6 px between them all) */
+.open-head.workspaces-below .workspaces { order: 1; flex: 1 1 100%; }
+.workspace-strip {
+  --fade-start: 0px; --fade-end: 0px;
+  display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; padding: 2px; /* (room for the focus ring) */
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.workspace-strip::-webkit-scrollbar { display: none; }
+.workspace-strip.fade-start { --fade-start: 28px; }
+.workspace-strip.fade-end { --fade-end: 28px; }
+.workspace-strip:is(.fade-start, .fade-end) {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+}
+:root[dir="rtl"] .workspace-strip:is(.fade-start, .fade-end) {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+  mask-image: linear-gradient(to left, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+}
+.workspace-list svg { width: 12px; height: 12px; }
+.workspace-list:not([hidden]) + .workspace-new { margin-inline-start: 2px; }
 .workspace-chip { height: 28px; flex: none; padding-inline: 8px 9px; gap: 6px; font-size: 12.5px; }
 .workspace-chip .group-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--group-color); flex: none; }
 .workspace-chip .workspace-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1083,8 +1263,6 @@ html.alttab .bar.narrow #keys-button { grid-column: 4; }
 .workspace-new svg { width: 14px; height: 14px; }
 /* Settings -> Workspaces: one card per workspace */
 .workspace-editor { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-medium); }
-.workspace-editor .settings-section-head { display: flex; align-items: center; gap: 8px; }
-.workspace-editor .settings-section-head h3 { margin: 0; font-size: 14px; }
 .workspace-editor .group-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--group-color); }
 .workspace-field { display: grid; gap: 4px; font-size: 13px; color: var(--md-on-surface-variant); }
 .workspace-input, .workspace-area {
@@ -1094,6 +1272,84 @@ html.alttab .bar.narrow #keys-button { grid-column: 4; }
 .workspace-area { resize: vertical; min-height: 54px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
 .workspace-input:focus-visible, .workspace-area:focus-visible { outline: 2px solid transparent; border-color: var(--md-primary); box-shadow: 0 0 0 3px var(--focus); } /* (the outline shows in forced colours) */
 .workspace-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* a closed workspace's button: dimmed, dashed, its count (the tabs it keeps) outlined; its icon; the ⋯ of the one in use */
+.workspace-chip.dormant { color: var(--md-on-surface-variant); border-style: dashed; }
+.workspace-chip.dormant .group-dot { opacity: .55; }
+.workspace-chip.dormant .count-badge { background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline); }
+.workspace-chip .workspace-icon { font-size: 14px; line-height: 1; }
+.workspace-more { width: 28px; height: 28px; flex: none; padding: 0; justify-content: center; margin-inline-start: -3px; }
+.workspace-more svg { width: 14px; height: 14px; }
+.workspace-chip.droppable { border-radius: var(--radius-full); }
+/* a workspace's closed tab's card: a tab's, quieter (its picture greyed: .closed), "Closed" on it */
+.card.member .favicon { opacity: .7; }
+.card.member .title { color: var(--md-on-surface-variant); }
+.tag.member-closed { flex: none; }
+/* a tab's workspace as a tag (its colour as a dot, a dot more for each other one it is in); one it is in only while it is
+   open (joined to it, or taken in by its rules), outlined */
+.tag.workspace-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.tag.workspace-tag::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--group-color); }
+.workspace-tag-name { min-width: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-tag-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--group-color); }
+.tag.joined { outline: 1px dashed currentColor; outline-offset: -1px; }
+/* a workspace's view with none of its tabs here: the note above its closed tabs, or how to give it its first ones */
+.empty:has(~ .sections .card) { margin: 4px 0 16px; font-size: 14px; }
+.workspace-empty { display: grid; justify-items: center; gap: 14px; max-width: 560px; margin: 40px auto; text-align: center; color: var(--md-on-surface-variant); }
+.workspace-empty-title { margin: 0; font-size: 17px; font-weight: 500; color: var(--md-on-surface); }
+.workspace-empty-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.workspace-empty-buttons .action { gap: 8px; background: var(--md-secondary-container); color: var(--md-on-surface); }
+.workspace-empty-buttons .favicon { width: 16px; height: 16px; }
+.workspace-empty-how { margin: 0; font-size: 13px; line-height: 1.5; }
+/* one shown that isn't in use (looked into, or closed while shown): what that is, and a button that opens its tabs */
+.workspace-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 0 6px 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-medium); background: var(--md-surface-container); }
+.workspace-note-text { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 1.45; color: var(--md-on-surface-variant); }
+.workspace-note .action { gap: 8px; background: var(--md-secondary-container); color: var(--md-on-surface); }
+/* a new workspace's card: its name, icon (a few emoji to pick from), colour */
+.popover.workspace-popover { width: 340px; }
+.popover.workspace-popover .row { margin-top: 0; justify-content: flex-end; }
+.workspace-form-heading { margin: 0; font-size: 15px; font-weight: 500; color: var(--md-on-surface); }
+.workspace-emojis { display: flex; flex-wrap: wrap; gap: 4px; }
+.workspace-emoji { width: 32px; height: 32px; padding: 0; font-size: 17px; line-height: 1; border: 1px solid transparent; border-radius: var(--radius-small); background: transparent; cursor: pointer; }
+.workspace-emoji:hover { background: var(--fill); }
+.workspace-emoji[aria-pressed="true"] { background: var(--md-secondary-container); border-color: var(--md-primary); }
+.workspace-emoji:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.workspace-icon-input { font-size: 16px; }
+/* a menu item's colour dot (a workspace), and the digit that picks it while the menu is open */
+.menu-item .menu-item-icon .group-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--group-color); }
+.menu-item-key { flex: none; margin-inline-start: auto; padding: 0 6px; border-radius: var(--radius-extra-small); background: var(--fill-2); color: var(--md-on-surface-variant); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 18px; }
+/* an item that is on or off (a tab in a workspace or not): a tick at its end while on, its place kept while off */
+.menu-item-check { flex: none; display: grid; place-items: center; width: 14px; color: var(--md-primary); }
+.menu-item.checked { font-weight: 500; }
+/* a question a menu asks before what answers it (Delete / Cancel), what to know under it */
+.menu-prompt { display: grid; gap: 4px; padding: 6px 10px 8px; }
+.menu-prompt-text { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--md-on-surface); }
+.menu-prompt-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--md-on-surface-variant); }
+/* the search's result of a workspace's closed tab: "In Shop", with its colour */
+.dropdown-tag.workspace-tag { display: inline-flex; align-items: center; gap: 5px; }
+.dropdown-tag.workspace-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--group-color); }
+/* Settings -> Workspaces: each card opens from its row (its colour, icon, name, how many tabs are open, its shortcut) */
+.workspace-editor .workspace-heading { margin: 0; font-size: 14px; font-weight: 500; letter-spacing: normal; text-transform: none; color: var(--md-on-surface); }
+.workspace-summary { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.workspace-summary:focus-visible, .workspace-rules-toggle:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.workspace-editor:not(.open) .workspace-summary .chevron, .workspace-rules-toggle[aria-expanded="false"] .chevron { transform: rotate(calc(-90deg * var(--direction-sign))); }
+.workspace-summary-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-summary-state { flex: none; font-size: 12px; font-weight: 400; color: var(--md-on-surface-variant); }
+.workspace-summary kbd { flex: none; font-size: 11px; font-weight: 400; padding: 0 5px; line-height: 18px; }
+.workspace-body { display: grid; gap: 10px; padding-top: 4px; }
+.workspace-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 12px; }
+.workspace-members-title { margin: 4px 0 0; font-size: 13px; font-weight: 500; color: var(--md-on-surface); }
+.workspace-members { display: grid; max-height: 320px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-small); }
+.workspace-member { display: flex; align-items: center; gap: 8px; min-height: 34px; padding-block: 1px; padding-inline: 10px 6px; font-size: 13px; }
+.workspace-member:hover { background: var(--fill); }
+.workspace-member .favicon { flex: none; width: 16px; height: 16px; }
+.workspace-member-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface); }
+.workspace-member-host { flex: 0 1000 auto; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--foreground-3); }
+.workspace-member-open { flex: none; }
+.workspace-member-button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--md-on-surface-variant); cursor: pointer; }
+.workspace-member-button:hover:not(:disabled) { background: var(--fill-2); color: var(--md-on-surface); }
+.workspace-member-button:disabled { opacity: .3; cursor: default; }
+.workspace-member-button:focus-visible { outline: 2px solid var(--md-primary); outline-offset: -2px; }
+.workspace-rules-toggle { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 4px 6px; border: 0; border-radius: var(--radius-small); background: none; color: var(--md-on-surface-variant); font: inherit; font-size: 13px; cursor: pointer; }
+.workspace-rules { display: grid; gap: 8px; }
 .menu-item.disabled { opacity: .5; cursor: default; }
 .site-tag { font-variant-numeric: tabular-nums; }
 .site-tag::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-inline-end: 5px; vertical-align: 1px; background: var(--service-color, currentColor); }
@@ -1253,6 +1509,24 @@ html.lines2 .grid:not(.small):not(.list) .group-tile .head .group-dot { margin-t
 
 /* ---------- "Bookmark…": the name, a folder tree to pick from, New folder ---------- */
 .dialog.bookmark-dialog { width: min(520px, 100%); }
+/* "What’s new": as tall as the window lets it be, the notes scrolling between the title and the buttons */
+.dialog.whats-new-dialog { width: min(600px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+.whats-new-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin-inline: -8px; padding: 0 8px 16px; user-select: text;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); /* (the last line fades: there is more below) */
+}
+.whats-new-body:focus-visible { outline-offset: -3px; border-radius: var(--radius-small); mask-image: none; }
+.dialog.whats-new-dialog .row { margin-top: 8px; }
+.whats-new-release + .whats-new-release { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.whats-new-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.dialog .whats-new-version { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; color: var(--md-on-surface); }
+.whats-new-date { font-size: 13px; color: var(--foreground-3); }
+.whats-new-kind { margin: 12px 0 4px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--md-primary); }
+.dialog .whats-new-list { margin: 0; line-height: 1.55; }
+.whats-new-list li + li, .whats-new-list .whats-new-list { margin-top: 6px; }
+.whats-new-list strong { font-weight: 600; color: var(--md-on-surface); }
+.whats-new-list code { font: 12.5px/1.4 ui-monospace, 'SF Mono', Consolas, monospace; padding: 1px 5px; border-radius: var(--radius-extra-small); background: var(--md-surface-container-highest); color: var(--md-on-surface); overflow-wrap: anywhere; }
+.dialog .whats-new-more { margin: 16px 0 0; }
 .bookmark-form { display: grid; gap: 8px; }
 .bookmark-form h3 { margin-bottom: 8px; }
 .bookmark-label { font-size: 13px; font-weight: 600; color: var(--md-on-surface); margin-top: 6px; }

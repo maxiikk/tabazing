@@ -261,6 +261,34 @@ describe('Lite mode (Settings)', () => {
   });
 });
 
+describe('Settings -> Cards', () => {
+  it('the site\'s icon, or no picture: no preview read, none waiting to be (no second draw for them)', async () => {
+    for (const cardPicture of ['icon', 'none']) {
+      const tabs = many(40);
+      chrome.storage.local.get.mockClear();
+      const switcher = await boot({ tabs, preferences: { cardPicture }, beforeImport: () => chrome.storage.local.set(Object.fromEntries(tabs.map((x, i) => ['pv:' + x.url, { img: IMAGE, t: 1000 + i }]))) });
+      await tick(50);
+      expect(previewReads(), cardPicture).toEqual([]);
+      expect(switcher.state.previewPending.size).toBe(0);
+      expect(await switcher.loadPreviews(switcher.state.tabs)).toEqual([]);
+      expect(allByTestId('card-preview')).toHaveLength(0);
+    }
+  });
+
+  it('500 plain cards (no picture, no buttons, no tags) are drawn quickly, and kept on a redraw that changes none', async () => {
+    const switcher = await boot({ tabs: many(500), preferences: { cardPicture: 'none', cardButtons: 'none', showTags: false } });
+    let started = performance.now();
+    switcher.render();
+    expect(performance.now() - started).toBeLessThan(1500);
+    const before = openCards();
+    started = performance.now();
+    switcher.refresh();
+    expect(performance.now() - started).toBeLessThan(600);
+    expect(openCards().filter((card, i) => card !== before[i])).toEqual([]);
+    expect(openCards().every((card) => !card.querySelector('button'))).toBe(true);
+  });
+});
+
 describe('many cards', () => {
   it('past MANY_CARDS cards, the default size prefers narrower cards (more fit, each costs less to draw)', async () => {
     const switcher = await boot({ tabs: ABC() });

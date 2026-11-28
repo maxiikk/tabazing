@@ -66,6 +66,27 @@ describe('tab groups in Chrome', () => {
     expect(back).toBe(groupId);
   });
 
+  // What moving tabs along the strip relies on (switcher.js arrangeWindow, stepTab, moveTabsAlong).
+  it('tabs.move of several tabs puts them one after another from the index; a tab moved past a group stays out of it', async () => {
+    const { window: windowId } = await setUp(server.main);
+    const named = (titles) => titles.map((x) => x.replace(/^.*\/p\//, ''));
+    await extension.run(async (windowId) => {
+      const [firstTab, , , , lastTab] = (await chrome.tabs.query({ windowId })).sort((x, y) => x.index - y.index); // (pages a … b)
+      await chrome.tabs.move([lastTab.id, firstTab.id], { windowId, index: 0 });
+    }, windowId);
+    expect(named(await strip(windowId))).toEqual(['b', 'a', 'w1*', 'w2*', 'w3*']);
+    await extension.run(async (windowId) => {
+      const tabs = (await chrome.tabs.query({ windowId })).sort((x, y) => x.index - y.index);
+      await chrome.tabs.move(tabs[1].id, { index: tabs[4].index }); // a, past the whole group
+    }, windowId);
+    expect(named(await strip(windowId))).toEqual(['b', 'w1*', 'w2*', 'w3*', 'a']);
+    await extension.run(async (windowId) => {
+      const tabs = (await chrome.tabs.query({ windowId })).sort((x, y) => x.index - y.index);
+      await chrome.tabs.ungroup(tabs[1].id); // w1, at the group's start: out of it, where it is
+    }, windowId);
+    expect(named(await strip(windowId))).toEqual(['b', 'w1', 'w2*', 'w3*', 'a']);
+  });
+
   it('a tab moved just after the last tab of a group and grouped joins it at its end (what dropping on a tile does)', async () => {
     const { window: windowId, g: groupId } = await setUp(server.main);
     const order = await extension.run(async ({ window: windowId, g: groupId }) => {

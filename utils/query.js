@@ -1,12 +1,12 @@
 // What the search box understands besides words: `in:` keeps the results of one kind (in:tabs, in:pages, in:closed,
-// in:archive, in:bookmarks, in:history) and `site:` those of one site or project ("site:dev.azure.com/contoso/Shop",
-// "site:wrike"), as many search boxes do. They are taken out of the words searched for, and work with no words at all
-// ("site:github.com" lists everything of GitHub).
+// in:workspace: the workspaces' closed tabs, in:archive, in:bookmarks, in:history) and `site:` those of one site or
+// project ("site:dev.azure.com/contoso/Shop", "site:wrike"), as many search boxes do. They are taken out of the words
+// searched for, and work with no words at all ("site:github.com" lists everything of GitHub).
 
 /** Where the search's results come from, as its filter buttons offer them (the first: everything). */
-export const SEARCH_SOURCES = Object.freeze(['all', 'tabs', 'pages', 'closed', 'archive', 'bookmarks', 'history']);
+export const SEARCH_SOURCES = Object.freeze(['all', 'tabs', 'pages', 'closed', 'workspace', 'archive', 'bookmarks', 'history']);
 const IN = {
-  tab: 'tabs', tabs: 'tabs', open: 'tabs', page: 'pages', pages: 'pages', text: 'pages', closed: 'closed', archive: 'archive', archived: 'archive',
+  tab: 'tabs', tabs: 'tabs', open: 'tabs', page: 'pages', pages: 'pages', text: 'pages', closed: 'closed', workspace: 'workspace', workspaces: 'workspace', archive: 'archive', archived: 'archive',
   bookmark: 'bookmarks', bookmarks: 'bookmarks', history: 'history', visited: 'history',
 };
 

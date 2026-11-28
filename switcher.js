@@ -19,9 +19,9 @@
 //   - all page-provided text (titles, URLs) is rendered with textContent.
 
 // First: in Firefox's overlay the APIs this page lacks are put in place before any module uses them (utils/api-bridge.js).
-import { onBackgroundMessage, onStorageChange } from './utils/api-bridge.js';
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, REVIEW_URL, REPO_URL, siteUrl } from './utils/constants.js';
-import { THEMES, SEARCH_LIMITS, AUTO_SLEEP_MINUTES, AUTO_ARCHIVE_DAYS, getChanged, getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, cleanLaunch, getFavicons } from './utils/store.js';
+import { onBackgroundMessage, onStorageChange, onBackgroundStopped } from './utils/api-bridge.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, REVIEW_URL, REPO_URL, CHANGELOG_URL, VERSION, siteUrl, launchShow } from './utils/constants.js';
+import { THEMES, SEARCH_LIMITS, AUTO_SLEEP_MINUTES, AUTO_ARCHIVE_DAYS, getChanged, getNoCapture, getMru, getPreviews, getClosedLog, getSlept, consumeLaunch, getReview, updateReview, getOnboard, updateOnboard, getCaptureNote, getStars, toggleStar, getNotes, setNote, getSharpPreview, getSnoozed, addSnoozed, removeSnoozed, getWoken, getView, updateView, setResume, takeResume, getPreferences, updatePreferences, getPaletteRecent, notePaletteRecent, getGroup, setGroup, getClosedHidden, hideClosed, closedKey, getBookmarkNotes, putBookmarkNotes, setBookmarkNote, checkStandby, cleanLaunch, getFavicons, getUnseen, getTitles, setTitle } from './utils/store.js';
 import { reviewPrompt, dayOf } from './utils/review.js';
 import { timeAgo, localizePage, setLang, languageLoaded, uiLang, isRtl } from './utils/i18n.js';
 import { translate, getLocale, setLocale } from './utils/translations.js';
@@ -34,15 +34,20 @@ const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink',
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
 import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName } from './utils/backup.js';
 import { loadMedia, mediaAction } from './utils/media.js';
-import { asUrl, googleUrl } from './utils/web.js';
+import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
+import { compareVersions, releasesToShow, inlineMarkdown } from './utils/releases.js';
 import { weatherCondition } from './utils/lookups.js';
 import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js';
 import { fold } from './utils/page-text.js';
-import { siteInfo, siteScope } from './utils/sites.js';
+import { snoozeTimes, whenLabel } from './utils/snooze.js';
+import { WINDOW_NAMES, getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, setWindowName } from './utils/window-names.js';
+import { siteInfo, siteScope, SITE_ADDRESSES } from './utils/sites.js';
 import { parseQuery, onSite, SEARCH_SOURCES } from './utils/query.js';
 import { getChoices, choiceWeights, clearChoices } from './utils/choices.js';
-import { getWorkspaces, updateWorkspaces, setCurrentWorkspace, inWorkspace, ruleMatches, workspaceId, freeKey } from './utils/workspaces.js';
+import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, workspaceIndex, memberOf, isMemberUrl, ruleMatches, workspaceId, freeKey, moveMembers, haveWorkspaces } from './utils/workspaces.js';
+import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
+import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -86,6 +91,8 @@ const elements = {
   playerPrevious: byId('player-previous'), playerToggle: byId('player-toggle'), playerNext: byId('player-next'), playerMore: byId('player-more'),
   palette: byId('palette'), paletteInput: byId('palette-input'), paletteList: byId('palette-list'), paletteFoot: byId('palette-foot'),
   openHeading: byId('open-heading'), groupLeave: byId('group-leave'), groupDot: byId('group-dot'), groupCount: byId('group-count'), workspaces: byId('workspaces'),
+  workspaceEmpty: byId('workspace-empty'), openClosed: byId('workspace-open-closed'), openClosedText: byId('workspace-open-closed-text'),
+  workspaceNote: byId('workspace-note'),
 };
 
 // Mac keyboards: Option instead of Alt, and the "delete" key is Backspace.
@@ -110,7 +117,7 @@ const state = {
   mruOrder: [],    // derived: open entries in most-recently-used order (what Alt+Q cycles through)
   savedCount: 0,
   hostAllowed: true,   // does Windowful tabs have access to all sites (not withheld by Chrome's Site access setting)?
-  modal: null,     // 'tour' | 'ask' while a dialog is open
+  modal: null,     // 'tour' | 'ask' | 'whats-new' | 'bookmark' | 'bookmark-edit' while a dialog is open
   sort: 'recent',  // the Sort dropdown: 'recent' | 'order' | 'name' (Alt+Q always cycles by recent use)
   cardSize: 'default', // Settings: 'default' | 'small' | 'list' cards
   starOnly: false, // the Starred filter is on
@@ -119,6 +126,7 @@ const state = {
   notes: {},       // normalized URL -> { u, n, t } notes on tabs
   allWindows: false, // Settings: show the tabs of every window (else only the one Windowful tabs was opened in)
   otherWindows: [], // ids of the other normal windows ("Merge" pulls their tabs in)
+  windowNames: {},  // window id -> the name it was given (utils/window-names.js), for those that have one
   filter: null,    // quick filter: null | 'audio' | 'pinned' | 'asleep' | 'note'
   snoozed: [],     // [{ id, url, title, at, windowId, pinned }] closed for now, reopened later
   snoozePreviews: {}, // normalized URL -> preview, for the snoozed section
@@ -172,10 +180,22 @@ const state = {
   searchSource: 'all',  // the search's filter (its buttons, Alt+↓ / Alt+↑): one of SEARCH_SOURCES (utils/query.js)
   pageText: { query: '', found: new Map() }, // the background's answer for searching inside pages: tab id -> { hits, snippet }
   changed: {},          // tab id -> when its title or icon changed while nobody looked at it (utils/store.js getChanged): "Updated"
+  unseen: {},           // tab id -> when it opened in the background, not looked at since (utils/store.js getUnseen): "New"
+  titles: {},           // normalized URL -> { u, n, t } the names given to tabs (utils/store.js getTitles), shown instead of their pages' titles
+  jump: null,           // the jump letters, while they show (Alt+J): { labels: Map(card key -> letters), typed, keys (the cards they were given for) }
   choices: null,        // what the search learned: which result was chosen for what was typed (utils/choices.js), read on the first search
   related: null,        // the related tabs view: { tabId, title, why: Map(tab id -> why) } (showRelated), or null
   workspaces: [],       // the workspaces (utils/workspaces.js getWorkspaces)
   workspace: null,      // the id of the one in use: only its tabs show (null: all of them)
+  workspaceTabs: {},    // which open tab is which workspace's tab, or joined one: tab id -> { workspace id: member id | '' } (getWorkspaceTabs)
+  workspaceLast: null,  // the id of the one in use before it (Alt+Shift+` goes back to it; null: all tabs)
+  workspaceOthers: [],  // the other windows' tabs while only this window's show (Settings): which workspaces are open, and which of their tabs
+  memberPreviews: {},   // normalized URL -> preview, for the closed tabs of the workspace in use (their cards)
+  memberCount: 0,       // derived: the closed tabs of the workspace in use shown as cards (after its open ones)
+  workspaceLook: null,  // { id, current, closed, last?, seen?, asked? }: the workspace shown here that isn't the one in use (looked into from
+                        // its menu, or kept on screen once it closed, `closed`: `last` the one before it then; `seen` closed here, `asked`
+                        // to be in use again once open again: endClosedLook), while the one in use is still `current`
+  inWorkspace: null,    // derived: the id of the workspace whose view shows (its tabs in the other windows too), or null
 };
 
 // ---------------------------------------------------------------- icons
@@ -211,10 +231,20 @@ const ICON = {
   back: '<svg class="mirror" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   folder: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.8 4.2c0-.6.5-1 1-1h3.4l1.4 1.6h5.6c.6 0 1 .4 1 1v6.4c0 .6-.4 1-1 1H2.8c-.5 0-1-.4-1-1z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   goto: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  rename: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M10.6 2.4 13.6 5.4 5.5 13.5H2.5v-3zM9 4l3 3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  title: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5v-1.5h10v1.5M8 3v10M6 13h4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  jump: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.6 10.6 8 5.2l2.4 5.4M6.5 8.7h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  unseen: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2.4" fill="currentColor"/></svg>',
+  // a workspace moved along its row of buttons, a tab along its workspace's list (as they point on screen, also right to left)
+  arrowLeft: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13 8H3.5M7.5 4 3.5 8l4 4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  arrowRight: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  arrowUp: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13V3.5M4 7.5l4-4 4 4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  arrowDown: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 3v9.5M4 8.5l4 4 4-4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   // the command palette's
   plus: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
   globe: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M2.2 8h11.6M8 2.2c1.8 1.7 2.6 3.6 2.6 5.8S9.8 12.1 8 13.8C6.2 12.1 5.4 10.2 5.4 8S6.2 3.9 8 2.2Z" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>',
   bolt: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9 1.8 3.5 9h4l-1 5.2L12.5 7h-4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
+  sparkle: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M7 2.5c.5 3 1.5 4 4.5 4.5-3 .5-4 1.5-4.5 4.5-.5-3-1.5-4-4.5-4.5 3-.5 4-1.5 4.5-4.5ZM12.5 10.5c.2 1.2.8 1.8 2 2-1.2.2-1.8.8-2 2-.2-1.2-.8-1.8-2-2 1.2-.2 1.8-.8 2-2Z" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
   calculator: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="3" y="1.8" width="10" height="12.4" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.3 4.5h5.4M5.5 8h1M9.5 8h1M5.5 11h1M9.5 11h1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
   incognito: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 7.5h12M4 7.5l1.3-4.3h5.4L12 7.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/><circle cx="5" cy="11" r="1.9" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="11" cy="11" r="1.9" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.9 11h2.2" stroke="currentColor" stroke-width="1.3"/></svg>',
   gear: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2.3" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
@@ -269,13 +299,20 @@ const PREFERENCES_FALLBACK = {
   lang: 'auto', cardSize: 'default', allWindows: false, theme: 'system', pinnedFirst: true, showClosed: true, showSnoozed: true, showGroups: true, groupWrap: false,
   showAge: true, ownWindow: false, titleLines: 2, searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
   searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
-  markUpdated: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
-  pageKeys: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
+  markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
+  workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
+  pageKeys: true, browserMenus: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
+  cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
+  showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
 };
 // Settings -> Lite mode: each card shows its page's icon, never a screenshot (none are read, or taken), and
 // nothing animates. For slow computers and windows with hundreds of tabs.
 const isLite = () => preference('lite') === true;
 const readPreviews = (urls) => (isLite() ? Promise.resolve({}) : getPreviews(urls));
+// Settings -> Cards -> Picture: the cards show their pages' screenshots; with the site's icon, or no picture, none is read
+// for them (nor offered to be taken), as in Lite mode. The history, bookmarks and archive keep theirs (readPreviews).
+const showsShots = (preferences = state.preferences || PREFERENCES_FALLBACK) => preferences.lite !== true && preferences.cardPicture === 'shot';
+const readCardPreviews = (urls) => (showsShots() ? getPreviews(urls) : Promise.resolve({}));
 // By recent use (`mru`: tab ids, most recent first), the current tab first of all; then by window and position.
 function sortByUse(tabs, mru) {
   const rank = new Map(mru.map((id, i) => [id, i]));
@@ -285,10 +322,28 @@ function sortByUse(tabs, mru) {
 }
 
 async function load(preferences = null, { previews = true } = {}) {
+  const windowNamesRead = getWindowNames().catch(() => ({}));
   const preferencesRead = preferences ? Promise.resolve(preferences) : getPreferences().catch(() => PREFERENCES_FALLBACK);
-  const tabsRead = preferencesRead.then((resolvedPreferences) => chrome.tabs.query(resolvedPreferences.allWindows ? { windowType: 'normal' } : { windowId: CONTEXT.sourceWindow }));
-  const [allTabs, mru, slept, , noCapture, stars, view, notes, byUrl, browserWindows, snoozed, woken, groups, group, , changed, workspaces] = await Promise.all([
-    tabsRead,
+  const marksRead = Promise.all([getUnseen().catch(() => ({})), getTitles().catch(() => ({}))]); // (alongside: tabs not visited yet, the names given to tabs)
+  const workspacesRead = getWorkspaces().catch(() => ({ list: [], current: null, last: null }));
+  // This window's tabs show, or all windows' (Settings). Only this window's: the others' too while there are workspaces, to
+  // know which are open, and where; asked for in the same question when a small read says there are (haveWorkspaces), not
+  // once the workspaces (big: all their tabs) have been read. Only when it can't say (or says none), after those, if there are.
+  const workspacesKnown = haveWorkspaces().catch(() => null);
+  const everyWindow = preferencesRead.then((read) => !!read.allWindows || workspacesKnown.then((known) => known === true));
+  const tabsRead = everyWindow.then((every) => chrome.tabs.query(every ? { windowType: 'normal' } : { windowId: CONTEXT.sourceWindow }));
+  const shownRead = Promise.all([tabsRead, preferencesRead]).then(([all, read]) => {
+    if (read.allWindows) return all;
+    const own = all.filter((tab) => tab.windowId === CONTEXT.sourceWindow);
+    return own.length ? own : chrome.tabs.query({ windowId: CONTEXT.sourceWindow }); // (not a normal window: asked on its own)
+  });
+  const othersRead = Promise.all([tabsRead, preferencesRead, everyWindow]).then(async ([all, read, every]) => {
+    if (read.allWindows) return [];
+    if (every) return all;
+    return (await workspacesRead).list.length ? chrome.tabs.query({ windowType: 'normal' }) : [];
+  }).catch(() => []);
+  const [allTabs, mru, slept, , noCapture, stars, view, notes, byUrl, browserWindows, snoozed, woken, groups, group, , changed, workspaces, workspaceTabs] = await Promise.all([
+    shownRead,
     getMru(),
     getSlept().catch(() => []),
     preferencesRead,
@@ -296,7 +351,7 @@ async function load(preferences = null, { previews = true } = {}) {
     getStars().catch(() => ({})),
     getView().catch(() => null),
     getNotes().catch(() => ({})),
-    previews ? Promise.all([tabsRead, preferencesRead]).then(([all, read]) => (read.lite ? {} : getPreviews(all.map(urlOf)))).catch(() => ({})) : {}, // previews are stored by URL
+    previews ? Promise.all([shownRead, preferencesRead]).then(([all, read]) => (showsShots({ ...PREFERENCES_FALLBACK, ...read }) ? getPreviews(all.map(urlOf)) : {})).catch(() => ({})) : {}, // previews are stored by URL
     chrome.windows.getAll({ windowTypes: ['normal'] }).catch(() => []),
     getSnoozed().catch(() => []),
     getWoken().catch(() => ({})),
@@ -304,11 +359,14 @@ async function load(preferences = null, { previews = true } = {}) {
     getGroup().catch(() => null),
     IS_FIREFOX ? getFavicons().catch(() => ({})).then((favicons) => { state.favicons = favicons; }) : null, // (Firefox: the sites' icons)
     getChanged().catch(() => ({})),
-    getWorkspaces().catch(() => ({ list: [], current: null })),
+    workspacesRead,
+    getWorkspaceTabs().catch(() => ({})),
   ]);
   state.changed = changed;
-  state.workspaces = workspaces.list;
-  state.workspace = workspaces.current;
+  [state.unseen, state.titles] = await marksRead;
+  takeWorkspaces(workspaces);
+  state.workspaceTabs = workspaceTabs;
+  state.workspaceOthers = workspaces.list.length ? sortByUse((await othersRead).filter((tab) => tab.windowId !== CONTEXT.sourceWindow && !tab.incognito && !isOwnUrl(urlOf(tab))), mru) : [];
   preferences = { ...PREFERENCES_FALLBACK, ...(await preferencesRead) };
   state.groups = new Map(groups.map((tabGroup) => [tabGroup.id, tabGroup]));
   // Inside a group that is gone (its last tab closed, or ungrouped): out of it for good.
@@ -344,23 +402,23 @@ async function load(preferences = null, { previews = true } = {}) {
     if (!state.urlTabs.has(key)) state.urlTabs.set(key, []);
     state.urlTabs.get(key).push(tab.id);
   }
-  state.previewPending = new Set(previews ? [] : tabs.map((tab) => tab.id));
+  state.previewPending = new Set(previews || !showsShots() ? [] : tabs.map((tab) => tab.id)); // (none to read without screenshots)
+  elsewhereAsked = new Set();
+  await elsewherePreviews(previews);
 
-  // Windows in "most recently used" order, the current one first. Numbers
-  // follow the order the windows were opened in, so "Window 2" stays
-  // "Window 2" however you move between them.
+  // Windows in "most recently used" order, the current one first, each by its name (windowLabel).
+  state.windowNames = windowNamesOf(await windowNamesRead);
   const order = [CONTEXT.sourceWindow];
   for (const tab of tabs) if (!order.includes(tab.windowId)) order.push(tab.windowId);
-  const byAge = order.filter((id) => id !== CONTEXT.sourceWindow).sort((firstWindowId, secondWindowId) => firstWindowId - secondWindowId);
   state.windows = order
     .map((id) => {
       const windowTabs = tabs.filter((tab) => tab.windowId === id);
       const active = windowTabs.find((tab) => tab.active) || windowTabs[0];
       return {
         id,
-        label: id === CONTEXT.sourceWindow ? translate('thisWindow') : translate('windowCount', { number: byAge.indexOf(id) + 2 }),
+        label: windowLabel(id),
         count: windowTabs.length,
-        activeTitle: active ? active.title || '' : '',
+        activeTitle: active ? tabTitle(active) : '',
         activeId: active ? active.id : null,
         activeUrl: active ? urlOf(active) : '',
       };
@@ -371,7 +429,7 @@ async function load(preferences = null, { previews = true } = {}) {
 async function loadPreviews(tabs) {
   tabs = tabs.filter((x) => state.previewPending.has(x.id));
   if (!tabs.length) return [];
-  const byUrl = await readPreviews(tabs.map(urlOf)).catch(() => ({}));
+  const byUrl = await readCardPreviews(tabs.map(urlOf)).catch(() => ({}));
   for (const x of tabs) {
     state.previewPending.delete(x.id);
     const preview = byUrl[normalizeUrl(urlOf(x))];
@@ -379,18 +437,41 @@ async function loadPreviews(tabs) {
   }
   return tabs.map((x) => x.id);
 }
+// The tabs in the other windows of the workspace shown (only this window's show, Settings: its view shows these too, derive).
+function elsewhereTabs() {
+  const workspace = state.workspaceOthers.length ? currentWorkspace() : null;
+  if (!workspace) return NONE;
+  const membership = workspaceMembership();
+  return state.workspaceOthers.filter((tab) => membership.has(tab, workspace.id));
+}
+// Their previews, as this window's tabs': read now (`now`), else after the first draw (state.previewPending: loadPreviews),
+// once each per load; their addresses kept with the others', for a preview saved while the switcher is open. Resolves to
+// the ids of the tabs whose previews were read.
+let elsewhereAsked = new Set(); // tab ids whose previews were asked for since load()
+function elsewherePreviews(now) {
+  const tabs = elsewhereTabs().filter((tab) => !elsewhereAsked.has(tab.id));
+  for (const tab of tabs) {
+    elsewhereAsked.add(tab.id);
+    const key = normalizeUrl(urlOf(tab));
+    if (!state.urlTabs.has(key)) state.urlTabs.set(key, []);
+    state.urlTabs.get(key).push(tab.id);
+    if (showsShots()) state.previewPending.add(tab.id);
+  }
+  return now ? loadPreviews(tabs) : Promise.resolve([]);
+}
+const elsewherePreviewsLater = () => elsewherePreviews(true).then((ids) => { if (ids.length && !state.done) drawLater(ids); }, () => {});
 // What the first draw shows a preview for: the cards that fit on the screen (previewBatch), the selected one,
 // the current tab (healthCheck looks at its preview) and each window's picture in the window list. The rest
 // follow right after.
 const FIRST_PREVIEWS = 32; // when the window's size isn't known
 // How many cards fit on the screen at the chosen card size: the columns as cardWidth works them out, the rows
-// from the height below the header (a card is its 16:10 picture plus its header), plus one row more.
+// from the height below the header (a card is its 16:10 picture, or 16:7, plus its header; a row without one), plus one row more.
 function previewBatch(width = window.innerWidth, height = window.innerHeight) {
   if (!(width > 0 && height > 0)) return FIRST_PREVIEWS;
   const availableWidth = Math.max(0, width - 88 - (state.windows.length > 1 ? 220 : 0)); // the side paddings, the window list
   const { columns, width: columnWidth } = gridColumns(availableWidth);
-  const cardH = state.cardSize === 'list' ? 40 : columnWidth * 10 / 16 + 50;
-  const rows = Math.ceil(Math.max(0, height - 130) / (cardH + 16)) + 1;
+  const cardHeight = rowCards() ? 40 : columnWidth * (preference('pictureHeight') === 'short' ? 7 : 10) / 16 + 50 + (preference('cardButtons') === 'always' ? 36 : 0); // (and its row of buttons)
+  const rows = Math.ceil(Math.max(0, height - 130) / (cardHeight + (preference('cardSpacing') === 'compact' ? 8 : 16))) + 1; // (the .grid row gap)
   return Math.max(columns, Math.min(120, columns * rows));
 }
 function firstShown() {
@@ -404,17 +485,17 @@ function firstShown() {
 
 async function loadExtras() {
   const archivedPromise = loadArchived(); // archived pages are left out of "Recently closed": loadClosed waits for it
-  await Promise.all([archivedPromise, loadClosed(archivedPromise), loadStarPreviews(), loadSnoozePreviews(), loadMediaPreviews()]);
+  await Promise.all([archivedPromise, loadClosed(archivedPromise), loadStarPreviews(), loadSnoozePreviews(), loadMediaPreviews(), loadMemberPreviews()]);
 }
 async function loadSnoozePreviews() {
-  state.snoozePreviews = await readPreviews(state.snoozed.map((x) => x.url)).catch(() => ({}));
+  state.snoozePreviews = await readCardPreviews(state.snoozed.map((x) => x.url)).catch(() => ({}));
 }
 
 // Previews of starred pages that no tab has open (shown under the Starred filter).
 async function loadStarPreviews() {
   const open = new Set(state.tabs.map((tab) => normalizeUrl(urlOf(tab))));
   const urls = Object.entries(state.stars).filter(([key]) => !open.has(key)).map(([, starEntry]) => starEntry.u).slice(0, LIMITS.CLOSED_PREVIEW_LOOKUP);
-  state.starPreviews = await readPreviews(urls).catch(() => ({}));
+  state.starPreviews = await readCardPreviews(urls).catch(() => ({}));
 }
 
 // "Recently closed" merges Chrome's list (only the last 25, restores a tab with
@@ -474,7 +555,7 @@ async function loadClosed(before) {
   const shows = (it) => { const at = hidden[closedKey(it)]; return !at || (it.timestamp > 0 && it.timestamp > at); };
   const merged = [...items.filter((it) => it.kind === 'window'), ...best.values()].filter(shows).sort((firstItem, secondItem) => rank(secondItem) - rank(firstItem));
 
-  const previews = await readPreviews(merged.slice(0, LIMITS.CLOSED_PREVIEW_LOOKUP).map((it) => it.url));
+  const previews = await readCardPreviews(merged.slice(0, LIMITS.CLOSED_PREVIEW_LOOKUP).map((it) => it.url));
   for (const it of merged) it.preview = previews[normalizeUrl(it.url)] || null;
   state.closed = merged;
 }
@@ -505,17 +586,25 @@ function closedFor(query, site = '') {
 const fieldIndex = new Map(); // text -> { text, words, initials, scores } (titles and addresses repeat on every keystroke)
 // Words are compared folded (utils/page-text.js fold: lower case without accents, letter for letter), as Greek, French
 // or German are often typed without their accents.
+function makeField(text) {
+  const lower = fold(text);
+  const words = lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return { text: lower, words, initials: words.map((word) => word[0]).join(''), scores: new Map() };
+}
+// A text as a field, or a field made already (keptField) as it is.
 function fieldOf(text) {
+  if (text && typeof text === 'object') return text;
   let x = fieldIndex.get(text);
   if (!x) {
-    const lower = fold(text);
-    const words = lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-    x = { text: lower, words, initials: words.map((word) => word[0]).join(''), scores: new Map() };
+    x = makeField(text);
     if (fieldIndex.size > 50000) fieldIndex.clear(); // big enough for all of history and the bookmarks
     fieldIndex.set(text, x);
   }
   return x;
 }
+// A text as a field, made now and kept by whoever keeps it (a workspace's closed tabs: closedMemberList), not in fieldIndex,
+// where 40 x 300 of them would crowd out the pages looked up there; '' for no text. The search's functions take it as a text.
+const keptField = (text) => (text ? makeField(text) : '');
 // Edit distance with swaps (optimal string alignment), giving up once it is over `max`.
 function typoDistance(firstWord, secondWord, maxDistance) {
   if (Math.abs(firstWord.length - secondWord.length) > maxDistance) return maxDistance + 1;
@@ -575,15 +664,15 @@ function scoreWord(typedWord, field) {
   }
   return 0;
 }
-// A field may be a page's state ({ status }: pageStatus, tabStatus): its words count only as typed, from their start
-// (three letters or more), never as a typo, so "plain" doesn't find the tabs that are "playing".
+// A field may be a page's state ({ status, words }: statusField): its words count only as typed, from their start (three
+// letters or more), never as a typo, so "plain" doesn't find the tabs that are "playing". (A keystroke scores thousands of
+// pages: each field is looked at as it is, no list of them is made.)
 function searchScore(query, ...fields) {
-  const fs = [], statusWords = [];
-  for (const field of fields) if (field && typeof field === 'object') statusWords.push(...fold(field.status).split(/\s+/).filter(Boolean)); else if (field) fs.push(fieldOf(field));
   let total = 0;
   for (const typedWord of queryWords(query)) {
-    let best = Math.max(0, ...fs.map((field) => wordScore(typedWord, field)));
-    if (!best && typedWord.length >= 3 && statusWords.some((statusWord) => statusWord.startsWith(typedWord))) best = 1;
+    let best = 0;
+    for (const field of fields) if (field && field.status === undefined) best = Math.max(best, wordScore(typedWord, fieldOf(field)));
+    if (!best && typedWord.length >= 3 && fields.some((field) => field && field.status !== undefined && field.words.some((statusWord) => statusWord.startsWith(typedWord)))) best = 1;
     if (!best) return 0;
     total += best;
   }
@@ -598,7 +687,7 @@ const STATUS = {
   pinned: { label: 'statusPinned' }, asleep: { label: 'statusAsleep' }, playing: { label: 'statusPlaying' }, muted: { label: 'statusMuted' },
   starred: { label: 'statusStarred' }, note: { label: 'statusNote' }, grouped: { label: 'statusGrouped' }, closed: { label: 'statusClosed' },
   archived: { label: 'statusArchived' }, snoozed: { label: 'statusSnoozed' }, bookmarked: { label: 'statusBookmarked' }, visited: { label: 'statusVisited' },
-  updated: { label: 'statusUpdated' },
+  updated: { label: 'statusUpdated' }, unseen: { label: 'statusUnseen' },
 };
 let statusMemo = { lang: null, words: {} };
 function statusText(...kinds) {
@@ -607,25 +696,46 @@ function statusText(...kinds) {
   const word = (statusKey) => (statusMemo.words[statusKey] ??= lang === 'en' ? translate(STATUS[statusKey].label) : translate(STATUS[statusKey].label) + ' ' + inEnglish(() => translate(STATUS[statusKey].label)));
   return kinds.filter(Boolean).map(word).join(' ');
 }
-const tabStatus = (x) => ({ status: statusText(x.pinned && 'pinned', x.discarded && 'asleep', x.audible && 'playing', isMuted(x) && 'muted',
-  isStarred(urlOf(x)) && 'starred', noteOf(urlOf(x)) && 'note', x.groupId >= 0 && 'grouped', isUpdated(x) && 'updated') });
-const pageStatus = (url, where = null) => ({ status: statusText(where, isStarred(url) && 'starred', noteOf(url) && 'note') });
+// As a field: { status, words } (its words as searchScore compares them), one for each text: thousands of pages share the same
+// few, and a keystroke goes through them all.
+const statusFields = new Map(); // text -> field
+function statusField(status) {
+  let field = statusFields.get(status);
+  if (!field) { field = { status, words: fold(status).split(/\s+/).filter(Boolean) }; statusFields.set(status, field); }
+  return field;
+}
+const tabStatus = (x) => statusField(statusText(x.pinned && 'pinned', x.discarded && 'asleep', x.audible && 'playing', isMuted(x) && 'muted',
+  isStarred(urlOf(x)) && 'starred', noteOf(urlOf(x)) && 'note', x.groupId >= 0 && 'grouped', isUpdated(x) && 'updated', isUnseen(x) && 'unseen'));
+const pageStatus = (url, where = null) => statusField(statusText(where, isStarred(url) && 'starred', noteOf(url) && 'note'));
+const pageStatusAt = (key, where = null) => statusField(statusText(where, !!state.stars[key] && 'starred', noteAt(key) && 'note')); // (by its address as kept: urlKey)
 // Where a tab matched decides its place first: its note (3), then its title (2), then its address (1);
 // within each, how well it matched. A field counts if any word typed is found in it.
 // A title that starts with what was typed (or with its first word) comes before one that has it elsewhere.
-const queryWords = (query) => fold(query).split(/\s+/).filter(Boolean);
+// (The text searched for last is kept folded, with its words: each keystroke asks for them once per page it looks at.)
+let lastQuery = { query: null, folded: '', words: [] };
+function foldedQuery(query) {
+  if (query !== lastQuery.query) { const folded = fold(query); lastQuery = { query, folded, words: folded.split(/\s+/).filter(Boolean) }; }
+  return lastQuery;
+}
+const queryWords = (query) => foldedQuery(query).words;
 const fieldHit = (query, text) => !!text && queryWords(query).some((typedWord) => wordScore(typedWord, fieldOf(text)) > 0);
 // The same for any page (a closed tab, a bookmark, a visit...): `notes` are its notes, a bookmark's own as well.
 function pageTier(query, title, ...notes) {
   if (notes.some((note) => fieldHit(query, note))) return 4;
-  const folded = fold(title || '').trim();
-  if (folded && (folded.startsWith(fold(query)) || folded.startsWith(queryWords(query)[0]))) return 3;
+  const folded = title ? fieldOf(title).text.trim() : '', typed = foldedQuery(query);
+  if (folded && (folded.startsWith(typed.folded) || folded.startsWith(typed.words[0]))) return 3;
   return fieldHit(query, title) ? 2 : 1;
 }
-const matchTier = (query, tab) => pageTier(query, tab.title, noteOf(urlOf(tab)));
+// A page with a name of its own (Rename…) is found by that name as by its title: where either matched counts.
+function namedTier(query, title, url, ...notes) {
+  const tier = pageTier(query, title, ...notes), name = customTitle(url);
+  return name ? Math.max(tier, pageTier(query, name, ...notes)) : tier;
+}
+const matchTier = (query, tab) => namedTier(query, tab.title, urlOf(tab), noteOf(urlOf(tab)));
 // What a page is on Azure DevOps, GitHub, GitLab, Jira or Wrike (utils/sites.js), as words the search finds it by: its
 // kind in this language and in English ("PR", "pull request", "build"), its number, its repository and its project.
 // One more field of the open, closed, snoozed and archived pages ("pr 42", "shop build", "4567" find theirs).
+// Remembered (as utils/sites.js remembers what an address is, as many: the oldest go first), per language.
 const siteFields = new Map(); // language + address -> the words
 function siteField(url) {
   const info = siteInfo(url);
@@ -635,7 +745,7 @@ function siteField(url) {
   if (field === undefined) {
     const kind = info.kind ? [translate('siteKindWords', { kind: info.kind }), inEnglish(() => translate('siteKindWords', { kind: info.kind }))] : [];
     field = [...new Set(kind), info.id, info.repository, info.scopeName].filter(Boolean).join(' ');
-    if (siteFields.size > 5000) siteFields.clear();
+    if (siteFields.size >= SITE_ADDRESSES) siteFields.delete(siteFields.keys().next().value);
     siteFields.set(memoKey, field);
   }
   return field;
@@ -690,7 +800,7 @@ const highlightSpan = (className, text, query) => { const span = makeElement('sp
 
 const isStarred = (url) => !!state.stars[normalizeUrl(url)];
 const siteOf = (url) => hostOf(url).replace(/^www\./, '');
-const byTitle = (firstEntry, secondEntry) => (firstEntry.tab.title || siteOf(urlOf(firstEntry.tab))).localeCompare(secondEntry.tab.title || siteOf(urlOf(secondEntry.tab)), undefined, { sensitivity: 'base', numeric: true });
+const byTitle = (firstEntry, secondEntry) => (tabTitle(firstEntry.tab) || siteOf(urlOf(firstEntry.tab))).localeCompare(tabTitle(secondEntry.tab) || siteOf(urlOf(secondEntry.tab)), undefined, { sensitivity: 'base', numeric: true });
 const windowRank = (tab) => (tab.windowId === CONTEXT.sourceWindow ? -1 : tab.windowId);
 // Quick filters (chips next to Starred). One at a time; each shows only while some tab matches.
 const FILTERS = {
@@ -699,9 +809,13 @@ const FILTERS = {
   asleep: { icon: 'moon', label: 'filterAsleep', test: (x) => x.discarded || state.toSleep.has(x.id) },
   note: { icon: 'note', label: 'filterNotes', test: (x) => !!noteOf(urlOf(x)) },
   updated: { icon: 'bolt', label: 'filterUpdated', test: (x) => isUpdated(x) },
+  unseen: { icon: 'unseen', label: 'filterUnseen', test: (x) => isUnseen(x) },
 };
 // Its title or icon changed while nobody looked at it (the background marks it; Settings -> Cards).
 const isUpdated = (tab) => !!state.changed[tab.id] && preference('markUpdated') !== false;
+// Opened in the background and not looked at since (the background marks it; Settings -> Cards). One back from snooze says
+// that instead.
+const isUnseen = (tab) => !!state.unseen[tab.id] && !state.woken[tab.id] && preference('markUnseen') !== false;
 // The Sort dropdown. 'recent' needs no sorter: state.tabs is already most recently used first.
 const SORTERS = {
   order: (firstEntry, secondEntry) => windowRank(firstEntry.tab) - windowRank(secondEntry.tab) || firstEntry.tab.index - secondEntry.tab.index, // the tab strip's order (this window first)
@@ -718,7 +832,7 @@ function sectionsFor(open) {
   };
   if (state.duplicatesView) { // one section per page that is open more than once, the copy that stays first
     const close = duplicateIds();
-    for (const entry of open) add('d:' + normalizeUrl(urlOf(entry.tab)), { title: entry.tab.title || siteOf(urlOf(entry.tab)), site: urlOf(entry.tab) }, entry);
+    for (const entry of open) add('d:' + normalizeUrl(urlOf(entry.tab)), { title: tabTitle(entry.tab) || siteOf(urlOf(entry.tab)), site: urlOf(entry.tab) }, entry);
     const out = [...sections.values()];
     out.forEach((x) => x.entries.sort((firstEntry, secondEntry) => close.has(firstEntry.tab.id) - close.has(secondEntry.tab.id)));
     return out;
@@ -766,9 +880,9 @@ function searchFor(query, site = '') {
   return { found, foundClosed: closedFor(query, site) };
 }
 // How well an open tab matches: its title, address, note, what it is on its site, and its state ("pinned"...).
-const tabScore = (query, tab) => searchScore(query, tab.title, urlOf(tab), noteOf(urlOf(tab)), siteField(urlOf(tab)), tabStatus(tab));
+const tabScore = (query, tab) => searchScore(query, customTitle(urlOf(tab)), tab.title, urlOf(tab), noteOf(urlOf(tab)), siteField(urlOf(tab)), tabStatus(tab));
 // Does a page that isn't an open tab match (`where`: 'closed', 'snoozed', 'archived'... for its state words)?
-const pageMatches = (query, site, title, url, where = null) => onSite(url, site) && (!query || matches(query, title, url, noteOf(url), siteField(url), pageStatus(url, where)));
+const pageMatches = (query, site, title, url, where = null) => onSite(url, site) && (!query || matches(query, customTitle(url), title, url, noteOf(url), siteField(url), pageStatus(url, where)));
 // The search box's text as searched for: its words (lower case), and its "site:" (utils/query.js).
 const searchWords = (text = state.query) => { const parsed = parseQuery(text); return { ...parsed, query: parsed.text.toLowerCase() }; };
 function deriveSearch() {
@@ -810,6 +924,7 @@ const preference = (key) => (state.preferences || PREFERENCES_FALLBACK)[key];
 
 function derive() {
   duplicateMemo = null;
+  endClosedLook();
   deriveSearch();
   const query = ''; // the cards, "Snoozed" and "Recently closed" don't follow the search: its results are in the dropdown
   if (state.scope !== 'all' && !state.windows.some((windowEntry) => windowEntry.id === state.scope)) state.scope = 'all';
@@ -821,12 +936,15 @@ function derive() {
   const inGroup = groups && state.group !== null && state.tabs.some((x) => x.groupId === state.group) ? state.group : null;
   state.inGroup = inGroup;
   const workspace = !duplicateKeys && !state.related && inGroup === null ? currentWorkspace() : null;
+  const membership = workspace ? workspaceMembership() : null;
+  state.inWorkspace = workspace ? workspace.id : null;
   const open = state.tabs
     .filter((x) => !duplicateKeys || duplicateKeys.has(normalizeUrl(urlOf(x))))
     .filter((x) => !state.related || x.id === state.related.tabId || state.related.why.has(x.id))
     // (The duplicates view shows every copy its button closes, whatever the window chosen.)
     .filter((tab) => duplicateKeys || (inGroup !== null ? tab.groupId === inGroup : state.scope === 'all' || tab.windowId === state.scope))
-    .filter((tab) => !workspace || inWorkspace(workspace, tab, state.groups))
+    .filter((tab) => !workspace || membership.has(tab, workspace.id))
+    .concat(workspace ? elsewhereTabs() : NONE) // (a workspace's view: its tabs in the other windows too, with their window's tag)
     .filter((tab) => !state.starOnly || isStarred(urlOf(tab)))
     .filter((tab) => !state.filter || FILTERS[state.filter].test(tab))
     .map(entryOf);
@@ -853,11 +971,21 @@ function derive() {
   state.cardCount = cards.length;
 
   const all = sectionsFor(cards);
+  // In a workspace's view its closed tabs follow its open ones, as cards that say so (not while a filter or the Starred
+  // filter keeps only open tabs): in the same list, or, by site, in a section of their own at the end.
+  const members = workspace && !state.starOnly && !state.filter ? membership.closedMembers(workspace.id).map((member) => memberEntry(workspace, member)) : NONE;
+  if (members.length) {
+    if (!all.length) all.push({ key: 'u', title: translate('openTabs'), entries: [] });
+    if (all.length > 1) all.push({ key: 'm:', title: translate('workspaceClosedTabs', { name: workspaceLabel(workspace) }), entries: [] });
+    const into = all[all.length - 1];
+    for (const entry of members) { entry.section = into.key; into.entries.push(entry); }
+  }
+  state.memberCount = members.length;
   // A collapsed section keeps its header and hides its cards, except while searching.
   for (const section of all) section.collapsed = !query && state.collapsed.has(section.key) && !state.peek.has(section.key);
   // One plain list (no headers) when there's nothing to group by.
   state.sections = all.length === 1 && !state.duplicatesView ? [{ ...all[0], plain: true, collapsed: false }] : all;
-  if (state.sort === 'site') state.steps = all.flatMap((section) => section.entries); // (the cards as shown: site by site)
+  if (state.sort === 'site') state.steps = all.flatMap((section) => section.entries).filter((entry) => entry.kind !== 'member'); // (the cards as shown: site by site; open ones only)
   const shown = state.sections.flatMap((x) => (x.collapsed ? [] : x.entries));
 
   let closed = [];
@@ -870,7 +998,7 @@ function derive() {
       .sort((firstStarEntry, secondStarEntry) => secondStarEntry[1].t - firstStarEntry[1].t)
       .map(([key, starEntry]) => ({ kind: 'star', key: 'st' + key, item: { id: key, url: starEntry.u, title: starEntry.ti, timestamp: starEntry.t }, preview: state.starPreviews[key] || null }));
   } else if (preference('showClosed')) {
-    closed = closedFor(query).filter((item) => !workspace || item.fields.some(([, url]) => pageInWorkspace(workspace, url))).map((item) => ({ kind: 'closed', key: 'c' + item.id, item, preview: item.preview }));
+    closed = closedFor(query).filter((item) => !workspace || closedInWorkspace(workspace, item)).map((item) => ({ kind: 'closed', key: 'c' + item.id, item, preview: item.preview }));
   }
 
   // Snoozed tabs (soonest first) get their own section; not while a filter narrows things to open tabs.
@@ -885,8 +1013,10 @@ function derive() {
   state.openCount = shown.length;
   state.matchCount = open.length;
   state.matches = open; // every open tab the filters let through (collapsed sections too): "Select all" takes these
-  // Ticked tabs that closed, or that the filters now hide, stay ticked only if they still exist.
+  // Ticked tabs that closed, or that the filters now hide, stay ticked only if they still exist (another window's, only while
+  // a workspace's view shows it).
   const tabIds = new Set(state.tabs.map((x) => x.id));
+  if (workspace) for (const x of elsewhereTabs()) tabIds.add(x.id);
   for (const id of state.picked) if (!tabIds.has(id)) state.picked.delete(id);
   deriveHits();
 }
@@ -904,7 +1034,7 @@ function groupTiles(open) {
     tile.tabs.push(entry.tab);
   }
   if (!tiles.size) return null;
-  const rank = new Map(state.tabs.map((x, i) => [x.id, i])); // state.tabs: most recently used first
+  const rank = new Map(state.tabs.concat(state.workspaceOthers).map((x, i) => [x.id, i])); // most recently used first (this window's before the others')
   for (const tile of tiles.values()) {
     tile.recent = tile.tabs.slice().sort((firstTab, secondTab) => rank.get(firstTab.id) - rank.get(secondTab.id));
     tile.tabs.sort((firstTab, secondTab) => firstTab.windowId - secondTab.windowId || firstTab.index - secondTab.index);
@@ -914,7 +1044,7 @@ function groupTiles(open) {
 // Where a tab is on screen: its own card, or the tile of its group.
 const cardKey = (key) => state.tileOf.get(key) || key;
 // What a card is sorted by under "By name": a tab's title (or site), a group's name.
-const cardName = (entry) => (entry.kind === 'group' ? groupName(entry.group) : entry.tab.title || siteOf(urlOf(entry.tab)));
+const cardName = (entry) => (entry.kind === 'group' ? groupName(entry.group) : tabTitle(entry.tab) || siteOf(urlOf(entry.tab)));
 // The tabs a card stands for: its own, or its group's.
 const cardTabs = (entry) => (entry.kind === 'tab' ? [entry.tab] : entry.kind === 'group' ? entry.tabs : NONE);
 // Did a change of ticks (`before`, then state.picked) touch this card?
@@ -925,7 +1055,9 @@ const tickChanged = (before) => (entry) => cardTabs(entry).some((x) => before.ha
 // (Settings -> Card size), then stretched so each full row reaches the right edge. A few tabs that
 // can't fill one row keep a sensible size instead of stretching across the screen.
 const GRID_GAP = 18;  // .grid column gap in switcher.css
-const CARD_SIZES = { default: [320, 240, 420], small: [210, 160, 240], list: [300, 220, 360] }; // [preferred, smallest, few tabs]
+const COMPACT_GRID_GAP = 10; // ...with Settings -> Cards -> Spacing: compact (html.spacing-compact)
+const gridGap = () => (preference('cardSpacing') === 'compact' ? COMPACT_GRID_GAP : GRID_GAP);
+const CARD_SIZES = { default: [320, 240, 420], small: [210, 160, 240], large: [420, 320, 560], list: [300, 220, 360] }; // [preferred, smallest, few tabs]
 // Past this many cards the default size prefers narrower cards (MANY_CARDS_WIDTH): more fit on the screen, and each
 // picture costs less to draw.
 const MANY_CARDS = 48, MANY_CARDS_WIDTH = 260;
@@ -940,13 +1072,22 @@ function cardWidth(cardCount) {
 function gridColumns(availableWidth) {
   const [preferred, minimumWidth] = CARD_SIZES[state.cardSize] || CARD_SIZES.default;
   const want = state.cardSize === 'default' && state.cardCount > MANY_CARDS ? MANY_CARDS_WIDTH : preferred;
-  let columns = Math.max(1, Math.round((availableWidth + GRID_GAP) / (want + GRID_GAP)));
-  while (columns > 1 && (availableWidth - GRID_GAP * (columns - 1)) / columns < minimumWidth) columns--;
-  return { columns, width: (availableWidth - GRID_GAP * (columns - 1)) / columns };
+  const gap = gridGap();
+  let columns = Math.max(1, Math.round((availableWidth + gap) / (want + gap)));
+  while (columns > 1 && (availableWidth - gap * (columns - 1)) / columns < minimumWidth) columns--;
+  return { columns, width: (availableWidth - gap * (columns - 1)) / columns };
 }
 
+// What a window is called: the name it was given (Rename window…), else "This window" (the one Windowful tabs was opened
+// from) or "Window 2", "Window 3"… numbered in the order the windows were opened in, so a number stays however you move
+// between them.
+const windowNumber = (windowId) => [...new Set([...state.otherWindows, windowId])].sort((firstWindowId, secondWindowId) => firstWindowId - secondWindowId).indexOf(windowId) + 2;
+const defaultWindowLabel = (windowId) => (windowId === CONTEXT.sourceWindow ? translate('thisWindow') : translate('windowCount', { number: windowNumber(windowId) }));
+const windowLabel = (windowId) => state.windowNames[windowId] || defaultWindowLabel(windowId);
+
 // The window list on the left: "Merge all into this window", "All windows", then each window with a small
-// picture of the tab it shows.
+// picture of the tab it shows. Each window's ⋯ (or a right-click on it) has what can be done to it: go there, rename
+// it (a double-click too), merge it, copy its links, sort its tabs, close it.
 function renderWindows() {
   if (preference('showWindowList') === false) { elements.windows.hidden = true; return; }
   const hasMultipleWindows = state.windows.length > 1 && state.inGroup === null; // (a group is in one window)
@@ -978,17 +1119,35 @@ function renderWindows() {
       else { const image = makeElement('img', 'window-favicon', null, 'window-favicon'); image.src = favicon(windowEntry.activeUrl || ''); image.alt = ''; picture.append(image); }
     }
     const text = makeElement('span', 'window-text', null, 'window-text');
-    text.append(makeElement('span', 'window-label', windowEntry.label, 'window-label'), makeElement('span', 'window-subtitle', translate('tabs', { count: windowEntry.count }), 'window-count'));
+    // (This window, once named, says so beside its count.)
+    const named = windowEntry.id === CONTEXT.sourceWindow && !!state.windowNames[windowEntry.id];
+    text.append(makeElement('span', 'window-label', windowEntry.label, 'window-label'), makeElement('span', 'window-subtitle', named ? translate('windowThisCount', { count: windowEntry.count }) : translate('tabs', { count: windowEntry.count }), 'window-count'));
     button.append(picture, text);
     row.append(button);
     if (windowEntry.id !== 'all' && windowEntry.id !== CONTEXT.sourceWindow) { // pull this window's tabs into the current one (Undo puts them back)
       const mergeButton = makeElement('button', 'window-merge', null, 'window-merge');
       mergeButton.type = 'button';
-      mergeButton.title = translate('mergeThis');
-      mergeButton.setAttribute('aria-label', translate('mergeThis'));
+      mergeButton.title = translate('mergeWindowInto', { window: windowEntry.label });
+      mergeButton.setAttribute('aria-label', translate('mergeWindowInto', { window: windowEntry.label }));
       mergeButton.append(svgOf(ICON.merge));
       mergeButton.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) mergeWindows([windowEntry.id]); });
       row.append(mergeButton);
+    }
+    if (windowEntry.id !== 'all') { // its menu: the ⋯ beside it, a right-click on it (Shift+F10 or the menu key: onKeyDown)
+      row.dataset.windowId = String(windowEntry.id);
+      const more = makeElement('button', 'window-more', null, 'window-more');
+      more.type = 'button';
+      more.title = translate('windowMenu', { window: windowEntry.label });
+      more.setAttribute('aria-label', translate('windowMenu', { window: windowEntry.label })); // (each one names its window: a screen reader tells them apart)
+      more.setAttribute('aria-haspopup', 'menu');
+      more.append(svgOf(ICON.more));
+      more.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) windowMenu(windowEntry.id, { anchor: more }); });
+      button.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (pointerAllowed()) windowMenu(windowEntry.id, { at: { x: event.clientX, y: event.clientY } });
+      });
+      row.append(more);
     }
     button.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -1006,10 +1165,16 @@ function renderWindows() {
   }));
 }
 
+// The window a card names, when the cards come from several (all windows shown, or a workspace's view: its tabs in the
+// windows this one doesn't list too); not this one.
+function windowTagLabel(windowId) {
+  if (windowId === CONTEXT.sourceWindow) return '';
+  const listed = state.windows.some((x) => x.id === windowId);
+  return !listed || (state.scope === 'all' && state.windows.length > 1) ? windowLabel(windowId) : '';
+}
 function windowTag(tab) {
-  if (state.scope !== 'all' || state.windows.length < 2 || tab.windowId === CONTEXT.sourceWindow) return null;
-  const windowEntry = state.windows.find((x) => x.id === tab.windowId);
-  return windowEntry ? makeElement('span', 'tag', windowEntry.label, 'card-window-tag') : null;
+  const label = windowTagLabel(tab.windowId);
+  return label ? makeElement('span', 'tag', label, 'card-window-tag') : null;
 }
 // A tab a snooze just brought back (the background reopens them unannounced), until it has been looked at.
 function wokenTag(tab) {
@@ -1042,11 +1207,15 @@ function shotImage(entry) {
   return image;
 }
 // `loading`: its preview is still being read (just after the first draw): the favicon on a plain tile, nothing
-// that says "no preview" or offers to capture one.
-function thumbFor(entry, { label, subtitle, icon, action, loading = false, bare = false }) {
+// that says "no preview" or offers to capture one. `iconOnly`: no screenshots shown (Lite mode; Settings -> Cards ->
+// Picture: the site's icon): always the page's icon, big, on a plain tile, and what the card is (asleep, closed...) on it.
+// `note`: the first line of the page's note (noteLine), at the foot of the picture; without a screenshot, in place of what
+// the placeholder says (there is no room for both).
+function thumbFor(entry, { label, subtitle, icon, action, loading = false, bare = false, iconOnly = isLite(), note = null }) {
   const thumb = makeElement('div', 'thumb', null, 'card-thumb');
-  if (loading || isLite()) { // (Lite mode: always the page's icon on a plain tile)
-    const box = makeElement('div', 'no-preview loading', null, isLite() ? 'card-icon-only' : 'card-loading');
+  const pill = () => { const element = makeElement('span', 'pill', null, 'card-pill'); element.append(svgOf(icon), label); return element; };
+  if (loading || iconOnly) {
+    const box = makeElement('div', 'no-preview ' + (iconOnly ? 'icon-only' : 'loading'), null, iconOnly ? 'card-icon-only' : 'card-loading');
     const tile = makeElement('div', 'tile', null, 'card-tile');
     const image = makeElement('img', '', null, 'card-tile-favicon');
     image.src = favicon(entry.url);
@@ -1054,14 +1223,10 @@ function thumbFor(entry, { label, subtitle, icon, action, loading = false, bare 
     tile.append(image);
     box.append(tile);
     thumb.append(box);
+    if (iconOnly && label) thumb.append(pill());
   } else if (entry.preview && entry.preview.img) {
     thumb.append(shotImage(entry));
-    if (label) {
-      const pill = makeElement('span', 'pill', null, 'card-pill');
-      pill.append(svgOf(icon));
-      pill.append(label);
-      thumb.append(pill);
-    }
+    if (label) thumb.append(pill());
   } else {
     const box = makeElement('div', 'no-preview', null, 'card-no-preview');
     const tile = makeElement('div', 'tile', null, 'card-tile');
@@ -1078,10 +1243,12 @@ function thumbFor(entry, { label, subtitle, icon, action, loading = false, bare 
     const badge = makeElement('span', 'icon', null, 'card-tile-badge');
     badge.append(svgOf(icon));
     tile.append(image, badge);
-    box.append(tile, makeElement('div', 'label', label || translate('noPreview'), 'card-no-preview-label'), makeElement('div', 'subtitle', subtitle || '', 'card-no-preview-subtitle'));
+    box.append(tile, ...(note ? [note] : [makeElement('div', 'label', label || translate('noPreview'), 'card-no-preview-label'), makeElement('div', 'subtitle', subtitle || '', 'card-no-preview-subtitle')]));
     if (action) box.append(action);
     thumb.append(box);
+    return thumb;
   }
+  if (note) thumb.append(note);
   return thumb;
 }
 
@@ -1098,8 +1265,9 @@ function starButton(entry) {
   return button;
 }
 
-// "Capture preview" on a card that has none: shows that tab for a moment, then comes back.
-const canCapture = (tab) => !tab.discarded && isCapturableUrl(urlOf(tab)) && !state.noCapture.has(normalizeUrl(urlOf(tab))) && state.hostAllowed;
+// "Capture preview" on a card that has none: shows that tab for a moment, then comes back. (Not while the cards show no
+// screenshots: Lite mode, Settings -> Cards -> Picture.)
+const canCapture = (tab) => showsShots() && !tab.discarded && isCapturableUrl(urlOf(tab)) && !state.noCapture.has(normalizeUrl(urlOf(tab))) && state.hostAllowed;
 function captureButton(entry) {
   const busy = state.capturing === entry.tab.id;
   const button = makeElement('button', 'snap', translate(busy ? 'capturing' : 'capturePreview'), 'card-capture');
@@ -1114,28 +1282,75 @@ function captureButton(entry) {
 // that time itself (tab.lastAccessed, Chrome 121 and later); without it nothing is shown.
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
 function tabAge(tab) {
-  if (!preference('showAge')) return null; // Settings: Show "days ago" tags
+  if (!preference('showAge') || preference('showUsedTime')) return null; // Settings: Show "days ago" tags (when each tab was last used says more)
   const days = tab.lastAccessed > 0 ? Math.floor((Date.now() - tab.lastAccessed) / DAY_MILLISECONDS) : 0;
   return days >= 1 ? makeElement('span', 'tag age', translate('ageDays', { count: days }), 'card-age') : null;
+}
+
+// ---- Settings -> Cards: what each card shows, and how (the choices: utils/store.js; what is only a look: applyCardLook)
+// Without its picture (Picture: none, or the List size) a card is its header row alone: its tags, its note and its quick
+// buttons sit in that row (switcher.css .grid.list).
+const rowCards = () => state.cardSize === 'list' || preference('cardPicture') === 'none';
+// Its buttons: shown on hover (or always), all of them; "Only ×" the one that closes it (or takes it off its list); "None"
+// none at all, not even its tick box. Its menu has everything either way: a right-click, Shift+F10 or the menu key, a long
+// touch (holdForMenu).
+const allButtonsShown = () => preference('cardButtons') === 'hover' || preference('cardButtons') === 'always';
+const closeButtonShown = () => preference('cardButtons') !== 'none';
+// Where its quick buttons go: on its picture, or, always shown, in a row of their own under it (clear of what is on it).
+const quickPlace = (card, thumb) => (preference('cardButtons') === 'always' ? card : thumb);
+// When each tab was last used, on every card ("5m ago", "2h ago"; instead of "days ago"). Chrome 121 and later and Firefox
+// keep that time (tab.lastAccessed); without it, nothing.
+const usedTime = (tab) => (preference('showUsedTime') === true && tab.lastAccessed > 0 ? agoShort(tab.lastAccessed) : '');
+function usedTag(tab) {
+  const text = usedTime(tab);
+  return text ? makeElement('span', 'tag age', text, 'card-used') : null;
+}
+// The first line of a page's note: at the foot of its card's picture, or after the title in a row.
+const noteFirstLine = (text) => text.split('\n').map((line) => line.trim()).find(Boolean) || '';
+function noteLine(url) {
+  const first = preference('showNotePreview') === false ? '' : noteFirstLine(noteOf(url));
+  if (!first) return null;
+  const line = makeElement('span', 'note-line', null, 'card-note');
+  line.append(svgOf(ICON.note), makeElement('span', 'note-line-text', first, 'card-note-text'));
+  return line;
+}
+// The colour a grouped tab's card is edged in, outside its group's own view ('': none).
+const groupEdge = (tab) => (preference('showGroupEdge') !== false && tab.groupId >= 0 && tab.groupId !== state.inGroup && state.groups.has(tab.groupId) ? groupColor(state.groups.get(tab.groupId)) : '');
+// A sleeping tab's moon in its row, when sleeping tabs aren't dimmed (on a picture its "Asleep" says it).
+function asleepBadge() {
+  const badge = makeElement('span', 'badge', null, 'card-asleep');
+  badge.append(svgOf(ICON.moon));
+  badge.title = translate('sleeping');
+  return badge;
 }
 
 // Everything a tab's card shows, as text: a full draw keeps a card whose tab and text are the same as when it was
 // built (cardFor), instead of building it again. Anything new a card shows must be in here.
 function cardSignature(entry, index) {
   const tab = entry.tab, url = urlOf(tab), group = tab.groupId >= 0 ? state.groups.get(tab.groupId) : null;
-  const windowEntry = state.scope === 'all' && state.windows.length > 1 && state.windows.find((x) => x.id === tab.windowId);
   return [index < 9 ? index : -1, tab.title, url, favicon(url), tab.pinned, tab.discarded, state.slept.has(tab.id), tab.audible, isMuted(tab),
-    tab.groupId, group ? group.title + '|' + group.color : '', state.inGroup, tab.lastAccessed > 0 ? Math.floor((Date.now() - tab.lastAccessed) / DAY_MILLISECONDS) : 0, windowEntry ? windowEntry.label : '',
+    tab.groupId, group ? group.title + '|' + group.color : '', state.inGroup, tab.lastAccessed > 0 ? Math.floor((Date.now() - tab.lastAccessed) / DAY_MILLISECONDS) : 0, windowTagLabel(tab.windowId),
     state.woken[tab.id] || 0, state.picked.has(tab.id), state.toSleep.has(tab.id), !!state.hits && !state.hits.has(entry.key),
     entry.preview ? (entry.preview.t || 0) + ':' + (entry.preview.img || '').length : 0, state.previewPending.has(tab.id), isStarred(url), noteOf(url),
     state.cardWidth >= 300, state.cardSize, state.duplicatesView, state.duplicatesView && duplicateIds().has(tab.id), canCapture(tab), state.capturing === tab.id,
-    getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : ''].join('\u0001');
+    getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : '',
+    isUnseen(tab), customTitle(url), workspaceTagSignature(tab),
+    preference('cardButtons'), preference('cardPicture'), preference('showHost'), preference('showFavicons'), preference('showTags'), preference('showNotePreview'), usedTime(tab), groupEdge(tab), preference('dimAsleep')].join('\u0001');
 }
-// A card for `entry` at `index`: the one on screen when nothing it shows has changed (`reusable`: tab entry -> its
-// card, render()), else a new one.
+// The same for a workspace's closed tab's card.
+function memberSignature(entry) {
+  const url = entry.url, workspace = workspaceById(entry.workspaceId);
+  return [entry.member.title, url, favicon(url), customTitle(url), workspace ? workspaceLabel(workspace) : '', entry.preview ? (entry.preview.t || 0) + ':' + (entry.preview.img || '').length : 0,
+    isStarred(url), noteOf(url), !!state.hits && !state.hits.has(entry.key), state.cardSize, getLocale(), isLite(),
+    preference('cardButtons'), preference('cardPicture'), preference('showFavicons'), preference('showNotePreview')].join('\u0001');
+}
+// The cards a full draw keeps while they show the same: open tabs', and a workspace's closed tabs'.
+const signatureOf = (entry, index) => (entry.kind === 'tab' ? cardSignature(entry, index) : entry.kind === 'member' ? memberSignature(entry) : null);
+// A card for `entry` at `index`: the one on screen when nothing it shows has changed (`reusable`: entry -> its card,
+// render()), else a new one.
 function cardFor(entry, index, reusable) {
-  const old = reusable && entry.kind === 'tab' ? reusable.get(entry) : null;
-  if (!old || old._preferences !== state.preferences || old._signature !== cardSignature(entry, index)) return renderCard(entry, index);
+  const old = reusable && (entry.kind === 'tab' || entry.kind === 'member') ? reusable.get(entry) : null;
+  if (!old || old._preferences !== state.preferences || old._signature !== signatureOf(entry, index)) return renderCard(entry, index);
   old._i = index;
   old.setAttribute('aria-selected', String(index === state.selected));
   if (index === state.selected) selectedCard = old;
@@ -1145,7 +1360,7 @@ function cardFor(entry, index, reusable) {
 }
 function renderCard(entry, index) {
   const card = buildCard(entry, index);
-  if (entry.kind === 'tab') { card._entry = entry; card._preferences = state.preferences; card._signature = cardSignature(entry, index); }
+  if (entry.kind === 'tab' || entry.kind === 'member') { card._entry = entry; card._preferences = state.preferences; card._signature = signatureOf(entry, index); }
   return card;
 }
 function buildCard(entry, index) {
@@ -1158,7 +1373,7 @@ function buildCard(entry, index) {
   const picked = entry.kind === 'tab' && state.picked.has(entry.tab.id);
   const willSleep = entry.kind === 'tab' && state.toSleep.has(entry.tab.id);
   const dim = !!state.hits && !state.hits.has(entry.key); // searching, and this card doesn't match
-  const card = makeElement('div', 'card' + (entry.kind === 'closed' || entry.kind === 'star' ? ' closed' : '') + (asleep || willSleep ? ' asleep' : '') + (picked ? ' picked' : '') + (dim ? ' no-match' : ''), null, 'card-' + entry.kind);
+  const card = makeElement('div', 'card' + (entry.kind === 'closed' || entry.kind === 'star' ? ' closed' : entry.kind === 'member' ? ' closed member' : '') + (asleep || willSleep ? ' asleep' : '') + (picked ? ' picked' : '') + (dim ? ' no-match' : ''), null, 'card-' + entry.kind);
   card.id = 'opt-' + entry.key;
   card.setAttribute('role', 'option');
   card.setAttribute('aria-selected', String(index === state.selected)); // the cursor (one card)
@@ -1176,41 +1391,59 @@ function buildCard(entry, index) {
     faviconImage.src = favicon(entry.url);
     const host = hostOf(entry.url);
     if (index < 9) head.append(makeElement('span', 'key-number', String(index + 1), 'card-number')); // the first nine are numbered: press 1-9 to switch to them
-    head.append(pickBox(entry, picked), faviconImage, makeElement('span', 'title', tab.title || host || translate('untitled'), 'card-title'));
+    const title = tabTitle(tab); // (its own name, when it was given one: the tooltip keeps the page's title)
+    if (closeButtonShown()) head.append(pickBox(entry, picked)); // (without any buttons: Ctrl+click, Ctrl+Space or its menu tick it)
+    if (preference('showFavicons') !== false) head.append(faviconImage);
+    head.append(makeElement('span', 'title', title || host || translate('untitled'), 'card-title'));
     // Its tags (days since it was used, its window, pinned, back from snooze) sit on the picture, top left, as
-    // small pills; in a list, compact in the row. The header keeps its room for the title.
+    // small pills; in a list, compact in the row. The header keeps its room for the title. (Settings -> Cards: none at all.)
     const flags = makeElement('span', 'flags', null, 'card-flags');
-    flags.append(...[relatedTag(tab), isUpdated(tab) && makeElement('span', 'tag updated', translate('updatedTag'), 'card-updated'), groupTag(tab, 'tag', 'card-group-tag'), siteTag(entry.url, 'tag', 'card-site-tag'), tabAge(tab), windowTag(tab), wokenTag(tab), tab.pinned && pinnedBadge()].filter(Boolean));
+    if (preference('showTags') !== false) {
+      flags.append(...[relatedTag(tab), isUpdated(tab) && makeElement('span', 'tag updated', translate('updatedTag'), 'card-updated'), isUnseen(tab) && makeElement('span', 'tag unseen', translate('unseenTag'), 'card-unseen'),
+        joinedTag(tab), groupTag(tab, 'tag', 'card-group-tag'), workspaceTag(tab), siteTag(entry.url, 'tag', 'card-site-tag'), tabAge(tab) || usedTag(tab), windowTag(tab), wokenTag(tab), tab.pinned && pinnedBadge()].filter(Boolean));
+    }
     // The site name only fits next to the title on wider cards, and only when no tags compete with it; narrow
-    // ones keep the title readable (the full URL is in the tooltip).
-    if (!flags.firstChild && tab.title && host && state.cardWidth >= 300 && state.cardSize !== 'list') head.append(makeElement('span', 'host', host.replace(/^www\./, ''), 'card-host'));
+    // ones keep the title readable (the full URL is in the tooltip). Settings -> Cards: always, or never.
+    const showHost = preference('showHost');
+    if (title && host && (showHost === 'always' || (showHost === 'auto' && !flags.firstChild && state.cardWidth >= 300 && !rowCards()))) head.append(makeElement('span', 'host', host.replace(/^www\./, ''), 'card-host'));
     if (state.duplicatesView) { const goes = duplicateIds().has(tab.id); head.append(makeElement('span', 'tag ' + (goes ? 'goes' : 'stays'), translate(goes ? 'duplicateCloses' : 'duplicateStays'), goes ? 'card-duplicate-closes' : 'card-duplicate-stays')); }
     if (tab.audible || isMuted(tab)) head.append(audioBadge(tab)); // playing sound (or muted): click to mute / unmute
-    const x = makeElement('button', 'close-button', null, 'card-close');
-    x.type = 'button';
-    x.title = translate('closeTabTitle');
-    x.setAttribute('aria-label', translate('closeTab'));
-    x.append(svgOf(ICON.close));
-    x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeTab(entry); });
-    head.append(headButtons(starButton(entry), x));
+    const buttons = allButtonsShown() ? [starButton(entry)] : [];
+    if (closeButtonShown()) {
+      const x = makeElement('button', 'close-button', null, 'card-close');
+      x.type = 'button';
+      x.title = translate('closeTabTitle');
+      x.setAttribute('aria-label', translate('closeTab'));
+      x.append(svgOf(ICON.close));
+      x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeTab(entry); });
+      buttons.push(x);
+    }
+    if (buttons.length) head.append(headButtons(...buttons));
     card.title = (tab.title || '') + '\n' + entry.url + (asleep ? '\n' + translate('sleepingTip') : '');
-    if (state.cardSize === 'list') { // List: one line, no screenshot; the tags and the quick buttons sit in the row
-      if (flags.firstChild) head.querySelector('.title').after(flags);
-      head.insertBefore(quickActions(entry), head.querySelector('.head-buttons'));
+    const edge = groupEdge(tab); // (Settings -> Cards: a grouped tab's card edged in its group's colour)
+    if (edge) { card.classList.add('group-edge'); card.dataset.groupColor = edge; }
+    const note = noteLine(entry.url);
+    if (rowCards()) { // List, or no picture: one line; the tags, the note and the quick buttons sit in the row
+      const titleElement = head.querySelector('.title');
+      if (note) titleElement.after(note);
+      if (flags.firstChild) titleElement.after(flags);
+      if ((asleep || willSleep) && preference('dimAsleep') === false) head.insertBefore(asleepBadge(), head.querySelector('.head-buttons'));
+      if (allButtonsShown()) head.insertBefore(quickActions(entry), head.querySelector('.head-buttons'));
       card.append(head);
       return finishCard(card, entry);
     }
     // No preview just means Chrome only lets us screenshot the visible tab and
     // we haven't seen this one yet; it's an awake background tab, not asleep.
     // The placeholder shows the domain, since narrow cards hide it in the header.
-    const subtitle = host;
+    const subtitle = showHost === 'never' ? '' : host;
+    const iconOnly = !showsShots();
     const thumb = thumbFor(entry, asleep || willSleep
-      ? { label: translate(willSleep ? 'willSleep' : 'sleeping'), subtitle, icon: ICON.moon }
-      : !entry.preview && state.previewPending.has(tab.id) ? { loading: true }
-      : { label: entry.preview ? '' : translate('noPreview'), subtitle, icon: ICON.camera, action: !entry.preview && canCapture(tab) ? captureButton(entry) : null });
+      ? { label: translate(willSleep ? 'willSleep' : 'sleeping'), subtitle, icon: ICON.moon, iconOnly, note }
+      : !entry.preview && state.previewPending.has(tab.id) ? { loading: true, iconOnly, note }
+      : { label: entry.preview || iconOnly ? '' : translate('noPreview'), subtitle, icon: ICON.camera, action: !entry.preview && canCapture(tab) && allButtonsShown() ? captureButton(entry) : null, iconOnly, note });
     if (flags.firstChild) thumb.append(flags);
-    thumb.append(quickActions(entry));
     card.append(head, thumb);
+    if (allButtonsShown()) quickPlace(card, thumb).append(quickActions(entry));
   } else {
     const item = entry.item;
     entry.url = item.url;
@@ -1218,13 +1451,19 @@ function buildCard(entry, index) {
     const title = item.title || hostOf(item.url);
     // Some entries (e.g. closed windows) come without a time: no time tag then.
     const ago = timeAgo(item.timestamp / 1000);
-    head.append(faviconImage, makeElement('span', 'title', title, 'card-title'));
+    if (preference('showFavicons') !== false) head.append(faviconImage);
+    head.append(makeElement('span', 'title', (item.kind !== 'window' && customTitle(item.url)) || title, 'card-title'));
     if (ago && entry.kind === 'closed') head.append(makeElement('span', 'tag', ago, 'card-closed-ago'));
     if (entry.kind === 'snoozed') head.append(makeElement('span', 'tag snooze', translate('wakesAt', { time: whenLabel(item.timestamp) }), 'card-wakes'));
+    if (entry.kind === 'member' && rowCards()) head.append(makeElement('span', 'tag member-closed', translate('closedLabel'), 'card-member-closed')); // (no picture to say it)
     const buttons = [];
-    if (entry.kind === 'closed') buttons.push(deleteButton(translate('closedRemove'), 'card-closed-remove', () => forgetClosed(entry))); // (its star is in its ⋯)
-    else if (item.kind !== 'window') buttons.push(starButton(entry));
-    if (entry.kind === 'snoozed') { // × cancels the snooze (the tab is not reopened)
+    if (entry.kind === 'closed' && closeButtonShown()) buttons.push(deleteButton(translate('closedRemove'), 'card-closed-remove', () => forgetClosed(entry))); // (its star is in its ⋯)
+    if (entry.kind !== 'closed' && item.kind !== 'window' && allButtonsShown()) buttons.push(starButton(entry));
+    if (entry.kind === 'member' && closeButtonShown()) { // its bin takes it out of its workspace (Undo puts it back): not the × that closes a tab
+      const workspace = workspaceById(entry.workspaceId);
+      buttons.push(deleteButton(translate('memberRemove', { name: workspace ? workspaceLabel(workspace) : '' }), 'card-member-remove', () => closeTab(entry, 'click')));
+    }
+    if (entry.kind === 'snoozed' && closeButtonShown()) { // × cancels the snooze (the tab is not reopened)
       const x = makeElement('button', 'close-button', null, 'card-cancel-snooze');
       x.type = 'button';
       x.title = translate('cancelSnooze');
@@ -1235,15 +1474,20 @@ function buildCard(entry, index) {
     }
     if (buttons.length) head.append(headButtons(...buttons));
     card.title = entry.kind === 'snoozed' ? translate('snoozedTip', { title }) + '\n' + item.url : translate('reopenTip', { title }) + (item.kind !== 'window' ? '\n' + item.url : '');
-    const quick = entry.kind === 'closed' ? closedQuick(entry) : null; // its note and ⋯ (everything else it can do)
-    if (state.cardSize === 'list') { if (quick) head.insertBefore(quick, head.querySelector('.head-buttons')); card.append(head); return finishCard(card, entry); }
-    const thumb = entry.kind === 'snoozed'
-      ? thumbFor(entry, { label: translate('snoozedLabel'), subtitle: hostOf(entry.url), icon: ICON.clock })
-      : entry.kind === 'star'
-      ? thumbFor(entry, { label: translate('starred'), subtitle: hostOf(entry.url), icon: ICON.star })
-      : thumbFor(entry, { label: translate('closedLabel'), subtitle: hostOf(entry.url), icon: ICON.history });
-    if (quick) thumb.append(quick);
+    const quick = (entry.kind === 'closed' || entry.kind === 'member') && allButtonsShown() ? closedQuick(entry) : null; // its note and ⋯ (everything else it can do)
+    const note = item.kind !== 'window' ? noteLine(entry.url) : null;
+    if (rowCards()) {
+      if (note) head.querySelector('.title').after(note);
+      if (quick) head.insertBefore(quick, head.querySelector('.head-buttons'));
+      card.append(head);
+      return finishCard(card, entry);
+    }
+    const subtitle = preference('showHost') === 'never' ? '' : hostOf(entry.url);
+    const [label, icon] = entry.kind === 'snoozed' ? [translate('snoozedLabel'), ICON.clock] : entry.kind === 'star' ? [translate('starred'), ICON.star]
+      : [translate('closedLabel'), ICON.history]; // (a workspace's closed tab too: its picture greyed, "Closed")
+    const thumb = thumbFor(entry, { label, subtitle, icon, iconOnly: !showsShots(), note });
     card.append(head, thumb);
+    if (quick) quickPlace(card, thumb).append(quick);
   }
   return finishCard(card, entry);
 }
@@ -1272,50 +1516,56 @@ function renderGroupCard(entry, index) {
   if (index === state.selected) selectedCard = card;
   const head = makeElement('div', 'head', null, 'card-head');
   if (index < 9) head.append(makeElement('span', 'key-number', String(index + 1), 'card-number'));
-  head.append(pickBox(entry, on), makeElement('span', 'group-dot', null, 'card-group-dot'), makeElement('span', 'title', name, 'card-title'), makeElement('span', 'tag group-count', translate('tabs', { count: tabCount }), 'card-group-count'));
+  if (closeButtonShown()) head.append(pickBox(entry, on));
+  head.append(makeElement('span', 'group-dot', null, 'card-group-dot'), makeElement('span', 'title', name, 'card-title'), makeElement('span', 'tag group-count', translate('tabs', { count: tabCount }), 'card-group-count'));
   // × closes the group's tabs, as on a tab's card (Undo brings them back, in their group).
-  const x = makeElement('button', 'close-button', null, 'card-close');
-  x.type = 'button';
-  x.title = translate('groupClose');
-  x.setAttribute('aria-label', translate('groupClose'));
-  x.append(svgOf(ICON.close));
-  x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeTab(entry); });
-  head.append(headButtons(x));
-  card.title = [translate('groupTip', { name }), ...entry.tabs.slice(0, 12).map((x) => '· ' + (x.title || siteOf(urlOf(x)))), ...(tabCount > 12 ? ['…'] : [])].join('\n');
-  const more = makeElement('button', 'quick-button', null, 'quick-more');
-  more.type = 'button';
-  more.title = translate('cardMenu');
-  more.setAttribute('aria-label', translate('cardMenu'));
-  more.setAttribute('aria-haspopup', 'menu');
-  more.append(svgOf(ICON.more));
-  more.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) cardMenu(entry, { anchor: more }); });
-  const quick = makeElement('div', 'quick', null, 'card-quick-actions');
-  quick.append(more);
-  const flags = groupFlags(entry);
-  if (state.cardSize === 'list') { // a row: its colour, name, count, what its tabs are doing, the first four favicons
+  if (closeButtonShown()) {
+    const x = makeElement('button', 'close-button', null, 'card-close');
+    x.type = 'button';
+    x.title = translate('groupClose');
+    x.setAttribute('aria-label', translate('groupClose'));
+    x.append(svgOf(ICON.close));
+    x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeTab(entry); });
+    head.append(headButtons(x));
+  }
+  card.title = [translate('groupTip', { name }), ...entry.tabs.slice(0, 12).map((x) => '· ' + (tabTitle(x) || siteOf(urlOf(x)))), ...(tabCount > 12 ? ['…'] : [])].join('\n');
+  let quick = null;
+  if (allButtonsShown()) {
+    const more = makeElement('button', 'quick-button', null, 'quick-more');
+    more.type = 'button';
+    more.title = translate('cardMenu');
+    more.setAttribute('aria-label', translate('cardMenu'));
+    more.setAttribute('aria-haspopup', 'menu');
+    more.append(svgOf(ICON.more));
+    more.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) cardMenu(entry, { anchor: more }); });
+    quick = makeElement('div', 'quick', null, 'card-quick-actions');
+    quick.append(more);
+  }
+  const flags = preference('showTags') !== false ? groupFlags(entry) : null; // (Settings -> Cards: no tags at all)
+  if (rowCards()) { // a row: its colour, name, count, what its tabs are doing, the first four favicons
     const peek = makeElement('span', 'peek', null, 'card-group-peek');
     for (const x of entry.tabs.slice(0, 4)) { const i = makeElement('img', '', null, 'card-group-favicon'); i.src = favicon(urlOf(x)); i.alt = ''; peek.append(i); }
-    if (flags.firstChild) head.querySelector('.group-count').after(flags);
+    if (flags && flags.firstChild) head.querySelector('.group-count').after(flags);
     head.insertBefore(peek, head.querySelector('.head-buttons'));
-    head.insertBefore(quick, head.querySelector('.head-buttons'));
+    if (quick) head.insertBefore(quick, head.querySelector('.head-buttons'));
     card.append(head);
     return finishCard(card, entry);
   }
   // As many cells as it has tabs, up to four (switcher.css .group-mosaic.n1-n4): one fills the picture, two sit side by
-  // side, three are one big and two small, four two by two. No empty placeholders.
+  // side, three are one big and two small, four two by two. No empty placeholders. (No screenshots shown: their icons.)
   const shown = entry.tabs.slice(0, 4);
   const thumb = makeElement('div', 'thumb group-mosaic n' + shown.length, null, 'card-thumb');
   for (const x of shown) {
     const cell = makeElement('div', 'group-cell', null, 'card-group-cell');
-    const preview = state.previews[x.id];
+    const preview = showsShots() && state.previews[x.id];
     if (preview && preview.img) cell.append(shotImage({ key: 'gt' + x.id, preview }));
     else { const image = makeElement('img', 'group-favicon', null, 'card-group-favicon'); image.src = favicon(urlOf(x)); image.alt = ''; cell.append(image); }
     thumb.append(cell);
   }
   if (tabCount > 4) thumb.append(makeElement('span', 'pill', translate('groupMoreCount', { count: tabCount - 4 }), 'card-group-more'));
-  if (flags.firstChild) thumb.append(flags);
-  thumb.append(quick);
+  if (flags && flags.firstChild) thumb.append(flags);
   card.append(head, thumb);
+  if (quick) quickPlace(card, thumb).append(quick);
   return finishCard(card, entry);
 }
 // What a tile says about its tabs, as small pills on its picture (in a list, in its row): the current tab is in it,
@@ -1345,6 +1595,8 @@ function groupFlags(entry) {
   count('moon', asleep, translate('groupFlagAsleep', { count: asleep }), 'card-group-asleep');
   count('note', notes, translate('groupFlagNotes', { count: notes }), 'card-group-notes');
   count('star', stars, translate('groupFlagStars', { count: stars }), 'card-group-stars');
+  const unseen = tabs.filter(isUnseen).length;
+  count('unseen', unseen, translate('groupFlagUnseen', { count: unseen }), 'card-group-unseen');
   return box;
 }
 
@@ -1388,8 +1640,10 @@ function headButtons(...buttons) {
 
 // What every card does, whatever it shows: click to open, drag to move, right-click for its menu (hovering selects nothing).
 function finishCard(card, entry) {
-  // Its address, for screen readers (on screen it is only in the tooltip): the card's description.
-  const description = makeElement('span', '', entry.kind === 'group' ? entry.tabs.map((x) => x.title || siteOf(urlOf(x))).join(', ') : siteOf(entry.url) || entry.url, 'card-description');
+  // Its address, for screen readers (on screen it is only in the tooltip): the card's description. A workspace's closed tab
+  // says it is closed there too, whatever its picture shows (none, its icon, its note in place of the words).
+  const address = siteOf(entry.url) || entry.url;
+  const description = makeElement('span', '', entry.kind === 'group' ? entry.tabs.map((x) => tabTitle(x) || siteOf(urlOf(x))).join(', ') : entry.kind === 'member' ? [address, translate('closedLabel')].filter(Boolean).join(' · ') : address, 'card-description');
   description.id = 'description-' + card.id;
   description.hidden = true;
   card.append(description);
@@ -1397,10 +1651,11 @@ function finishCard(card, entry) {
   mouseOnly(card);
   card.addEventListener('click', (event) => {
     event.stopPropagation();
-    if (!pointerAllowed()) return;
+    if (!pointerAllowed() || heldForMenu()) return; // (the finger lifted after a long touch opened its menu)
     // Ctrl+click (Cmd+click on a Mac) ticks a tab, Shift+click shows the preview big. A plain click always
     // switches, ticks or not (the tick box itself ticks, and Shift+click on it ticks a range).
     if ((event.ctrlKey || event.metaKey) && (entry.kind === 'tab' || entry.kind === 'group')) return pick(entry);
+    if ((event.ctrlKey || event.metaKey) && entry.kind === 'member') return openMembers(entry.workspaceId, [entry.member.id], { focus: false }); // (behind, as a link would)
     if (event.shiftKey) return openBig(entry);
     choose(state.entries.indexOf(entry));
   });
@@ -1408,17 +1663,19 @@ function finishCard(card, entry) {
   card.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     event.stopPropagation();
-    if (!pointerAllowed()) return;
+    if (!pointerAllowed() || heldForMenu()) return; // (a long touch opened it already: holdForMenu)
     select(card._i, { scroll: false });
     cardMenu(entry, { at: { x: event.clientX, y: event.clientY } });
   });
   // Drag (see dragToMove): a tab onto a group's tile, a window, Snoozed or Recently closed; By order, also before /
   // after other cards. A page that isn't open: onto the open tabs, a tile or a window, to open it there.
   if ((entry.kind === 'tab' || entry.kind === 'group') && !state.duplicatesView) dragToMove(card, entry);
-  else if (entry.kind === 'closed' || entry.kind === 'snoozed' || entry.kind === 'star') dragToOpen(card, entry);
+  else if (entry.kind === 'closed' || entry.kind === 'snoozed' || entry.kind === 'star' || entry.kind === 'member') dragToOpen(card, entry);
   // Middle-click (the mouse wheel): what Del does - a tab (or a tile's tabs) closes, a recently closed page leaves the
-  // list, a snoozed one its snooze; a starred page that isn't open opens behind Windowful tabs, as a link would.
-  onMiddleClick(card, () => (entry.kind === 'star' ? historyBehind(entry.item).catch((error) => toast(translate('actionFailed'), error)) : closeTab(entry)));
+  // list, a snoozed one its snooze; a starred page that isn't open, or a workspace's closed tab, opens behind Windowful
+  // tabs, as a link would.
+  onMiddleClick(card, () => (entry.kind === 'star' ? historyBehind(entry.item).catch((error) => toast(translate('actionFailed'), error))
+    : entry.kind === 'member' ? openMembers(entry.workspaceId, [entry.member.id], { focus: false }) : closeTab(entry)));
   // Hovering doesn't select: the selection (the lifted card, what Enter opens) stays where the keyboard put it;
   // a click switches to the tab.
   return card;
@@ -1438,6 +1695,35 @@ function mouseOnly(card) {
     button.addEventListener('focus', () => button.removeAttribute('aria-hidden'));
     button.addEventListener('blur', () => button.setAttribute('aria-hidden', 'true'));
   });
+}
+
+// A long touch on a card (a finger held still for half a second) opens its menu there, as a right-click does: on a touch
+// screen, the way to everything a card can do, whichever buttons it shows (Settings -> Cards). The click, and the browser's
+// own context menu, that lifting the finger then makes do nothing (finishCard). One set of listeners, on the card area.
+const LONG_PRESS_MILLISECONDS = 500, LONG_PRESS_TOLERANCE = 10; // (px the finger may move meanwhile)
+let longPressAt = -Infinity; // when a long touch last opened a card's menu
+const heldForMenu = () => performance.now() - longPressAt < 1000;
+function holdForMenu(area) {
+  let timer = 0, start = null;
+  const cancel = () => { clearTimeout(timer); timer = 0; start = null; };
+  area.addEventListener('pointerdown', (event) => {
+    cancel();
+    const card = event.pointerType === 'touch' && event.isPrimary && event.target instanceof Element ? event.target.closest('.card') : null;
+    if (!card || event.target.closest('button')) return; // (a card's own button does what it does)
+    const at = { x: event.clientX, y: event.clientY };
+    start = at;
+    timer = setTimeout(() => {
+      timer = 0;
+      start = null;
+      const entry = state.entries[card._i];
+      if (!card.isConnected || !entry || card.id !== 'opt-' + entry.key || state.done || !pointerAllowed()) return;
+      longPressAt = performance.now();
+      select(card._i, { scroll: false });
+      cardMenu(entry, { at });
+    }, LONG_PRESS_MILLISECONDS);
+  });
+  area.addEventListener('pointermove', (event) => { if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > LONG_PRESS_TOLERANCE) cancel(); });
+  for (const type of ['pointerup', 'pointercancel', 'dragstart', 'scroll']) area.addEventListener(type, cancel, true);
 }
 
 function renderSection(section, startIndex, reusable = null) {
@@ -1463,7 +1749,7 @@ function renderSection(section, startIndex, reusable = null) {
     head.append(name, makeElement('span', 'count-badge', String(section.entries.length), 'section-count'));
     if (section.collapsed) { // a peek at what's inside
       const peek = makeElement('span', 'peek', null, 'section-peek');
-      for (const entry of section.entries.slice(0, 8)) { const i = makeElement('img', '', null, 'section-peek-favicon'); i.src = favicon(urlOf(entry.tab || entry.tabs[0])); i.alt = ''; peek.append(i); }
+      for (const entry of section.entries.slice(0, 8)) { const i = makeElement('img', '', null, 'section-peek-favicon'); i.src = favicon(entry.kind === 'member' ? entry.url : urlOf(entry.tab || entry.tabs[0])); i.alt = ''; peek.append(i); }
       head.append(peek);
     }
     head.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) toggleSection(section.key); });
@@ -1472,7 +1758,8 @@ function renderSection(section, startIndex, reusable = null) {
     box.append(headerRow);
   }
   if (!section.collapsed) {
-    const grid = makeElement('div', 'grid' + (state.cardSize === 'default' ? '' : ' ' + state.cardSize), null, 'section-grid');
+    // (cards without their pictures are rows, as a list's, at their size's width: Settings -> Cards)
+    const grid = makeElement('div', 'grid' + (state.cardSize === 'default' ? '' : ' ' + state.cardSize) + (rowCards() && state.cardSize !== 'list' ? ' list' : ''), null, 'section-grid');
     grid.setAttribute('role', 'listbox'); // one list per section: its header button stays outside the list
     grid.setAttribute('aria-labelledby', section.plain ? 'open-heading' : 'section-' + hashOf(section.key));
     grid.style.setProperty('--card-width', state.cardWidth + 'px');
@@ -1485,7 +1772,8 @@ function renderSection(section, startIndex, reusable = null) {
 function renderTools() {
   // Quick filters: a chip per filter some tab matches (or that is on), with how many.
   const workspace = state.inGroup === null && !state.related && !state.duplicatesView ? currentWorkspace() : null;
-  const inScope = state.tabs.filter((x) => (state.inGroup !== null ? x.groupId === state.inGroup : state.scope === 'all' || x.windowId === state.scope) && (!workspace || inWorkspace(workspace, x, state.groups))); // (a group view shows its tabs, whatever the window)
+  const membership = workspace ? workspaceMembership() : null;
+  const inScope = state.tabs.filter((x) => (state.inGroup !== null ? x.groupId === state.inGroup : state.scope === 'all' || x.windowId === state.scope) && (!workspace || membership.has(x, workspace.id))); // (a group view shows its tabs, whatever the window)
   elements.quickFilters.replaceChildren(...Object.entries(FILTERS).map(([id, filter]) => {
     const count = inScope.filter(filter.test).length;
     if (!count && state.filter !== id) return null;
@@ -1550,7 +1838,7 @@ function render(only) {
     elements.openGrid.classList.toggle('has-groups', state.sections.some((x) => !x.plain));
     let at = 0;
     elements.openGrid.replaceChildren(...state.sections.map((section) => { const box = renderSection(section, at, reusable); if (!section.collapsed) at += section.entries.length; return box; }));
-    elements.closedGrid.className = elements.snoozedGrid.className = state.cardSize === 'list' ? 'grid list' : 'grid small';
+    elements.closedGrid.className = elements.snoozedGrid.className = rowCards() ? 'grid list' : 'grid small';
     elements.snoozedGrid.replaceChildren(...snoozedPart.map((entry, i) => renderCard(entry, i + state.openCount)));
     elements.closedGrid.replaceChildren(...closed.map((entry, i) => renderCard(entry, i + state.openCount + state.snoozeCount)));
     shots = shotsNext; // the screenshots this draw used: the rest can go
@@ -1563,12 +1851,22 @@ function render(only) {
   elements.closedHeading.textContent = state.starOnly ? translate('starredNotOpen') : state.closedMore ? translate('closedSearchHeading') : translate('recentlyClosed');
   // Nothing found: say what Enter does with the text (open it as an address, or search the web for it).
   const trimmedQuery = state.query.trim();
-  const shownWorkspace = state.inGroup === null && !state.related && !state.duplicatesView ? currentWorkspace() : null;
-  elements.openEmpty.textContent = shownWorkspace && !trimmedQuery && !state.filter && !state.starOnly ? translate('workspaceEmpty', { name: shownWorkspace.name })
+  // A workspace none of whose tabs shows here: its closed tabs follow (choose one, or open them all), its open tabs are in
+  // another window (some of them, the closed ones following), they are all snoozed, or it has none yet (how to give it
+  // some: renderWorkspaceEmpty).
+  const shownWorkspace = state.inGroup === null && !state.related && !state.duplicatesView && !trimmedQuery && !state.filter && !state.starOnly ? currentWorkspace() : null;
+  const workspaceOpen = !!shownWorkspace && workspaceMembership().isOpen(shownWorkspace.id);
+  const workspaceBare = !!shownWorkspace && !workspaceOpen && !shownWorkspace.tabs.length;
+  // (one shown that isn't in use, closed: its note says why, over its closed tabs)
+  const looked = !!shownWorkspace && !workspaceOpen && state.memberCount > 0 && !!state.workspaceLook && state.workspaceLook.id === shownWorkspace.id;
+  renderWorkspaceNote(looked ? shownWorkspace : null);
+  elements.openEmpty.textContent = shownWorkspace
+    ? translate(state.memberCount ? (workspaceOpen ? 'workspaceSomeElsewhere' : 'workspaceNotOpen') : workspaceOpen ? 'workspaceElsewhere' : 'workspaceSnoozed', { name: workspaceLabel(shownWorkspace) })
     : state.starOnly && !trimmedQuery ? translate('noStarredOpen')
     : trimmedQuery && !state.entries.length ? (asUrl(trimmedQuery) ? translate('enterOpen', { address: trimmedQuery }) : translate('enterSearch', { text: trimmedQuery }))
     : trimmedQuery ? translate('noMatchShift') : translate('noMatch');
-  elements.openEmpty.hidden = state.matchCount > 0;
+  elements.openEmpty.hidden = state.matchCount > 0 || workspaceBare || looked;
+  renderWorkspaceEmpty(workspaceBare && state.matchCount === 0 ? shownWorkspace : null);
   elements.closedSection.hidden = closed.length === 0;
   // "Show more" when Recently closed holds more than it shows (and "Show fewer" once it shows them).
   elements.closedMore.hidden = state.starOnly || !(state.closedMore ? state.closed.length > LIMITS.RECENTLY_CLOSED : state.closed.length > closed.length);
@@ -1581,6 +1879,7 @@ function render(only) {
   select(state.selected, { scroll: true });
   if (state.palette) renderPalette(); // what it offers follows the tabs (the current one, duplicates, windows...)
   refocus(previousFocus);
+  if (state.jump) paintJump(); // (on the cards built again too)
   requestAnimationFrame(tipTruncated);
 }
 // Build again the cards `only` picks (same entries, same places): a tick, a star, mute, a new preview.
@@ -1590,6 +1889,7 @@ function redrawCards(only) {
     const old = cardAt(i);
     if (!old) return;
     if (entry.kind === 'tab') entry.preview = state.previews[entry.tab.id] || null; // as derive() hands it out
+    else if (entry.kind === 'member') entry.preview = state.memberPreviews[normalizeUrl(entry.url)] || null;
     const card = renderCard(entry, i);
     old.replaceWith(card);
     cardList[i] = card;
@@ -1891,12 +2191,129 @@ function cycleScope(direction) {
   setScope(scopeIds[(((i + direction) % scopeIds.length) + scopeIds.length) % scopeIds.length]);
 }
 
+// ---- jump letters (Alt+J, the palette, Alt+Shift+J on a page): a letter or two on every card, big over its picture, and
+// typing them goes to that card at once, as Enter would. The cards on screen get theirs first (one letter while they can),
+// then the rest in their order, the current tab last; while searching, only the cards that match. Home-row letters first,
+// and a letter that starts two-letter labels is never a label of its own, so a label is done the moment it is typed.
+// Backspace takes back a letter; Esc, Alt+J, a click, or any other key ends them (that key then does what it does). The
+// search box takes no letters meanwhile. Drawn in one pass over the cards (a badge in each, html.jumping): none is built
+// again for it.
+const JUMP_LETTERS = 'asdfjklghertuiwoqpcvnmxzby';
+// `count` labels, shortest first: single letters while they last, then pairs (26 × 26 at most: more cards get none).
+function jumpLabels(count) {
+  const letters = [...JUMP_LETTERS], size = letters.length;
+  const singles = count <= size ? count : Math.max(0, Math.floor((size * size - count) / (size - 1)));
+  const out = letters.slice(0, singles);
+  for (const first of letters.slice(singles)) for (const second of letters) { if (out.length >= count) return out; out.push(first + second); }
+  return out;
+}
+// Give the cards their letters (state.jump.labels: card key -> letters). False when there is no card to give them to.
+function labelJump() {
+  const jump = state.jump;
+  const view = elements.scroller.getBoundingClientRect();
+  const onScreen = new Set();
+  for (const card of document.querySelectorAll('#scroller .card')) { const bounds = card.getBoundingClientRect(); if (bounds.height > 0 && bounds.bottom > view.top && bounds.top < view.bottom) onScreen.add(card._i); }
+  const rank = ({ entry, i }) => (entry.kind === 'tab' && entry.tab.id === CONTEXT.sourceTab ? 2 : onScreen.has(i) ? 0 : 1);
+  const order = state.entries.map((entry, i) => ({ entry, i })).filter(({ entry }) => !state.hits || state.hits.has(entry.key)).sort((first, second) => rank(first) - rank(second) || first.i - second.i);
+  const labels = jumpLabels(order.length);
+  jump.labels = new Map(labels.map((label, i) => [order[i].entry.key, label]));
+  jump.keys = state.entries.map((entry) => entry.key).join('\u0001');
+  return labels.length > 0;
+}
+function startJump() {
+  if (state.done || state.jump || topLayer()) return; // (not under a dialog, Settings, a view...)
+  closePops();
+  hideTip();
+  stopHolding(); // (letting go of Alt must not switch now)
+  state.dropdown.hidden = true; // the cards, not the search's results
+  renderDropdown();
+  state.jump = { labels: new Map(), typed: '', keys: '' };
+  if (!labelJump()) { state.jump = null; return toast(translate('jumpNone')); }
+  document.documentElement.classList.add('jumping');
+  const hint = makeElement('div', 'jump-hint', null, 'jump-hint');
+  hint.setAttribute('aria-hidden', 'true'); // (the live region says it)
+  hint.append(makeElement('span', '', translate('jumpHint'), 'jump-hint-text'), makeElement('kbd', '', null, 'jump-hint-typed'));
+  elements.app.append(hint);
+  paintJump();
+  elements.live.textContent = translate('jumpHint');
+}
+function endJump() {
+  if (!state.jump) return;
+  state.jump = null;
+  document.documentElement.classList.remove('jumping');
+  document.querySelectorAll('#scroller .jump-label, .jump-hint').forEach((node) => node.remove());
+  document.querySelectorAll('#scroller .jump-miss').forEach((card) => card.classList.remove('jump-miss'));
+}
+// Each card's badge: its letters (those typed so far faded); a card whose letters don't start with them steps back. When
+// other cards show than those the letters were given to (a tab closed meanwhile) and none is typed yet, they are given again.
+function paintJump() {
+  const jump = state.jump;
+  if (!jump.typed && state.entries.map((entry) => entry.key).join('\u0001') !== jump.keys) labelJump();
+  for (const card of document.querySelectorAll('#scroller .card')) {
+    const entry = state.entries[card._i];
+    const label = entry && jump.labels.get(entry.key);
+    let badge = card.querySelector(':scope > .jump-label');
+    const shown = !!label && label.startsWith(jump.typed);
+    card.classList.toggle('jump-miss', !shown);
+    if (!shown) { if (badge) badge.remove(); continue; }
+    if (!badge) { badge = makeElement('span', 'jump-label', null, 'card-jump'); card.append(badge); }
+    badge.replaceChildren(...(jump.typed ? [makeElement('span', 'jump-typed', jump.typed, 'card-jump-typed')] : []), label.slice(jump.typed.length));
+  }
+  const typed = document.querySelector('.jump-hint kbd');
+  if (typed) { typed.textContent = jump.typed.toUpperCase(); typed.hidden = !jump.typed; }
+}
+// The letter a key types for a label: its character, else (a keyboard in another alphabet: Greek, Russian, Hebrew...) the
+// letter at its place on an English one. '' for any other key.
+function jumpLetter(event) {
+  if (event.ctrlKey || event.metaKey) return '';
+  const character = event.key.length === 1 ? event.key.toLowerCase() : '';
+  if (character && JUMP_LETTERS.includes(character)) return character;
+  const place = /^Key([A-Z])$/.exec(event.code || '');
+  return place && JUMP_LETTERS.includes(place[1].toLowerCase()) ? place[1].toLowerCase() : '';
+}
+// The keyboard while the letters show: true when the key was theirs. Any other key ends them, and goes on as usual.
+function jumpKey(event) {
+  const key = event.key;
+  if (MODIFIERS.has(key) || key === 'Shift') return true; // (Alt or Shift on its own: still jumping)
+  const altOnly = event.altKey && !event.ctrlKey && !event.metaKey;
+  if (key === 'Escape' || (altOnly && event.code === 'KeyJ')) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) endJump(); return true; }
+  if (key === 'Backspace' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    if (state.jump.typed) { state.jump.typed = state.jump.typed.slice(0, -1); paintJump(); }
+    return true;
+  }
+  const letter = jumpLetter(event);
+  if (letter && !(altOnly && /^Key[QWE]$/.test(event.code))) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) jumpTo(letter); return true; } // (Alt+Q / W / E: still the switcher's own)
+  endJump();
+  return false;
+}
+// One more letter: the card whose label it completes is chosen; one some labels go on with is kept; any other is ignored
+// (the hint shakes).
+function jumpTo(letter) {
+  const jump = state.jump, typed = jump.typed + letter;
+  let target = null, more = false;
+  for (const [key, label] of jump.labels) { if (label === typed) target = key; else if (label.startsWith(typed)) more = true; }
+  if (target === null) {
+    if (more) { jump.typed = typed; return paintJump(); }
+    const hint = document.querySelector('.jump-hint');
+    if (hint) { hint.classList.remove('nope'); void hint.offsetWidth; hint.classList.add('nope'); } // (the reflow starts its shake again)
+    return;
+  }
+  const i = state.entries.findIndex((entry) => entry.key === target);
+  endJump();
+  if (i < 0) return;
+  if (!keysAllowed()) return finish('cancel');
+  select(i);
+  choose(i);
+}
+
 // ---------------------------------------------------------------- actions
 // Single exit path, runs at most once. `reason` tells the background what
 // to do with focus: 'cancel' puts the original window back in front.
 async function finish(reason) {
   if (state.done || !launched) return; // (a prepared frame was never open)
   state.done = true;
+  if (editorSaves.size) await saveEditorsNow(); // (a name typed in Settings a moment ago: closing takes the page away)
   if (state.toSleep.size) chrome.runtime.sendMessage({ type: MESSAGE.SLEEP, tabIds: [...state.toSleep] }).catch(() => {});
   chrome.runtime.sendMessage({
     type: MESSAGE.CLOSED, reason, sourceTab: CONTEXT.sourceTab, window: CONTEXT.sourceWindow, state: CONTEXT.sourceState, launch: CONTEXT.token,
@@ -1917,6 +2334,7 @@ async function choose(i) {
   const entry = state.entries[i];
   if (state.done || !entry) return;
   if (entry.kind === 'group') return enterGroup(entry.group.id); // its tabs, and Windowful tabs stays
+  if (entry.kind === 'member') return openMembers(entry.workspaceId, [entry.member.id]); // a workspace's closed tab: opened again, in its window
   try {
     if (entry.kind === 'snoozed') { // wake it now, pinned or in its group as it was (as its alarm would)
       const snooze = entry.item.snooze;
@@ -1990,9 +2408,12 @@ async function switchToTab(tab) {
 }
 
 
-async function closeTab(entry) {
+// Del, × (`way`: 'click') or a middle-click on a card.
+async function closeTab(entry, way = 'key') {
   if (entry && entry.kind === 'star') return star(entry); // Del on a starred, not-open page unstars it
   if (entry && entry.kind === 'closed') return forgetClosed(entry); // Del on a recently closed one: off the list (Undo puts it back)
+  if (entry && entry.kind === 'member') return memberRemoveHeld(entry, way) ? undefined : removeMemberCard(entry); // Del / × on a workspace's closed tab: out of the workspace (Undo puts it back)
+  if (entry && (entry.kind === 'group' || entry.kind === 'tab')) deleteRun = { at: performance.now(), key: null };
   if (entry && entry.kind === 'group') return closeMany(groupEntry(entry.group).tabs); // Del or middle-click on a tile: all the group's tabs, also those a filter hides (Undo brings them back, in their group)
   if (entry && entry.kind === 'snoozed') { // Del / × on a snoozed tab: cancel the snooze (Undo snoozes it again)
     const i = state.entries.indexOf(entry);
@@ -2020,6 +2441,10 @@ function forgetTabs(ids, keepKey) {
   let gone = false;
   for (const id of ids) {
     const tab = state.tabs.find((x) => x.id === id);
+    if (!tab && state.workspaceOthers.some((x) => x.id === id)) { // another window's (a workspace's tab may be closed now)
+      state.workspaceOthers = state.workspaceOthers.filter((x) => x.id !== id);
+      gone = true;
+    }
     if (!tab) continue;
     gone = true;
     keepKey = dropTab(tab, keepKey);
@@ -2119,23 +2544,32 @@ function rangeIds(fromTabId, toTabId) {
 }
 
 // Quick actions act only on ticked tabs. While searching, "Select all N matching tabs" ticks the matches.
-function targets() { return state.tabs.filter((x) => state.picked.has(x.id)); }
+function targets() { return state.tabs.concat(state.workspaceOthers).filter((x) => state.picked.has(x.id)); } // (another window's: a workspace's view shows it)
 
 // `err`: what the note says when Chrome refuses. Closing has Undo, so it doesn't ask "sure?" first.
 const ACTIONS = [
   { id: 'close', icon: 'close', label: () => translate('actionClose'), title: () => translate('actionCloseTitle'), run: closeMany, error: () => translate('errorClose') },
   { id: 'copy', icon: 'link', label: () => translate('actionCopy'), title: () => translate('actionCopyTitle'), run: (tabs) => copyLinks(tabs, 'plain'), error: () => translate('copyFailed') },
-  // In "More" (⋯): used less often.
-  { id: 'markdown', more: true, label: () => translate('actionCopyMarkdown'), title: () => translate('actionCopyMarkdownTitle'), run: (tabs) => copyLinks(tabs, 'markdown'), error: () => translate('copyFailed') },
-  { id: 'window', more: true, label: () => translate('actionNewWindow'), run: moveToNewWindow, error: () => translate('errorMove') },
-  { id: 'sleep', more: true, label: () => translate('actionSleep'), run: sleepTabs, error: () => translate('errorSleep') },
-  { id: 'snooze', more: true, label: () => translate('actionSnooze'), run: (tabs, button) => snoozeMenu(tabs, button), error: () => translate('errorSnooze') },
-  { id: 'archive', more: true, label: () => translate('actionArchive'), run: archiveTabs, error: () => translate('errorArchive') },
-  { id: 'group', more: true, label: () => translate('groupAddTo'), run: (tabs, button) => groupMenu(tabs, button), error: () => translate('actionFailed') },
-  { id: 'bookmark', more: true, label: () => translate('markMenu'), run: (tabs) => bookmarkDialog(tabs.filter((x) => isWorthReopening(urlOf(x))).map(pageOf)), error: () => translate('markError') },
-  { id: 'pin', more: true, label: (tabs) => translate(tabs.length && tabs.every((x) => x.pinned) ? 'actionUnpin' : 'actionPin'), run: pinTabs, error: () => translate('errorPin') },
-  { id: 'mute', more: true, label: (tabs) => translate(tabs.length && tabs.every((x) => x.mutedInfo && x.mutedInfo.muted) ? 'actionUnmute' : 'actionMute'), run: muteTabs, error: () => translate('errorMute') },
+  // In "More" (⋯): used less often, in groups (`more`: which one): where they go, then later or asleep, then what they are.
+  // A `submenu` (tabs, anchor) => items shows beside its item; `when(tabs)`: offered only then.
+  { id: 'workspace', more: 1, icon: 'windows', label: () => translate('workspaceAddTo'), when: (tabs) => tabs.some((x) => isMemberUrl(urlOf(x))), submenu: (tabs, anchor) => addToWorkspaceItems(adding(tabs.filter((x) => isMemberUrl(urlOf(x)))), anchor), error: () => translate('actionFailed') },
+  { id: 'move', more: 1, icon: 'window', label: () => translate('tabMoveTo'), submenu: (tabs, anchor) => moveItems(tabs, anchor), error: () => translate('errorMove') },
+  { id: 'markdown', more: 1, icon: 'markdown', label: () => translate('actionCopyMarkdown'), title: () => translate('actionCopyMarkdownTitle'), run: (tabs) => copyLinks(tabs, 'markdown'), error: () => translate('copyFailed') },
+  { id: 'snooze', more: 2, icon: 'clock', label: () => translate('actionSnooze'), submenu: (tabs, anchor) => snoozeItems(tabs, anchor), error: () => translate('errorSnooze') },
+  { id: 'archive', more: 2, icon: 'archive', label: () => translate('actionArchive'), run: archiveTabs, error: () => translate('errorArchive') },
+  { id: 'sleep', more: 2, icon: 'moon', label: () => translate('actionSleep'), run: sleepTabs, error: () => translate('errorSleep') },
+  { id: 'pin', more: 3, icon: 'pin', label: (tabs) => translate(tabs.length && tabs.every((x) => x.pinned) ? 'actionUnpin' : 'actionPin'), run: pinTabs, error: () => translate('errorPin') },
+  { id: 'mute', more: 3, icon: 'muted', label: (tabs) => translate(tabs.length && tabs.every((x) => x.mutedInfo && x.mutedInfo.muted) ? 'actionUnmute' : 'actionMute'), run: muteTabs, error: () => translate('errorMute') },
+  { id: 'bookmark', more: 3, icon: 'bookmark', label: () => translate('markMenu'), run: (tabs) => bookmarkDialog(tabs.filter((x) => isWorthReopening(urlOf(x))).map(pageOf)), error: () => translate('markError') },
 ];
+// More's menu for the ticked tabs (`anchor`: its button): its actions, a line between their groups.
+function moreActionItems(tabs, anchor) {
+  const offered = ACTIONS.filter((action) => action.more && (!action.when || action.when(tabs)));
+  return menuGroups(...[1, 2, 3].map((group) => offered.filter((action) => action.more === group).map((action) => ({
+    icon: action.icon, label: action.label(tabs), error: action.error(),
+    ...(action.submenu ? { submenu: () => action.submenu(targets(), anchor) } : { run: () => action.run(targets(), anchor) }),
+  }))));
+}
 
 // The floating pill at the bottom: shows while searching (to tick every match), once tabs are ticked,
 // and in the duplicates view (to confirm). It floats over the cards, so nothing below it moves.
@@ -2163,12 +2597,13 @@ function renderActions() {
   more.type = 'button';
   more.title = translate('actionMore');
   more.setAttribute('aria-label', translate('actionMore'));
+  more.setAttribute('aria-haspopup', 'menu');
   more.append(svgOf(ICON.more));
   more.append(makeElement('span', '', translate('actionMore'), 'actions-more-label'));
   more.addEventListener('click', (event) => {
     event.stopPropagation();
     if (!pointerAllowed() || !count) return;
-    menu(more, ACTIONS.filter((action) => action.more).map((action) => ({ label: action.label(tabs), error: action.error(), run: () => action.run(targets(), more) })));
+    menu(more, moreActionItems(tabs, more));
   });
   elements.actionsButtons.replaceChildren(...ACTIONS.filter((action) => !action.more).map((action) => {
     const button = makeElement('button', 'quick-action' + (action.id === 'close' ? ' danger' : ''), null, 'action-' + action.id);
@@ -2313,137 +2748,1102 @@ const groupSite = (tab) => groupTabs([tab, ...siteTabs(tab).filter((x) => x.id !
 // Not looked at for a week (not the one shown, pinned or playing): the palette closes or archives them.
 const oldTabs = () => state.tabs.filter((x) => !x.active && !x.pinned && !x.audible && x.lastAccessed > 0 && Date.now() - x.lastAccessed >= 7 * DAY_MILLISECONDS);
 
-// ---- workspaces (utils/workspaces.js): named sets of tabs (by their addresses, tab groups, pinned), one of them in use at
-// a time. Their buttons sit by the "Open tabs" heading: All, then each with its colour, name and how many tabs it has (the
-// one in use pressed), then + (a new one, of the selected card's site). A press, Alt+Shift+its key (here and on any page),
-// or the palette switches; right-click edits it (Settings -> Workspaces) or deletes it.
+// ---- workspaces (utils/workspaces.js): named sets of tabs that belong together (a project, a client...). A workspace
+// keeps its tabs (its members) after they close; tabs opened from them, or while it is in use, join it until they close
+// (Settings), and its rules take in more. One of them is in use at a time: the cards show only its tabs, then its closed
+// ones (greyed, "Closed": choosing one opens it again, × takes it out). Their buttons sit by the "Open tabs" heading: All,
+// then each with its icon, name and how many of its tabs are open (a closed one dimmed, with how many it keeps), the ⋯ of
+// the one in use, then + (a new one). A press switches: to an open one, its tabs show here; a closed one's tabs open again,
+// and Windowful tabs closes on them. Ctrl+press (or Shift) opens a closed one in a new window; a right-click (its ⋯,
+// Shift+F10) has the rest; cards dropped on one go into it. Alt+A adds the selected tabs to one, Alt+Shift+1…9 (here and
+// on any page) switches, Alt+Shift+` goes back to the one before. The background opens and closes their tabs
+// (MESSAGE.WORKSPACE: utils/workspace-tabs.js).
 const currentWorkspace = () => state.workspaces.find((workspace) => workspace.id === state.workspace) || null;
-const pageInWorkspace = (workspace, url) => workspace.sites.some((rule) => ruleMatches(rule, url));
+const workspaceById = (id) => state.workspaces.find((workspace) => workspace.id === id) || null;
+// How one is named on screen: its icon, then its name.
+const workspaceLabel = (workspace) => (workspace.icon ? workspace.icon + ' ' + workspace.name : workspace.name);
+// A closed or snoozed page in it: one of its tabs, or one its addresses take in.
+const pageInWorkspace = (workspace, url) => !!memberOf(workspace, url) || workspace.sites.some((rule) => ruleMatches(rule, url));
+// A recently closed page shown with it: one in it (but one of its own tabs, which has its closed tab's card).
+const closedInWorkspace = (workspace, item) => item.fields.some(([, url]) => pageInWorkspace(workspace, url)) && (item.kind === 'window' || !memberOf(workspace, item.url));
 const shiftAltKey = (key) => (IS_MAC ? '⌥⇧' : 'Alt+Shift+') + key;
+// Which open tab is in which workspace (utils/workspaces.js workspaceIndex): made once for everything drawn from the same
+// tabs, workspaces, workspace tabs, groups and snoozed tabs (a keystroke, a selection make none). The other windows' tabs
+// count too (only this window's show: Settings), so one open elsewhere is open, and its tabs there aren't closed ones. A
+// snoozed one is no closed one: it shows (and opens) as a snoozed tab, at its time.
+let membershipMade = null;
+function workspaceMembership() {
+  const made = [state.workspaces, state.workspaceTabs, state.groups, state.tabs, state.workspaceOthers, state.snoozed];
+  if (!membershipMade || membershipMade.made.some((value, i) => value !== made[i])) {
+    const snoozed = new Set(state.snoozed.map((x) => normalizeUrl(x.url)));
+    membershipMade = { made, index: workspaceIndex(state.workspaces, state.workspaceTabs, state.groups, state.workspaceOthers.length ? [...state.tabs, ...state.workspaceOthers] : state.tabs, snoozed) };
+  }
+  return membershipMade.index;
+}
+const askWorkspaces = (message) => chrome.runtime.sendMessage({ type: MESSAGE.WORKSPACE, ...message }).catch(() => null);
+// As read (getWorkspaces): the one in use (the one asked for last, until the background has it: workspaceInUse) and the
+// one before it. One shown here that isn't in use (state.workspaceLook: looked into from its menu) stays shown until another
+// one is in use; so does the one in use when it closes while the switcher shows it (its last tab closed, or Close: in use no
+// more), not asked for here: its closed tabs stay on screen, and a note says it closed (renderWorkspaceNote).
+let workspaceRead = null; // { current, open }: the one in use as read last, and whether the switcher was open then
+function takeWorkspaces({ list, current, last }) {
+  const before = workspaceRead, shown = state.workspace, known = (id) => list.some((x) => x.id === id);
+  workspaceRead = { current, open: launched };
+  state.workspaces = list;
+  if (before && before.open && shown && shown === before.current && current === null && !state.workspaceLook && known(shown)) state.workspaceLook = { id: shown, current: null, closed: true, last: state.workspaceLast };
+  const inUse = workspaceInUse({ list, current }), look = state.workspaceLook;
+  if (look && (!known(look.id) || (inUse !== look.current && inUse !== null))) state.workspaceLook = null; // (another one in use now: it shows)
+  else if (look) look.current = inUse; // (none in use now: the one in use before closed, this one stays shown)
+  state.workspace = state.workspaceLook ? state.workspaceLook.id : inUse;
+  if (state.workspace === current) state.workspaceLast = last || null; // (one asked for, not in use yet: the one before it is the one left here)
+}
+// The one kept shown as it closed, open again here (its tabs reopened: Ctrl+Z, or elsewhere): the background is asked to
+// have it in use again, the one before it as before it closed (as Close's Undo does); its view stays until it has.
+function endClosedLook() {
+  const look = state.workspaceLook;
+  if (!look || !look.closed || look.asked || !workspaceById(look.id)) return;
+  if (!workspaceMembership().isOpen(look.id)) { look.seen = true; return; }
+  if (!look.seen) return; // (not seen closed here yet: the tabs as read may be older than the workspaces)
+  look.asked = true;
+  askWorkspaces({ action: 'use', id: look.id, last: look.last });
+}
+// Read again now: the workspaces and which tab is whose (after the background changed them).
+async function readWorkspaces() {
+  const [workspaces, workspaceTabs] = await Promise.all([getWorkspaces(), getWorkspaceTabs()]);
+  takeWorkspaces(workspaces);
+  state.workspaceTabs = workspaceTabs;
+}
+
+// The closed tabs of the workspace in use as cards (derive): the same entry for the same one from one draw to the next,
+// so a full draw keeps a card that shows the same (cardFor).
+const memberEntryCache = new Map(); // key -> entry
+function memberEntry(workspace, member) {
+  const key = 'm' + workspace.id + '-' + member.id;
+  let entry = memberEntryCache.get(key);
+  if (!entry) {
+    if (memberEntryCache.size > 2000) memberEntryCache.clear();
+    entry = { kind: 'member', key, workspaceId: workspace.id };
+    memberEntryCache.set(key, entry);
+  }
+  entry.member = member;
+  entry.url = member.url;
+  entry.item = { id: member.id, url: member.url, title: member.title, timestamp: member.used };
+  entry.preview = state.memberPreviews[normalizeUrl(member.url)] || null;
+  return entry;
+}
+// What the search compares one of their tabs by, worked out once per member and language (a member is the same object from
+// one read of the workspaces to the next while it is stored the same: utils/workspaces.js): its address as stars, notes
+// and names are kept by (urlKey), and its title, address and what it is on its site as fields (keptField).
+const memberFields = new WeakMap(); // member -> { lang, key, title, url, site }
+function memberFieldsOf(member, lang) {
+  let fields = memberFields.get(member);
+  if (!fields || fields.lang !== lang) {
+    fields = { lang, key: urlKey(member.url), title: keptField(member.title), url: keptField(member.url), site: keptField(siteField(member.url)) };
+    memberFields.set(member, fields);
+  }
+  return fields;
+}
+// Every workspace's closed tabs, for the search's results: [{ workspace, member, key, title, url, site, name, note, status }]
+// (memberFieldsOf; its name, note and state as fields), worked out once for the same tabs, workspaces, language, names,
+// notes and stars: each keystroke scores the same list (scoreBig), 40 x 300 of them at most, and looks nothing up.
+let closedMembersMade = { made: [], list: [] };
+function closedMemberList() {
+  const made = [workspaceMembership(), getLocale(), state.titles, state.notes, state.stars];
+  if (made.some((value, i) => value !== closedMembersMade.made[i])) {
+    const [index, lang] = made;
+    closedMembersMade = { made, list: state.workspaces.flatMap((workspace) => index.closedMembers(workspace.id).map((member) => {
+      const { key, title, url, site } = memberFieldsOf(member, lang);
+      return { workspace, member, key, title, url, site, name: keptField(customTitleAt(key)), note: keptField(noteAt(key)), status: pageStatusAt(key, 'closed') };
+    })) };
+  }
+  return closedMembersMade.list;
+}
+// Those fields worked out ahead, a few at a time whenever the computer has a moment, once the cards are drawn: the first
+// keystroke then finds them made (40 x 300 take a while, and a search goes through all of them).
+function warmMemberFields() {
+  const index = workspaceMembership(), lang = getLocale();
+  const members = state.workspaces.flatMap((workspace) => index.closedMembers(workspace.id));
+  let at = 0;
+  const step = (deadline) => {
+    const least = at + 50; // (a few each time, even when the moment came late, with none to spare)
+    while (at < members.length && (at < least || !deadline || deadline.timeRemaining() > 1)) memberFieldsOf(members[at++], lang);
+    if (at < members.length && !state.done) whenIdle(step);
+  };
+  if (members.length) whenIdle(step);
+}
+// When the computer has a moment (or after `timeout` milliseconds at the latest): what must not slow down what is being done now.
+const whenIdle = (done, timeout = 1500) => (window.requestIdleCallback ? requestIdleCallback(done, { timeout }) : setTimeout(done, 0));
+// Their pictures (the first ones'), read again only when they are other tabs than those read last; then drawn.
+let memberPreviewsOf = null;
+async function loadMemberPreviews() {
+  const workspace = currentWorkspace();
+  const urls = workspace ? workspaceMembership().closedMembers(workspace.id).slice(0, LIMITS.CLOSED_PREVIEW_LOOKUP).map((member) => member.url) : [];
+  const wanted = [showsShots(), ...urls].join('\n'); // (read again once the cards show screenshots again: Settings -> Cards)
+  if (wanted === memberPreviewsOf) return false;
+  memberPreviewsOf = wanted;
+  state.memberPreviews = urls.length ? await readCardPreviews(urls).catch(() => ({})) : {};
+  return true;
+}
+const memberPreviewsLater = () => loadMemberPreviews().then((read) => { if (read && !state.done) redraw((entry) => entry.kind === 'member'); }, () => {});
+// Del or its bin (its menu too): out of its workspace (Undo, Ctrl+Z put it back), the card beside it selected.
+function removeMemberCard(entry) {
+  const i = state.entries.indexOf(entry);
+  const next = [state.entries[i + 1], state.entries[i - 1]].find((candidate) => candidate && candidate !== entry);
+  return removeFromWorkspace(entry.workspaceId, [entry.member.id], { keepKey: next && next.key });
+}
+// Del or its bin right after Del or × closed tabs: the cards have moved up since, and it has only come under the key or the
+// pointer (a run of Del, a double click). It stays in its workspace, and the note says how to take it out: once more, after
+// a moment (then the run is over: the next ones go at once). True when it is held so.
+const MEMBER_PAUSE_MILLISECONDS = 1500, MEMBER_AGAIN_MILLISECONDS = 600;
+let deleteRun = { at: -Infinity, key: null }; // the last Del / × that closed tabs (key: null) or was held on a closed tab (its key)
+function memberRemoveHeld(entry, way) {
+  const now = performance.now();
+  if (now - deleteRun.at >= (deleteRun.key === entry.key ? MEMBER_AGAIN_MILLISECONDS : MEMBER_PAUSE_MILLISECONDS)) {
+    deleteRun = { at: -Infinity, key: null };
+    return false;
+  }
+  deleteRun = { at: now, key: entry.key };
+  const workspace = workspaceById(entry.workspaceId);
+  toast(translate('memberRemoveAgain', { way, key: IS_MAC ? '⌘⌫' : 'Del', name: workspace ? workspaceLabel(workspace) : '' }));
+  return true;
+}
+
+// A tab's workspaces, as a tag among its flags (Settings -> Workspaces): outside a workspace's own view, the first one it is
+// in (its colour, icon and name), a dot for each other one; its tooltip names them all. One it is in only while it is open
+// (it joined it, or its rules take it in) is outlined, and the tooltip says "until closed" by its name.
+function workspaceTag(tab) {
+  if (!state.workspaces.length || preference('showWorkspaceTags') === false) return null;
+  const membership = workspaceMembership();
+  const workspaces = membership.tabWorkspaces(tab).filter((id) => id !== state.workspace).map(workspaceById).filter(Boolean);
+  if (!workspaces.length) return null;
+  const kept = (workspace) => membership.how(tab, workspace.id) === 'member';
+  const tag = makeElement('span', 'tag workspace-tag' + (kept(workspaces[0]) ? '' : ' joined'), null, 'card-workspace-tag');
+  tag.dataset.groupColor = workspaces[0].color;
+  tag.append(makeElement('span', 'workspace-tag-name', workspaceLabel(workspaces[0]), 'card-workspace-tag-name'));
+  for (const other of workspaces.slice(1, 4)) { const dot = makeElement('span', 'workspace-tag-dot', null, 'card-workspace-tag-dot'); dot.dataset.groupColor = other.color; tag.append(dot); }
+  tag.title = translate('workspaceTagTip', { names: listOf(workspaces.map((workspace) => (kept(workspace) ? workspaceLabel(workspace) : translate('workspaceTagJoined', { name: workspaceLabel(workspace) })))) });
+  return tag;
+}
+// Names as a list in the language shown ("Shop, Docs and Wrike").
+function listOf(names) {
+  try { return new Intl.ListFormat(uiLang(), { type: 'conjunction' }).format(names); } catch { return names.join(', '); }
+}
+// In the view of the workspace in use, a tab that only joined it (opened from it: in it until it closes) says so.
+function joinedTag(tab) {
+  const workspace = currentWorkspace();
+  if (!workspace || workspaceMembership().how(tab, workspace.id) !== 'joined') return null;
+  const tag = makeElement('span', 'tag joined', translate('memberJoinedTag'), 'card-joined');
+  tag.title = translate('memberJoinedTip', { name: workspaceLabel(workspace) });
+  return tag;
+}
+// What of them a tab's card shows, as text (cardSignature).
+function workspaceTagSignature(tab) {
+  if (!state.workspaces.length) return '';
+  const membership = workspaceMembership();
+  return [state.workspace, preference('showWorkspaceTags'), membership.how(tab, state.workspace),
+    ...membership.tabWorkspaces(tab).map((id) => { const workspace = workspaceById(id); return workspace ? workspace.color + ' ' + workspaceLabel(workspace) + ' ' + membership.how(tab, id) : ''; })].join('\u0002');
+}
+
+// How many of its tabs are open, as its button, its menu and Settings count them: none while it is closed (a tab its rules
+// take in shows with it, but doesn't open it), unless it has no tabs of its own to open.
+const openCount = (membership, id) => (membership.isOpen(id) || !membership.closedMembers(id).length ? membership.openTabs(id).length : 0);
+// How many of its tabs are open (its button, Settings): "3 of 7 tabs open", "closed, 7 tabs", "no tabs yet" (its snoozed
+// tabs are among them).
+function workspaceSummary(membership, id) {
+  const open = openCount(membership, id), kept = membership.closedMembers(id).length + membership.snoozedMembers(id).length;
+  return translate('workspaceSummary', { state: open ? 'open' : kept ? 'closed' : 'empty', open, total: open + kept });
+}
+// Their buttons by the "Open tabs" heading: All (no workspace), then each one, in a row that scrolls sideways when they don't
+// all fit (the wheel scrolls it too, its edges fade while there is more that way, and the one shown is scrolled into view),
+// the ⋯ of the one shown beside it; then, with many of them (WORKSPACE_LIST_FROM) or while some are out of view, "All
+// workspaces ▾" (all of them in a menu, where typing a name's first letters goes to it), and + (a new one). All, that and +
+// stay in view. Beside the heading while they fit there, else on a row of their own under it (placeWorkspaces).
+const WORKSPACE_LIST_FROM = 15;
+let workspaceBar = null; // { all, strip, list, add }: made once, so the row keeps where it was scrolled to from one draw to the next
+function workspaceBarParts() {
+  if (workspaceBar) return workspaceBar;
+  const all = makeElement('button', 'chip workspace-chip', null, 'workspace-all');
+  all.type = 'button';
+  all.append(makeElement('span', 'workspace-name', null, 'workspace-all-name'));
+  all.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) switchWorkspace(null); });
+  const strip = makeElement('div', 'workspace-strip', null, 'workspace-strip');
+  strip.addEventListener('wheel', stripWheel, { passive: false });
+  strip.addEventListener('scroll', () => fadeStrip(), { passive: true });
+  const list = makeElement('button', 'chip workspace-chip workspace-list', null, 'workspace-list');
+  list.type = 'button';
+  list.setAttribute('aria-haspopup', 'menu');
+  list.append(makeElement('span', 'workspace-name', null, 'workspace-list-label'), svgOf(ICON.chevron));
+  list.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) workspaceListMenu(list); });
+  const add = makeElement('button', 'chip workspace-chip workspace-new', null, 'workspace-new');
+  add.type = 'button';
+  add.setAttribute('aria-haspopup', 'menu');
+  add.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) newWorkspaceMenu(add); });
+  elements.workspaces.replaceChildren(all, strip, list, add);
+  workspaceBar = { all, strip, list, add };
+  return workspaceBar;
+}
 function renderWorkspaces() {
   const bar = elements.workspaces;
   bar.hidden = state.inGroup !== null || !!state.related || state.duplicatesView;
+  renderOpenClosed();
   if (bar.hidden) return;
   bar.setAttribute('aria-label', translate('workspacesAria'));
-  const chip = (testid, text, pressed, title, run) => {
-    const button = makeElement('button', 'chip workspace-chip', null, testid);
-    button.type = 'button';
-    button.setAttribute('aria-pressed', String(pressed));
-    button.title = title;
-    button.append(makeElement('span', 'workspace-name', text, testid + '-name'));
-    button.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) run(); });
-    return button;
-  };
-  const chips = [];
-  if (state.workspaces.length) chips.push(chip('workspace-all', translate('workspaceAllShort'), !state.workspace, translate('workspaceAll') + ' (' + shiftAltKey(0) + ')', () => switchWorkspace(null)));
+  const { all, strip, list, add } = workspaceBarParts(), some = state.workspaces.length > 0;
+  all.hidden = strip.hidden = !some;
+  all.setAttribute('aria-pressed', String(!state.workspace));
+  all.title = translate('workspaceAll') + ' (' + shiftAltKey(0) + ')';
+  all.firstChild.textContent = translate('workspaceAllShort');
+  const chips = [], membership = some ? workspaceMembership() : null;
   for (const workspace of state.workspaces) {
-    const count = state.tabs.filter((x) => (state.scope === 'all' || x.windowId === state.scope) && inWorkspace(workspace, x, state.groups)).length;
-    const button = chip('workspace-chip', workspace.name, state.workspace === workspace.id, workspace.name + (workspace.key ? ' (' + shiftAltKey(workspace.key) + ')' : ''), () => switchWorkspace(workspace.id));
-    const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
-    dot.dataset.groupColor = workspace.color;
-    button.prepend(dot);
-    button.append(makeElement('span', 'count-badge', String(count), 'workspace-count'));
-    button.setAttribute('aria-label', translate('chipAria', { name: workspace.name, count }));
-    button.addEventListener('contextmenu', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!pointerAllowed()) return;
-      menu(button, [
-        { icon: 'brush', label: translate('workspaceEdit'), run: () => editWorkspace(workspace.id, button) },
-        { icon: 'trash', label: translate('workspaceDelete'), danger: true, run: () => deleteWorkspace(workspace.id) },
-      ], { at: { x: event.clientX, y: event.clientY } });
-    });
-    chips.push(button);
+    chips.push(workspaceChip(workspace, membership));
+    if (state.workspace === workspace.id) chips.push(workspaceMoreButton(workspace));
   }
-  const add = makeElement('button', 'chip workspace-chip workspace-new', null, 'workspace-new');
-  add.type = 'button';
+  strip.replaceChildren(...chips);
+  list.firstChild.textContent = translate('workspaceList');
+  list.title = translate('workspaceListTip');
   add.title = translate('workspaceNew');
   add.setAttribute('aria-label', translate('workspaceNew'));
-  add.append(svgOf(ICON.plus));
-  if (!state.workspaces.length) add.append(makeElement('span', 'workspace-name', translate('workspaceFirst'), 'workspace-new-label'));
-  add.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { const entry = state.entries[state.selected]; newWorkspace(entry && entry.kind === 'tab' ? entry.tab : sourceTab()); } });
-  chips.push(add);
-  bar.replaceChildren(...chips);
+  add.replaceChildren(svgOf(ICON.plus), ...(some ? [] : [makeElement('span', 'workspace-name', translate('workspaceFirst'), 'workspace-new-label')]));
+  placeWorkspaces();
 }
-// Show only that workspace's tabs (null: all of them), from now on, also the next time it opens and on other pages.
-function switchWorkspace(id) {
-  if (state.done || (id !== null && !state.workspaces.some((workspace) => workspace.id === id))) return;
+// Beside the heading while they fit there (with Sort and the filters at the end of its line), else on a row of their own
+// under it; "All workspaces ▾" while there are many, or while that row can't show them all. One read of the layout (their
+// row's width with nothing scrolled away), then the classes; once that is drawn, the one shown is scrolled into view.
+function placeWorkspaces() {
+  const { all, strip, list, add } = workspaceBar, bar = elements.workspaces, head = bar.parentElement, count = state.workspaces.length;
+  if (!count) {
+    list.hidden = true;
+    head.classList.remove('workspaces-below');
+    return;
+  }
+  const gap = parseFloat(getComputedStyle(head).columnGap) || 0, inner = parseFloat(getComputedStyle(bar).columnGap) || 0;
+  const wanted = all.offsetWidth + strip.scrollWidth + add.offsetWidth + 2 * inner; // (all of it, nothing scrolled away; without "All workspaces")
+  const beside = head.clientWidth - head.querySelector('.open-title').offsetWidth - head.querySelector('.open-end').offsetWidth - 2 * gap;
+  head.classList.toggle('workspaces-below', wanted > beside + 0.5);
+  const hide = count < WORKSPACE_LIST_FROM && wanted <= head.clientWidth + 0.5; // (on a row of their own, still too many for it)
+  if (list.hidden !== hide) list.hidden = hide;
+  requestAnimationFrame(() => { if (!state.done) { showShownWorkspace(); fadeStrip(); } });
+}
+// The button of the one shown (and its ⋯) scrolled into view in the row, once each time another one is shown or the row's
+// width changes: a row scrolled by hand meanwhile stays where it is.
+let stripShown = null;
+function showShownWorkspace() {
+  const strip = workspaceBar.strip, shown = strip.querySelector('[aria-pressed="true"]');
+  const mark = state.workspace + '|' + strip.clientWidth;
+  if (!shown || strip.hidden || mark === stripShown) return;
+  stripShown = mark;
+  const more = shown.nextElementSibling && shown.nextElementSibling.matches('.workspace-more') ? shown.nextElementSibling : shown;
+  const row = strip.getBoundingClientRect(), from = shown.getBoundingClientRect(), to = more.getBoundingClientRect(), fade = 28; // (clear of the faded edges)
+  const left = Math.min(from.left, to.left), right = Math.max(from.right, to.right);
+  const by = left < row.left + fade ? left - row.left - fade : right > row.right - fade ? right - row.right + fade : 0;
+  if (by) strip.scrollLeft += by; // (the same both ways: right to left, scrollLeft runs from 0 down)
+}
+// Its edges fade while there is more to see that way.
+function fadeStrip() {
+  const strip = workspaceBar && workspaceBar.strip;
+  if (!strip) return;
+  const room = strip.scrollWidth - strip.clientWidth, along = Math.abs(strip.scrollLeft); // (from its start, either way)
+  strip.classList.toggle('fade-start', room > 1 && along > 1);
+  strip.classList.toggle('fade-end', room > 1 && along < room - 1);
+}
+// The wheel over the row scrolls it sideways (down: toward its end), until it is at that end: then the cards scroll. Not
+// with Alt (the wheel steps through the cards then) or Ctrl (zoom), nor a sideways scroll (the row's own already).
+function stripWheel(event) {
+  const strip = event.currentTarget, room = strip.scrollWidth - strip.clientWidth, along = Math.abs(strip.scrollLeft);
+  if (event.altKey || event.ctrlKey || room <= 1 || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  if (event.deltaY > 0 ? along >= room - 1 : along <= 1) return;
+  event.preventDefault();
+  strip.scrollLeft += (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? strip.clientWidth : 1) * event.deltaY * (isRtl() ? -1 : 1);
+}
+// "All workspaces ▾": all tabs, then every workspace (the one shown ticked, its shortcut at its end), to switch to.
+function workspaceListMenu(anchor) {
+  menu(anchor, [
+    { icon: 'windows', label: translate('workspaceAll'), on: !state.workspace, hint: 'Alt+Shift+0', run: () => switchWorkspace(null) },
+    null,
+    ...state.workspaces.map((workspace) => ({ dot: workspace.color, label: workspaceLabel(workspace), on: state.workspace === workspace.id, hint: workspace.key ? 'Alt+Shift+' + workspace.key : undefined, run: () => switchWorkspace(workspace.id) })),
+  ], { back: anchor });
+}
+// One workspace's button: its colour, icon, name, and how many tabs (its open ones; a closed one, dimmed: those it keeps,
+// snoozed ones too).
+function workspaceChip(workspace, membership) {
+  const id = workspace.id, open = openCount(membership, id), closed = membership.closedMembers(id).length + membership.snoozedMembers(id).length;
+  const chip = makeElement('button', 'chip workspace-chip' + (open ? '' : ' dormant'), null, 'workspace-chip');
+  chip.type = 'button';
+  chip.dataset.workspace = id;
+  chip.setAttribute('aria-pressed', String(state.workspace === id));
+  const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
+  dot.dataset.groupColor = workspace.color;
+  chip.append(dot);
+  if (workspace.icon) chip.append(makeElement('span', 'workspace-icon', workspace.icon, 'workspace-chip-icon'));
+  chip.append(makeElement('span', 'workspace-name', workspace.name, 'workspace-chip-name'));
+  if (open || closed) chip.append(makeElement('span', 'count-badge', String(open || closed), 'workspace-count'));
+  const summary = workspaceSummary(membership, id);
+  chip.setAttribute('aria-label', translate('workspaceChipAria', { name: workspaceLabel(workspace), summary }));
+  // (Ctrl+click opens its tabs in a new window only while they are all closed: an open one's are somewhere already, an empty
+  // one has none to open)
+  chip.title = [workspaceLabel(workspace), summary, workspace.key ? translate('workspaceChipKey', { key: shiftAltKey(workspace.key) }) : '',
+    translate('workspaceChipHint', { state: !open && closed ? 'closed' : 'open', key: IS_MAC ? '⌘' : 'Ctrl' })].filter(Boolean).join('\n');
+  chip.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (!pointerAllowed()) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) openWorkspaceWindow(id); else switchWorkspace(id);
+  });
+  chip.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (pointerAllowed()) workspaceMenu(workspace, chip, { at: { x: event.clientX, y: event.clientY } });
+  });
+  dropZone(chip, (what) => (droppedOn(id, what) || {}).count > 0, (what, event) => addToWorkspace(id, droppedOn(id, what, event)), 'drop-into');
+  return chip;
+}
+// The ⋯ beside the button of the one in use: its menu (as a right-click on any of them).
+function workspaceMoreButton(workspace) {
+  const more = makeElement('button', 'chip workspace-more', null, 'workspace-more');
+  more.type = 'button';
+  const label = translate('workspaceMore', { name: workspaceLabel(workspace) });
+  more.title = label;
+  more.setAttribute('aria-label', label);
+  more.setAttribute('aria-haspopup', 'menu');
+  more.append(svgOf(ICON.more));
+  more.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) workspaceMenu(workspace, more); });
+  return more;
+}
+// "Open the 4 closed tabs" by the cards' tools, in the view of a workspace that has some.
+function renderOpenClosed() {
+  const workspace = state.inGroup === null && !state.related && !state.duplicatesView ? currentWorkspace() : null;
+  const count = workspace ? workspaceMembership().closedMembers(workspace.id).length : 0;
+  elements.openClosed.hidden = !count;
+  if (!count) return;
+  elements.openClosedText.textContent = translate('workspaceOpenClosed', { count });
+  elements.openClosed.title = translate('paletteWorkspaceOpenClosed', { name: workspaceLabel(workspace) });
+}
+// A workspace with no tab at all yet, in use: how to give it some, with buttons for the tab Windowful tabs was opened over
+// and for this window's tabs.
+function renderWorkspaceEmpty(workspace) {
+  const box = elements.workspaceEmpty;
+  box.hidden = !workspace;
+  if (!workspace) return box.replaceChildren();
+  const here = state.tabs.find((x) => x.id === CONTEXT.sourceTab && isMemberUrl(urlOf(x)));
+  const windowTabs = memberTabsOf(CONTEXT.sourceWindow);
+  const buttons = makeElement('div', 'workspace-empty-buttons', null, 'workspace-empty-buttons');
+  const action = (testid, label, tabs, icon) => {
+    const control = makeElement('button', 'action', null, testid);
+    control.type = 'button';
+    control.append(icon, makeElement('span', '', label, testid + '-label'));
+    control.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) addToWorkspace(workspace.id, adding(tabs)); });
+    return control;
+  };
+  if (here) {
+    const icon = makeElement('img', 'favicon', null, 'workspace-empty-favicon');
+    icon.src = favicon(urlOf(here));
+    icon.alt = '';
+    const control = action('workspace-empty-add-tab', translate('workspaceAddThisTab'), [here], icon);
+    control.title = tabName(here);
+    buttons.append(control);
+  }
+  if (windowTabs.length > 1) buttons.append(action('workspace-empty-add-window', translate('workspaceAddWindowTabs', { count: windowTabs.length }), windowTabs, svgOf(ICON.window)));
+  box.replaceChildren(makeElement('p', 'workspace-empty-title', translate('workspaceEmpty', { name: workspaceLabel(workspace) }), 'workspace-empty-title'),
+    ...(buttons.firstChild ? [buttons] : []), makeElement('p', 'workspace-empty-how', translate('workspaceEmptyHow'), 'workspace-empty-how'));
+}
+// The tabs of a window that can be a workspace's (web pages and files).
+const memberTabsOf = (windowId) => state.tabs.filter((x) => x.windowId === windowId && isMemberUrl(urlOf(x)));
+
+// Switch to the workspace `id` (null: all tabs), from now on, also the next time Windowful tabs opens and on other pages
+// (the background keeps the one in use, and does what leaving the one before does: Settings). One whose tabs show here:
+// only they show. One none of whose tabs is here: the background shows its tab used last, wherever it is, or opens its
+// tabs (in this window or a new one, Settings; `where` says which instead), and Windowful tabs closes on it; one with no
+// tab at all shows how to give it some. A tab its rules take in only counts for one that has no tabs of its own to open.
+async function switchWorkspace(id, { where } = {}) {
+  const workspace = workspaceById(id);
+  if (state.done || (id !== null && !workspace)) return;
+  const membership = workspaceMembership();
+  const shows = (tab) => (workspace.tabs.length ? ['member', 'joined'].includes(membership.how(tab, id)) : membership.has(tab, id));
+  // (its tabs in the other windows show in its view too, only this window's showing otherwise: Settings)
+  if (id !== null && !state.tabs.some((tab) => (state.scope === 'all' || tab.windowId === state.scope) && shows(tab)) && !state.workspaceOthers.some(shows)) {
+    const answer = await askWorkspaces({ action: 'switch', id, sourceTabId: CONTEXT.sourceTab, windowId: CONTEXT.sourceWindow, ...(where ? { where } : {}) });
+    if (state.done) return;
+    if (answer && Number.isInteger(answer.tabId)) return finish('switch');
+    return showWorkspace(id, false);
+  }
+  return showWorkspace(id);
+}
+// Only its tabs show here from now on (null: all of them). `tell`: the background has yet to hear of it.
+function showWorkspace(id, tell = true) {
+  if (tell) askWorkspaces(id === null ? { action: 'leave' } : { action: 'switch', id, focus: false });
+  workspaceAsked = { id, at: Date.now() };
+  state.workspaceLook = null;
+  drawWorkspace(id);
+}
+// "Show its tabs (without opening them)" (a closed one's menu): its view, its closed tabs as cards, while the background
+// hears nothing: none of its tabs opens, the one in use stays in use (and nothing of it is left: Settings). Choosing one of
+// them opens just that one, and that workspace is the one in use then (openMembers).
+function lookIntoWorkspace(id) {
+  if (state.done || !workspaceById(id)) return;
+  state.workspaceLook = { id, current: state.workspaceLook ? state.workspaceLook.current : state.workspace, closed: false };
+  drawWorkspace(id);
+}
+// Its view (null: all tabs) drawn, its first card selected, and said.
+function drawWorkspace(id) {
+  if (state.workspace !== id) state.workspaceLast = state.workspace;
   state.workspace = id;
-  setCurrentWorkspace(id).catch(() => {});
   refresh({ keepKey: '-' }); // (the first of its cards)
   toTop();
+  memberPreviewsLater();
+  elsewherePreviewsLater();
   const workspace = currentWorkspace();
-  elements.live.textContent = workspace ? translate('workspaceEntered', { name: workspace.name, tabs: translate('tabs', { count: state.matchCount }) }) : translate('workspaceLeft');
+  elements.live.textContent = workspace ? translate('workspaceEntered', { name: workspaceLabel(workspace), tabs: translate('tabs', { count: state.matchCount }) }) : translate('workspaceLeft');
 }
+// The one shown here while it isn't the one in use (state.workspaceLook), none of its tabs open: what that is ("Just
+// looking…", or it closed while shown: screen readers hear that as it shows), and a button that switches to it, opening its tabs.
+function renderWorkspaceNote(workspace) {
+  const note = elements.workspaceNote, shown = !note.hidden;
+  note.hidden = !workspace;
+  if (!workspace) return note.replaceChildren();
+  const text = translate(state.workspaceLook.closed ? 'workspaceKeptNote' : 'workspacePeekNote', { name: workspaceLabel(workspace) });
+  if (!shown && state.workspaceLook.closed) elements.live.textContent = text;
+  const open = makeElement('button', 'action', null, 'workspace-note-open');
+  open.type = 'button';
+  open.append(svgOf(ICON.history), makeElement('span', '', translate('workspaceOpenAll', { count: state.memberCount }), 'workspace-note-open-label'));
+  open.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) switchWorkspace(workspace.id); });
+  note.replaceChildren(makeElement('p', 'workspace-note-text', text, 'workspace-note-text'), open);
+}
+// Ctrl+press (or Shift) on its button, its menu: a closed one's tabs open in a new window (Windowful tabs closes on them);
+// an open one's are somewhere already: as a press.
+const openWorkspaceWindow = (id) => switchWorkspace(id, { where: 'new' });
 // Alt+Shift+1…9 (0: all tabs).
 function workspaceKey(key) {
   if (!key) return switchWorkspace(null);
   const workspace = state.workspaces.find((x) => x.key === key);
   if (workspace) switchWorkspace(workspace.id); else toast(translate('pageToastNoWorkspace', { key: String(key) }));
 }
+// Alt+Shift+` (and the palette): back to the one in use before this one (all tabs, when there was none).
+function previousWorkspace() {
+  const previous = workspaceById(state.workspaceLast);
+  if (previous && previous.id !== state.workspace) return switchWorkspace(previous.id);
+  if (state.workspace) return switchWorkspace(null);
+  toast(translate('pageToastNoPreviousWorkspace'));
+}
+// Alt+Shift+] / Alt+Shift+[ (`direction` 1 / -1): the next workspace along their buttons, or the one before, round from the
+// last to the first (from all tabs: the first / the last), as a press on its button does.
+function stepWorkspace(direction) {
+  const list = state.workspaces, at = list.findIndex((x) => x.id === state.workspace);
+  const next = list.length ? list[at < 0 ? (direction > 0 ? 0 : list.length - 1) : (at + direction + list.length) % list.length] : null;
+  if (!next || next.id === state.workspace) return toast(translate('workspaceStepNone'));
+  switchWorkspace(next.id);
+}
+// The one in use, as read (getWorkspaces): the one asked for last (switchWorkspace) until the background has it in use,
+// which can come after other changes are read.
+let workspaceAsked = null; // { id, at }
+function workspaceInUse({ list, current }) {
+  const waiting = !!workspaceAsked && workspaceAsked.id !== current && Date.now() - workspaceAsked.at < 3000 && (workspaceAsked.id === null || list.some((x) => x.id === workspaceAsked.id));
+  if (!waiting) workspaceAsked = null;
+  return waiting ? workspaceAsked.id : current;
+}
+// They changed while the switcher is open (the background, Settings): read again and drawn, once for a burst of changes.
+let workspacesTimer = 0;
+function workspacesLater() {
+  clearTimeout(workspacesTimer);
+  workspacesTimer = setTimeout(async () => {
+    try { await readWorkspaces(); } catch { return; }
+    if (state.done) return;
+    refresh();
+    memberPreviewsLater();
+    if (settingsOpen()) refreshWorkspaceEditors();
+  }, 50);
+}
 // Change them (as utils/workspaces.js keeps them), then draw what they change.
 async function changeWorkspaces(change) {
   const kept = await updateWorkspaces(change);
-  state.workspaces = kept.list;
-  state.workspace = kept.current;
+  takeWorkspaces(kept);
   if (!state.done) refresh();
   return kept;
 }
-// A new one: named after `tab`'s site or project, its addresses in it, the next free colour and key; then Settings, to
-// change it.
-async function newWorkspace(tab = null) {
-  const scope = tab && isWeb(tab) ? siteScope(urlOf(tab)) : null;
-  const used = new Set(state.workspaces.map((x) => x.color));
-  const workspace = {
-    id: workspaceId(), name: (scope && scope.name) || translate('workspaceDefaultName', { number: state.workspaces.length + 1 }),
-    color: GROUP_COLORS.find((color) => color !== 'grey' && !used.has(color)) || 'blue', key: freeKey(state.workspaces),
-    sites: scope && scope.prefix ? [scope.prefix] : [], groups: [], pinned: false, pages: [],
-  };
-  const kept = await changeWorkspaces(({ list, current }) => ({ list: [...list, workspace], current }));
-  if (!kept.list.some((x) => x.id === workspace.id)) return toast(translate('workspaceTooMany'));
-  toast(translate('workspaceMade', { name: workspace.name }));
-  return editWorkspace(workspace.id);
+
+// ---- what can be added to one: tabs (the background binds each to its workspace's tab) and pages that aren't open
+const adding = (tabs = [], pages = []) => ({ tabs, pages, count: tabs.length + pages.length });
+// A page's card that isn't an open tab, as one of a workspace's tabs.
+const pageOfEntry = (entry) => ({ url: entry.item.url, title: entry.item.title || '' });
+// What "add" takes (Alt+A, a workspace's menu, +): the ticked tabs, else the search's highlighted result while its results
+// show (never the card hidden under them), else the selected card: its tab, a group's tabs, a page that isn't open. A
+// workspace's view with no card at all: the tab Windowful tabs was opened over.
+function addables() {
+  const ticked = targets().filter((x) => isMemberUrl(urlOf(x)));
+  if (ticked.length) return adding(ticked);
+  if (dropdownShown()) return rowAddables(state.dropdown.items[state.dropdown.highlighted]);
+  const entry = state.entries[state.selected];
+  if (!entry) {
+    const here = state.tabs.find((x) => x.id === CONTEXT.sourceTab);
+    return here && !elements.workspaceEmpty.hidden && isMemberUrl(urlOf(here)) ? adding([here]) : adding();
+  }
+  if (entry.kind === 'tab') return adding(isMemberUrl(urlOf(entry.tab)) ? [entry.tab] : []);
+  if (entry.kind === 'group') return adding(entry.tabs.filter((x) => isMemberUrl(urlOf(x))));
+  return entry.item && entry.item.kind !== 'window' && isMemberUrl(entry.item.url) ? adding([], [pageOfEntry(entry)]) : adding();
 }
+// ...a result of the search: its tab, its group's tabs, or its page (a closed tab, one of a workspace's, an archived page, a
+// bookmark, a page of the history); nothing for the others (a closed window, an address typed, a web search).
+function rowAddables(row) {
+  if (!row) return adding();
+  if (row.kind === 'tab') return adding(isMemberUrl(urlOf(row.entry.tab)) ? [row.entry.tab] : []);
+  if (row.kind === 'group') return adding(row.tabs.filter((x) => isMemberUrl(urlOf(x))));
+  const page = { closed: row.closed && row.closed.kind !== 'window' && row.closed, member: row.member, archived: row.archived, mark: row.bookmark, visit: row.visit }[row.kind];
+  return page && isMemberUrl(page.url) ? adding([], [{ url: page.url, title: page.title || '' }]) : adding();
+}
+// What a drop on a workspace's button adds to it (tabs, a group's, a page that isn't open, links from elsewhere), or null.
+// While a link is still dragged its address can't be read: it is taken, and looked at once dropped.
+function droppedOn(id, what, event = null) {
+  if (what.ids) return adding(state.tabs.filter((x) => what.ids.includes(x.id) && isMemberUrl(urlOf(x))));
+  if (what.group !== undefined) return adding(state.tabs.filter((x) => x.groupId === what.group && isMemberUrl(urlOf(x))));
+  if (what.page) return what.page.item.kind !== 'window' && isMemberUrl(what.page.item.url) && !(what.page.kind === 'member' && what.page.workspaceId === id) ? adding([], [pageOfEntry(what.page)]) : null;
+  if (what.link) return event ? adding([], droppedLinks(event).filter(isMemberUrl).map((url) => ({ url, title: '' }))) : adding([], [{ url: '' }]);
+  return null;
+}
+// "Add to workspace ▸" (a card's menu, the ticked tabs' More; as a menu of its own: Alt+A, the palette): each workspace (its
+// digit picks it there too), then a new one with them. For one tab (or one page), as the browser's own menu: each ticked when
+// it is one of that workspace's tabs, a press adds it or takes it out.
+function addToWorkspaceItems(added, anchor) {
+  const one = added.count === 1 ? added.tabs[0] || added.pages[0] : null, membership = one ? workspaceMembership() : null;
+  const memberIn = (workspace) => (!one ? null : added.tabs.length ? membership.memberOfTab(one, workspace.id) : memberOf(workspace, one.url));
+  return [
+    ...state.workspaces.map((workspace) => {
+      const member = memberIn(workspace);
+      return { dot: workspace.color, label: workspaceLabel(workspace), key: workspace.key ? String(workspace.key) : undefined, ...(one ? { checked: !!member } : {}),
+        run: () => (member ? removeFromWorkspace(workspace.id, [member.id]) : addToWorkspace(workspace.id, added)) };
+    }),
+    ...(state.workspaces.length ? [null] : []),
+    { icon: 'plus', label: translate('workspaceNewWith', { count: added.count }), run: () => newWorkspaceForm(added, anchor) },
+  ];
+}
+function addToWorkspaceMenu(added, anchor) {
+  if (!added.count) return toast(translate('pageToastCantAddPage'));
+  menu(anchor, addToWorkspaceItems(added, anchor), { back: elements.search });
+}
+// Alt+A: the selected tab (or the ticked ones) into a workspace, from a menu at its card. Alt may still be held from Alt+Q:
+// letting go of it now must not switch to the selected tab (the menu is to be used first).
+function addSelectedToWorkspace() {
+  stopHolding();
+  const added = addables();
+  if (!added.count) return toast(translate('workspaceNothingToAdd'));
+  const card = dropdownShown() ? null : cardAt(state.selected);
+  addToWorkspaceMenu(added, (card && card.querySelector('.head')) || card || elements.search);
+}
+// Into the workspace `id` they go (`added`: adding()), and it says so; Undo takes out those it didn't have.
+async function addToWorkspace(id, added) {
+  const workspace = workspaceById(id);
+  if (!workspace || state.done) return;
+  if (!added || !added.count) return toast(translate('pageToastCantAddPage'));
+  const answer = await askWorkspaces({ action: 'add', id, tabIds: added.tabs.map((x) => x.id), pages: added.pages.map(({ url, title }) => ({ url, title })) });
+  if (state.done) return;
+  if (!answer || !answer.ok) return toast(translate('actionFailed'));
+  state.picked.clear();
+  await readWorkspaces();
+  if (state.done) return;
+  refresh();
+  if (settingsOpen()) redrawWorkspaceEditor(id);
+  const name = workspaceLabel(workspace);
+  if (!answer.added && !answer.kept) return toast(workspace.tabs.length >= WORKSPACE_LIMITS.TABS ? translate('pageToastWorkspaceFull', { name }) : translate('pageToastCantAddPage'));
+  const addedIds = answer.addedIds || [];
+  toast(translate('workspaceAdded', { count: answer.added, name }), null, addedIds.length ? { label: translate('undo'), run: () => removeFromWorkspace(id, addedIds, { quiet: true }) } : undefined);
+}
+// Take these of its tabs out of the workspace `id` (their open tabs stay open), and say so; Undo (Ctrl+Z, one removal per
+// press) puts them back where they were. `quiet`: an Undo itself (nothing said). `keepKey`: the card selected after.
+async function removeFromWorkspace(id, memberIds, { keepKey = null, quiet = false } = {}) {
+  const workspace = workspaceById(id);
+  if (!workspace || state.done) return;
+  const answer = await askWorkspaces({ action: 'remove', id, memberIds });
+  if (state.done) return;
+  if (!answer || !answer.ok || !answer.removed.length) return toast(translate('actionFailed'));
+  await readWorkspaces();
+  if (state.done) return;
+  refresh(keepKey ? { keepKey } : {});
+  if (settingsOpen()) redrawWorkspaceEditor(id);
+  if (quiet) return;
+  pushUndo(answer.removed, 'members', translate('memberRemoved', { count: answer.removed.length, name: workspaceLabel(workspace) }), answer.removed.length, { workspaceId: id });
+}
+// Its tabs taken out of the workspace `id` (removeFromWorkspace answered them: `pages`), back in it where they were, the
+// first one's card selected when it is one.
+async function putMembersBack(id, pages) {
+  const workspace = workspaceById(id);
+  const answer = await askWorkspaces({ action: 'add', id, pages });
+  if (state.done) return;
+  if (!answer || !answer.ok) return toast(translate('errorUndo'));
+  await readWorkspaces();
+  if (state.done) return;
+  refresh();
+  const back = state.entries.findIndex((entry) => entry.kind === 'member' && entry.workspaceId === id && entry.member.id === pages[0].id);
+  if (back >= 0) select(back);
+  if (settingsOpen()) redrawWorkspaceEditor(id);
+  toast(translate('workspaceAdded', { count: answer.added, name: workspace ? workspaceLabel(workspace) : '' }));
+}
+// "Keep in Shop" (a tab that joined it, or that its rules take in: its menu): one of its tabs, kept after it closes.
+async function keepInWorkspace(id, tabs) {
+  const workspace = workspaceById(id);
+  if (!workspace || state.done) return;
+  const answer = await askWorkspaces({ action: 'keep', id, tabIds: tabs.map((x) => x.id) });
+  if (state.done) return;
+  if (!answer || !answer.ok || !(answer.added || answer.kept)) return toast(translate('pageToastCantAddPage'));
+  await readWorkspaces();
+  if (state.done) return;
+  refresh();
+  toast(translate('memberKept', { name: workspaceLabel(workspace) }));
+}
+// A tab's menu: "Add to workspace ▸" (Alt+A, while no tab is ticked: it adds the ticked ones); in the view of the one in use,
+// "Keep in Shop" (a tab that only joined it, or that its rules take in) or "Remove from Shop" (one of its tabs: it stays
+// open, in it no more).
+function workspaceItemsOf(tab, anchor) {
+  if (!isMemberUrl(urlOf(tab))) return NONE;
+  const items = [{ icon: 'windows', label: translate('workspaceAddTo'), hint: state.picked.size ? undefined : 'Alt+A', submenu: () => addToWorkspaceItems(adding([tab]), anchor) }];
+  const workspace = currentWorkspace(), membership = workspaceMembership();
+  const how = workspace ? membership.how(tab, workspace.id) : null;
+  if (how === 'joined' || how === 'rule') items.push({ icon: 'plus', label: translate('memberKeep', { name: workspaceLabel(workspace) }), run: () => keepInWorkspace(workspace.id, [tab]) });
+  else if (how === 'member') {
+    const member = membership.memberOfTab(tab, workspace.id);
+    items.push({ icon: 'close', label: translate('memberRemove', { name: workspaceLabel(workspace) }), run: () => removeFromWorkspace(workspace.id, [member.id]) });
+  }
+  return items;
+}
+// A tab's "Move to ▸": at its end "Workspace ▸" for one of a workspace's own tabs (of the one shown, else of the only one it
+// is one of; one of several is ticked off or on in "Add to workspace ▸" instead).
+function workspaceMoveItems(tab) {
+  if (!isMemberUrl(urlOf(tab)) || state.workspaces.length < 2) return NONE;
+  const workspace = currentWorkspace(), membership = workspaceMembership();
+  const owners = membership.tabWorkspaces(tab).filter((id) => membership.how(tab, id) === 'member');
+  const from = workspace && owners.includes(workspace.id) ? workspace : owners.length === 1 ? workspaceById(owners[0]) : null;
+  return from ? [null, { icon: 'windows', label: translate('moveToWorkspace'), submenu: () => moveMemberItems(from.id, membership.memberOfTab(tab, from.id), tab) }] : NONE;
+}
+// One of a workspace's tabs into another one ("Move to workspace ▸": each other one, its digit picks it): a closed one (its
+// card's menu), or an open one (`tab`: its card's "Move to ▸").
+function moveMemberItems(fromId, member, tab = null) {
+  return state.workspaces.filter((x) => x.id !== fromId).map((workspace) => ({ dot: workspace.color, label: workspaceLabel(workspace), key: workspace.key ? String(workspace.key) : undefined, run: () => moveMember(fromId, member, workspace.id, tab) }));
+}
+// ...added to the workspace `toId` (an open tab bound to it there), taken out of `fromId` (an open one stays open), said
+// with one Undo (Ctrl+Z too) that does both back: moveBackToWorkspace.
+async function moveMember(fromId, member, toId, tab = null) {
+  const from = workspaceById(fromId), to = workspaceById(toId);
+  if (!from || !to || !member || state.done) return;
+  const { url, title, pinned, used } = member;
+  const added = await askWorkspaces({ action: 'add', id: toId, ...(tab ? { tabIds: [tab.id], pages: [] } : { pages: [{ url, title, pinned, used }] }) });
+  if (state.done) return;
+  if (!added || !added.ok || !(added.added || added.kept)) return toast(translate('pageToastWorkspaceFull', { name: workspaceLabel(to) }));
+  const removed = await askWorkspaces({ action: 'remove', id: fromId, memberIds: [member.id] });
+  await readWorkspaces();
+  if (state.done) return;
+  refresh();
+  if (settingsOpen()) refreshWorkspaceEditors();
+  pushUndo([member], 'workspace-move', translate('memberMoved', { name: workspaceLabel(to) }), 1, { fromId, toId, addedIds: added.addedIds || [], removed: (removed && removed.removed) || [] });
+}
+// ...back where it was (the Undo): out of the one it went to (unless it was there before), in the one it came from again.
+async function moveBackToWorkspace({ fromId, toId, addedIds, removed }) {
+  if (addedIds.length) await askWorkspaces({ action: 'remove', id: toId, memberIds: addedIds });
+  if (removed.length) await askWorkspaces({ action: 'add', id: fromId, pages: removed });
+  await readWorkspaces();
+  if (state.done) return;
+  refresh();
+  const from = workspaceById(fromId);
+  if (from) toast(translate('memberMoved', { name: workspaceLabel(from) }));
+}
+
+// ---- opening, closing, putting to sleep
+// Closed tabs of the workspace `id` (null: all of them) open again, in its window (where its tabs are, else this one; `where:
+// 'new'`, a new one), each its tab again. With `focus` the first is shown and Windowful tabs closes on it; without, they
+// open behind it (asleep until visited, Settings), Undo closes them again (they stay in it). Shown here without being in use
+// (lookIntoWorkspace), it is the one in use once they are open.
+async function openMembers(id, memberIds = null, { focus = true, where } = {}) {
+  if (state.done) return;
+  const looked = !!state.workspaceLook && state.workspaceLook.id === id;
+  const answer = await askWorkspaces({ action: 'open-members', id, ...(memberIds ? { memberIds } : {}), sourceTabId: CONTEXT.sourceTab, focus, ...(where ? { where } : {}), ...(looked ? { use: true } : {}) });
+  if (state.done) return;
+  if (!answer || !answer.ok || !answer.opened) return toast(translate('actionFailed'));
+  if (focus) return finish('switch');
+  await reload();
+  const tabIds = answer.tabIds || [];
+  toast(translate('openedCount', { count: answer.opened }), null, tabIds.length ? { label: translate('undo'), run: async () => { await chrome.tabs.remove(tabIds).catch(() => {}); await reload(); } } : undefined);
+}
+const openClosedMembers = (id) => openMembers(id, null, { focus: false });
+// Its open tabs into a new window of their own (its menu; Undo puts them back).
+async function workspaceToWindow(id) {
+  const tabs = workspaceMembership().openTabs(id).slice().sort((first, second) => first.windowId - second.windowId || first.index - second.index);
+  if (tabs.length) await moveToNewWindow(tabs);
+}
+// Its open tabs to sleep (not the one shown, nor one playing): they free their memory, and load again when shown.
+async function sleepWorkspace(id) {
+  const workspace = workspaceById(id);
+  if (!workspace || state.done) return;
+  const answer = await askWorkspaces({ action: 'sleep', id });
+  if (state.done) return;
+  if (!answer || !answer.ok) return toast(translate('errorSleep'));
+  toast(translate('workspaceSlept', { count: answer.slept, name: workspaceLabel(workspace) }));
+  await reload();
+}
+// Close it: its open tabs close and stay in it (those that only joined it, or that its rules took in, become its tabs
+// first); Undo opens the same ones again, in the window they closed from, and the one in use (it is in use no more once
+// closed) is in use again. Over one of its tabs (the overlay), Windowful tabs closes with them: closeWorkspaceHere.
+async function closeWorkspace(id) {
+  const workspace = workspaceById(id);
+  if (!workspace || state.done) return;
+  const host = CONTEXT.mode === 'overlay' && state.tabs.find((x) => x.id === CONTEXT.sourceTab);
+  if (host && workspaceMembership().has(host, id)) return closeWorkspaceHere(workspace);
+  const inUse = state.workspace === id, before = state.workspaceLast;
+  const answer = await askWorkspaces({ action: 'close', id });
+  if (state.done) return;
+  if (!answer || !answer.ok) return toast(translate('errorClose'));
+  await reload();
+  if (settingsOpen()) redrawWorkspaceEditor(id);
+  const kept = answer.memberIds || [];
+  toast(translate('workspaceClosed', { name: workspaceLabel(workspace), count: kept.length }), null, kept.length ? { label: translate('undo'), run: async () => {
+    const look = state.workspaceLook;
+    if (inUse && look && look.id === id) look.asked = true; // (this Undo makes it the one in use again: endClosedLook asks nothing)
+    await askWorkspaces({ action: 'open-members', id, memberIds: kept, sourceTabId: CONTEXT.sourceTab, focus: false, ...(Number.isInteger(answer.windowId) ? { windowId: answer.windowId } : {}), ...(inUse ? { use: true, last: before } : {}) });
+    await reload();
+    if (settingsOpen()) redrawWorkspaceEditor(id);
+  } } : undefined);
+}
+// ...over one of its tabs: it can offer no Undo then, so it asks first (how many tabs close, that they stay in it); the
+// page shown once they are closed says what was done, and how to open them again (background.js).
+function closeWorkspaceHere(workspace) {
+  const id = workspace.id, membership = workspaceMembership();
+  const count = membership.openTabs(id).filter((tab) => !(tab.pinned && membership.how(tab, id) === 'rule')).length; // (a pinned one only its rules take in stays open)
+  confirmDialog({
+    title: translate('workspaceCloseTitle', { name: workspaceLabel(workspace) }), text: translate('workspaceCloseText', { count, name: workspaceLabel(workspace) }), testid: 'workspace-close-confirm',
+    actions: [{ label: translate('workspaceCloseConfirm', { count }), className: 'danger', testid: 'workspace-close-confirm-ok', run: () => {
+      askWorkspaces({ action: 'close', id, notify: true, windowId: CONTEXT.sourceWindow });
+      return finish('switch');
+    } }],
+  });
+}
+
+// ---- the menus: a workspace's own (its button), and + (a new one)
+// A right-click on its button, its ⋯, Shift+F10 on it: everything that can be done with it. First the ways to it (with its
+// Alt+Shift+digit), then what it does to its tabs, then the workspace itself (edit, duplicate, its place in the row), then
+// delete.
+function workspaceMenu(workspace, anchor, options = {}) {
+  menu(anchor, workspaceMenuItems(workspace, anchor), { back: anchor, ...options });
+}
+function workspaceMenuItems(workspace, anchor) {
+  const id = workspace.id, membership = workspaceMembership();
+  const open = openCount(membership, id) > 0, closed = membership.closedMembers(id).length, selected = addables();
+  const key = workspace.key ? 'Alt+Shift+' + workspace.key : undefined, looked = !!state.workspaceLook && state.workspaceLook.id === id;
+  // Along the row of buttons, as it goes on screen (right to left: the next one is on the left).
+  const at = state.workspaces.findIndex((x) => x.id === id), leftward = isRtl() ? 1 : -1;
+  return menuGroups([
+    (state.workspace !== id || looked) && (open || !closed ? { icon: 'goto', label: translate('workspaceUse'), hint: key, run: () => switchWorkspace(id) } : { icon: 'history', label: translate('workspaceOpenAll', { count: closed }), hint: key, run: () => switchWorkspace(id) }),
+    !open && closed && { icon: 'window', label: translate('workspaceOpenWindow'), run: () => openWorkspaceWindow(id) },
+    !open && closed && state.workspace !== id && { icon: 'cards', label: translate('workspacePeek'), run: () => lookIntoWorkspace(id) },
+    open && closed && { icon: 'history', label: translate('workspaceOpenClosed', { count: closed }), run: () => openClosedMembers(id) },
+  ], [
+    selected.count && { icon: 'plus', label: translate('workspaceAddSelected', { count: selected.count }), run: () => addToWorkspace(id, selected) },
+    (open || closed || membership.snoozedMembers(id).length) && { icon: 'link', label: translate('workspaceCopyLinks'), error: translate('copyFailed'), run: () => copyLinks([...membership.openTabs(id), ...membership.closedMembers(id), ...membership.snoozedMembers(id)], 'plain') },
+    open && { icon: 'window', label: translate('workspaceToWindow'), error: translate('errorMove'), run: () => workspaceToWindow(id) },
+    open && { icon: 'moon', label: translate('workspaceSleep'), run: () => sleepWorkspace(id) },
+    open && { icon: 'close', label: translate('workspaceClose'), run: () => closeWorkspace(id) },
+  ], [
+    { icon: 'brush', label: translate('workspaceEdit'), run: () => editWorkspace(id, anchor) },
+    { icon: 'duplicate', label: translate('workspaceDuplicate'), run: () => duplicateWorkspace(id) },
+    !!state.workspaces[at + leftward] && { icon: 'arrowLeft', label: translate('workspaceMove', { way: 'left' }), run: () => moveWorkspace(id, leftward) },
+    !!state.workspaces[at - leftward] && { icon: 'arrowRight', label: translate('workspaceMove', { way: 'right' }), run: () => moveWorkspace(id, -leftward) },
+  ], [
+    { icon: 'trash', label: translate('workspaceDelete'), danger: true, run: () => askDeleteWorkspace(id, anchor) },
+  ]);
+}
+// A menu's items from groups of them (false: not offered), a separator between the groups that have any.
+const menuGroups = (...groups) => groups.map((group) => group.filter(Boolean)).filter((group) => group.length).flatMap((group, i) => (i ? [null, ...group] : group));
+// +: a new workspace, of the selected (or ticked) tabs, of this window's tabs, of the tab group shown, or empty; then its
+// name, icon and colour (a small card), and it is made, the one in use. In Settings (`direct`) it is made at once, its card
+// open there to name it (the one in use stays as it is: it is only being set up).
+function newWorkspaceMenu(anchor, { direct = false } = {}) {
+  menu(anchor, newWorkspaceItems(anchor, direct), { back: anchor });
+}
+function newWorkspaceItems(anchor, direct = false) {
+  const make = (added, preset = {}) => (direct ? createWorkspace({ ...workspaceDraft(added, preset), color: preset.color || '' }, added, { name: true, use: false }) : newWorkspaceForm(added, anchor, preset));
+  // A group's tile selected (nothing ticked; while the search's results show, a group's result), or a group's view: of that
+  // group, as a group.
+  const row = dropdownShown() ? state.dropdown.items[state.dropdown.highlighted] : null;
+  const entry = row ? (row.kind === 'group' ? row : null) : state.entries[state.selected], tile = !targets().length && entry && entry.kind === 'group' ? entry.group : null;
+  const selected = tile ? adding() : addables(), windowTabs = memberTabsOf(CONTEXT.sourceWindow);
+  const group = tile || (state.inGroup !== null ? state.groups.get(state.inGroup) : null);
+  const groupTabs = group ? state.tabs.filter((x) => x.groupId === group.id && isMemberUrl(urlOf(x))) : NONE;
+  return [
+    ...(selected.count ? [{ icon: 'tab', label: translate('workspaceNewSelected', { count: selected.count }), run: () => make(selected) }] : []),
+    ...(windowTabs.length ? [{ icon: 'window', label: translate('workspaceNewWindow', { count: windowTabs.length }), run: () => make(adding(windowTabs), { name: state.windowNames[CONTEXT.sourceWindow] || '' }) }] : []),
+    ...(groupTabs.length ? [{ icon: 'tab', label: translate('workspaceNewGroup', { name: groupName(group) }), run: () => make(adding(groupTabs), { name: group.title || '', color: groupColor(group) }) }] : []),
+    { icon: 'plus', label: translate('workspaceNewEmpty'), run: () => make(adding()) },
+  ];
+}
+// What a new one starts with: the name given (else the site or project of its first tab), no icon, the colour given (else
+// the first one no workspace has).
+function workspaceDraft(added, { name = '', color = '' } = {}) {
+  const first = added.tabs.length ? urlOf(added.tabs[0]) : added.pages.length ? added.pages[0].url : '';
+  return { name: name || (first ? siteScope(first).name : ''), icon: '', color: GROUP_COLORS.includes(color) ? color : freeColor(state.workspaces) };
+}
+// The first colour none of `list` has (not grey), else blue.
+function freeColor(list) {
+  const used = new Set(list.map((x) => x.color));
+  return GROUP_COLORS.find((x) => x !== 'grey' && !used.has(x)) || 'blue';
+}
+// Its name, icon and colour in a small card, then it is made (createWorkspace).
+function newWorkspaceForm(added, anchor, preset = {}) {
+  workspaceForm(anchor, workspaceDraft(added, preset), (values) => createWorkspace(values, added));
+}
+// A small card for a workspace's name, icon (an emoji: a few to pick from) and colour, below `anchor`, like the tab group
+// editor. Create (Enter) makes it; Cancel, Esc or a press outside leaves it.
+const WORKSPACE_EMOJIS = ['💼', '🛒', '📚', '🧪', '🏠', '🎮', '✈️', '🎨'];
+function workspaceForm(anchor, { name, icon, color }, save) {
+  closePops();
+  const back = document.activeElement && document.activeElement !== document.body ? document.activeElement : elements.search;
+  const popover = makeElement('form', 'popover workspace-popover', null, 'workspace-form');
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-modal', 'true');
+  popover.setAttribute('aria-labelledby', 'workspace-form-heading');
+  const heading = makeElement('h4', 'workspace-form-heading', translate('workspaceNew'), 'workspace-form-title');
+  heading.id = 'workspace-form-heading';
+  const field = (label, control, testid) => { const box = makeElement('label', 'workspace-field', null, testid); box.append(makeElement('span', 'workspace-label', label, testid + '-text'), control); return box; };
+  const nameInput = makeElement('input', 'workspace-input', null, 'workspace-form-name');
+  nameInput.value = name;
+  nameInput.placeholder = translate('workspaceNamePlaceholder');
+  nameInput.maxLength = WORKSPACE_LIMITS.NAME;
+  nameInput.autocomplete = 'off';
+  const iconInput = makeElement('input', 'workspace-input workspace-icon-input', null, 'workspace-form-icon');
+  iconInput.value = icon;
+  iconInput.maxLength = WORKSPACE_LIMITS.ICON;
+  iconInput.autocomplete = 'off';
+  iconInput.spellcheck = false;
+  const emojis = makeElement('div', 'workspace-emojis', null, 'workspace-form-emojis');
+  for (const emoji of WORKSPACE_EMOJIS) {
+    const pick = makeElement('button', 'workspace-emoji', emoji, 'workspace-form-emoji');
+    pick.type = 'button';
+    pick.setAttribute('aria-pressed', String(icon === emoji));
+    pick.addEventListener('click', (event) => {
+      event.stopPropagation();
+      iconInput.value = iconInput.value === emoji ? '' : emoji; // (again: none)
+      emojis.querySelectorAll('.workspace-emoji').forEach((x) => x.setAttribute('aria-pressed', String(x.textContent === iconInput.value)));
+    });
+    emojis.append(pick);
+  }
+  iconInput.addEventListener('input', () => emojis.querySelectorAll('.workspace-emoji').forEach((x) => x.setAttribute('aria-pressed', String(x.textContent === iconInput.value.trim()))));
+  let chosen = color;
+  const colors = makeElement('div', 'group-colors', null, 'workspace-form-colors');
+  colors.setAttribute('role', 'radiogroup');
+  colors.setAttribute('aria-label', translate('groupColorLabel'));
+  const paint = () => colors.querySelectorAll('.group-swatch').forEach((swatch) => swatch.setAttribute('aria-checked', String(swatch.dataset.groupColor === chosen)));
+  for (const swatchColor of GROUP_COLORS) {
+    const swatch = makeElement('button', 'group-swatch', null, 'workspace-form-color');
+    swatch.type = 'button';
+    swatch.dataset.groupColor = swatchColor;
+    swatch.setAttribute('role', 'radio');
+    swatch.setAttribute('aria-label', translate('groupColorName', { color: swatchColor }));
+    swatch.title = translate('groupColorName', { color: swatchColor });
+    swatch.addEventListener('click', (event) => { event.stopPropagation(); chosen = swatchColor; paint(); });
+    colors.append(swatch);
+  }
+  paint();
+  const row = makeElement('div', 'row', null, 'workspace-form-buttons');
+  const cancel = makeElement('button', 'button quiet', translate('cancel'), 'workspace-form-cancel');
+  cancel.type = 'button';
+  const create = makeElement('button', 'button primary', translate('workspaceCreate'), 'workspace-form-save');
+  create.type = 'submit';
+  row.append(makeElement('span', 'grow', null, 'workspace-form-spacer'), cancel, create);
+  popover.append(heading, field(translate('workspaceName'), nameInput, 'workspace-form-name-field'), field(translate('workspaceIcon'), iconInput, 'workspace-form-icon-field'), emojis,
+    colors, makeElement('p', 'popover-fine-print', translate('workspaceFormNote'), 'workspace-form-note'), row);
+  const outside = (event) => { if (!popover.contains(event.target)) popover.close(); };
+  popover.close = (refocus = true) => {
+    if (!popover.isConnected) return;
+    popover.remove();
+    document.removeEventListener('mousedown', outside, true);
+    if (refocus) (back.isConnected && back.tabIndex >= 0 ? back : elements.search).focus({ preventScroll: true });
+  };
+  popover.addEventListener('click', (event) => event.stopPropagation());
+  popover.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popover.close(); } });
+  cancel.addEventListener('click', (event) => { event.stopPropagation(); popover.close(); });
+  popover.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!pointerAllowed()) return;
+    popover.close(false); // (the focus goes to what is made: createWorkspace; failing that, to the search box)
+    Promise.resolve(save({ name: nameInput.value.trim(), icon: iconInput.value.trim(), color: chosen })).catch((error) => {
+      toast(translate('actionFailed'), error);
+      if (!state.done && !elements.app.contains(document.activeElement)) elements.search.focus({ preventScroll: true });
+    });
+  });
+  elements.app.append(popover);
+  dropFrom(popover, (anchor && anchor.isConnected ? anchor : elements.search).getBoundingClientRect(), { fit: true });
+  setTimeout(() => { if (popover.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
+  nameInput.focus({ preventScroll: true });
+  nameInput.select();
+}
+// Make it, with these tabs (`added`: adding()), and (`use`) it is the one in use (its tabs show; nothing opens or closes),
+// its button focused. Undo takes it away again. In Settings its card opens; `name`: its name there, selected, to type
+// another. Its shortcut (and its name and colour, when none is given) from the workspaces as they are when it is stored:
+// one may have been made elsewhere meanwhile (a page's right-click menu).
+async function createWorkspace({ name, icon, color }, added = adding(), { name: focusName = false, use = true } = {}) {
+  const tabs = added.tabs.filter((x) => isMemberUrl(urlOf(x)));
+  const id = workspaceId();
+  const kept = await changeWorkspaces(({ list, current }) => ({ list: [...list, {
+    id, name: name || translate('workspaceDefaultName', { number: list.length + 1 }), icon, color: GROUP_COLORS.includes(color) ? color : freeColor(list), key: freeKey(list),
+    tabs: [...tabs.map((x) => ({ url: urlOf(x), title: x.title || '', pinned: !!x.pinned, used: x.lastAccessed || 0 })), ...added.pages], sites: [], groups: [], pinned: false,
+  }], current }));
+  const made = kept.list.find((x) => x.id === id);
+  if (!made) {
+    toast(translate('workspaceTooMany', { count: WORKSPACE_LIMITS.COUNT }));
+    if (!settingsOpen()) elements.search.focus({ preventScroll: true }); // (its small card has closed)
+    return;
+  }
+  if (tabs.length) await askWorkspaces({ action: 'add', id: made.id, tabIds: tabs.map((x) => x.id) }); // (the background binds its tabs to them)
+  if (state.done) return;
+  state.picked.clear();
+  if (use) showWorkspace(made.id); else refresh();
+  if (settingsOpen()) {
+    openEditors.set(made.id, true);
+    await openSettings(settingsAnchor || elements.menuButton, true);
+    const input = focusName && document.querySelector('.settings-back [data-workspace="' + made.id + '"] [data-testid="workspace-name-input"]');
+    if (input) { input.focus({ preventScroll: true }); input.select(); input.scrollIntoView({ block: 'nearest' }); }
+  } else (elements.workspaces.querySelector('[data-workspace="' + made.id + '"]') || elements.search).focus({ preventScroll: true });
+  toast(translate('workspaceMade', { name: workspaceLabel(made) }), null, { label: translate('undo'), run: () => dropWorkspace(made.id) });
+}
+// Settings' Edit…, a workspace's menu: Settings -> Workspaces, its editor open, its name selected, to type another.
 async function editWorkspace(id, anchor = elements.menuButton) {
+  openEditors.set(id, true);
   await updateView({ settingsTab: 'workspaces' }).catch(() => {});
   await openSettings(anchor, settingsOpen());
   const name = document.querySelector('.settings-back [data-workspace="' + id + '"] [data-testid="workspace-name-input"]');
-  if (name) { name.focus({ preventScroll: true }); name.scrollIntoView({ block: 'nearest' }); }
+  if (name) { name.focus({ preventScroll: true }); name.select(); name.scrollIntoView({ block: 'nearest' }); }
 }
-async function deleteWorkspace(id) {
-  const before = state.workspaces.find((x) => x.id === id);
-  if (!before) return;
-  const wasCurrent = state.workspace === id;
+// A page's right-click menu has just made it, named after the page's site (launch show 'workspace:<id>'): its card in
+// Settings, and a note on how to name it.
+async function nameNewWorkspace(id) {
+  if (!workspaceById(id)) await readWorkspaces(); // (made just before this opened: one prepared earlier read them before)
+  const workspace = workspaceById(id);
+  if (!workspace || state.done) return; // (deleted meanwhile)
+  await editWorkspace(id);
+  toast(translate('workspaceMadeFromPage', { name: workspaceLabel(workspace) }));
+}
+// "Save this window as a workspace" (the palette, the toolbar button's menu): its name (the window's, when it has one), icon
+// and colour in a small card, then it is made, the one in use.
+function saveWindowAsWorkspace() {
+  const tabs = memberTabsOf(CONTEXT.sourceWindow);
+  if (!tabs.length) return toast(translate('workspaceWindowNothing'));
+  newWorkspaceForm(adding(tabs), elements.search, { name: state.windowNames[CONTEXT.sourceWindow] || '' });
+}
+// A copy of it, after it (its tabs and rules, as stored now; not its shortcut, which stays the first one's). Undo takes it
+// away. In Settings its card opens, its heading focused.
+async function duplicateWorkspace(id) {
+  if (!workspaceById(id)) return;
+  const copyId = workspaceId();
+  const kept = await changeWorkspaces(({ list, current }) => {
+    const at = list.findIndex((x) => x.id === id);
+    if (at < 0) return null;
+    const copy = { ...list[at], id: copyId, name: translate('workspaceCopyName', { name: list[at].name }), key: 0 };
+    return { list: [...list.slice(0, at + 1), copy, ...list.slice(at + 1)], current };
+  });
+  const made = kept.list.find((x) => x.id === copyId);
+  if (!made) return toast(kept.list.some((x) => x.id === id) ? translate('workspaceTooMany', { count: WORKSPACE_LIMITS.COUNT }) : translate('actionFailed')); // (or it was deleted meanwhile)
+  if (settingsOpen()) {
+    openEditors.set(made.id, true);
+    await openSettings(settingsAnchor || elements.menuButton, true);
+    focusWorkspaceEditor(made.id);
+  }
+  toast(translate('workspaceMade', { name: workspaceLabel(made) }), null, { label: translate('undo'), run: () => dropWorkspace(made.id) });
+}
+// Settings -> Workspaces: the focus on the heading of the card of the workspace `id` (after its card was drawn anew).
+function focusWorkspaceEditor(id) {
+  const summary = document.querySelector('.settings-back [data-workspace="' + id + '"] [data-testid="workspace-summary"]');
+  if (summary) { summary.focus({ preventScroll: true }); summary.scrollIntoView({ block: 'nearest' }); }
+}
+// One place along their row (its menu: left / right; Settings: up / down).
+async function moveWorkspace(id, step) {
+  await changeWorkspaces(({ list, current }) => {
+    const at = list.findIndex((x) => x.id === id), to = at + step;
+    if (at < 0 || to < 0 || to >= list.length) return null;
+    const moved = [...list];
+    [moved[at], moved[to]] = [moved[to], moved[at]];
+    return { list: moved, current };
+  });
+}
+// Gone, saying nothing (the Undo of making one): the one in use before it is again, if it was in use. In Settings the focus
+// goes to the first card's heading (or to New workspace).
+async function dropWorkspace(id) {
+  const wasInUse = state.workspace === id;
   await changeWorkspaces(({ list, current }) => ({ list: list.filter((x) => x.id !== id), current: current === id ? null : current }));
+  if (state.done) return;
+  if (wasInUse) showWorkspace(workspaceById(state.workspaceLast) ? state.workspaceLast : null);
   if (settingsOpen()) {
     await openSettings(settingsAnchor || elements.menuButton, true);
-    const next = document.querySelector('.settings-back [data-testid="workspace-name-input"]') || document.querySelector('.settings-back [data-testid="settings-workspace-new"]');
-    if (next) next.focus({ preventScroll: true });
+    focusFirstWorkspaceEditor();
   }
-  toast(translate('workspaceDeleted', { name: before.name }), null, { label: translate('undo'), run: () => changeWorkspaces(({ list, current }) => ({ list: [...list, before], current: wasCurrent ? id : current })) });
 }
-// A card's site (its project, else its host) into a workspace's addresses.
-async function addSiteToWorkspace(tab, id) {
-  const scope = siteScope(urlOf(tab));
-  const workspace = state.workspaces.find((x) => x.id === id);
-  if (!workspace || !scope.prefix) return;
-  if (!workspace.sites.includes(scope.prefix)) await changeWorkspaces(({ list, current }) => ({ list: list.map((x) => (x.id === id ? { ...x, sites: [...x.sites, scope.prefix] } : x)), current }));
-  toast(translate('workspaceSiteAdded', { site: scope.name, name: workspace.name }));
+const focusFirstWorkspaceEditor = () => { const next = document.querySelector('.settings-back [data-testid="workspace-summary"]') || document.querySelector('.settings-back [data-testid="settings-workspace-new"]'); if (next) next.focus({ preventScroll: true }); };
+// Delete (its menu, Settings): one with tabs always asks first, in place: a small menu at what was pressed, "Delete Shop and
+// its 12 tabs?", Delete or Cancel (the focus back on what was pressed).
+function askDeleteWorkspace(id, anchor) {
+  const workspace = workspaceById(id);
+  if (!workspace || state.done) return;
+  if (!workspace.tabs.length) return deleteWorkspace(id);
+  const at = deleteAnchor(id, anchor);
+  menu(at, [
+    { prompt: translate('workspaceDeleteAsk', { name: workspaceLabel(workspace), count: workspace.tabs.length }), note: translate('workspaceDeleteNote', { key: IS_MAC ? '⌘Z' : 'Ctrl+Z' }) },
+    { icon: 'trash', label: translate('workspaceDelete'), danger: true, run: () => deleteWorkspace(id) },
+    { icon: 'close', label: translate('cancel'), run: () => {} },
+  ], { back: at });
 }
-function workspaceMenu(tab, anchor) {
-  menu(anchor, [
-    ...state.workspaces.map((workspace) => ({ icon: 'windows', label: workspace.name, run: () => addSiteToWorkspace(tab, workspace.id) })),
-    ...(state.workspaces.length ? [null] : []),
-    { icon: 'plus', label: translate('workspaceNewFromSite', { site: siteScope(urlOf(tab)).name }), run: () => newWorkspace(tab) },
-  ], { back: elements.search });
+// What was pressed; drawn anew meanwhile (a preview came, the background bound a tab), the same thing as it is now: its
+// Delete in Settings, its ⋯, its button; else the search box.
+function deleteAnchor(id, anchor) {
+  if (anchor && anchor.isConnected) return anchor;
+  const testid = anchor ? anchor.dataset.testid : '';
+  const again = testid === 'workspace-delete' ? document.querySelector('.settings-back [data-workspace="' + id + '"] [data-testid="workspace-delete"]')
+    : elements.workspaces.hidden ? null
+    : (testid === 'workspace-more' && state.workspace === id && elements.workspaces.querySelector('[data-testid="workspace-more"]')) || elements.workspaces.querySelector('[data-testid="workspace-chip"][data-workspace="' + id + '"]');
+  return again || elements.search;
 }
-// The palette: one action per workspace, All tabs, and a new one of this tab's site.
-const workspaceActions = () => [
-  ...state.workspaces.map((workspace) => ({ id: 'workspace-' + workspace.id, group: 'tabazing', icon: 'windows', after: 'switcher', when: () => state.workspace !== workspace.id,
-    title: () => translate('workspaceSwitch', { name: workspace.name }), keywords: () => translate('paletteKeywordsWorkspace'), subtitle: () => (workspace.key ? shiftAltKey(workspace.key) : ''), run: () => switchWorkspace(workspace.id) })),
-  { id: 'workspace-all', group: 'tabazing', icon: 'windows', after: 'switcher', when: () => !!state.workspace, title: () => translate('workspaceAll'), keywords: () => translate('paletteKeywordsWorkspace'), subtitle: () => shiftAltKey(0), run: () => switchWorkspace(null) },
-  { id: 'workspace-new', group: 'tab', icon: 'plus', opensView: true, tab: true, when: () => isWeb(sourceTab()), title: () => translate('workspaceNewFromSite', { site: siteScope(urlOf(sourceTab())).name }), keywords: () => translate('paletteKeywordsWorkspace'), run: (tab) => newWorkspace(tab) },
-];
+// Delete it (its tabs stay open, in no workspace); Undo (Ctrl+Z too) brings it back (as it was stored when deleted, its tabs
+// with it: nothing changes it while it is gone), where it was, in use if it was: restoreWorkspace.
+async function deleteWorkspace(id) {
+  const shown = workspaceById(id);
+  if (!shown) return;
+  let before = shown, at = state.workspaces.indexOf(shown), wasCurrent = state.workspace === id;
+  await changeWorkspaces(({ list, current }) => {
+    const i = list.findIndex((x) => x.id === id);
+    if (i >= 0) [before, at, wasCurrent] = [list[i], i, current === id];
+    return { list: list.filter((x) => x.id !== id), current: current === id ? null : current };
+  });
+  if (settingsOpen()) {
+    await openSettings(settingsAnchor || elements.menuButton, true);
+    focusFirstWorkspaceEditor();
+  }
+  pushUndo(before.tabs, 'workspace', translate('workspaceDeleted', { name: workspaceLabel(before) }), before.tabs.length, { workspace: before, index: at, wasCurrent });
+}
+// ...back (the Undo): where it was, in use if it was; in Settings its card's heading focused. Not when as many as there can
+// be were made meanwhile (it says so, and nothing changes); its shortcut only while no other one has taken it.
+async function restoreWorkspace({ workspace, index, wasCurrent }) {
+  const kept = await changeWorkspaces(({ list, current }) => {
+    if (list.some((x) => x.id === workspace.id) || list.length >= WORKSPACE_LIMITS.COUNT) return null;
+    const back = list.some((x) => x.key === workspace.key) ? { ...workspace, key: 0 } : workspace;
+    return { list: [...list.slice(0, index), back, ...list.slice(index)], current: wasCurrent ? workspace.id : current };
+  });
+  if (state.done) return;
+  if (!kept.list.some((x) => x.id === workspace.id)) return toast(translate('workspaceTooMany', { count: WORKSPACE_LIMITS.COUNT }));
+  toast(translate('workspaceRestored', { name: workspaceLabel(workspace) }));
+  if (!settingsOpen()) return;
+  await openSettings(settingsAnchor || elements.menuButton, true);
+  focusWorkspaceEditor(workspace.id);
+}
+
+// The palette: each workspace, All tabs, back to the one before, a new one (of this tab, of this window), this tab into
+// one, and, for the one in use, close it and open its closed tabs.
+function workspaceActions() {
+  const current = currentWorkspace(), previous = workspaceById(state.workspaceLast);
+  const closedCount = () => (current ? workspaceMembership().closedMembers(current.id).length : 0);
+  return [
+    ...state.workspaces.map((workspace) => ({ id: 'workspace-' + workspace.id, group: 'tabazing', icon: 'windows', after: 'switcher', when: () => state.workspace !== workspace.id,
+      title: () => translate('workspaceSwitch', { name: workspaceLabel(workspace) }), keywords: () => translate('paletteKeywordsWorkspace'), subtitle: () => (workspace.key ? shiftAltKey(workspace.key) : ''), run: () => switchWorkspace(workspace.id) })),
+    { id: 'workspace-all', group: 'tabazing', icon: 'windows', after: 'switcher', when: () => !!state.workspace, title: () => translate('workspaceAll'), keywords: () => translate('paletteKeywordsWorkspace'), subtitle: () => shiftAltKey(0), run: () => switchWorkspace(null) },
+    { id: 'workspace-previous', group: 'tabazing', icon: 'back', after: 'switcher', when: () => !!previous && previous !== current, title: () => translate('paletteWorkspacePrevious', { name: workspaceLabel(previous) }), keywords: () => translate('paletteKeywordsWorkspace'), subtitle: () => shiftAltKey('`'), run: previousWorkspace },
+    { id: 'workspace-new', group: 'tab', icon: 'plus', opensView: true, tab: true, when: () => isMemberUrl(urlOf(sourceTab())), title: () => translate('paletteWorkspaceNew'), keywords: () => translate('paletteKeywordsWorkspace'), run: (tab) => newWorkspaceForm(adding([tab]), elements.search) },
+    { id: 'workspace-save-window', group: 'tabazing', icon: 'window', opensView: true, when: () => memberTabsOf(CONTEXT.sourceWindow).length > 0, title: () => translate('paletteWorkspaceSaveWindow'), keywords: () => translate('paletteKeywordsWorkspace'),
+      subtitle: () => translate('tabs', { count: memberTabsOf(CONTEXT.sourceWindow).length }), run: saveWindowAsWorkspace },
+    { id: 'workspace-add', group: 'tab', icon: 'windows', opensView: true, tab: true, when: () => isMemberUrl(urlOf(sourceTab())), title: () => translate('paletteWorkspaceAdd'), keywords: () => translate('paletteKeywordsWorkspace'), run: (tab) => addToWorkspaceMenu(adding([tab]), elements.search) },
+    { id: 'workspace-close', group: 'tabazing', icon: 'close', opensView: true, when: () => !!current && openCount(workspaceMembership(), current.id) > 0, title: () => translate('paletteWorkspaceClose', { name: workspaceLabel(current) }), keywords: () => translate('paletteKeywordsWorkspace'), run: () => closeWorkspace(current.id) },
+    { id: 'workspace-open-closed', group: 'tabazing', icon: 'history', after: 'switcher', when: () => closedCount() > 0, title: () => translate('paletteWorkspaceOpenClosed', { name: workspaceLabel(current) }), keywords: () => translate('paletteKeywordsWorkspace'),
+      subtitle: () => translate('tabs', { count: closedCount() }), run: () => openClosedMembers(current.id) },
+  ];
+}
 
 function duplicatesView(on) {
   state.duplicatesView = on;
@@ -2507,37 +3907,45 @@ function toastUndo() {
 }
 
 // ---- undo: Ctrl+Z (or Undo in the note that follows) takes back what was last done here: closing tabs,
-// merging windows, moving tabs to a new window. Several tabs at once come back together, each in its own
-// window and place, pinned as before. `kind`: 'close' | 'merge' | 'move'.
+// merging windows, moving tabs to a new window, moving tabs along their window, sorting or grouping a window's tabs.
+// Several tabs at once come back together, each in its own window and place, pinned as before. `kind`: 'close' |
+// 'merge' | 'move' | 'order' (`tabs`: every tab of the windows it rearranged; `count`: how many it moved) | 'members'
+// (`tabs`: the tabs taken out of the workspace `workspaceId`, given in `details`, which go back in it: putMembersBack) |
+// 'workspace' (a workspace deleted, `tabs` its tabs: restoreWorkspace) | 'workspace-move' (one of a workspace's tabs moved
+// to another one: moveBackToWorkspace).
 // A tab in a group keeps the group's id, name and colour: it goes back into it (regroup).
 const undoRecord = (tabs) => tabs.map((x) => {
   const group = x.groupId >= 0 ? state.groups.get(x.groupId) : null;
   return { id: x.id, url: urlOf(x), windowId: x.windowId, index: x.index, pinned: !!x.pinned, ...(group ? { group: { id: group.id, title: group.title || '', color: groupColor(group) } } : {}) };
 });
-function pushUndo(tabs, kind = 'close', said = null) {
-  if (!tabs.length) return;
-  state.undo.push({ kind, tabs, at: Date.now(), inGroup: state.group }); // (the group view it was done in: Undo goes back to it)
+function pushUndo(tabs, kind = 'close', said = null, count = tabs.length, details = {}) {
+  if (!tabs.length && kind !== 'workspace') return; // (a workspace with no tabs comes back too)
+  state.undo.push({ ...details, kind, tabs, count, at: Date.now(), inGroup: state.group }); // (the group view it was done in: Undo goes back to it)
   if (state.undo.length > 20) state.undo.shift();
-  const text = said || (kind === 'close' ? translate('closedCount', { count: tabs.length }) : kind === 'merge' ? translate('mergedCount', { count: tabs.length }) : translate('movedCount', { count: tabs.length }));
-  toast(text, null, { label: translate('undo') + (IS_MAC ? ' (⌘Z)' : ' (Ctrl+Z)'), run: undoLast });
+  undoToast(said || (kind === 'close' ? translate('closedCount', { count }) : kind === 'merge' ? translate('mergedCount', { count }) : translate('movedCount', { count })));
 }
+const undoToast = (text) => toast(text, null, { label: translate('undo') + (IS_MAC ? ' (⌘Z)' : ' (Ctrl+Z)'), run: undoLast });
 async function undoLast() {
   const undoEntry = state.undo.pop();
   if (!undoEntry || state.done) return toast(translate('undoNothing'));
+  if (undoEntry.kind === 'members') return putMembersBack(undoEntry.workspaceId, undoEntry.tabs);
+  if (undoEntry.kind === 'workspace') return restoreWorkspace(undoEntry);
+  if (undoEntry.kind === 'workspace-move') return moveBackToWorkspace(undoEntry);
   const closed = undoEntry.kind === 'close';
   const known = new Set(state.tabs.map((x) => x.id));
   try {
     const wasIn = undoEntry.inGroup !== null && undoEntry.inGroup !== undefined;
     const groupGone = wasIn && chrome.tabGroups && !(await chrome.tabGroups.get(undoEntry.inGroup).catch(() => null));
-    const groups = closed ? await reopenAt(undoEntry.tabs, undoEntry.at) : await moveBack(undoEntry.tabs);
+    const groups = closed ? await reopenAt(undoEntry.tabs, undoEntry.at) : undoEntry.kind === 'order' ? await restoreOrder(undoEntry.tabs) : await moveBack(undoEntry.tabs);
     // Done in a group view whose group went with it (its last tab closed): back in the group as it is again. (One
     // still there was left since: the view stays where it is now.)
     if (groupGone && groups && groups.has(undoEntry.inGroup)) { state.group = groups.get(undoEntry.inGroup); await setGroup(state.group).catch(() => {}); }
-    toast(translate(closed ? 'reopenedCount' : 'movedBackCount', { count: undoEntry.tabs.length }));
+    toast(translate(closed ? 'reopenedCount' : 'movedBackCount', { count: undoEntry.count || undoEntry.tabs.length }));
   } catch (error) { toast(translate('errorUndo'), error); }
   await loadClosed();
-  // The tab it brought back (a move: the first tab moved back) is selected, as it was before.
-  await reload(() => { const back = closed ? state.tabs.find((x) => !known.has(x.id)) : undoEntry.tabs[0]; return back && 't' + back.id; });
+  // The tab it brought back (a move: the first tab moved back) is selected, as it was before. (Tabs put back in their
+  // order: the selection stays.)
+  await reload(() => { const back = closed ? state.tabs.find((x) => !known.has(x.id)) : undoEntry.kind === 'order' ? null : undoEntry.tabs[0]; return back && 't' + back.id; });
 }
 // Reopen closed tabs (undoRecord) where they were. One Chrome still lists as recently closed, closed within
 // UNDO_SESSION_MILLISECONDS of `at` (when Windowful tabs closed it), comes back through Chrome, with its back/forward history.
@@ -2632,13 +4040,20 @@ async function reload(pick = null) {
   if (!state.done) refresh({ keepKey: (pick && pick()) || key });
 }
 
-async function closeMany(tabs) {
+// `show`: the tab to show when the one Windowful tabs is drawn over closes too (the one "Close other tabs" keeps).
+// Windowful tabs closes with that one before it can offer Undo: its next open offers it (offerUndoLeft).
+async function closeMany(tabs, { show = null } = {}) {
   const tabIds = tabs.map((x) => x.id);
   const includesOwnTab = CONTEXT.mode === 'overlay' && tabIds.includes(CONTEXT.sourceTab); // closing the tab we sit on closes us: do it last
   const undo = undoRecord(tabs);
+  const at = Date.now();
   await chrome.tabs.remove(tabIds.filter((id) => !includesOwnTab || id !== CONTEXT.sourceTab));
   tabIds.forEach((id) => state.picked.delete(id)); // (the other cards keep their ticks)
-  if (includesOwnTab) return chrome.tabs.remove(CONTEXT.sourceTab);
+  if (includesOwnTab) {
+    await chrome.storage.session.set({ [KEY.CLOSED_UNDO]: { at, tabs: undo } }).catch(() => {});
+    if (show) await chrome.tabs.update(show.id, { active: true }).catch(() => {});
+    return chrome.tabs.remove(CONTEXT.sourceTab);
+  }
   tabIds.forEach((id) => { state.tabs = state.tabs.filter((x) => x.id !== id); });
   pushUndo(undo);
   setTimeout(async () => { await loadClosed(); await reload(); }, 200);
@@ -2656,10 +4071,14 @@ async function copyText(text) {
   back.focus({ preventScroll: true });
   return ok;
 }
+// Copy tabs' (or pages') addresses (`format` 'plain'), their titles and addresses as a Markdown list ('markdown'), or their
+// titles ('title'): each one's own name (Rename…), else its page's title, else its host.
 async function copyLinks(tabs, format) {
   const escapeMarkdown = (text) => String(text || '').replace(/([\[\]])/g, '\\$1');
-  const text = tabs.map((x) => (format === 'markdown' ? `- [${escapeMarkdown(x.title || hostOf(urlOf(x)))}](${urlOf(x)})` : urlOf(x))).join('\n');
-  toast((await copyText(text)) ? translate('copiedCount', { count: tabs.length }) : translate('copyFailed'));
+  const name = (x) => customTitle(urlOf(x)) || x.title || hostOf(urlOf(x));
+  const text = tabs.map((x) => (format === 'markdown' ? `- [${escapeMarkdown(name(x))}](${urlOf(x)})` : format === 'title' ? name(x) : urlOf(x))).join('\n');
+  if (!(await copyText(text))) return toast(translate('copyFailed'));
+  toast(format === 'title' ? translate('copiedTitle', { count: tabs.length }) : translate('copiedCount', { count: tabs.length }));
 }
 
 // Move tabs to a new window, in their order. It opens behind Windowful tabs, which stays, so the move can be undone;
@@ -2755,6 +4174,7 @@ const DROPDOWN_SOURCES = {
   mark: { rank: 3, icon: 'bookmark', label: 'sourceMark' },
   visit: { rank: 4, icon: 'visited', label: 'dropdownHistory' },
   group: { rank: 0, icon: 'tab', label: 'sourceGroup' },
+  member: { rank: 0.5, icon: 'windows', label: 'sourceWorkspace' }, // (a workspace's closed tab: before the same page closed, archived, bookmarked...)
 };
 async function loadMarks() {
   state.marks = [];
@@ -2859,10 +4279,26 @@ const NONE = [];
 // `text`: what was typed (the search box's, or the command palette's: both show the same results). Its "in:" and
 // "site:" (utils/query.js) keep the results of one kind or one site; `source`: the search's filter buttons' choice.
 // The rows carry `counts` (how many there are of each kind, before the filter) and `source` (the kind shown).
-const ROW_SOURCES = { tab: 'tabs', group: 'tabs', closed: 'closed', archived: 'archive', mark: 'bookmarks', visit: 'history' };
+const ROW_SOURCES = { tab: 'tabs', group: 'tabs', closed: 'closed', member: 'workspace', archived: 'archive', mark: 'bookmarks', visit: 'history' };
+// The filters a result is found under: its kind's; a workspace's closed tab closed recently, Closed's too.
+const rowSources = (row) => (row.kind === 'member' && row.closed ? [ROW_SOURCES.member, ROW_SOURCES.closed] : [ROW_SOURCES[row.kind]]);
 const PAGE_ROWS = 3; // rows kept for tabs found by their text only, among the best of everything
 const LEARNED_MIN = 0.3; // a choice counts for this much at least (one choice: for about three weeks)
 const frecency = (visit) => Math.min(0.8, Math.log10(1 + (visit.n || 0)) / 3) + (Date.now() - (visit.t || 0) < DAY_MILLISECONDS ? 0.15 : 0);
+// The first `limit` of `rows` in `order` (which never finds two the same): what sorting them all would put first, without
+// sorting the thousands of rows a keystroke can find (each kept in its place among those first ones only).
+function firstRows(rows, order, limit) {
+  const out = [];
+  if (limit <= 0) return out;
+  for (const row of rows) {
+    if (out.length === limit && order(row, out[limit - 1]) >= 0) continue;
+    let low = 0, high = out.length;
+    while (low < high) { const middle = (low + high) >> 1; if (order(row, out[middle]) < 0) high = middle; else low = middle + 1; }
+    out.splice(low, 0, row);
+    if (out.length > limit) out.pop();
+  }
+  return out;
+}
 function dropdownRows(text = state.query, { source = 'all' } = {}) {
   const typed = text.trim();
   const { query, site, source: typedSource } = searchWords(typed);
@@ -2873,17 +4309,23 @@ function dropdownRows(text = state.query, { source = 'all' } = {}) {
   let order = 0;
   // `tier`: where it matched (matchTier: its note, its title, else only its address), which decides first; with only a
   // "site:", everything on that site matches alike.
+  // (A workspace's closed tab that is also among the recently closed ones keeps that one: it is a result of both kinds.)
   const add = (key, score, row, tier) => {
     if (score <= 0) return;
     const x = { ...row, key, score, tier, rank: DROPDOWN_SOURCES[row.kind].rank, order: order++ };
     const current = best.get(key);
     if (!current) return best.set(key, x);
-    if (x.rank < current.rank) best.set(key, { ...x, score: Math.max(score, current.score), tier: Math.max(tier, current.tier), inPage: current.inPage });
-    else { current.score = Math.max(score, current.score); current.tier = Math.max(tier, current.tier); }
+    if (x.rank < current.rank) best.set(key, { ...x, score: Math.max(score, current.score), tier: Math.max(tier, current.tier), inPage: current.inPage, ...(x.kind === 'member' && current.kind === 'closed' ? { closed: current.closed } : {}) });
+    else {
+      current.score = Math.max(score, current.score);
+      current.tier = Math.max(tier, current.tier);
+      if (current.kind === 'member' && x.kind === 'closed') current.closed = x.closed;
+    }
   };
   const scoreOf = (...fields) => (query ? searchScore(query, ...fields) : 1);
   const tierOf = (title, ...notes) => (query ? pageTier(query, title, ...notes) : 1);
-  for (const entry of found) add(urlKey(urlOf(entry.tab)), scoreOf(entry.tab.title, urlOf(entry.tab), noteOf(urlOf(entry.tab)), siteField(urlOf(entry.tab)), tabStatus(entry.tab)), { kind: 'tab', entry }, tierOf(entry.tab.title, noteOf(urlOf(entry.tab))));
+  const namedTierOf = (title, url, ...notes) => (query ? namedTier(query, title, url, ...notes) : 1); // (a page with a name of its own: by it too)
+  for (const entry of found) add(urlKey(urlOf(entry.tab)), scoreOf(customTitle(urlOf(entry.tab)), entry.tab.title, urlOf(entry.tab), noteOf(urlOf(entry.tab)), siteField(urlOf(entry.tab)), tabStatus(entry.tab)), { kind: 'tab', entry }, namedTierOf(entry.tab.title, urlOf(entry.tab), noteOf(urlOf(entry.tab))));
   // Tabs whose text has the words (searching inside pages), with their snippet: below what matched by its title or
   // address (tier 0), and a few kept among the best of everything (PAGE_ROWS).
   const answered = state.pageText.query && (typed === state.pageText.query || typed.startsWith(state.pageText.query));
@@ -2907,17 +4349,26 @@ function dropdownRows(text = state.query, { source = 'all' } = {}) {
   if (preference('searchClosed')) {
     for (const closedEntry of foundClosed) {
       const fields = closedEntry.fields.filter(([, url]) => onSite(url, site));
-      const score = Math.max(0, ...fields.map(([title, url]) => scoreOf(title, url, noteOf(url), siteField(url), pageStatus(url, 'closed'))));
-      const tier = Math.max(0, ...fields.map(([title, url]) => tierOf(title, noteOf(url))));
+      const score = Math.max(0, ...fields.map(([title, url]) => scoreOf(customTitle(url), title, url, noteOf(url), siteField(url), pageStatus(url, 'closed'))));
+      const tier = Math.max(0, ...fields.map(([title, url]) => namedTierOf(title, url, noteOf(url))));
       add(closedEntry.kind === 'window' ? 'w:' + closedEntry.id : urlKey(closedEntry.url), score, { kind: 'closed', closed: closedEntry }, tier);
+    }
+  }
+  // The workspaces' closed tabs, each with the workspace it is in (choosing one opens it there).
+  // (As scoreOf and namedTierOf, from the fields closedMemberList keeps.)
+  if (state.workspaces.length) {
+    const scoreMember = (item) => (onSite(item.member.url, site) ? scoreOf(item.name, item.title, item.url, item.note, item.site, item.status) : 0);
+    const memberTier = (item) => (query ? Math.max(pageTier(query, item.title, item.note), item.name ? pageTier(query, item.name, item.note) : 0) : 1);
+    for (const { item, score } of scoreBig('members', closedMemberList(), site + '\u0001' + query, scoreMember)) {
+      add(item.key, score, { kind: 'member', workspace: item.workspace, member: item.member }, memberTier(item));
     }
   }
   // A note is found wherever its page turns up (archived, bookmarked, visited), as on an open tab.
   if (preference('searchArchive')) {
     for (const archivedEntry of state.archived || NONE) {
       if (!onSite(archivedEntry.url, site)) continue;
-      const score = scoreOf(archivedEntry.title, archivedEntry.url, noteOf(archivedEntry.url), siteField(archivedEntry.url), pageStatus(archivedEntry.url, 'archived'));
-      if (score > 0) add(urlKey(archivedEntry.url), score, { kind: 'archived', archived: archivedEntry }, tierOf(archivedEntry.title, noteOf(archivedEntry.url)));
+      const score = scoreOf(customTitle(archivedEntry.url), archivedEntry.title, archivedEntry.url, noteOf(archivedEntry.url), siteField(archivedEntry.url), pageStatus(archivedEntry.url, 'archived'));
+      if (score > 0) add(urlKey(archivedEntry.url), score, { kind: 'archived', archived: archivedEntry }, namedTierOf(archivedEntry.title, archivedEntry.url, noteOf(archivedEntry.url)));
     }
   }
   // Bookmarks and history only while Settings -> Search includes them. (Their scores are remembered per site and text.)
@@ -2931,18 +4382,19 @@ function dropdownRows(text = state.query, { source = 'all' } = {}) {
   const mine = (row) => (state.inGroup !== null && row.kind === 'tab' && row.entry.tab.groupId === state.inGroup ? 1 : 0);
   const chosen = preference('learnSearch') && state.choices && query ? choiceWeights(state.choices, query) : {};
   for (const row of best.values()) row.learned = chosen[row.key] >= LEARNED_MIN ? chosen[row.key] : 0;
-  const all = [...best.values()].sort((firstRow, secondRow) => mine(secondRow) - mine(firstRow) || secondRow.learned - firstRow.learned || secondRow.tier - firstRow.tier || secondRow.score - firstRow.score || firstRow.rank - secondRow.rank || (secondRow.frecency || 0) - (firstRow.frecency || 0) || firstRow.order - secondRow.order);
+  const rowOrder = (firstRow, secondRow) => mine(secondRow) - mine(firstRow) || secondRow.learned - firstRow.learned || secondRow.tier - firstRow.tier || secondRow.score - firstRow.score || firstRow.rank - secondRow.rank || (secondRow.frecency || 0) - (firstRow.frecency || 0) || firstRow.order - secondRow.order;
+  const all = [...best.values()];
   const counts = { all: all.length, pages: all.filter((row) => row.inPage).length };
-  for (const row of all) counts[ROW_SOURCES[row.kind]] = (counts[ROW_SOURCES[row.kind]] || 0) + 1;
+  for (const row of all) for (const source of rowSources(row)) counts[source] = (counts[source] || 0) + 1;
   let rows;
   if (from === 'all') {
     // The best of everything, with a few tabs found by their text only (below the rest, which would crowd them out).
     const limit = preference('searchLimit') || DROPDOWN_MAX;
-    rows = all.slice(0, limit);
-    const textOnly = all.filter((row) => row.inPage && row.tier === 0);
+    rows = firstRows(all, rowOrder, limit);
+    const textOnly = all.filter((row) => row.inPage && row.tier === 0).sort(rowOrder);
     const missing = textOnly.filter((row) => !rows.includes(row)).slice(0, Math.max(0, PAGE_ROWS - textOnly.filter((row) => rows.includes(row)).length));
     if (missing.length) rows = [...rows.slice(0, Math.max(0, limit - missing.length)), ...missing];
-  } else rows = all.filter((row) => (from === 'pages' ? !!row.inPage : ROW_SOURCES[row.kind] === from)).slice(0, LIMITS.SEARCH_FILTERED);
+  } else rows = firstRows(all.filter((row) => (from === 'pages' ? !!row.inPage : rowSources(row).includes(from))), rowOrder, LIMITS.SEARCH_FILTERED);
   if (from === 'pages') rows = rows.map((row) => ({ ...row, textFirst: true })); // (each with its text, found by its title too)
   if (!rows.length && !(from === 'pages' && state.pageText.waiting === typed)) {
     const url = asUrl(typed);
@@ -3065,9 +4517,10 @@ function dropdownRowElement(rowData, query, on, id) {
     const tabWindow = tab.windowId !== CONTEXT.sourceWindow && state.windows.find((x) => x.id === tab.windowId);
     // Found by its text (searching inside pages): the words where they are on the page, under its title.
     const pageLine = rowData.inPage && (rowData.tier === 0 || rowData.textFirst) ? highlightSpan('dropdown-subtitle dropdown-page-text', rowData.inPage.snippet, queryLower) : null;
-    textElement.append(titleRow(tab.title || siteOf(urlOf(tab)) || translate('untitled'), 'tab', noteDetails.tag, pageLine && makeElement('span', 'dropdown-tag', translate('searchSource', { source: 'pages' }), 'dropdown-page-tag'),
+    const named = customTitle(urlOf(tab)); // (a name of its own: its page's title follows its site, the search finds both)
+    textElement.append(titleRow(tabName(tab), 'tab', noteDetails.tag, pageLine && makeElement('span', 'dropdown-tag', translate('searchSource', { source: 'pages' }), 'dropdown-page-tag'),
       siteTag(urlOf(tab), 'dropdown-tag', 'dropdown-site-tag'), groupTag(tab, 'dropdown-tag', 'dropdown-group-tag'), tabWindow && makeElement('span', 'dropdown-tag', tabWindow.label, 'dropdown-window-tag')),
-      highlightSpan('dropdown-subtitle', siteOf(urlOf(tab)), queryLower));
+      highlightSpan('dropdown-subtitle', [siteOf(urlOf(tab)), named && tab.title].filter(Boolean).join(' · '), queryLower));
     if (pageLine) textElement.append(pageLine);
     if (noteDetails.line) textElement.append(noteDetails.line);
     row.append(picture, textElement);
@@ -3083,7 +4536,7 @@ function dropdownRowElement(rowData, query, on, id) {
     const textElement = makeElement('span', 'dropdown-text', null, 'dropdown-text');
     const ago = rowData.archived.t ? timeAgo(rowData.archived.t / 1000) : '';
     const noteDetails = noteBits([rowData.archived.url], queryLower);
-    textElement.append(titleRow(rowData.archived.title || siteOf(rowData.archived.url), 'archived', noteDetails.tag, siteTag(rowData.archived.url, 'dropdown-tag', 'dropdown-site-tag')), highlightSpan('dropdown-subtitle', [siteOf(rowData.archived.url), ago].filter(Boolean).join(' · '), queryLower));
+    textElement.append(titleRow(customTitle(rowData.archived.url) || rowData.archived.title || siteOf(rowData.archived.url), 'archived', noteDetails.tag, siteTag(rowData.archived.url, 'dropdown-tag', 'dropdown-site-tag')), highlightSpan('dropdown-subtitle', [siteOf(rowData.archived.url), ago].filter(Boolean).join(' · '), queryLower));
     if (noteDetails.line) textElement.append(noteDetails.line);
     row.append(picture, textElement);
   } else if (rowData.kind === 'closed') {
@@ -3091,7 +4544,19 @@ function dropdownRowElement(rowData, query, on, id) {
     const textElement = makeElement('span', 'dropdown-text', null, 'dropdown-text');
     const ago = rowData.closed.timestamp ? timeAgo(rowData.closed.timestamp / 1000) : '';
     const noteDetails = noteBits(rowData.closed.fields.map(([, url]) => url), queryLower); // (a closed window: any of its tabs' notes)
-    textElement.append(titleRow(rowData.closed.title || siteOf(rowData.closed.url), 'closed', noteDetails.tag, rowData.closed.kind !== 'window' && siteTag(rowData.closed.url, 'dropdown-tag', 'dropdown-site-tag')), highlightSpan('dropdown-subtitle', [rowData.closed.kind === 'window' ? '' : siteOf(rowData.closed.url), ago].filter(Boolean).join(' · '), queryLower));
+    textElement.append(titleRow((rowData.closed.kind !== 'window' && customTitle(rowData.closed.url)) || rowData.closed.title || siteOf(rowData.closed.url), 'closed', noteDetails.tag, rowData.closed.kind !== 'window' && siteTag(rowData.closed.url, 'dropdown-tag', 'dropdown-site-tag')), highlightSpan('dropdown-subtitle', [rowData.closed.kind === 'window' ? '' : siteOf(rowData.closed.url), ago].filter(Boolean).join(' · '), queryLower));
+    if (noteDetails.line) textElement.append(noteDetails.line);
+    row.append(picture, textElement);
+  } else if (rowData.kind === 'member') { // a workspace's closed tab: "In Shop" (in its colour) by its title; closed when, if recently
+    const { member, workspace } = rowData;
+    const picture = dropdownPicture('m' + workspace.id + '-' + member.id, member.url, state.memberPreviews[urlKey(member.url)]);
+    const textElement = makeElement('span', 'dropdown-text', null, 'dropdown-text');
+    const noteDetails = noteBits([member.url], queryLower);
+    const inWorkspace = makeElement('span', 'dropdown-tag workspace-tag', translate('memberIn', { name: workspaceLabel(workspace) }), 'dropdown-workspace-tag');
+    inWorkspace.dataset.groupColor = workspace.color;
+    const ago = rowData.closed && rowData.closed.timestamp ? timeAgo(rowData.closed.timestamp / 1000) : '';
+    textElement.append(titleRow(customTitle(member.url) || member.title || siteOf(member.url), 'member', inWorkspace, noteDetails.tag, siteTag(member.url, 'dropdown-tag', 'dropdown-site-tag')),
+      highlightSpan('dropdown-subtitle', [siteOf(member.url), translate('closedLabel'), ago].filter(Boolean).join(' · '), queryLower));
     if (noteDetails.line) textElement.append(noteDetails.line);
     row.append(picture, textElement);
   } else if (rowData.kind === 'visit') {
@@ -3108,7 +4573,7 @@ function dropdownRowElement(rowData, query, on, id) {
     picture.append(makeElement('span', 'group-dot', null, 'dropdown-group-dot'));
     const textElement = makeElement('span', 'dropdown-text', null, 'dropdown-text');
     textElement.append(titleRow(groupName(rowData.group), 'group', makeElement('span', 'dropdown-tag', translate('tabs', { count: rowData.tabs.length }), 'dropdown-group-count')),
-      highlightSpan('dropdown-subtitle', rowData.tabs.slice(0, 4).map((x) => x.title || siteOf(urlOf(x))).join(' · '), queryLower));
+      highlightSpan('dropdown-subtitle', rowData.tabs.slice(0, 4).map((x) => tabTitle(x) || siteOf(urlOf(x))).join(' · '), queryLower));
     row.append(picture, textElement);
   } else if (rowData.kind === 'url') {
     const icon = makeElement('img', 'dropdown-icon', null, 'dropdown-favicon');
@@ -3163,7 +4628,7 @@ function renderDropdown() {
 // ---- the search's filter: a row of buttons on top of its results, one per kind (All, Tabs, In pages, Closed, Archive,
 // Bookmarks, History: those Settings -> Search looks through), each with how many results it has. A press, or
 // Alt+↓ / Alt+↑ from the search box, shows only that kind; "in:" typed in the box does the same (utils/query.js).
-const sourceOn = (source) => source === 'all' || source === 'tabs' || (source === 'pages' ? preference('searchPages') : source === 'closed' ? preference('searchClosed')
+const sourceOn = (source) => source === 'all' || source === 'tabs' || (source === 'pages' ? preference('searchPages') : source === 'closed' ? preference('searchClosed') : source === 'workspace' ? state.workspaces.length > 0
   : source === 'archive' ? preference('searchArchive') : source === 'bookmarks' ? preference('searchBookmarks') && !!chrome.bookmarks : preference('searchHistory') && !!chrome.history);
 function renderSources(rows) {
   let bar = document.querySelector('.dropdown-sources');
@@ -3209,6 +4674,7 @@ async function dropdownActivate(row, text = state.query.trim()) {
   // The search learns what was chosen for these words. Told to the background, which keeps it: this page may close now.
   if (row.key && row.kind !== 'url' && row.kind !== 'google' && preference('learnSearch')) chrome.runtime.sendMessage({ type: MESSAGE.CHOICE, typed: parseQuery(text).text, key: row.key }).catch(() => {});
   if (row.kind === 'closed') return restoreClosed(row.closed);
+  if (row.kind === 'member') return openMembers(row.workspace.id, [row.member.id]); // (in its workspace's window, as from its card)
   if (row.kind === 'group') { if (state.palette) exitPalette(); return enterGroup(row.group.id); }
   if (row.kind === 'archived') return openArchived(row.archived);
   if (row.kind === 'tab') {
@@ -3229,6 +4695,7 @@ function dropdownMiddleClick(row) {
   if (row.kind === 'tab') return closeTab(row.entry);
   if (row.kind === 'group') return closeTab(groupEntry(row.group));
   if (row.kind === 'closed') return forgetClosed({ item: row.closed });
+  if (row.kind === 'member') return openMembers(row.workspace.id, [row.member.id], { focus: false });
   const url = row.kind === 'mark' ? row.bookmark.url : row.kind === 'visit' ? row.visit.url : null;
   if (url) historyBehind({ url }).catch((error) => toast(translate('actionFailed'), error));
 }
@@ -3303,33 +4770,473 @@ async function mergeWindows(windowIds) {
   else toast(translate('errorMerge'));
 }
 
-// ---- snooze: close tabs now and have the background reopen them later (chrome.alarms).
-function snoozeChoices(now = new Date()) {
-  const at = (dayOffset, hour) => { const x = new Date(now); x.setDate(x.getDate() + dayOffset); x.setHours(hour, 0, 0, 0); return x.getTime(); };
-  const out = [
-    { label: translate('snoozeOneHour'), at: now.getTime() + 3600e3 },
-    { label: translate('snoozeThreeHours'), at: now.getTime() + 3 * 3600e3 },
+// ---- windows: every normal window (the switcher shows the tabs of one, or of all: Settings), each by its name
+// (windowLabel), how many tabs it has and the one it shows. Read when "Move to ▸" or the palette needs them, once per list
+// of tabs (load() and closing tabs make a new one).
+let windowChoicesMemo = { tabs: null, list: null, reading: null };
+function windowChoices() {
+  if (windowChoicesMemo.tabs === state.tabs && (windowChoicesMemo.list || windowChoicesMemo.reading)) return windowChoicesMemo.list ? Promise.resolve(windowChoicesMemo.list) : windowChoicesMemo.reading;
+  const tabs = state.tabs;
+  const reading = chrome.windows.getAll({ populate: true, windowTypes: ['normal'] }).catch(() => []).then((browserWindows) => {
+    const list = browserWindows.filter((browserWindow) => !browserWindow.incognito).map((browserWindow) => {
+      const own = (browserWindow.tabs || []).filter((tab) => !isOwnUrl(urlOf(tab)));
+      const active = own.find((tab) => tab.active) || own[0];
+      return { id: browserWindow.id, count: own.length, activeId: active ? active.id : null, activePage: active ? { url: urlOf(active), title: active.title || '' } : null };
+    }).filter((choice) => choice.count > 0)
+      .sort((first, second) => (second.id === CONTEXT.sourceWindow) - (first.id === CONTEXT.sourceWindow) || first.id - second.id);
+    if (windowChoicesMemo.reading === reading) windowChoicesMemo = { tabs, list, reading: null };
+    return list;
+  });
+  windowChoicesMemo = { tabs, list: null, reading };
+  return reading;
+}
+// Show a window: the tab it shows, and the switcher closes.
+async function goToWindow(windowId) {
+  const choice = (await windowChoices()).find((x) => x.id === windowId);
+  if (choice && choice.activeId !== null) return switchToTab({ id: choice.activeId, windowId });
+  await chrome.windows.update(windowId, { focused: true });
+  return finish('switch');
+}
+// The palette: "Go to window: …" for each other window. (Their ids last one browser session: not kept as recently run.)
+function windowActions() {
+  const list = windowChoicesMemo.tabs === state.tabs ? windowChoicesMemo.list : null;
+  if (!list) {
+    if (state.otherWindows.length) windowChoices().then(() => { if (state.palette && !state.done) renderPalette(); });
+    return [];
+  }
+  return list.filter((choice) => choice.id !== CONTEXT.sourceWindow).map((choice) => ({
+    id: 'window-' + choice.id, group: 'tabazing', icon: 'window', remembered: false, title: () => translate('paletteGoWindow', { window: windowLabel(choice.id) }), keywords: () => translate('paletteKeywordsWindow'),
+    // (the tab it shows by the name it was given, if any, as everywhere: read when drawn, so a name given meanwhile shows)
+    subtitle: () => [translate('tabs', { count: choice.count }), choice.activePage ? tabTitle(choice.activePage) || siteOf(choice.activePage.url) : ''].filter(Boolean).join(' · '), error: () => translate('actionFailed'), run: () => goToWindow(choice.id),
+  }));
+}
+// A window's row in the list (for a menu or the rename card to open at), or null when the list doesn't show it.
+const windowRow = (windowId) => elements.windows.querySelector(`[data-window-id="${windowId}"]`);
+// A window's menu (its ⋯ in the window list, a right-click on it, Shift+F10 or the menu key on it).
+function windowMenu(windowId, { anchor = null, at = null } = {}) {
+  const row = windowRow(windowId);
+  const rowButton = row && row.querySelector('[data-testid="window-item"]');
+  if (!rowButton) return;
+  if (at || !anchor) anchor = rowButton; // (a right-click opens it at the pointer; a key, below the window's button)
+  const here = windowId === CONTEXT.sourceWindow;
+  const items = menuGroups([
+    !here && { icon: 'goto', label: translate('windowGoTo'), error: translate('actionFailed'), run: () => goToWindow(windowId) },
+    { icon: 'brush', label: translate('windowRename'), run: () => windowNameEditor(windowId, row) },
+    !here && { icon: 'merge', label: translate('mergeThis'), error: translate('errorMerge'), run: () => mergeWindows([windowId]) },
+  ], [
+    { icon: 'link', label: translate('menuCopy'), submenu: () => [
+      { icon: 'link', label: translate('actionCopy'), error: translate('copyFailed'), run: () => copyWindowLinks(windowId, 'plain') },
+      { icon: 'markdown', label: translate('actionCopyMarkdown'), error: translate('copyFailed'), run: () => copyWindowLinks(windowId, 'markdown') },
+    ] },
+    { icon: 'sort', label: translate('windowSort'), submenu: () => sortItems(windowId) },
+  ], [
+    !here && { icon: 'close', label: translate('windowClose'), danger: true, error: translate('actionFailed'), run: () => closeWindow(windowId) },
+  ]);
+  menu(anchor, items, { at, back: rowButton });
+}
+// "Sort its tabs ▸" (a window's menu): by site, by title, most recently used first; or each site's tabs in a group.
+function sortItems(windowId) {
+  return [
+    { icon: 'globe', label: translate('sortBySite'), error: translate('errorMove'), run: () => sortWindowTabs(windowId, 'site') },
+    { icon: 'sort', label: translate('sortByName'), error: translate('errorMove'), run: () => sortWindowTabs(windowId, 'title') },
+    { icon: 'clock', label: translate('sortByRecent'), error: translate('errorMove'), run: () => sortWindowTabs(windowId, 'recent') },
+    ...(chrome.tabs.group && chrome.tabGroups ? [null, { icon: 'plus', label: translate('groupSites'), error: translate('actionFailed'), run: () => groupWindowSites(windowId) }] : []),
   ];
-  if (now.getHours() < 17) out.push({ label: translate('snoozeEvening'), at: at(0, 18) });
-  out.push({ label: translate('snoozeTomorrow'), at: at(1, 9) });
-  if (now.getHours() >= 17) out.push({ label: translate('snoozeTomorrowEvening'), at: at(1, 18) }); // too late for this evening
-  out.push({ label: translate('snoozeWeek'), at: at(((8 - now.getDay()) % 7) || 7, 9) }); // next Monday
+}
+// "Rename window…" (a window's menu, a double-click on it in the list, or the palette for this window): a small card with
+// its name. Enter saves; an empty name gives it back its number.
+function windowNameEditor(windowId, anchor = null) {
+  closePops();
+  const back = document.activeElement && document.activeElement !== document.body && !document.activeElement.closest('.menu') ? document.activeElement : elements.search;
+  const popover = makeElement('form', 'popover window-popover', null, 'window-name-editor');
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-modal', 'true');
+  popover.setAttribute('aria-labelledby', 'window-name-heading');
+  const label = makeElement('label', '', translate('windowNameTitle'), 'window-name-title');
+  label.id = 'window-name-heading';
+  label.htmlFor = 'window-name-input';
+  const input = makeElement('input', '', null, 'window-name-input');
+  input.id = 'window-name-input';
+  input.value = state.windowNames[windowId] || '';
+  input.placeholder = defaultWindowLabel(windowId);
+  input.maxLength = WINDOW_NAMES.NAME_MAX;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  const row = makeElement('div', 'row', null, 'window-name-buttons');
+  const cancel = makeElement('button', 'button quiet', translate('cancel'), 'window-name-cancel');
+  cancel.type = 'button';
+  const ok = makeElement('button', 'button primary', translate('groupSave'), 'window-name-save');
+  ok.type = 'submit';
+  row.append(makeElement('span', 'grow', null, 'window-name-spacer'), cancel, ok);
+  popover.append(label, input, makeElement('p', 'popover-fine-print', translate('windowNameNote'), 'window-name-note'), row);
+  const outside = (event) => { if (!popover.contains(event.target)) popover.close(); };
+  popover.close = (refocus = true) => {
+    if (!popover.isConnected) return;
+    popover.remove();
+    document.removeEventListener('mousedown', outside, true);
+    if (refocus) (back.isConnected && back.tabIndex >= 0 ? back : elements.search).focus({ preventScroll: true });
+  };
+  popover.addEventListener('click', (event) => event.stopPropagation());
+  popover.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popover.close(); } });
+  cancel.addEventListener('click', (event) => { event.stopPropagation(); popover.close(); });
+  popover.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!pointerAllowed()) return;
+    popover.close();
+    nameWindow(windowId, input.value).catch((error) => toast(translate('actionFailed'), error));
+  });
+  elements.app.append(popover);
+  dropFrom(popover, (anchor && anchor.isConnected ? anchor : elements.search).getBoundingClientRect(), { alignLeft: !isRtl() }); // (from its start edge)
+  setTimeout(() => { if (popover.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
+  input.focus({ preventScroll: true });
+  input.select();
+}
+// Give a window its name (what it is recognized by when the browser starts again comes along: windowUrls), and show it.
+async function nameWindow(windowId, name) {
+  const tabs = await chrome.tabs.query({ windowId });
+  state.windowNames = windowNamesOf(await setWindowName(windowId, name, windowUrls(tabs)));
+  relabelWindows();
+  const named = state.windowNames[windowId];
+  toast(named ? translate('windowNamed', { name: named }) : translate('windowNameRemoved'));
+}
+// The window list, the cards' window tags and the menus by the names as they are now.
+function relabelWindows() {
+  state.windows = state.windows.map((windowEntry) => ({ ...windowEntry, label: windowLabel(windowEntry.id) }));
+  if (!state.done) refresh();
+}
+// "Close window" (a window's menu): it closes; Undo brings it back as the browser keeps it (its tabs with their history,
+// as Ctrl+Shift+T would), with its name.
+async function closeWindow(windowId) {
+  const label = windowLabel(windowId), name = state.windowNames[windowId] || '';
+  const closedAt = Date.now();
+  await chrome.windows.remove(windowId);
+  await reload();
+  toast(translate('windowClosed', { window: label }), null, { label: translate('undo') + (IS_MAC ? ' (⌘Z)' : ' (Ctrl+Z)'), run: () => reopenWindow(closedAt, name).catch((error) => toast(translate('errorUndo'), error)) });
+}
+async function reopenWindow(closedAt, name) {
+  const sessions = await chrome.sessions.getRecentlyClosed({ maxResults: 25 }).catch(() => []);
+  const session = sessions.find((x) => x.window && Math.abs(closedTime(x) - closedAt) <= UNDO_SESSION_MILLISECONDS);
+  if (!session) return toast(translate('errorUndo'));
+  asking = true; // the window comes back in front: that is not the user leaving
+  try {
+    const restored = await chrome.sessions.restore(session.window.sessionId);
+    const restoredWindow = restored && restored.window;
+    if (name && restoredWindow && Number.isInteger(restoredWindow.id)) state.windowNames = windowNamesOf(await setWindowName(restoredWindow.id, name, windowUrls(restoredWindow.tabs || [])));
+  } finally { asking = false; }
+  if (CONTEXT.mode === 'overlay') await chrome.windows.update(CONTEXT.sourceWindow, { focused: true }).catch(() => {}); else window.focus();
+  await reload();
+  toast(translate('windowReopened'));
+}
+
+// ---- the real tab strip: the tabs beside a tab closed at once (Undo: closeMany), tabs moved along their window or to
+// another one, a window's tabs sorted or grouped by site. A window's tabs as they were before a move along it, a sort or
+// a grouping (undoRecord of each) is what Undo puts back: restoreOrder.
+const byIndex = (firstTab, secondTab) => firstTab.windowId - secondTab.windowId || firstTab.index - secondTab.index;
+// A window's tabs in the tab strip's order, as the browser has them now.
+const windowStrip = async (windowId) => (await chrome.tabs.query({ windowId })).sort(byIndex);
+// What "Close other tabs / tabs to the right / to the left" closes in `tab`'s window: never a pinned tab, nor itself.
+const tabsBeside = (tab, side) => state.tabs.filter((x) => x.windowId === tab.windowId && x.id !== tab.id && !x.pinned
+  && (side === 'others' || (side === 'right' ? x.index > tab.index : x.index < tab.index))).sort(byIndex);
+const closeBeside = (tab, side) => closeMany(tabsBeside(tab, side), { show: tab });
+
+// Put a window's tabs in this order (`ids`; its tabs not among them keep their order after them), moving as little as it
+// can: a tab group as one block (chrome.tabGroups.move), then its tabs in order within it; a run of other tabs in one move.
+// Each move brings what belongs at the first place not in order yet from further along, so nothing lands between two
+// tabs of a group (which would put it in that group) and each tab keeps its group.
+async function arrangeWindow(windowId, ids) {
+  const strip = await windowStrip(windowId);
+  const byId = new Map(strip.map((x) => [x.id, x]));
+  const order = strip.map((x) => x.id); // the window as it is, kept up to date move by move
+  const put = (moved, at) => { const rest = order.filter((id) => !moved.includes(id)); rest.splice(at, 0, ...moved); order.splice(0, order.length, ...rest); };
+  const named = ids.filter((id) => byId.has(id));
+  const units = [], placed = new Set();
+  for (const id of [...named, ...order]) {
+    if (placed.has(id)) continue;
+    const groupId = byId.get(id).groupId;
+    const tabIds = groupId >= 0 ? [...new Set([...named, ...order].filter((x) => byId.get(x).groupId === groupId))] : [id];
+    tabIds.forEach((x) => placed.add(x));
+    units.push({ groupId, pinned: !!byId.get(id).pinned, ids: tabIds });
+  }
+  let at = 0;
+  for (let i = 0; i < units.length;) {
+    const unit = units[i];
+    if (unit.groupId >= 0 && chrome.tabGroups) {
+      const block = order.filter((id) => unit.ids.includes(id));
+      if (order[at] !== block[0]) { await chrome.tabGroups.move(unit.groupId, { index: at }); put(block, at); }
+      for (const [j, id] of unit.ids.entries()) if (order[at + j] !== id) { await chrome.tabs.move(id, { index: at + j }); put([id], at + j); }
+      at += unit.ids.length;
+      i++;
+      continue;
+    }
+    // A run of tabs outside groups (pinned ones and the others apart): those in place already stay, the rest in one move.
+    const run = [];
+    while (i < units.length && !(units[i].groupId >= 0 && chrome.tabGroups) && units[i].pinned === unit.pinned) run.push(units[i++].ids[0]);
+    while (run.length && order[at] === run[0]) { run.shift(); at++; }
+    if (run.length) { await chrome.tabs.move(run, { windowId, index: at }); put(run, at); }
+    at += run.length;
+  }
+}
+// The undo of moving tabs along their windows, sorting them, grouping them by site: each window's tabs back in the groups
+// they were in (or none) and in their order (`records`: undoRecord of all its tabs, before). Resolves to old group id ->
+// its id now (regroup).
+async function restoreOrder(records) {
+  const groups = new Map();
+  const byWindow = new Map();
+  for (const x of records) { if (!byWindow.has(x.windowId)) byWindow.set(x.windowId, []); byWindow.get(x.windowId).push(x); }
+  for (const [windowId, list] of byWindow) {
+    const now = new Map((await windowStrip(windowId)).map((x) => [x.id, x]));
+    const present = list.filter((x) => now.has(x.id)).sort((first, second) => first.index - second.index);
+    const strays = present.filter((x) => !x.group && now.get(x.id).groupId >= 0).map((x) => x.id); // in a group now, and weren't
+    if (strays.length && chrome.tabs.ungroup) await chrome.tabs.ungroup(strays);
+    (await regroup(present.map((x) => ({ x, tab: { id: x.id } })))).forEach((id, old) => groups.set(old, id));
+    await arrangeWindow(windowId, present.map((x) => x.id));
+  }
+  return groups;
+}
+
+// Moves along the tab strip (Alt+Shift+arrows, Home, End) are made one after another, each from what the browser says
+// then (a held key repeats them); the switcher reads the tabs again once the last one is done. A run of them on the same
+// card, close together, is one Undo: back to where it began.
+const NUDGE_RUN_MILLISECONDS = 8000;
+let stripMoves = Promise.resolve(), stripMovesWaiting = 0;
+function queueStripMove(task) {
+  stripMovesWaiting++;
+  stripMoves = stripMoves.then(task).catch((error) => toast(translate('errorMove'), error)).finally(() => {
+    stripMovesWaiting--;
+    if (!stripMovesWaiting && !state.done) return reload();
+  });
+  return stripMoves;
+}
+// Alt+Shift+← / → (one place, `where` 1 or -1 along the strip) and Alt+Shift+Home / End ('start' / 'end') on the
+// selected card: its tab, or its group as one block.
+function nudgeEntry(entry, where) {
+  if (!entry || (entry.kind !== 'tab' && entry.kind !== 'group')) return;
+  stopHolding();
+  return queueStripMove(async () => {
+    if (state.done) return;
+    const windowId = entry.kind === 'tab' ? (await chrome.tabs.get(entry.tab.id)).windowId : (await chrome.tabGroups.get(entry.group.id)).windowId;
+    const strip = await windowStrip(windowId);
+    const said = entry.kind === 'tab' ? (where === 'start' || where === 'end' ? await tabToEdge(entry.tab.id, strip, where) : await stepTab(entry.tab.id, strip, where))
+      : await stepGroup(entry.group, strip, where);
+    if (!said) return toast(translate('tabMoveEdge', { where: where === 'start' || where < 0 ? 'start' : 'end' }));
+    const last = state.undo[state.undo.length - 1];
+    if (last && last.kind === 'order' && last.nudged === entry.key && Date.now() - last.at < NUDGE_RUN_MILLISECONDS) { last.at = Date.now(); return undoToast(said); } // (the same run: its Undo goes back to its start)
+    pushUndo(undoRecord(strip), 'order', said, entry.kind === 'tab' ? 1 : entry.tabs.length);
+    state.undo[state.undo.length - 1].nudged = entry.key;
+  });
+}
+// One place along: past the tab beside it, or past the whole tab group beside it (a group is one place, as its tile is one
+// card: a tab never ends up in a group by moving); a tab in a group moves within it, and at its edge first leaves it,
+// staying where it is (as the browser's own Ctrl+Shift+PgUp / PgDn does). Never past the pinned tabs' edge. Resolves to
+// what the note says, or null when it can't go further.
+async function stepTab(tabId, strip, direction) {
+  const at = strip.findIndex((x) => x.id === tabId);
+  const tab = strip[at], next = strip[at + direction];
+  if (!tab || !next || next.pinned !== tab.pinned) return null;
+  const groupId = tab.groupId >= 0 ? tab.groupId : -1, nextGroupId = next.groupId >= 0 ? next.groupId : -1;
+  if (groupId !== nextGroupId && groupId >= 0) {
+    const group = chrome.tabGroups ? await chrome.tabGroups.get(groupId).catch(() => null) : null;
+    await chrome.tabs.ungroup(tabId);
+    return translate('tabLeftGroup', { name: groupName(group) });
+  }
+  if (groupId !== nextGroupId) {
+    const members = strip.filter((x) => x.groupId === nextGroupId);
+    await chrome.tabs.move(tabId, { index: (direction > 0 ? members[members.length - 1] : members[0]).index });
+  } else await chrome.tabs.move(tabId, { index: tab.index + direction });
+  return translate('tabMovedPlace', { place: (await chrome.tabs.get(tabId)).index + 1, count: strip.length });
+}
+// A group's tile: the whole group past the tab, or the group, beside it.
+async function stepGroup(group, strip, where) {
+  const members = strip.filter((x) => x.groupId === group.id);
+  if (!members.length) return null;
+  const first = members[0].index, last = members[members.length - 1].index;
+  const pinnedCount = strip.filter((x) => x.pinned).length;
+  let index;
+  if (where === 'start' || where === 'end') {
+    index = where === 'start' ? pinnedCount : strip.length - members.length;
+    if (index === first) return null;
+  } else {
+    const next = strip[where < 0 ? first - 1 : last + 1];
+    if (!next || next.pinned) return null;
+    const unit = next.groupId >= 0 ? strip.filter((x) => x.groupId === next.groupId) : [next];
+    index = where < 0 ? unit[0].index : first + unit.length;
+  }
+  await chrome.tabGroups.move(group.id, { index: where === 'end' ? -1 : index });
+  return translate('groupMoved', { name: groupName(group) });
+}
+// A tab to the start or the end of its window (of its pinned tabs, if it is pinned).
+async function tabToEdge(tabId, strip, where) {
+  const { moved } = await moveTabsAlong(strip.filter((x) => x.id === tabId), where, strip);
+  return moved ? translate('tabMovedPlace', { place: (await chrome.tabs.get(tabId)).index + 1, count: strip.length }) : null;
+}
+// Tabs to the start or the end of their windows, in their order (pinned ones to the start or end of the pinned tabs).
+// `strip`: their window's tabs, when it is read already. Resolves to { undo (every tab of each window it changed, before),
+// moved (how many tabs) }.
+async function moveTabsAlong(tabs, where, strip = null) {
+  const byWindow = new Map();
+  for (const tab of tabs) { if (!byWindow.has(tab.windowId)) byWindow.set(tab.windowId, new Set()); byWindow.get(tab.windowId).add(tab.id); }
+  const undo = [];
+  let moved = 0;
+  for (const [windowId, ids] of byWindow) {
+    const windowTabs = strip && strip[0] && strip[0].windowId === windowId ? strip : await windowStrip(windowId);
+    const pinnedCount = windowTabs.filter((x) => x.pinned).length;
+    const chosen = windowTabs.filter((x) => ids.has(x.id));
+    const pinned = chosen.filter((x) => x.pinned), loose = chosen.filter((x) => !x.pinned);
+    // Each in turn to the edge: to the start the last first, to the end the first first, so they keep their order.
+    const plan = where === 'start' ? [...pinned.reverse().map((x) => [x.id, 0]), ...loose.reverse().map((x) => [x.id, pinnedCount])]
+      : [...pinned.map((x) => [x.id, pinnedCount - 1]), ...loose.map((x) => [x.id, windowTabs.length - 1])];
+    const order = windowTabs.map((x) => x.id);
+    for (const [id, index] of plan) { order.splice(order.indexOf(id), 1); order.splice(index, 0, id); }
+    if (order.every((id, i) => id === windowTabs[i].id)) continue; // there already
+    undo.push(...undoRecord(windowTabs));
+    for (const [id, index] of plan) await chrome.tabs.move(id, { index });
+    moved += chosen.length;
+  }
+  return { undo, moved };
+}
+// "Start of the window" / "End of the window" (Move to ▸), with Undo.
+async function moveTabsToEdge(tabs, where) {
+  const { undo, moved } = await moveTabsAlong(tabs, where);
+  if (!moved) return toast(translate('tabMoveEdge', { where }));
+  state.picked.clear();
+  await reload();
+  pushUndo(undo, 'order', where === 'start' ? translate('tabsMovedStart', { count: moved }) : translate('tabsMovedEnd', { count: moved }), moved);
+}
+// "Split the window here" (Move to ▸): this tab and the ones after it to a new window (Undo puts them back).
+async function splitWindow(tab) {
+  const strip = await windowStrip(tab.windowId);
+  const at = strip.findIndex((x) => x.id === tab.id);
+  if (at <= 0) return;
+  return moveToNewWindow(strip.slice(at));
+}
+// "Move to ▸" (a card's menu, the ticked tabs' More): another window, by its name; a new window; the start or the end of
+// their window; for one tab, "Split the window here"; a tab group of their window ("Tab group ▸"). `keyed`: the menu of the
+// selected card, whose tab Alt+Shift+Home / End move too (they show).
+async function moveItems(tabs, anchor, { keyed = false } = {}) {
+  tabs = tabs.slice().sort(byIndex);
+  if (!tabs.length) return NONE;
+  const windows = await windowChoices();
+  const windowIds = new Set(tabs.map((x) => x.windowId));
+  const oneWindow = windowIds.size === 1 ? tabs[0].windowId : null;
+  const places = [];
+  if (oneWindow !== null) {
+    const strip = state.tabs.filter((x) => x.windowId === oneWindow).sort(byIndex);
+    const loose = strip.filter((x) => !x.pinned), [only] = tabs.length === 1 ? tabs : [];
+    const first = only && (only.pinned ? strip[0] : loose[0]), last = only && (only.pinned ? strip.filter((x) => x.pinned).at(-1) : loose.at(-1));
+    if (!only || first !== only) places.push({ icon: 'previous', label: translate('moveStart'), hint: keyed ? 'Alt+Shift+Home' : undefined, error: translate('errorMove'), run: () => moveTabsToEdge(tabs, 'start') });
+    if (!only || last !== only) places.push({ icon: 'next', label: translate('moveEnd'), hint: keyed ? 'Alt+Shift+End' : undefined, error: translate('errorMove'), run: () => moveTabsToEdge(tabs, 'end') });
+    if (only && !only.pinned && loose[0] !== only) places.push({ icon: 'duplicate', label: translate('moveSplit'), error: translate('errorMove'), run: () => splitWindow(only) });
+  }
+  return menuGroups([
+    ...windows.filter((choice) => choice.id !== oneWindow).map((choice) => ({
+      icon: 'window', label: translate('windowChoice', { window: windowLabel(choice.id), count: choice.count }), error: translate('errorMove'), run: () => moveToWindow({ ids: tabs.map((x) => x.id) }, choice.id),
+    })),
+    { icon: 'plus', label: translate('paletteNewWindow'), error: translate('errorMove'), run: () => moveToNewWindow(tabs) },
+  ], places, [
+    !!chrome.tabs.group && { icon: 'tab', label: translate('moveToGroup'), submenu: () => groupItems(tabs, anchor) },
+  ]);
+}
+
+// "Sort this window's tabs" (the palette; a window's menu): by site (its host, then its project), by title, or most
+// recently used first; tabs alike keep their order. Pinned tabs stay first as they are; each tab group stays one block,
+// its tabs sorted within it, the groups first in their order, then the other tabs. Undo puts them back.
+function sortedStrip(strip, by) {
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+  const rank = by === 'recent' ? new Map(state.tabs.map((x, i) => [x.id, i])) : null; // state.tabs: most recently used first
+  const keys = by === 'recent' ? null : new Map(strip.map((x) => [x.id, by === 'site' ? [siteOf(urlOf(x)), siteScope(urlOf(x)).name] : [x.title || siteOf(urlOf(x))]])); // (each worked out once)
+  const compare = rank ? (first, second) => (rank.get(first.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(second.id) ?? Number.MAX_SAFE_INTEGER) || first.index - second.index
+    : (first, second) => keys.get(first.id).reduce((result, key, i) => result || collator.compare(key, keys.get(second.id)[i]), 0) || first.index - second.index;
+  const groups = new Map();
+  for (const x of strip) if (!x.pinned && x.groupId >= 0) { if (!groups.has(x.groupId)) groups.set(x.groupId, []); groups.get(x.groupId).push(x); }
+  return [...strip.filter((x) => x.pinned), ...[...groups.values()].flatMap((list) => list.sort(compare)), ...strip.filter((x) => !x.pinned && !(x.groupId >= 0)).sort(compare)].map((x) => x.id);
+}
+async function sortWindowTabs(windowId, by) {
+  const strip = await windowStrip(windowId);
+  const ids = sortedStrip(strip, by);
+  const moved = ids.filter((id, i) => strip[i].id !== id).length;
+  if (!moved) return toast(translate('windowSortedAlready'));
+  const undo = undoRecord(strip);
+  await arrangeWindow(windowId, ids);
+  await reload();
+  pushUndo(undo, 'order', translate('windowSorted', { by }), moved);
+}
+// "Put each site's tabs in a tab group" (the palette, a window's sort menu): the tabs of each site or project (utils/sites.js)
+// that two or more of the window's tabs outside groups (and not pinned) are on, in a group named after it (a group of
+// that name there takes them), in colours its groups don't use yet. Undo takes them out again, back where they were.
+function siteClusters(tabs) {
+  const clusters = new Map();
+  for (const tab of tabs) {
+    if (tab.pinned || tab.groupId >= 0 || !isWeb(tab)) continue;
+    const scope = siteScope(urlOf(tab));
+    if (!clusters.has(scope.key)) clusters.set(scope.key, { name: scope.name, tabs: [] });
+    clusters.get(scope.key).tabs.push(tab);
+  }
+  return [...clusters.values()].filter((cluster) => cluster.tabs.length > 1);
+}
+// (For the palette's list, worked out once per list of tabs.)
+let clustersMemo = { tabs: null, clusters: [] };
+const sourceClusters = () => {
+  if (clustersMemo.tabs !== state.tabs) clustersMemo = { tabs: state.tabs, clusters: siteClusters(state.tabs.filter((x) => x.windowId === CONTEXT.sourceWindow).sort(byIndex)) };
+  return clustersMemo.clusters;
+};
+async function groupWindowSites(windowId) {
+  const strip = await windowStrip(windowId);
+  const clusters = siteClusters(strip);
+  if (!clusters.length) return toast(translate('groupSitesNone'));
+  const undo = undoRecord(strip);
+  const existing = await chrome.tabGroups.query({ windowId }).catch(() => []);
+  const used = new Set(existing.map((group) => group.color));
+  const colors = GROUP_COLORS.filter((color) => color !== 'grey').sort((first, second) => used.has(first) - used.has(second)); // (stable: the unused first)
+  let made = 0, count = 0;
+  for (const cluster of clusters) {
+    const tabIds = cluster.tabs.map((x) => x.id), title = cluster.name.slice(0, 80);
+    const same = existing.find((group) => group.title === title);
+    if (same) await chrome.tabs.group({ tabIds, groupId: same.id });
+    else await chrome.tabGroups.update(await chrome.tabs.group({ tabIds, createProperties: { windowId } }), { title, color: colors[made++ % colors.length] });
+    count += tabIds.length;
+  }
+  await reload();
+  pushUndo(undo, 'order', translate('groupSitesDone', { count: clusters.length }), count);
+}
+
+// ---- copy many links: a window's tabs (the palette, a window's menu), or every window's (one window after another, a blank
+// line between them), in the tab strip's order.
+const linkTabs = (tabs) => tabs.filter((x) => !isOwnUrl(urlOf(x)));
+async function copyWindowLinks(windowId, format) {
+  return copyLinks(linkTabs(await windowStrip(windowId)), format);
+}
+async function copyAllLinks() {
+  const tabs = linkTabs((await chrome.tabs.query({ windowType: 'normal' })).sort((first, second) => (second.windowId === CONTEXT.sourceWindow) - (first.windowId === CONTEXT.sourceWindow) || byIndex(first, second)));
+  const text = tabs.map((x, i) => (i && x.windowId !== tabs[i - 1].windowId ? '\n' : '') + urlOf(x)).join('\n');
+  toast((await copyText(text)) ? translate('copiedCount', { count: tabs.length }) : translate('copyFailed'));
+}
+
+// ---- snooze: close tabs now and have the background reopen them later (chrome.alarms).
+// The times (utils/snooze.js: the same as the browser's right-click menu on a page offers), each with when it is.
+function snoozeChoices(now = new Date()) {
+  const times = snoozeTimes(now);
+  const out = [
+    { label: translate('snoozeOneHour'), at: times.hour },
+    { label: translate('snoozeThreeHours'), at: times.threeHours },
+  ];
+  if (!times.lateForEvening) out.push({ label: translate('snoozeEvening'), at: times.evening });
+  out.push({ label: translate('snoozeTomorrow'), at: times.tomorrow });
+  if (times.lateForEvening) out.push({ label: translate('snoozeTomorrowEvening'), at: times.tomorrowEvening }); // too late for this evening
+  out.push({ label: translate('snoozeWeek'), at: times.week }); // next Monday
   return out.map((choice) => ({ ...choice, label: choice.label + ' · ' + whenLabel(choice.at) }));
 }
-// "Fri 09:00", or just "18:00" today.
-function whenLabel(timestamp) {
-  const date = new Date(timestamp), today = new Date();
-  const time = date.toLocaleTimeString(uiLang(), { hour: '2-digit', minute: '2-digit' });
-  return date.toDateString() === today.toDateString() ? time : date.toLocaleDateString(uiLang(), { weekday: 'short' }) + ' ' + time;
-}
-// `run(at)`: what snoozing does (a recently closed tab: snoozeClosed); else the tabs close until then.
-// `opts`: menu()'s (`at`: at the pointer, as for a drop on Snoozed).
-function snoozeMenu(tabs, anchor, run = (at) => snoozeTabs(tabs, at), options = {}) {
-  menu(anchor, [
+// The times to snooze until, then "Pick a time…" (a small card at `anchor`). `run(at)`: what snoozing does (a recently closed
+// tab: snoozeClosed); else the tabs close until then.
+function snoozeItems(tabs, anchor, run = (at) => snoozeTabs(tabs, at)) {
+  return [
     ...snoozeChoices().map((choice) => ({ label: choice.label, error: translate('errorSnooze'), run: () => run(choice.at) })),
     null,
     { label: translate('snoozePick'), run: () => snoozePicker(tabs, anchor, run) },
-  ], options);
+  ];
+}
+// As a menu of its own (a card's clock button, a drop on Snoozed). `options`: menu()'s (`at`: at the pointer, for a drop).
+function snoozeMenu(tabs, anchor, run, options = {}) {
+  menu(anchor, snoozeItems(tabs, anchor, run), options);
 }
 // "Pick a time…": a small card with a date and time box, below `anchor`. Only a time still to come is taken.
 // Like the other cards it has the focus and Tab until it closes (Esc, a press outside, Cancel), and gives the
@@ -3468,16 +5375,20 @@ async function ungroup(entry) {
 const sourceGroup = () => { const tab = sourceTab(); return tab && tab.groupId >= 0 ? state.groups.get(tab.groupId) || null : null; };
 // A group as a tile's entry has it ({ group, tabs }), for what takes one.
 const groupEntry = (group) => ({ kind: 'group', key: 'g' + group.id, group, tabs: state.tabs.filter((x) => x.groupId === group.id) });
-// "Add to group…": the groups of the tabs' window (those they aren't all in already), then "New group…".
-function groupMenu(tabs, anchor) {
-  if (!tabs.length || !chrome.tabs.group) return;
+// Into a tab group ("Move to ▸ Tab group ▸", the palette): the groups of the tabs' window (those they aren't all in already),
+// each by its colour and name; "New group…"; then, for tabs in groups, out of them.
+function groupItems(tabs, anchor) {
   const windowId = tabs[0].windowId;
   const there = [...state.groups.values()].filter((group) => group.windowId === windowId && !tabs.every((x) => x.groupId === group.id));
-  menu(anchor, [
-    ...there.map((group) => ({ icon: 'tab', label: groupName(group), error: translate('actionFailed'), run: () => addToGroup(tabs.map((x) => x.id), group) })),
-    ...(there.length ? [null] : []),
-    { icon: 'plus', label: translate('groupNew'), run: () => newGroup(tabs, anchor) },
-  ]);
+  const grouped = tabs.filter((x) => x.groupId >= 0 && state.groups.has(x.groupId));
+  return menuGroups(
+    there.map((group) => ({ dot: groupColor(group), label: groupName(group), error: translate('actionFailed'), run: () => addToGroup(tabs.map((x) => x.id), group) })),
+    [{ icon: 'plus', label: translate('groupNew'), run: () => newGroup(tabs, anchor) }],
+    [grouped.length > 0 && { icon: 'tab', label: translate('groupRemoveFrom'), error: translate('actionFailed'), run: () => ungroupTabs(grouped) }],
+  );
+}
+function groupMenu(tabs, anchor) {
+  if (tabs.length && chrome.tabs.group) menu(anchor, groupItems(tabs, anchor));
 }
 // A colour the window's groups don't use yet (Chrome does the same for a new group).
 function nextColor(windowId) {
@@ -3571,7 +5482,7 @@ async function ungroupTabs(tabs) {
   toast(translate('groupRemovedCount', { count: tabs.length }));
   await reload();
 }
-// "Move group to new window": the whole group, as a group (Undo puts its tabs back, in it). With the tab Windowful tabs is
+// A tile's "Move to ▸ New window": the whole group, as a group (Undo puts its tabs back, in it). With the tab Windowful tabs is
 // drawn over among them, Windowful tabs goes along and closes.
 async function groupToWindow(entry) {
   const undo = undoRecord(entry.tabs);
@@ -3623,7 +5534,7 @@ function openBigGroup(entry) {
     const picture = makeElement('div', 'big-picture', null, 'big-preview-group-picture');
     if (preview && preview.img) { const image = makeElement('img', '', null, 'big-preview-image'); image.src = preview.img; image.alt = ''; picture.append(image); }
     else { const image = makeElement('img', 'group-favicon', null, 'big-preview-none-favicon'); image.src = favicon(urlOf(tab)); image.alt = ''; picture.append(image); }
-    cell.append(picture, makeElement('figcaption', '', tab.title || siteOf(urlOf(tab)) || translate('untitled'), 'big-preview-group-title'));
+    cell.append(picture, makeElement('figcaption', '', tabName(tab), 'big-preview-group-title'));
     grid.append(cell);
   }
   if (entry.tabs.length > 8) grid.append(makeElement('p', 'big-more', translate('groupMoreCount', { count: entry.tabs.length - 8 }), 'big-preview-group-more'));
@@ -3769,13 +5680,13 @@ async function openDropped(what, { near = null, after = true, group = null, wind
     if (what.kind === 'closed') await hideClosed({ [closedKey(what.item)]: what.item.timestamp || Date.now() }).catch(() => {}); // Chrome's own entry would stay
     if (what.kind === 'snoozed') state.snoozed = await removeSnoozed([what.item.id]).catch(() => state.snoozed);
   }
-  const back = !Array.isArray(what) && (what.kind === 'closed' || what.kind === 'snoozed');
+  const back = !Array.isArray(what) && (what.kind === 'closed' || what.kind === 'snoozed' || what.kind === 'member'); // (a workspace's closed tab: its tab again)
   toast(group ? translate('groupAddedCount', { count: made.length, name: groupName(group) }) : translate(back ? 'reopenedCount' : 'openedCount', { count: made.length }));
   if (!Array.isArray(what) && what.kind === 'closed') await loadClosed();
   await reload();
 }
-// Tabs (or a group) dropped on a window in the list on the left: to the end of that window. Undo moves them back. The
-// tab Windowful tabs is drawn over, among them: it goes along, to that window, and Windowful tabs closes.
+// Tabs (or a group) dropped on a window in the list on the left, or sent there with "Move to ▸": to the end of that window.
+// Undo moves them back. The tab Windowful tabs is drawn over, among them: it goes along, to that window, and Windowful tabs closes.
 async function moveToWindow(what, windowId) {
   const tabs = what.group !== undefined ? state.tabs.filter((x) => x.groupId === what.group) : state.tabs.filter((x) => what.ids.includes(x.id));
   const moving = tabs.filter((x) => x.windowId !== windowId).sort((firstTab, secondTab) => firstTab.windowId - secondTab.windowId || firstTab.index - secondTab.index);
@@ -3790,8 +5701,7 @@ async function moveToWindow(what, windowId) {
   state.picked.clear();
   if (includesOwnTab) { await chrome.tabs.update(CONTEXT.sourceTab, { active: true }).catch(() => {}); await chrome.windows.update(windowId, { focused: true }).catch(() => {}); return finish('switch'); }
   await reload();
-  const targetWindow = state.windows.find((x) => x.id === windowId);
-  pushUndo(undo, 'move', translate('movedToCount', { count: undo.length, window: targetWindow ? targetWindow.label : '' }));
+  pushUndo(undo, 'move', translate('movedToCount', { count: undo.length, window: windowLabel(windowId) }));
 }
 // The lists that take drops (set up once: they stay as the cards change).
 function setupDropZones() {
@@ -3893,6 +5803,33 @@ async function muteTabs(tabs) {
   await reload();
 }
 
+// ---- the other tabs (a card's menu, the palette): every tab in every window but this one, put to sleep or muted at once.
+// Asleep: never the tab a window shows, nor one playing sound or pinned; they sleep as Windowful tabs closes, as "Put to
+// sleep" does. Muted: those playing sound now. Undo takes either back.
+const everyTab = async () => (await chrome.tabs.query({ windowType: 'normal' })).filter((x) => !x.incognito && !isOwnUrl(urlOf(x)));
+async function sleepOthers(tab) {
+  const others = (await everyTab()).filter((x) => x.id !== tab.id && !x.active && !x.discarded && !x.audible && !x.pinned && !state.toSleep.has(x.id));
+  if (state.done) return;
+  if (!others.length) return toast(translate('othersSleepNone'));
+  const ids = new Set(others.map((x) => x.id));
+  const show = () => (state.filter ? refresh() : redraw((entry) => cardTabs(entry).some((x) => ids.has(x.id)))); // (the Asleep filter shows them, or hides them again)
+  ids.forEach((id) => state.toSleep.add(id));
+  show();
+  toast(translate('sleepLaterCount', { count: ids.size }), null, { label: translate('undo'), run: () => { ids.forEach((id) => state.toSleep.delete(id)); show(); toast(translate('sleepUndone')); } });
+}
+async function muteOthers(tab) {
+  const others = (await everyTab()).filter((x) => x.id !== tab.id && x.audible && !isMuted(x));
+  if (state.done) return;
+  if (!others.length) return toast(translate('othersMuteNone'));
+  for (const x of others) await chrome.tabs.update(x.id, { muted: true }).catch(() => {});
+  await reload();
+  toast(translate('mutedCount', { count: others.length }), null, { label: translate('undo'), run: async () => {
+    for (const x of others) await chrome.tabs.update(x.id, { muted: false }).catch(() => {});
+    await reload();
+    toast(translate('unmutedCount', { count: others.length }));
+  } });
+}
+
 // Pages open more than once (same address, ignoring the #part and a trailing slash).
 function duplicateUrls() {
   const counts = new Map();
@@ -3924,12 +5861,29 @@ async function closeDuplicates() {
   state.duplicatesView = false;
   await closeMany(duplicateTabs);
 }
+// The toolbar button's "Close duplicate tabs" (its right-click menu): the copies first, as from the palette (each card says
+// whether it stays or closes; their button closes them, with Undo), or a note that no page is open more than once.
+function showDuplicates() {
+  if (state.done) return;
+  closePops();
+  if (!duplicates().length) return toast(translate('duplicatesNoneOpen'));
+  duplicatesView(true);
+}
 
 // ---- sound: a speaker in the header of a tab that is playing (a crossed-out one when muted), and a
 // mute button among every card's quick buttons. Both mute or unmute just that tab.
 const isMuted = (tab) => !!(tab.mutedInfo && tab.mutedInfo.muted);
 function audioBadge(tab) {
   const muted = isMuted(tab);
+  // (a card without buttons, Settings -> Cards: only says it; its menu mutes it)
+  if (!closeButtonShown()) {
+    const badge = makeElement('span', 'badge audio' + (muted ? '' : ' on'), null, 'card-audio');
+    badge.append(svgOf(muted ? ICON.muted : ICON.speaker));
+    badge.title = translate('cardSound', { state: muted ? 'muted' : 'playing' });
+    badge.setAttribute('role', 'img');
+    badge.setAttribute('aria-label', badge.title);
+    return badge;
+  }
   const button = makeElement('button', 'badge audio' + (muted ? '' : ' on'), null, 'card-audio');
   button.type = 'button';
   button.append(svgOf(muted ? ICON.muted : ICON.speaker));
@@ -3952,7 +5906,7 @@ async function togglePin(tab) {
   }
   await reload(); // what Chrome now has, whatever happened
   const now = state.tabs.find((x) => x.id === tab.id);
-  toast(translate(now && now.pinned ? 'pinnedOne' : 'unpinnedOne', { title: tab.title || siteOf(urlOf(tab)) }));
+  toast(translate(now && now.pinned ? 'pinnedOne' : 'unpinnedOne', { title: tabTitle(tab) || siteOf(urlOf(tab)) }));
 }
 async function toggleMute(tab) {
   const muted = !isMuted(tab);
@@ -3966,7 +5920,7 @@ async function toggleMute(tab) {
 async function reloadTab(tab) {
   await chrome.tabs.reload(tab.id);
   if (CONTEXT.mode === 'overlay' && tab.id === CONTEXT.sourceTab) return finish('cancel');
-  toast(translate('reloadingOne', { title: tab.title || siteOf(urlOf(tab)) }));
+  toast(translate('reloadingOne', { title: tabTitle(tab) || siteOf(urlOf(tab)) }));
 }
 // Duplicate a tab: the copy opens right after it, in the background, so Windowful tabs stays open and shows it. In its group
 // too, as Chrome's own Duplicate does (Chrome leaves a tab opened after a group's last one outside it).
@@ -3974,7 +5928,7 @@ async function duplicateTab(tab) {
   const copy = await chrome.tabs.create({ url: urlOf(tab), windowId: tab.windowId, index: tab.index + 1, active: false, pinned: !!tab.pinned, openerTabId: tab.id });
   if (tab.groupId >= 0 && !tab.pinned && copy && copy.groupId !== tab.groupId && chrome.tabs.group) await chrome.tabs.group({ tabIds: copy.id, groupId: tab.groupId }).catch(() => {});
   await reload();
-  toast(translate('duplicatedOne', { title: tab.title || siteOf(urlOf(tab)) }));
+  toast(translate('duplicatedOne', { title: tabTitle(tab) || siteOf(urlOf(tab)) }));
 }
 
 // ---- the media player, right of the search box: what plays in the tabs (its picture, title and buttons), and
@@ -4310,7 +6264,7 @@ function archiveCard(item, i) {
   const subtitle = makeElement('span', 'bookmarks-view-subtitle', siteOf(item.url) || item.url, 'card-archived-site');
   const ago = timeAgo(item.t / 1000);
   if (ago) subtitle.append(' · ', makeElement('span', '', ago, 'card-archived-ago'));
-  text.append(makeElement('span', 'bookmarks-view-title', title, 'card-title'), subtitle);
+  text.append(makeElement('span', 'bookmarks-view-title', customTitle(item.url) || title, 'card-title'), subtitle);
   const actions = makeElement('div', 'bookmarks-view-actions', null, 'card-quick-actions');
   const x = deleteButton(translate('archiveRemove'), 'card-unarchive', () => dropArchived(item, i).catch((error) => toast(translate('errorUnarchive'), error)));
   x.classList.add('quick-button');
@@ -4442,7 +6396,7 @@ const backupOpen = () => !!document.querySelector('.backup-view');
 // What a restore did, per kind, in that order (`label`: the kind's name).
 const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
-  { key: 'notes', label: 'backupKindNotes' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
+  { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
   { key: 'workspaces', label: 'backupKindWorkspaces' },
 ];
 function openBackup() {
@@ -5071,29 +7025,27 @@ function historyMenu(entry, { anchor = null, at = null } = {}) {
     anchor = more && more.getClientRects().length ? more : card;
   }
   const historyView = state.historyView;
-  const note = card.querySelector('.quick-button.note');
   const pages = [{ title: item.title, url: item.url }];
-  const items = [
-    { icon: 'goto', label: translate('historyOpen'), run: () => openPage(item.url) },
+  // (its shortcuts, as the search box takes them: historyKey)
+  const items = menuGroups([
+    { icon: 'goto', label: translate('historyOpen'), hint: 'Enter', run: () => openPage(item.url) },
     { icon: 'window', label: translate('historyNewWindow'), error: translate('actionFailed'), run: () => reopenInWindow(item) },
-    { icon: 'tab', label: translate('historyBehind'), error: translate('actionFailed'), run: () => historyBehind(item) },
+    { icon: 'tab', label: translate('historyBehind'), hint: 'Control+Enter', error: translate('actionFailed'), run: () => historyBehind(item) },
     { icon: 'expand', label: translate('historyBig'), run: () => openBig(entry) },
-    null,
-    { icon: 'link', label: translate('copyLink'), error: translate('copyFailed'), run: () => copyLinks(pages, 'plain') },
+  ], [
     { icon: 'star', label: translate(isStarred(item.url) ? 'unstar' : 'star'), run: () => star(entry) },
-  ];
-  if (note) items.push({ icon: 'note', label: translate(noteOf(item.url) ? 'noteEdit' : 'noteAdd'), run: () => notePopover(item.url, note) });
-  items.push(
-    { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog(pages) },
-    { icon: 'clock', label: translate('historySnooze'), error: translate('errorSnooze'), run: () => snoozeMenu([], anchor, (when) => snoozeClosed(item, when)) },
+    noteItem(item.url, card),
+    copyItem(pages),
+    snoozeItem([], anchor, (when) => snoozeClosed(item, when)),
     { icon: 'archive', label: translate('tabArchive'), error: translate('errorArchive'), run: () => archiveClosed(item) },
-    null,
-    { icon: 'check', label: translate(historyView.picked.has(entry.key) ? 'bookmarksViewUnselect' : 'bookmarksViewSelect'), run: () => historyPick(entry) },
+    { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog(pages) },
+  ], [
+    { icon: 'check', label: translate(historyView.picked.has(entry.key) ? 'bookmarksViewUnselect' : 'bookmarksViewSelect'), hint: 'Control+Space', run: () => historyPick(entry) },
     { icon: 'globe', label: translate('historyMoreFrom'), run: () => historyMoreFrom(entry) },
-    null,
+  ], [
     { icon: 'trash', label: translate('historyRemove'), danger: true, error: translate('historyRemoveError'), run: () => removeHistory([entry]) },
     { icon: 'trash', label: translate('historyForgetSite'), danger: true, error: translate('historyRemoveError'), run: () => historyForgetSite(entry) },
-  );
+  ]);
   menu(anchor, items, { back: historyView.find, at });
 }
 // While the history is open it has the keyboard (a menu, a small card or a dialog over it keeps its own keys). In
@@ -5332,7 +7284,7 @@ function bookmarksViewRows() {
     if (node.top) continue;
     if (bookmarksView.filter === 'duplicates' && !bookmarksViewDuplicateCount(node)) continue;
     if (bookmarksView.filter && !node.url) continue;
-    const found = !query || (node.url ? matches(query, node.title, hostOf(node.url), node.url, bookmarkNoteOf(node.id), { status: statusText('bookmarked', isStarred(node.url) && 'starred', bookmarkNoteOf(node.id) && 'note') }) : matches(query, node.title));
+    const found = !query || (node.url ? matches(query, node.title, hostOf(node.url), node.url, bookmarkNoteOf(node.id), statusField(statusText('bookmarked', isStarred(node.url) && 'starred', bookmarkNoteOf(node.id) && 'note'))) : matches(query, node.title));
     if (!found) continue;
     matchedIds.add(node.id);
     for (let parent = bookmarksView.byId.get(node.parentId); parent; parent = bookmarksView.byId.get(parent.parentId)) matchedIds.add(parent.id);
@@ -5909,25 +7861,26 @@ function bookmarksViewMenu(node, { anchor = null, at = null } = {}) {
   if (at) anchor = row;
   else if (!anchor) anchor = row.querySelector('[data-testid="quick-more"]') || row;
   const items = [];
-  const pickItem = () => ({ icon: 'check', label: translate(bookmarksView.picked.has(node.id) ? 'bookmarksViewUnselect' : 'bookmarksViewSelect'), run: () => bookmarksViewPick(node.id) });
+  const pickItem = () => ({ icon: 'check', label: translate(bookmarksView.picked.has(node.id) ? 'bookmarksViewUnselect' : 'bookmarksViewSelect'), hint: 'Control+Space', run: () => bookmarksViewPick(node.id) });
   if (node.url) {
     const entry = bookmarkEntry(node), item = entry.item;
     const noteButtonElement = row.querySelector('[data-testid="quick-note"]');
-    items.push(
-      { icon: 'goto', label: translate('historyOpen'), run: () => openPage(node.url) },
+    // (its shortcuts, as the search box takes them: bookmarksViewKey)
+    items.push(...menuGroups([
+      { icon: 'goto', label: translate('historyOpen'), hint: 'Enter', run: () => openPage(node.url) },
       { icon: 'window', label: translate('historyNewWindow'), error: translate('actionFailed'), run: () => reopenInWindow(item) },
-      { icon: 'tab', label: translate('historyBehind'), error: translate('actionFailed'), run: () => historyBehind(item) },
+      { icon: 'tab', label: translate('historyBehind'), hint: 'Control+Enter', error: translate('actionFailed'), run: () => historyBehind(item) },
       { icon: 'expand', label: translate('historyBig'), run: () => openBig(entry) },
-      null,
-      { icon: 'link', label: translate('copyLink'), error: translate('copyFailed'), run: () => copyLinks([{ title: node.title, url: node.url }], 'plain') },
+    ], [
       { icon: 'star', label: translate(isStarred(node.url) ? 'unstar' : 'star'), run: () => star(entry) },
       { icon: 'note', label: translate(bookmarkNoteOf(node.id) ? 'noteEdit' : 'noteAdd'), run: () => bookmarksViewNote(node, noteButtonElement || anchor) },
-      { icon: 'clock', label: translate('historySnooze'), error: translate('errorSnooze'), run: () => snoozeMenu([], anchor, (when) => snoozeClosed(item, when)) },
-      null,
+      copyItem([{ title: node.title, url: node.url }]),
+      snoozeItem([], anchor, (when) => snoozeClosed(item, when)),
+    ], [
       pickItem(),
-      { icon: 'brush', label: translate('bookmarksViewEdit'), error: translate('bookmarksViewError'), run: () => bookmarksViewEdit(node) },
+      { icon: 'brush', label: translate('bookmarksViewEdit'), hint: 'F2', error: translate('bookmarksViewError'), run: () => bookmarksViewEdit(node) },
       { icon: 'trash', label: translate('bookmarksViewDelete'), danger: true, error: translate('bookmarksViewError'), run: () => bookmarksViewDelete([node]) },
-    );
+    ]));
   } else {
     const marks = bookmarksViewMarksIn(node).filter((mark) => openable(mark.url));
     if (node.archive) items.push({ icon: 'archive', label: translate('paletteOpenArchive'), error: translate('errorArchiveOpen'), run: () => { closeBookmarks(); return openArchive(); } }, null);
@@ -5940,7 +7893,7 @@ function bookmarksViewMenu(node, { anchor = null, at = null } = {}) {
     if (node.kids.length > 1) items.push(null,
       { icon: 'sort', label: translate('bookmarksViewSortName'), error: translate('bookmarksViewError'), run: () => bookmarksViewSort(node, 'name') },
       { icon: 'clock', label: translate('bookmarksViewSortDate'), error: translate('bookmarksViewError'), run: () => bookmarksViewSort(node, 'date') });
-    if (!node.fixed) items.push(null, pickItem(), { icon: 'brush', label: translate('bookmarksViewRename'), error: translate('bookmarksViewError'), run: () => bookmarksViewEdit(node) },
+    if (!node.fixed) items.push(null, pickItem(), { icon: 'brush', label: translate('bookmarksViewRename'), hint: 'F2', error: translate('bookmarksViewError'), run: () => bookmarksViewEdit(node) },
       { icon: 'trash', label: translate('bookmarksViewDeleteFolder'), danger: true, error: translate('bookmarksViewError'), run: () => bookmarksViewDelete([node]) });
   }
   menu(anchor, items, { back: bookmarksView.find, at });
@@ -6097,9 +8050,11 @@ function closedQuick(entry) {
   return box;
 }
 
-// A card's menu: everything its buttons do and more (copy, reload, duplicate, sleep, mute...), plus ticking it.
-// For the keyboard on the selected card (Shift+F10 or the menu key), for the mouse from its ⋯ button (`anchor`)
-// or a right-click (`at`, the pointer). Each item calls the same function as its button. The focus goes back
+// A card's menu: everything its buttons do and more, for the keyboard on the selected card (Shift+F10 or the menu key), for
+// the mouse from its ⋯ button (`anchor`) or a right-click (`at`, the pointer); a card without buttons (Settings -> Cards)
+// has all of it here. Each item calls the same function as its button. Its first view stays short: what is done most first,
+// in groups, the families (copying, moving, snoozing, the rarer actions, closing several tabs) in submenus; each item shows
+// the shortcut that does the same. The card becomes the selected one (those shortcuts act on it), and the focus goes back
 // to the search box.
 let menuKeyAt = 0; // when the key that opens it was last pressed
 function cardMenu(entry = state.entries[state.selected], { anchor = null, at = null } = {}) {
@@ -6113,79 +8068,192 @@ function cardMenu(entry = state.entries[state.selected], { anchor = null, at = n
     const more = card.querySelector('[data-testid="quick-more"]');
     anchor = more && more.getClientRects().length ? more : card.querySelector('.head') || card;
   }
-  const items = [];
-  const starItem = () => ({ icon: 'star', label: translate(isStarred(entry.url) ? 'unstar' : 'star'), run: () => star(entry) });
-  if (entry.kind === 'tab') {
-    const tab = entry.tab;
-    const note = card.querySelector('.quick-button.note'); // the note card opens at its button, which shows the note too
-    items.push({ icon: 'check', label: translate(state.picked.has(tab.id) ? 'menuUnselect' : 'menuSelect'), run: () => pick(entry) }, starItem(), null);
-    items.push({ icon: 'link', label: translate('copyLink'), error: translate('copyFailed'), run: () => copyLinks([tab], 'plain') },
-      { icon: 'markdown', label: translate('paletteCopyMarkdown'), error: translate('copyFailed'), run: () => copyLinks([tab], 'markdown') },
-      { icon: 'goto', label: translate('relatedShow'), run: () => showRelated(entry) });
-    if (!entry.preview && canCapture(tab) && !state.previewPending.has(tab.id)) items.push({ icon: 'camera', label: translate('capturePreview'), error: translate('captureFailed'), run: () => captureOne(entry) });
-    // The menu is about this card's tab: its items say what they do, not to which tab ("Reload", not "Reload this tab").
-    items.push({ icon: 'reload', label: translate('tabReload'), error: translate('errorReload'), run: () => reloadTab(tab) }, { icon: 'duplicate', label: translate('tabDuplicate'), error: translate('errorDuplicate'), run: () => duplicateTab(tab) });
-    if (!tab.active && !tab.discarded) items.push({ icon: 'moon', label: translate(state.toSleep.has(tab.id) ? 'sleepUndo' : 'sleepThis'), error: translate('errorSleep'), run: () => sleepTabs([tab]) });
-    items.push(
-      { icon: isMuted(tab) ? 'speaker' : 'muted', label: translate(isMuted(tab) ? 'tabUnmute' : 'tabMute'), error: translate('errorMute'), run: () => toggleMute(tab) },
-      { icon: 'pin', label: translate(tab.pinned ? 'tabUnpin' : 'tabPin'), error: translate('errorPin'), run: () => togglePin(tab) },
-      { icon: 'clock', label: translate('snoozeThis'), error: translate('errorSnooze'), run: () => snoozeMenu([tab], anchor || card) },
-      { icon: 'archive', label: translate('tabArchive'), error: translate('errorArchive'), run: () => archiveTabs([tab]) },
-    );
-    if (note) items.push({ icon: 'note', label: translate(noteOf(entry.url) ? 'noteEdit' : 'noteAdd'), run: () => notePopover(entry.url, note) });
-    items.push({ icon: 'plus', label: translate('groupAddTo'), run: () => groupMenu([tab], anchor || card) });
-    if (isWeb(tab)) items.push({ icon: 'windows', label: translate('workspaceAddSite'), run: () => workspaceMenu(tab, anchor || card) });
-    if (tab.groupId >= 0 && state.groups.has(tab.groupId)) items.push({ icon: 'tab', label: translate('groupRemoveFrom'), error: translate('actionFailed'), run: () => ungroupTabs([tab]) });
-    if (isWorthReopening(entry.url)) items.push({ icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog([pageOf(tab)]) });
-    const site = siteTabs(tab), siteName = siteScope(entry.url).name;
-    if (site.length > 1) items.push({ icon: 'plus', label: translate('siteGroup', { count: site.length, site: siteName }), error: translate('actionFailed'), run: () => groupSite(tab) });
-    items.push(null, { icon: 'close', label: translate('tabClose'), danger: true, error: translate('errorClose'), run: () => closeTab(entry) });
-    if (site.length > 1) items.push({ icon: 'close', label: translate('siteClose', { count: site.length, site: siteName }), danger: true, error: translate('errorClose'), run: () => closeMany(siteTabs(tab)) });
-  } else if (entry.kind === 'group') {
-    // A tile's actions act on the whole group, also when a filter shows only some of its tabs (as the palette's do).
-    const whole = groupEntry(entry.group), tabs = whole.tabs, group = entry.group;
-    const allMuted = tabs.every(isMuted);
-    items.push(
-      { icon: 'goto', label: translate('groupOpen'), run: () => enterGroup(group.id) },
-      { icon: 'brush', label: translate('groupEdit'), run: () => editGroup(group, anchor || card) },
-      null,
-      { icon: 'link', label: translate('actionCopy'), error: translate('copyFailed'), run: () => copyLinks(tabs, 'plain') },
-      { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog(tabs.filter((x) => isWorthReopening(urlOf(x))).map(pageOf), { folder: groupName(group) }) },
-      { icon: 'window', label: translate('groupToWindow'), error: translate('errorMove'), run: () => groupToWindow(whole) },
-      { icon: 'chevron', label: translate(group.collapsed ? 'groupExpand' : 'groupCollapse'), error: translate('actionFailed'), run: () => collapseGroup(group) },
-      { icon: 'moon', label: translate('actionSleep'), error: translate('errorSleep'), run: () => sleepTabs(tabs) },
-      { icon: allMuted ? 'speaker' : 'muted', label: translate(allMuted ? 'actionUnmute' : 'actionMute'), error: translate('errorMute'), run: () => muteTabs(tabs) },
-      { icon: 'clock', label: translate('actionSnooze'), error: translate('errorSnooze'), run: () => snoozeMenu(tabs, anchor || card) },
-      { icon: 'archive', label: translate('actionArchive'), error: translate('errorArchive'), run: () => archiveTabs(tabs) },
-      null,
-      { icon: 'tab', label: translate('groupUngroup'), error: translate('actionFailed'), run: () => ungroup(whole) },
-      { icon: 'close', label: translate('groupClose'), danger: true, error: translate('errorClose'), run: () => closeMany(tabs) },
-    );
-  } else if (entry.kind === 'closed') {
-    const closedItem = entry.item, isWindow = closedItem.kind === 'window';
-    const note = card.querySelector('.quick-button.note');
-    const pages = closedItem.fields.map(([title, url]) => ({ title: title || '', url }));
-    items.push({ icon: 'history', label: translate(isWindow ? 'closedReopenWindow' : 'closedReopen'), run: () => restoreClosed(closedItem) });
-    if (!isWindow) items.push({ icon: 'window', label: translate('closedNewWindow'), error: translate('actionFailed'), run: () => reopenInWindow(closedItem) }, { icon: 'tab', label: translate(closedItem.session ? 'closedBackgroundFresh' : 'closedBackground'), error: translate('actionFailed'), run: () => reopenBehind(closedItem) }); // (behind Windowful tabs it opens afresh: Chrome's restore, with the history, would show it)
-    items.push(null, { icon: 'link', label: translate(isWindow ? 'actionCopy' : 'copyLink'), error: translate('copyFailed'), run: () => copyLinks(pages, 'plain') });
-    if (!isWindow) items.push(starItem());
-    if (note) items.push({ icon: 'note', label: translate(noteOf(closedItem.url) ? 'noteEdit' : 'noteAdd'), run: () => notePopover(closedItem.url, note) });
-    items.push({ icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog(pages) });
-    if (!isWindow) items.push(
-      { icon: 'clock', label: translate('closedSnooze'), error: translate('errorSnooze'), run: () => snoozeMenu([], anchor, (at) => snoozeClosed(closedItem, at)) },
-      { icon: 'archive', label: translate('tabArchive'), error: translate('errorArchive'), run: () => archiveClosed(closedItem) },
-    );
-    items.push(null, { icon: 'close', label: translate('closedRemove'), danger: true, run: () => forgetClosed(entry) });
-  } else {
-    if (!(entry.item && entry.item.kind === 'window')) items.push(starItem());
-    if (entry.kind === 'snoozed') items.push({ icon: 'close', label: translate('cancelSnooze'), danger: true, run: () => closeTab(entry) });
-  }
+  if (i !== state.selected) select(i, { scroll: false });
+  const build = { tab: tabMenuItems, group: groupMenuItems, closed: closedMenuItems, member: memberMenuItems, snoozed: snoozedMenuItems, star: starMenuItems }[entry.kind];
+  const items = build ? build(entry, card, anchor) : NONE;
   if (items.length) menu(anchor, items, { back: elements.search, at });
+}
+// The items several cards' menus share. Star (Alt+S stars the selected card).
+const starItem = (entry) => ({ icon: 'star', label: translate(isStarred(entry.url) ? 'unstar' : 'star'), hint: 'Alt+S', run: () => star(entry) });
+// "Add a note" / "Edit note": its card opens at the card's note button, or at its title when the card shows no buttons
+// (Settings -> Cards); the button shows the note after.
+function noteItem(url, card) {
+  const button = card.querySelector('.quick-button.note');
+  const at = button && button.getClientRects().length ? button : card.querySelector('.head') || card;
+  return { icon: 'note', label: translate(noteOf(url) ? 'noteEdit' : 'noteAdd'), run: () => notePopover(url, at, null, button) };
+}
+// "Copy ▸": a page's link, its title and link as Markdown, its title; several pages' links, and as Markdown.
+function copyItem(pages) {
+  const one = pages.length === 1;
+  return { icon: 'link', label: translate('menuCopy'), submenu: () => [
+    { icon: 'link', label: translate(one ? 'copyLink' : 'actionCopy'), error: translate('copyFailed'), run: () => copyLinks(pages, 'plain') },
+    { icon: 'markdown', label: translate(one ? 'paletteCopyMarkdown' : 'actionCopyMarkdown'), error: translate('copyFailed'), run: () => copyLinks(pages, 'markdown') },
+    ...(one ? [{ icon: 'title', label: translate('copyTitle'), error: translate('copyFailed'), run: () => copyLinks(pages, 'title') }] : []),
+  ] };
+}
+// "Snooze ▸": its times, then "Pick a time…" (at `anchor`). `run(at)`: what snoozing does (see snoozeItems).
+const snoozeItem = (tabs, anchor, run) => ({ icon: 'clock', label: translate('actionSnooze'), error: translate('errorSnooze'), submenu: () => snoozeItems(tabs, anchor, run) });
+
+// An open tab's: star, pin, name, note; its workspace, where it goes, copying; snoozing, archiving, sleeping (and muting, while
+// it plays or is muted); More ▸ (the rest); closing it, and the tabs around it (Close multiple tabs ▸).
+function tabMenuItems(entry, card, anchor) {
+  const tab = entry.tab;
+  const site = siteTabs(tab), siteName = siteScope(entry.url).name;
+  const others = tabsBeside(tab, 'others'), right = tabsBeside(tab, 'right'), left = tabsBeside(tab, 'left');
+  const sound = tab.audible || isMuted(tab);
+  const mute = { icon: isMuted(tab) ? 'speaker' : 'muted', label: translate(isMuted(tab) ? 'tabUnmute' : 'tabMute'), error: translate('errorMute'), run: () => toggleMute(tab) };
+  // The tabs around it (never pinned ones; Undo brings them back): the others, and, when it has some on both sides, those to
+  // its right and to its left; its site's.
+  const closeSeveral = [
+    others.length > 0 && { icon: 'close', label: translate('tabCloseOthers', { count: others.length }), danger: true, error: translate('errorClose'), run: () => closeBeside(tab, 'others') },
+    right.length > 0 && left.length > 0 && { icon: 'close', label: translate('tabCloseRight', { count: right.length }), danger: true, error: translate('errorClose'), run: () => closeBeside(tab, 'right') },
+    right.length > 0 && left.length > 0 && { icon: 'close', label: translate('tabCloseLeft', { count: left.length }), danger: true, error: translate('errorClose'), run: () => closeBeside(tab, 'left') },
+    site.length > 1 && { icon: 'close', label: translate('siteClose', { count: site.length, site: siteName }), danger: true, error: translate('errorClose'), run: () => closeMany(siteTabs(tab)) },
+  ].filter(Boolean);
+  return menuGroups([
+    starItem(entry),
+    { icon: 'pin', label: translate(tab.pinned ? 'tabUnpin' : 'tabPin'), error: translate('errorPin'), run: () => togglePin(tab) },
+    { icon: 'rename', label: translate('renameTab'), hint: 'F2', run: () => renameTab(entry) },
+    noteItem(entry.url, card),
+  ], [
+    ...workspaceItemsOf(tab, anchor),
+    { icon: 'window', label: translate('tabMoveTo'), error: translate('errorMove'), submenu: async () => [...await moveItems([tab], anchor, { keyed: true }), ...workspaceMoveItems(tab)] },
+    copyItem([tab]),
+  ], [
+    snoozeItem([tab], anchor),
+    { icon: 'archive', label: translate('tabArchive'), error: translate('errorArchive'), run: () => archiveTabs([tab]) },
+    !tab.active && !tab.discarded && { icon: 'moon', label: translate(state.toSleep.has(tab.id) ? 'sleepUndo' : 'sleepThis'), error: translate('errorSleep'), run: () => sleepTabs([tab]) },
+    sound && mute,
+  ], [
+    { icon: 'more', label: translate('actionMore'), submenu: () => menuGroups([
+      { icon: 'reload', label: translate('tabReload'), error: translate('errorReload'), run: () => reloadTab(tab) },
+      { icon: 'duplicate', label: translate('tabDuplicate'), error: translate('errorDuplicate'), run: () => duplicateTab(tab) },
+      !sound && mute,
+    ], [
+      { icon: 'goto', label: translate('relatedShow'), hint: 'Alt+L', run: () => showRelated(entry) },
+      !entry.preview && canCapture(tab) && !state.previewPending.has(tab.id) && { icon: 'camera', label: translate('capturePreview'), hint: 'Alt+P', error: translate('captureFailed'), run: () => captureOne(entry) },
+      isWorthReopening(entry.url) && { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog([pageOf(tab)]) },
+      { icon: 'check', label: translate(state.picked.has(tab.id) ? 'menuUnselect' : 'menuSelect'), hint: 'Control+Space', run: () => pick(entry) },
+    ], [
+      site.length > 1 && { icon: 'plus', label: translate('siteGroup', { count: site.length, site: siteName }), error: translate('actionFailed'), run: () => groupSite(tab) },
+      { icon: 'moon', label: translate('sleepOthers'), error: translate('errorSleep'), run: () => sleepOthers(tab) },
+      { icon: 'muted', label: translate('muteOthers'), error: translate('errorMute'), run: () => muteOthers(tab) },
+    ]) },
+  ], [
+    { icon: 'close', label: translate('tabClose'), danger: true, hint: 'Delete', error: translate('errorClose'), run: () => closeTab(entry) },
+    closeSeveral.length > 0 && { icon: 'close', label: translate('menuCloseMany'), danger: true, submenu: () => closeSeveral },
+  ]);
+}
+// A tab group's tile: open it, name it; its workspace, where it goes, copying; snoozing, archiving, sleeping its tabs; More ▸
+// (collapsing, muting, bookmarking, ticking); out of the group, or closed. All of them act on the whole group, also when a
+// filter shows only some of its tabs (as the palette's do).
+function groupMenuItems(entry, card, anchor) {
+  const whole = groupEntry(entry.group), tabs = whole.tabs, group = entry.group;
+  const allMuted = tabs.every(isMuted), added = adding(tabs.filter((x) => isMemberUrl(urlOf(x))));
+  return menuGroups([
+    { icon: 'goto', label: translate('groupOpen'), hint: 'Enter', run: () => enterGroup(group.id) },
+    { icon: 'brush', label: translate('groupEdit'), run: () => editGroup(group, anchor) },
+  ], [
+    added.count > 0 && { icon: 'windows', label: translate('workspaceAddTo'), hint: state.picked.size ? undefined : 'Alt+A', submenu: () => addToWorkspaceItems(added, anchor) },
+    { icon: 'window', label: translate('tabMoveTo'), error: translate('errorMove'), submenu: () => groupMoveItems(whole) },
+    copyItem(tabs),
+  ], [
+    snoozeItem(tabs, anchor),
+    { icon: 'archive', label: translate('actionArchive'), error: translate('errorArchive'), run: () => archiveTabs(tabs) },
+    { icon: 'moon', label: translate('actionSleep'), error: translate('errorSleep'), run: () => sleepTabs(tabs) },
+  ], [
+    { icon: 'more', label: translate('actionMore'), submenu: () => menuGroups([
+      { icon: 'chevron', label: translate(group.collapsed ? 'groupExpand' : 'groupCollapse'), error: translate('actionFailed'), run: () => collapseGroup(group) },
+      { icon: allMuted ? 'speaker' : 'muted', label: translate(allMuted ? 'actionUnmute' : 'actionMute'), error: translate('errorMute'), run: () => muteTabs(tabs) },
+    ], [
+      { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog(tabs.filter((x) => isWorthReopening(urlOf(x))).map(pageOf), { folder: groupName(group) }) },
+      { icon: 'check', label: translate(entry.tabs.length && entry.tabs.every((x) => state.picked.has(x.id)) ? 'menuUnselect' : 'menuSelect'), hint: 'Control+Space', run: () => pick(entry) },
+    ]) },
+  ], [
+    { icon: 'tab', label: translate('groupUngroup'), error: translate('actionFailed'), run: () => ungroup(whole) },
+    { icon: 'close', label: translate('groupClose'), danger: true, hint: 'Delete', error: translate('errorClose'), run: () => closeMany(tabs) },
+  ]);
+}
+// A tile's "Move to ▸": a new window; the start or the end of its window (unless it is there already).
+function groupMoveItems(whole) {
+  const group = whole.group, strip = state.tabs.filter((x) => x.windowId === group.windowId).sort(byIndex), loose = strip.filter((x) => !x.pinned);
+  return menuGroups([
+    { icon: 'plus', label: translate('paletteNewWindow'), error: translate('errorMove'), run: () => groupToWindow(whole) },
+  ], [
+    loose.length > 0 && loose[0].groupId !== group.id && { icon: 'previous', label: translate('moveStart'), hint: 'Alt+Shift+Home', error: translate('errorMove'), run: () => nudgeEntry(whole, 'start') },
+    loose.length > 0 && loose.at(-1).groupId !== group.id && { icon: 'next', label: translate('moveEnd'), hint: 'Alt+Shift+End', error: translate('errorMove'), run: () => nudgeEntry(whole, 'end') },
+  ]);
+}
+// A recently closed tab's: reopen it (here, in a new window, behind); star, note; copy, snooze, archive, bookmark; off the
+// list. A closed window's: reopen it, copy or bookmark its pages, off the list.
+function closedMenuItems(entry, card, anchor) {
+  const closedItem = entry.item, isWindow = closedItem.kind === 'window';
+  const pages = closedItem.fields.map(([title, url]) => ({ title: title || '', url }));
+  return menuGroups([
+    { icon: 'history', label: translate(isWindow ? 'closedReopenWindow' : 'closedReopen'), hint: 'Enter', run: () => restoreClosed(closedItem) },
+    !isWindow && { icon: 'window', label: translate('closedNewWindow'), error: translate('actionFailed'), run: () => reopenInWindow(closedItem) },
+    !isWindow && { icon: 'tab', label: translate(closedItem.session ? 'closedBackgroundFresh' : 'closedBackground'), error: translate('actionFailed'), run: () => reopenBehind(closedItem) }, // (behind Windowful tabs it opens afresh: Chrome's restore, with the history, would show it)
+  ], [
+    !isWindow && starItem(entry),
+    !isWindow && noteItem(closedItem.url, card),
+  ], [
+    copyItem(pages),
+    !isWindow && snoozeItem([], anchor, (at) => snoozeClosed(closedItem, at)),
+    !isWindow && { icon: 'archive', label: translate('tabArchive'), error: translate('errorArchive'), run: () => archiveClosed(closedItem) },
+    { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog(pages) },
+  ], [
+    { icon: 'close', label: translate('closedRemove'), danger: true, hint: 'Delete', run: () => forgetClosed(entry) },
+  ]);
+}
+// A workspace's closed tab: open it (here, behind, in a new window); star, name, note; copy, into another workspace; out of
+// its workspace.
+function memberMenuItems(entry, card, anchor) {
+  const workspace = workspaceById(entry.workspaceId), page = pageOfEntry(entry);
+  const others = state.workspaces.filter((x) => x.id !== entry.workspaceId);
+  return menuGroups([
+    { icon: 'history', label: translate('closedReopen'), hint: 'Enter', error: translate('actionFailed'), run: () => openMembers(entry.workspaceId, [entry.member.id]) },
+    { icon: 'tab', label: translate('closedBackground'), hint: 'Control+Enter', error: translate('actionFailed'), run: () => openMembers(entry.workspaceId, [entry.member.id], { focus: false }) },
+    { icon: 'window', label: translate('closedNewWindow'), error: translate('actionFailed'), run: () => openMembers(entry.workspaceId, [entry.member.id], { where: 'new' }) },
+  ], [
+    starItem(entry),
+    { icon: 'rename', label: translate('renameTab'), hint: 'F2', run: () => renameTab(entry) },
+    noteItem(entry.url, card),
+  ], [
+    copyItem([page]),
+    others.length > 0 && { icon: 'windows', label: translate('memberMoveTo'), submenu: () => moveMemberItems(entry.workspaceId, entry.member) },
+  ], [
+    workspace && { icon: 'trash', label: translate('memberRemove', { name: workspaceLabel(workspace) }), danger: true, hint: 'Delete', run: () => removeMemberCard(entry) },
+  ]);
+}
+// A snoozed tab's: open it now; star, copy; cancel the snooze.
+function snoozedMenuItems(entry) {
+  return menuGroups([
+    { icon: 'goto', label: translate('snoozedOpenNow'), hint: 'Enter', run: () => choose(state.entries.indexOf(entry)) },
+  ], [
+    starItem(entry),
+    copyItem([{ url: entry.item.url, title: entry.item.title || '' }]),
+  ], [
+    { icon: 'close', label: translate('cancelSnooze'), danger: true, hint: 'Delete', run: () => closeTab(entry) },
+  ]);
+}
+// A starred page that isn't open: open it (here, behind, in a new window); copy; unstar it.
+function starMenuItems(entry) {
+  const item = entry.item;
+  return menuGroups([
+    { icon: 'goto', label: translate('historyOpen'), hint: 'Enter', run: () => choose(state.entries.indexOf(entry)) },
+    { icon: 'tab', label: translate('historyBehind'), error: translate('actionFailed'), run: () => historyBehind(item) },
+    { icon: 'window', label: translate('historyNewWindow'), error: translate('actionFailed'), run: () => reopenInWindow(item) },
+  ], [
+    copyItem([{ url: item.url, title: item.title || '' }]),
+  ], [
+    starItem(entry),
+  ]);
 }
 
 // ---- a note on a tab (kept by its address, like stars). The button is accent-coloured while there is
 // a note and hovering it shows the note; with no note it shows no tooltip at all (not even the card's).
-const noteOf = (url) => ((url && state.notes[urlKey(url)]) || {}).n || '';
+const noteOf = (url) => (url ? noteAt(urlKey(url)) : '');
+const noteAt = (key) => (state.notes[key] || {}).n || ''; // (by its address as kept: urlKey)
 function paintNote(button, text) {
   button.classList.toggle('on', !!text);
   button.dataset.note = text; // shown by our own tooltip (noteTip), quicker than Chrome's and in Windowful tabs' style
@@ -6251,8 +8319,9 @@ function hideTipSoon() {
 // Click the note button: a small card with a text box opens below it. Closing it (click elsewhere,
 // Esc, or the button again) saves what is written; it is also saved while typing, because picking
 // a tab closes Windowful tabs straight away. An empty box removes the note.
-// `io`: whose note it is, for a bookmark's (kept by the bookmark: { get, set, label, hint }); else the page's (url).
-function notePopover(url, anchor, noteStore = null) {
+// `noteStore`: whose note it is, for a bookmark's (kept by the bookmark: { get, set, label, hint }); else the page's (url).
+// `button`: the note button that shows it after (when the card opens elsewhere: a card's menu on a card without buttons).
+function notePopover(url, anchor, noteStore = null, button = anchor) {
   if (!noteStore && !canKeep(url)) { closePops(); return toast(translate('urlTooLong')); } // (what was written would be lost)
   const get = noteStore ? noteStore.get : () => noteOf(url);
   const put = noteStore ? noteStore.set : (text) => setNote(url, text).then((notes) => { state.notes = notes; });
@@ -6287,21 +8356,96 @@ function notePopover(url, anchor, noteStore = null) {
   const tools = makeElement('div', 'note-tools', null, 'note-tools');
   tools.append(clear, x);
   popover.append(makeElement('label', '', label, 'note-label'), tools, box, makeElement('p', 'popover-fine-print', noteStore ? noteStore.hint : translate('noteHint'), 'note-hint'));
-  const save = () => put(box.value).then(() => paintNote(anchor, get())).catch(() => {});
+  const save = () => put(box.value).then(() => { if (button && button.classList.contains('note')) paintNote(button, get()); }).catch(() => {});
   let timer = null;
   box.addEventListener('input', () => { clear.hidden = !box.value; clearTimeout(timer); timer = setTimeout(save, 400); });
   const outside = (event) => { if (!popover.contains(event.target) && event.target !== anchor && !anchor.contains(event.target)) popover.close(); };
+  const firstLine = noteStore ? '' : noteFirstLine(get());
   popover.close = () => {
     clearTimeout(timer);
     document.removeEventListener('mousedown', outside, true);
     popover.remove();
-    save();
+    // The page's cards show its note's first line (Settings -> Cards): once it is another, they are drawn again with it.
+    save().then(() => { if (!noteStore && !state.done && preference('showNotePreview') !== false && noteFirstLine(get()) !== firstLine) redraw((entry) => !!entry.url && urlKey(entry.url) === urlKey(url)); });
   };
   popover.addEventListener('click', (event) => event.stopPropagation());
   popover.addEventListener('keydown', (event) => { if (event.key === 'Escape' && event.target !== box) { event.preventDefault(); popover.close(); (back.isConnected ? back : elements.search).focus({ preventScroll: true }); } });
   elements.app.append(popover);
   dropFrom(popover, anchor.getBoundingClientRect());
   setTimeout(() => { document.addEventListener('mousedown', outside, true); box.focus(); box.setSelectionRange(box.value.length, box.value.length); }, 0);
+}
+
+// ---- a tab's own name (its menu's Rename…, F2): shown instead of its page's title wherever Windowful tabs shows that page
+// (its card, the search's results, the big preview, Recently closed, the archive...), never in the browser's own tab
+// strip; the tooltip keeps the page's title, and the search finds the tab by either. Kept by address (utils/store.js
+// setTitle), like a note: every tab of that page has it, after a restart too.
+const customTitle = (url) => (url ? customTitleAt(urlKey(url)) : '');
+const customTitleAt = (key) => (state.titles[key] || {}).n || ''; // (by its address as kept: urlKey)
+const tabTitle = (tab) => customTitle(urlOf(tab)) || tab.title || '';
+// A small card at the tab's title: its name, selected. Enter saves it; Esc or a press outside leaves it as it was. "Use the
+// page's title" takes the name off (so does saving it empty, or saving the page's own title).
+function renameTab(entry) {
+  if (!entry || (entry.kind !== 'tab' && entry.kind !== 'member') || state.done) return;
+  // (a workspace's closed tab: its page, as kept)
+  const tab = entry.kind === 'tab' ? entry.tab : { url: entry.member.url, title: entry.member.title }, url = urlOf(tab);
+  if (!canKeep(url)) return toast(translate('urlTooLong'));
+  closePops();
+  hideTip();
+  const i = state.entries.indexOf(entry);
+  const card = i >= 0 ? cardAt(i) : null;
+  const anchor = (card && card.querySelector('[data-testid="card-title"]')) || card || elements.search;
+  const popover = makeElement('form', 'popover rename-popover', null, 'rename-editor');
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-modal', 'true');
+  popover.setAttribute('aria-labelledby', 'rename-heading');
+  const label = makeElement('label', '', translate('renameTitle'), 'rename-title');
+  label.id = 'rename-heading';
+  label.htmlFor = 'rename-name';
+  const input = makeElement('input', '', null, 'rename-name');
+  input.id = 'rename-name';
+  input.value = tabTitle(tab);
+  input.placeholder = tab.title || siteOf(url); // (what it is called without a name)
+  input.maxLength = LIMITS.TITLE_MAX;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  const before = customTitle(url);
+  const reset = makeElement('button', 'button quiet', translate('renameReset'), 'rename-reset');
+  reset.type = 'button';
+  reset.hidden = !before;
+  const save = makeElement('button', 'button primary', translate('renameSave'), 'rename-save');
+  save.type = 'submit';
+  const row = makeElement('div', 'row', null, 'rename-buttons');
+  row.append(reset, makeElement('span', 'grow', null, 'rename-spacer'), save);
+  popover.append(label, input, makeElement('p', 'popover-fine-print', translate('renameNote'), 'rename-note'), row);
+  const outside = (event) => { if (!popover.contains(event.target)) popover.close(); };
+  popover.close = (refocus = true) => {
+    if (!popover.isConnected) return;
+    popover.remove();
+    document.removeEventListener('mousedown', outside, true);
+    if (refocus) elements.search.focus({ preventScroll: true }); // (a card's parts take no focus)
+  };
+  const keep = (name) => {
+    popover.close();
+    const wanted = name.replace(/\s+/g, ' ').trim();
+    const next = wanted === (tab.title || '').replace(/\s+/g, ' ').trim() ? '' : wanted; // its page's own title: no name of its own
+    if (next !== before) nameTab(url, next, before, entry.key).catch((error) => toast(translate('actionFailed'), error));
+  };
+  popover.addEventListener('click', (event) => event.stopPropagation());
+  popover.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popover.close(); } });
+  reset.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) keep(''); });
+  popover.addEventListener('submit', (event) => { event.preventDefault(); if (pointerAllowed()) keep(input.value); });
+  elements.app.append(popover);
+  dropFrom(popover, anchor.getBoundingClientRect(), { alignLeft: !isRtl() }); // (under the title, from its start)
+  setTimeout(() => { if (popover.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
+  input.focus({ preventScroll: true });
+  input.select();
+}
+// Give the page at `url` its name (`name`; '' gives it back its own title), say so, with Undo (back to `before`).
+async function nameTab(url, name, before, keepKey) {
+  state.titles = await setTitle(url, name);
+  if (state.done) return;
+  refresh({ keepKey }); // (by name, the cards may change places)
+  toast(name ? translate('renamedTab', { name }) : translate('renameRemoved'), null, { label: translate('undo'), run: async () => { state.titles = await setTitle(url, before); if (!state.done) refresh(); } });
 }
 
 // ---- big preview: Ctrl+click a card to see its screenshot large in the middle of the screen.
@@ -6314,7 +8458,9 @@ function openBig(entry) {
   hideTip();
   bigEntry = entry;
   const url = entry.url || (entry.tab ? urlOf(entry.tab) : entry.item.url);
-  const title = (entry.tab ? entry.tab.title : entry.item.title) || hostOf(url) || translate('untitled');
+  const pageTitle = entry.tab ? entry.tab.title : entry.item.title;
+  const named = ['tab', 'closed', 'snoozed', 'star', 'member'].includes(entry.kind) && !(entry.item && entry.item.kind === 'window') ? customTitle(url) : ''; // (a page of the history or a bookmark: its own title)
+  const title = named || pageTitle || hostOf(url) || translate('untitled');
   const back = makeElement('div', 'big-backdrop', null, 'big-preview');
   back.setAttribute('role', 'dialog');
   back.setAttribute('aria-modal', 'true');
@@ -6324,7 +8470,9 @@ function openBig(entry) {
   const faviconImage = makeElement('img', 'favicon', null, 'big-preview-favicon');
   faviconImage.src = favicon(url);
   faviconImage.alt = '';
-  head.append(faviconImage, makeElement('span', 'title', title, 'big-preview-title'), makeElement('span', 'host', siteOf(url), 'big-preview-host'));
+  const titleElement = makeElement('span', 'title', title, 'big-preview-title');
+  if (named && pageTitle) titleElement.title = pageTitle; // (the page's own title, as on its card)
+  head.append(faviconImage, titleElement, makeElement('span', 'host', siteOf(url), 'big-preview-host'));
   const x = makeElement('button', 'big-close', null, 'big-preview-close');
   x.type = 'button';
   x.append(svgOf(ICON.close));
@@ -6374,21 +8522,23 @@ function closeBig() {
 // While a dialog, Settings, the archive, a big preview or the command palette is open, the rest of the switcher is
 // inert: Tab, clicks and screen readers stay in it. Not the toast (its Undo works over the archive), the live
 // regions, or a select's list (a menu: Settings opens them over itself).
+const topLayer = () => document.querySelector('#app > .big-backdrop') || (!elements.modal.hidden && elements.modal) || (drawerOpen() && elements.drawerBack) || document.querySelector('#app > .backup-view') || document.querySelector('#app > .settings-back')
+  || document.querySelector('#app > .bookmarks-view') || document.querySelector('#app > .history') || document.querySelector('#app > .archive-dialog') || (state.palette && elements.palette) || null;
 function updateInert() {
-  const top = document.querySelector('#app > .big-backdrop') || (!elements.modal.hidden && elements.modal) || (drawerOpen() && elements.drawerBack) || document.querySelector('#app > .backup-view') || document.querySelector('#app > .settings-back')
-    || document.querySelector('#app > .bookmarks-view') || document.querySelector('#app > .history') || document.querySelector('#app > .archive-dialog') || (state.palette && elements.palette);
+  const top = topLayer();
   for (const child of elements.app.children) child.toggleAttribute('inert', !!top && child !== top && child !== elements.toast && !child.classList.contains('live') && !child.classList.contains('menu') && !child.classList.contains('popover'));
+  if (top) endJump(); // (the jump letters are for the cards: anything opened over them ends them)
 }
 
-// Tab moves through the controls of the top layer (a big preview, a dialog, a menu, Settings, a card like a note,
-// the archive, else the whole switcher) and wraps around at its ends: past the last one Chrome would move
+// Tab moves through the controls of the top layer (a big preview, a dialog, a menu (its innermost open submenu), Settings, a
+// card like a note, the archive, else the whole switcher) and wraps around at its ends: past the last one Chrome would move
 // the focus out of the page, and losing the focus closes the switcher.
 const TABBABLE = 'button, input, select, textarea, a[href], [tabindex]';
 function tabbables(root) {
   return [...root.querySelectorAll(TABBABLE)].filter((element) => element.tabIndex >= 0 && !element.disabled && !element.closest('[hidden], [inert]') && (!element.checkVisibility || element.checkVisibility()));
 }
 function focusLayer() {
-  return document.querySelector('#app > .big-backdrop') || (!elements.modal.hidden && elements.modal) || (drawerOpen() && elements.drawerBack) || document.querySelector('#app > .menu') || document.querySelector('#app > .backup-view')
+  return document.querySelector('#app > .big-backdrop') || (!elements.modal.hidden && elements.modal) || (drawerOpen() && elements.drawerBack) || [...document.querySelectorAll('#app > .menu')].pop() || document.querySelector('#app > .backup-view')
     || document.querySelector('#app > .settings-back') || document.querySelector('#app > .popover') || (state.palette && elements.palette) || document.querySelector('#app > .bookmarks-view') || document.querySelector('#app > .history') || document.querySelector('#app > .archive-dialog') || elements.app;
 }
 function keepFocusIn(event) {
@@ -6406,13 +8556,13 @@ function keepFocusIn(event) {
 
 // Close the open menu or card (a note card saves itself as it closes; the ⓘ card gives the focus back to ⓘ).
 function closePops() { document.querySelectorAll('.popover, .menu').forEach((x) => (x.close ? x.close() : x.remove())); }
+// ...before a key that acts on the switcher itself (Alt+Shift+digit over Alt+A's menu): the focus back in the search box.
+function closePopsFirst() {
+  if (!document.querySelector('.popover, .menu')) return;
+  closePops();
+  elements.search.focus({ preventScroll: true });
+}
 
-// A small menu next to a button: [{ label, fn, danger, err }]; `err` is what the note says if `fn` fails.
-// opts: { keepPops } leaves an open card open; { width, alignLeft } for a select's list; { at: {x, y} }
-// opens it at that point (a right-click) instead of at the anchor.
-// Items may be { on: true } (ticked: the current choice). ↑/↓ move; Esc, or choosing an item, closes it and
-// gives the focus back to `opts.back` || `anchor` (for a card or its buttons, which take no focus: the search
-// box), unless the item moves it on. opts.onClose runs however it closes.
 // A menu or a small card opens at what opened it (`r`, its trigger's box), as a dropdown does: just below it, dropping
 // down, its start edge on the trigger's start (`alignLeft`: a select, the pointer) or its end edge on the trigger's end
 // (a button near the right). When it doesn't fit below and there is more room above, it opens just above instead,
@@ -6432,56 +8582,266 @@ function dropFrom(node, bounds, { alignLeft = false, gap = 4, fit = false } = {}
   node.classList.toggle('up', up);
 }
 
+// A menu next to what opened it (a card's ⋯, a right-click, a select's list...): `items`, each
+//   { label, run, icon?, dot?, danger?, error?, on?, checked?, disabled?, key?, hint?, submenu? }, or null for a line between
+// groups, or { prompt, note? }: a question (and a sentence under it) above the items that answer it (a delete that asks first).
+// `icon`: a name in ICON before the label (`dot`: a colour's dot there instead: a workspace's, a group's); `error`: what the
+// note says when `run` fails; `on`: a choice of a select's list (true: the current one, ticked); `checked`: one of several
+// that are each on or off (a tick at its end while on; a press turns it over: what `run` does); `key`: a digit that picks it
+// while the menu is open; `hint`: the shortcut that does the same without the menu, written as aria-keyshortcuts writes it
+// ('Alt+S', 'Control+Space', 'Delete': keyHint), shown at its end; `submenu`: () => its own items (or a promise of them),
+// shown in a menu beside it (a chevron at its end says so) instead of `run`.
+// options: { keepPops } leaves an open card open; { width, alignLeft } for a select's list; { at: {x, y} } opens it at that
+// point (a right-click) instead of at the anchor; { back } gets the focus when it closes (by default `anchor`, or the search
+// box for a card or its buttons, which take no focus), unless the item chosen moves it on; { onClose } runs however it closes.
+// Keys: ↑/↓ (around), Home/End, Enter or Space presses; → opens a submenu and ← leaves it (the other way round right to left);
+// Esc closes a submenu or the menu; a letter goes to the next item starting with it (more letters typed quickly: a word,
+// which an arrow key ends); an item's digit picks it. The mouse: resting on an item opens its submenu
+// (SUBMENU_DELAY_MILLISECONDS), so does a click; with another item's submenu open, the pointer may only be crossing items
+// on its way into it: they wait longer (SUBMENU_SWITCH_MILLISECONDS), and again while it keeps heading there (aimingAt). A
+// press outside the menu and its submenus closes them all.
+const SUBMENU_DELAY_MILLISECONDS = 150;
+const SUBMENU_SWITCH_MILLISECONDS = 300;
+const SUBMENU_AIM_SLACK = 40; // px: aiming this far above or below an open submenu still counts as heading into it
+const TYPE_AHEAD_MILLISECONDS = 700; // letters typed within this of each other make one word to look for
+const MENU_INSET = 7; // a menu's padding and border (switcher.css .menu): its first item is this far below its top
 function menu(anchor, items, options = {}) {
   // Its button again while it is open: just close it (a toggle).
   const open = [...document.querySelectorAll('.menu')].find((x) => x.anchor === anchor);
   if (options.keepPops) document.querySelectorAll('.menu').forEach((x) => x.close()); else closePops();
   if (open && !options.at) return; // (a right-click again opens it anew, at the pointer)
   const back = options.back || (anchor.closest('.card') ? elements.search : anchor);
-  const menuElement = makeElement('div', 'menu', null, 'menu');
-  menuElement.anchor = anchor;
-  menuElement.setAttribute('role', 'menu');
-  // A press outside closes it; on its own button the click that follows does (above), or it would reopen at once.
-  const outside = (event) => { if (!menuElement.contains(event.target) && !anchor.contains(event.target)) menuElement.close(); };
-  menuElement.close = (refocus = false) => {
-    if (!menuElement.isConnected) return;
-    menuElement.remove();
+  // A press outside it and its submenus closes them; on its own button the click that follows does (above), or it would
+  // reopen at once.
+  const outside = (event) => { if (!menuChain(root).some((panel) => panel.contains(event.target)) && !anchor.contains(event.target)) root.close(); };
+  const close = (refocus = false) => {
+    if (!root.isConnected) return;
+    closeSubmenu(root);
+    root.remove();
     document.removeEventListener('mousedown', outside, true);
     if (options.onClose) options.onClose();
     if (refocus && back.isConnected) back.focus({ preventScroll: true });
   };
-  for (const it of items) {
-    if (!it) { menuElement.append(makeElement('hr', '', null, 'menu-separator')); continue; }
-    const button = makeElement('button', 'menu-item' + (it.danger ? ' danger' : '') + (it.on ? ' on' : '') + (it.icon ? ' iconed' : ''), it.icon ? null : it.label, 'menu-item');
-    // `icon`: a name in ICON, drawn before the label (the label in its own span, so it takes the row's width).
-    if (it.icon) button.append(makeElement('span', 'menu-item-icon', null, 'menu-item-icon'), makeElement('span', 'menu-item-label', it.label, 'menu-item-label')), button.firstChild.append(svgOf(ICON[it.icon]));
-    button.type = 'button';
-    button.setAttribute('role', it.on !== undefined ? 'menuitemradio' : 'menuitem');
-    if (it.disabled) { button.setAttribute('aria-disabled', 'true'); button.classList.add('disabled'); }
-    if (it.on !== undefined) { button.setAttribute('aria-checked', String(!!it.on)); if (it.on) button.append(svgOf(ICON.check)); }
+  const root = menuPanel(items, close);
+  root.anchor = anchor;
+  root.close = close;
+  elements.app.append(root);
+  if (options.width) root.style.width = options.width + 'px';
+  // At the pointer (a right-click): from that point, rightwards. Otherwise from its trigger, dropping down.
+  if (options.at) dropFrom(root, { left: options.at.x, right: options.at.x, top: options.at.y, bottom: options.at.y }, { alignLeft: true, gap: 2, fit: true });
+  else dropFrom(root, anchor.getBoundingClientRect(), { alignLeft: !!options.alignLeft, fit: true });
+  setTimeout(() => { if (root.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
+  focusMenu(root);
+}
+// A menu and the submenus open from it, outermost first.
+const menuChain = (panel) => (panel ? [panel, ...menuChain(panel.submenu)] : []);
+const focusMenu = (panel) => { const item = panel.querySelector('.menu-item.on') || panel.querySelector('.menu-item'); if (item) item.focus({ preventScroll: true }); };
+// One menu's box: the menu itself, or a submenu (`opener`: the item it opens from). `close(refocus)` closes the whole menu.
+function menuPanel(items, close, opener = null) {
+  const panel = makeElement('div', opener ? 'menu submenu' : 'menu', null, opener ? 'submenu' : 'menu');
+  panel.setAttribute('role', 'menu');
+  panel.submenu = null; // its open submenu
+  panel.opener = opener;
+  if (opener) {
+    panel.setAttribute('aria-label', opener.querySelector('.menu-item-label').textContent);
+    panel.close = () => close(); // (closePops: the whole menu)
+  }
+  const itemOf = new Map();
+  let hoverTimer = 0, typed = '', typedAt = 0, pointer = null; // pointer: where it last moved over this menu ({ x, y })
+  const openFrom = (button, focus) => openSubmenu(panel, button, itemOf.get(button), close, focus);
+  panel.addEventListener('mousemove', (event) => { pointer = { x: event.clientX, y: event.clientY }; });
+  for (const item of items) {
+    if (!item) { panel.append(makeElement('hr', '', null, 'menu-separator')); continue; }
+    if (item.prompt) { panel.append(menuPrompt(item)); panel.setAttribute('aria-label', item.prompt); continue; }
+    const button = menuItem(item);
+    itemOf.set(button, item);
     button.addEventListener('click', async (event) => {
       event.stopPropagation();
-      if (!pointerAllowed() || it.disabled) return;
-      menuElement.close(true);
-      try { await it.run(); } catch (error) { toast(it.error || translate('actionFailed'), error); }
+      if (!pointerAllowed() || item.disabled) return;
+      if (item.submenu) return openFrom(button, true);
+      close(true);
+      try { await item.run(); } catch (error) { toast(item.error || translate('actionFailed'), error); }
     });
-    menuElement.append(button);
+    // Resting on an item a moment opens its submenu, or closes the one open beside another item: not while the pointer is
+    // still heading into that one (from where it was as it came onto this item, or at the last look).
+    button.addEventListener('mouseenter', () => {
+      clearTimeout(hoverTimer);
+      if (panel.submenu ? panel.submenu.opener === button : !item.submenu) return;
+      let from = pointer;
+      const settle = () => {
+        if (!button.isConnected) return;
+        if (panel.submenu && aimingAt(panel.submenu, from, pointer)) { from = pointer; hoverTimer = setTimeout(settle, SUBMENU_DELAY_MILLISECONDS); return; }
+        if (item.submenu && !item.disabled) openFrom(button, false); else closeSubmenu(panel);
+      };
+      hoverTimer = setTimeout(settle, panel.submenu ? SUBMENU_SWITCH_MILLISECONDS : SUBMENU_DELAY_MILLISECONDS);
+    });
+    button.addEventListener('mouseleave', () => clearTimeout(hoverTimer));
+    panel.append(button);
   }
-  menuElement.addEventListener('click', (event) => event.stopPropagation());
-  menuElement.addEventListener('keydown', (event) => {
-    const buttons = [...menuElement.querySelectorAll('.menu-item')];
-    const i = buttons.indexOf(document.activeElement);
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); buttons[(i + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus(); }
-    else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); buttons[event.key === 'Home' ? 0 : buttons.length - 1].focus(); }
-    else if (event.key === 'Escape') { event.preventDefault(); menuElement.close(true); }
+  panel.addEventListener('click', (event) => event.stopPropagation());
+  panel.addEventListener('keydown', (event) => {
+    const buttons = [...panel.querySelectorAll('.menu-item')];
+    const i = buttons.indexOf(document.activeElement), key = event.key;
+    const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
+    if (key.startsWith('Arrow') || key === 'Home' || key === 'End') typed = ''; // (moved on: the next letter starts a new word)
+    if (key === 'ArrowDown' || key === 'ArrowUp') { event.preventDefault(); buttons[(i + (key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus(); }
+    else if (key === 'Home' || key === 'End') { event.preventDefault(); buttons[key === 'Home' ? 0 : buttons.length - 1].focus(); }
+    else if ((key === 'ArrowRight' || key === 'ArrowLeft') && !event.ctrlKey && !event.metaKey && !event.shiftKey) { // (Alt too: still held from Alt+A; the browser's Alt+← mustn't go back a page)
+      event.preventDefault();
+      const item = itemOf.get(buttons[i]);
+      if (ahead(key) > 0) { if (item && item.submenu && !item.disabled) openFrom(buttons[i], true); }
+      else if (opener) closeSubmenu(opener.closest('.menu')); // (back to its item)
+    }
+    else if (key === 'Escape') {
+      event.preventDefault();
+      if (panel.submenu) closeSubmenu(panel); // one level per press
+      else if (opener) closeSubmenu(opener.closest('.menu'));
+      else close(true);
+    }
+    else if (/^Digit[1-9]$/.test(event.code) && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.defaultPrevented && buttons.some((x) => x.dataset.key === event.code.slice(5))) { // (with Alt too: still held from Alt+A; not Alt+Shift+digit, which switches workspaces)
+      event.preventDefault();
+      if (!event.repeat) buttons.find((x) => x.dataset.key === event.code.slice(5)).click();
+    }
+    else if (plain && key.length === 1 && (key !== ' ' || (typed && Date.now() - typedAt < TYPE_AHEAD_MILLISECONDS))) { // (a space inside a word, else Space presses)
+      event.preventDefault();
+      typed = Date.now() - typedAt < TYPE_AHEAD_MILLISECONDS ? typed + key : key;
+      typedAt = Date.now();
+      const word = foldLabel(typed);
+      // The same letter again: the next item with it; a word: the first from here that starts with it.
+      const again = [...word].every((letter) => letter === word[0]);
+      const wanted = again ? word[0] : word, from = again ? i + 1 : Math.max(i, 0);
+      for (let step = 0; step < buttons.length; step++) {
+        const button = buttons[(from + step) % buttons.length];
+        if (foldLabel(button.querySelector('.menu-item-label').textContent).startsWith(wanted)) { button.focus(); break; }
+      }
+    }
   });
-  elements.app.append(menuElement);
-  if (options.width) menuElement.style.width = options.width + 'px';
-  // At the pointer (a right-click): from that point, rightwards. Otherwise from its trigger, dropping down.
-  if (options.at) dropFrom(menuElement, { left: options.at.x, right: options.at.x, top: options.at.y, bottom: options.at.y }, { alignLeft: true, gap: 2, fit: true });
-  else dropFrom(menuElement, anchor.getBoundingClientRect(), { alignLeft: !!options.alignLeft, fit: true });
-  setTimeout(() => { if (menuElement.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
-  (menuElement.querySelector('.menu-item.on') || menuElement.querySelector('button')).focus({ preventScroll: true });
+  return panel;
+}
+// A label as type-ahead compares it: lower case, without accents, from its first letter or digit (not a workspace's emoji).
+const foldLabel = (text) => text.toLocaleLowerCase(uiLang()).normalize('NFD').replace(/\p{M}/gu, '').replace(/^[^\p{L}\p{N}]+/u, '');
+// One item of a menu (see menu()): its icon or dot, its label, then at its end its digit, its shortcut or its chevron.
+function menuItem(item) {
+  const iconed = !!(item.icon || item.dot);
+  const button = makeElement('button', 'menu-item' + (item.danger ? ' danger' : '') + (item.on ? ' on' : '') + (item.checked ? ' checked' : '') + (iconed ? ' iconed' : ''), null, 'menu-item');
+  button.type = 'button';
+  button.setAttribute('role', item.on !== undefined ? 'menuitemradio' : item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem');
+  if (iconed) {
+    const slot = makeElement('span', 'menu-item-icon', null, 'menu-item-icon');
+    if (item.icon) slot.append(svgOf(ICON[item.icon]));
+    else { const dot = makeElement('span', 'group-dot', null, 'menu-item-dot'); dot.dataset.groupColor = item.dot; slot.append(dot); }
+    button.append(slot);
+  }
+  button.append(makeElement('span', 'menu-item-label', item.label, 'menu-item-label')); // (it takes the row's width)
+  // Said as shortcuts, not as part of its name: its digit, its key.
+  const shortcuts = [];
+  if (item.key) {
+    button.dataset.key = item.key;
+    shortcuts.push(item.key);
+    const digit = makeElement('kbd', 'menu-item-key', item.key, 'menu-item-key');
+    digit.setAttribute('aria-hidden', 'true');
+    button.append(digit);
+  }
+  if (item.hint) {
+    const { text, aria } = keyHint(item.hint);
+    shortcuts.push(aria);
+    const hint = makeElement('kbd', 'menu-item-hint', text, 'menu-item-hint');
+    hint.setAttribute('aria-hidden', 'true');
+    button.append(hint);
+  }
+  if (shortcuts.length) button.setAttribute('aria-keyshortcuts', shortcuts.join(' '));
+  if (item.submenu) {
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    const chevron = makeElement('span', 'menu-item-chevron', null, 'menu-item-chevron');
+    chevron.append(svgOf(ICON.chevron));
+    button.append(chevron);
+  }
+  if (item.disabled) { button.setAttribute('aria-disabled', 'true'); button.classList.add('disabled'); }
+  if (item.on !== undefined) { button.setAttribute('aria-checked', String(!!item.on)); if (item.on) button.append(svgOf(ICON.check)); }
+  if (item.checked !== undefined) {
+    button.setAttribute('aria-checked', String(!!item.checked));
+    const tick = makeElement('span', 'menu-item-check', null, 'menu-item-check'); // (an empty place while off: the labels stay in line)
+    if (item.checked) tick.append(svgOf(ICON.check));
+    button.append(tick);
+  }
+  return button;
+}
+// A question at the top of a menu (`prompt`), what to know before answering it under it (`note`).
+function menuPrompt({ prompt, note }) {
+  const box = makeElement('div', 'menu-prompt', null, 'menu-prompt');
+  box.append(makeElement('p', 'menu-prompt-text', prompt, 'menu-prompt-text'));
+  if (note) box.append(makeElement('p', 'menu-prompt-note', note, 'menu-prompt-note'));
+  return box;
+}
+// A shortcut as a menu item shows it, from the way aria-keyshortcuts writes it ('Alt+S', 'Alt+Shift+Home', 'Control+Space',
+// 'Delete', 'F2'): `text` on screen (a Mac's symbols there: ⌥S, ⌥⇧Home, ⌘Space, ⌘⌫) and `aria` for screen readers (on a Mac
+// Control is ⌘ here, and Delete is ⌘⌫, as the keys are taken).
+function keyHint(combo) {
+  const keys = !IS_MAC ? combo.split('+') : combo === 'Delete' ? ['Meta', 'Backspace'] : combo.split('+').map((key) => (key === 'Control' ? 'Meta' : key));
+  const names = IS_MAC ? { Meta: '⌘', Alt: '⌥', Shift: '⇧', Backspace: '⌫' } : { Control: 'Ctrl', Delete: 'Del' };
+  return { text: keys.map((key) => names[key] || key).join(IS_MAC ? '' : '+'), aria: keys.join('+') };
+}
+// Open the submenu of `opener` (an item of `panel`; `item`, what it was made from), beside it, closing any other open from
+// `panel`; `focus`: on its first item (the keyboard, a click), else the focus stays (the pointer resting on it). Items that
+// come later (a promise: the windows, read) show once read, unless another submenu was asked for meanwhile.
+async function openSubmenu(panel, opener, item, close, focus) {
+  if (panel.submenu && panel.submenu.opener === opener) { if (focus) focusMenu(panel.submenu); return; }
+  closeSubmenu(panel);
+  let items;
+  try {
+    items = item.submenu();
+    if (items && typeof items.then === 'function') {
+      panel.opening = opener;
+      items = await items;
+      if (panel.opening !== opener || !opener.isConnected) return;
+    }
+  } catch (error) { return toast(item.error || translate('actionFailed'), error); }
+  panel.opening = null;
+  if (!items || !items.some(Boolean)) return;
+  const submenu = menuPanel(items, close, opener);
+  panel.submenu = submenu;
+  opener.setAttribute('aria-expanded', 'true');
+  elements.app.append(submenu);
+  placeSubmenu(submenu, opener);
+  if (focus) focusMenu(submenu);
+}
+// Close the submenu open from `panel` (and its own), and one about to open; the focus, when it was in it, back on its item.
+function closeSubmenu(panel) {
+  panel.opening = null;
+  const submenu = panel.submenu;
+  if (!submenu) return;
+  closeSubmenu(submenu);
+  const focused = submenu.contains(document.activeElement);
+  submenu.remove();
+  panel.submenu = null;
+  submenu.opener.setAttribute('aria-expanded', 'false');
+  if (focused && submenu.opener.isConnected) submenu.opener.focus({ preventScroll: true });
+}
+// Is the pointer, moved from `from` to `to` ({ x, y }), heading into `submenu`: inside the triangle between where it was and
+// the submenu's nearer edge (SUBMENU_AIM_SLACK longer at both ends), so it only crosses other items on its way there? Not
+// when it hasn't moved: resting, it means the item it is on.
+function aimingAt(submenu, from, to) {
+  if (!from || !to || (from.x === to.x && from.y === to.y)) return false;
+  const box = submenu.getBoundingClientRect();
+  const edge = from.x <= box.left ? box.left : from.x >= box.right ? box.right : null; // (beside the menu, after or before it)
+  if (edge === null) return false;
+  const top = { x: edge, y: box.top - SUBMENU_AIM_SLACK }, bottom = { x: edge, y: box.bottom + SUBMENU_AIM_SLACK };
+  const side = (start, end) => (end.x - start.x) * (to.y - start.y) - (end.y - start.y) * (to.x - start.x); // (which side of start → end `to` is on)
+  const sides = [side(from, top), side(top, bottom), side(bottom, from)];
+  return !(sides.some((value) => value < 0) && sides.some((value) => value > 0));
+}
+// A submenu goes beside its menu, its first item level with the item it opens from: after it the way the text runs (on the
+// right, right to left on the left), else before it, whichever side has the room; moved up as far as it must to stay on screen.
+function placeSubmenu(submenu, opener) {
+  const item = opener.getBoundingClientRect(), parent = opener.closest('.menu').getBoundingClientRect();
+  const { width, height } = submenu.getBoundingClientRect(), margin = 8, overlap = 2; // (as drawn: offsetHeight rounds, and a fraction more ran off the screen)
+  const after = isRtl() ? parent.left - width + overlap : parent.right - overlap;
+  const before = isRtl() ? parent.right - overlap : parent.left - width + overlap;
+  const fits = (left) => left >= margin && left + width <= window.innerWidth - margin;
+  const left = fits(after) ? after : fits(before) ? before : Math.max(margin, Math.min(window.innerWidth - width - margin, after));
+  submenu.style.left = left + 'px';
+  submenu.style.top = Math.max(margin, Math.min(item.top - MENU_INSET, window.innerHeight - margin - height)) + 'px';
 }
 
 // A themed stand-in for a <select> (Chrome draws a select's list itself, unstyleable): a button showing
@@ -6545,7 +8905,7 @@ const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2
 let sourceTabInformation = null; // the tab Windowful tabs was opened over, read when the palette opens before the tabs are
 const sourceTab = () => state.tabs.find((x) => x.id === CONTEXT.sourceTab) || sourceTabInformation;
 const sourceEntry = (tab) => state.entries.find((entry) => entry.kind === 'tab' && entry.tab.id === tab.id) || { kind: 'tab', key: 't' + tab.id, tab };
-const tabName = (tab) => tab.title || siteOf(urlOf(tab)) || translate('untitled');
+const tabName = (tab) => tabTitle(tab) || siteOf(urlOf(tab)) || translate('untitled');
 const isWeb = (tab) => /^(https?|file):/i.test(urlOf(tab));
 // Tabs not looked at for a week (Chrome's tab.lastAccessed), that can sleep: "Sleep tabs not used for a week".
 const staleTabs = () => state.tabs.filter((x) => !x.active && !x.discarded && x.lastAccessed > 0 && Date.now() - x.lastAccessed >= 7 * DAY_MILLISECONDS && !state.toSleep.has(x.id));
@@ -6578,6 +8938,7 @@ const isFullscreen = () => CONTEXT.sourceState === 'fullscreen'; // the window W
 
 // Every action. `title` and `kw` (words it is also found by) are messages; `when`: offered only then;
 // `sub`: a second line (which tab, which page). Each one calls the function its button or menu item calls.
+// `remembered: false`: not kept among the recently run ones (an action about one window lasts one browser session).
 const PALETTE_ACTIONS = [
   // Chrome
   { id: 'new-tab', group: 'chrome', icon: 'plus', after: 'close', title: () => translate('newTab'), keywords: () => translate('paletteKeywordsNewTab'), run: () => openNewTab({ group: state.inGroup }) }, // (in the group view: into it, as the header's)
@@ -6620,6 +8981,23 @@ const PALETTE_ACTIONS = [
   // Windowful tabs
   { id: 'dupes', group: 'tabazing', icon: 'duplicate', after: 'switcher', when: () => state.inGroup === null && duplicates().length > 0, title: () => translate('paletteDuplicates'), keywords: () => translate('paletteKeywordsDuplicates'), subtitle: () => translate('duplicatesButton', { count: duplicates().length }), error: () => translate('errorClose'), run: () => closeDuplicates() },
   { id: 'merge', group: 'tabazing', icon: 'merge', after: 'switcher', when: () => state.otherWindows.length > 0, title: () => translate('mergeAll'), keywords: () => translate('paletteKeywordsMerge'), subtitle: () => translate('mergeCount', { count: state.otherWindows.length }), error: () => translate('errorMerge'), run: () => mergeWindows(state.otherWindows) },
+  // The tab strip and this window: close the tabs beside this one, sort the window's tabs or group them by site, copy their
+  // links, name the window (the others: "Go to window: …", windowActions).
+  { id: 'close-right', group: 'tab', icon: 'close', after: 'switcher', tab: true, when: () => tabsBeside(sourceTab(), 'right').length > 0, title: () => translate('paletteCloseRight'), keywords: () => translate('paletteKeywordsCloseSide'),
+    subtitle: () => translate('tabs', { count: tabsBeside(sourceTab(), 'right').length }), error: () => translate('errorClose'), run: (tab) => closeBeside(tab, 'right') },
+  { id: 'close-left', group: 'tab', icon: 'close', after: 'switcher', tab: true, when: () => tabsBeside(sourceTab(), 'left').length > 0, title: () => translate('paletteCloseLeft'), keywords: () => translate('paletteKeywordsCloseSide'),
+    subtitle: () => translate('tabs', { count: tabsBeside(sourceTab(), 'left').length }), error: () => translate('errorClose'), run: (tab) => closeBeside(tab, 'left') },
+  ...[{ by: 'site', label: 'paletteSortTabsSite', icon: 'globe' }, { by: 'title', label: 'paletteSortTabsTitle', icon: 'sort' }, { by: 'recent', label: 'paletteSortTabsRecent', icon: 'clock' }].map((sort) => ({
+    id: 'sort-tabs-' + sort.by, group: 'tabazing', icon: sort.icon, after: 'switcher', when: () => state.tabs.filter((x) => x.windowId === CONTEXT.sourceWindow && !x.pinned).length > 1,
+    title: () => translate(sort.label), keywords: () => translate('paletteKeywordsSortTabs'), error: () => translate('errorMove'), run: () => sortWindowTabs(CONTEXT.sourceWindow, sort.by) })),
+  { id: 'group-sites', group: 'tabazing', icon: 'plus', after: 'switcher', when: () => !!chrome.tabs.group && !!chrome.tabGroups && sourceClusters().length > 0, title: () => translate('groupSites'), keywords: () => translate('paletteKeywordsGroupSites'),
+    subtitle: () => sourceClusters().map((cluster) => cluster.name).join(', '), error: () => translate('actionFailed'), run: () => groupWindowSites(CONTEXT.sourceWindow) },
+  { id: 'copy-window-links', group: 'tabazing', icon: 'link', after: 'stay', title: () => translate('paletteCopyWindowLinks'), keywords: () => translate('paletteKeywordsCopyWindow'), error: () => translate('copyFailed'), run: () => copyWindowLinks(CONTEXT.sourceWindow, 'plain') },
+  { id: 'copy-window-markdown', group: 'tabazing', icon: 'markdown', after: 'stay', title: () => translate('paletteCopyWindowMarkdown'), keywords: () => translate('paletteKeywordsCopyWindow'), error: () => translate('copyFailed'), run: () => copyWindowLinks(CONTEXT.sourceWindow, 'markdown') },
+  { id: 'copy-all-links', group: 'tabazing', icon: 'link', after: 'stay', when: () => state.otherWindows.length > 0, title: () => translate('paletteCopyAllLinks'), keywords: () => translate('paletteKeywordsCopyWindow'),
+    subtitle: () => translate('windowsCount', { count: state.otherWindows.length + 1 }), error: () => translate('copyFailed'), run: () => copyAllLinks() },
+  { id: 'rename-window', group: 'tabazing', icon: 'brush', opensView: true, title: () => translate('paletteRenameWindow'), keywords: () => translate('paletteKeywordsWindow'),
+    subtitle: () => windowLabel(CONTEXT.sourceWindow), run: () => windowNameEditor(CONTEXT.sourceWindow, windowRow(CONTEXT.sourceWindow)) },
   { id: 'close-site', group: 'tab', icon: 'close', after: 'switcher', tab: true, when: () => siteTabs(sourceTab()).length > 1, title: () => translate('siteClose', { count: siteTabs(sourceTab()).length, site: siteScope(urlOf(sourceTab())).name }), keywords: () => translate('paletteKeywordsSite'), error: () => translate('errorClose'), run: (tab) => closeMany(siteTabs(tab)) },
   { id: 'group-site', group: 'tab', icon: 'plus', after: 'switcher', tab: true, when: () => !!chrome.tabs.group && siteTabs(sourceTab()).length > 1, title: () => translate('siteGroup', { count: siteTabs(sourceTab()).length, site: siteScope(urlOf(sourceTab())).name }), keywords: () => translate('paletteKeywordsSite'), error: () => translate('actionFailed'), run: (tab) => groupSite(tab) },
   { id: 'related', group: 'tab', icon: 'goto', opensView: true, tab: true, title: () => translate('relatedShow'), keywords: () => translate('paletteKeywordsRelated'), subtitle: () => (IS_MAC ? '⌥L' : 'Alt+L'), run: (tab) => showRelated(sourceEntry(tab)) },
@@ -6644,6 +9022,7 @@ const PALETTE_ACTIONS = [
   { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), subtitle: () => (IS_MAC ? '⌘⌥B' : 'Ctrl+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
   { id: 'settings', group: 'tabazing', icon: 'gear', opensView: true, title: () => translate('paletteSettings'), keywords: () => translate('paletteKeywordsSettings'), run: () => openSettings(elements.menuButton) },
   { id: 'keys', group: 'tabazing', icon: 'keyboard', opensView: true, title: () => translate('keysTitle'), keywords: () => translate('paletteKeywordsKeys'), run: () => openShortcuts() },
+  { id: 'whats-new', group: 'tabazing', icon: 'sparkle', opensView: true, title: () => translate('whatsNewMenu'), keywords: () => translate('paletteKeywordsWhatsNew'), subtitle: () => translate('whatsNewVersion', { version: VERSION }), run: () => showWhatsNew() },
   { id: 'theme-dark', group: 'tabazing', icon: 'moon', after: 'switcher', when: () => preference('theme') !== 'dark', title: () => translate('paletteThemeDark'), keywords: () => translate('paletteKeywordsTheme'), run: () => setTheme('dark') },
   { id: 'theme-light', group: 'tabazing', icon: 'sun', after: 'switcher', when: () => preference('theme') !== 'light', title: () => translate('paletteThemeLight'), keywords: () => translate('paletteKeywordsTheme'), run: () => setTheme('light') },
   { id: 'theme-system', group: 'tabazing', icon: 'sun', after: 'switcher', when: () => preference('theme') !== 'system', title: () => translate('paletteThemeSystem'), keywords: () => translate('paletteKeywordsTheme'), run: () => setTheme('system') },
@@ -6657,6 +9036,10 @@ const PALETTE_ACTIONS = [
   { id: 'capture-all', group: 'tabazing', icon: 'camera', after: 'switcher', when: () => state.hostAllowed && missingPreviews().length > 0, title: () => translate('paletteCaptureAll'), keywords: () => translate('paletteKeywordsCapture'),
     subtitle: () => translate('tabs', { count: missingPreviews().length }), error: () => translate('errorCapture'), run: () => captureAll() },
   { id: 'tour', group: 'tabazing', icon: 'bolt', opensView: true, title: () => translate('settingsTour'), keywords: () => translate('paletteKeywordsTour'), run: () => tourStep(0) },
+  { id: 'jump', group: 'tabazing', icon: 'jump', opensView: true, title: () => translate('paletteJump'), keywords: () => translate('paletteKeywordsJump'), subtitle: () => (IS_MAC ? '⌥J' : 'Alt+J'), run: () => startJump() },
+  { id: 'open-links', group: 'tabazing', icon: 'link', opensView: true, title: () => translate('paletteOpenLinks'), keywords: () => translate('paletteKeywordsOpenLinks'), run: () => openLinksDialog() },
+  { id: 'sleep-others', group: 'tab', icon: 'moon', after: 'switcher', tab: true, title: () => translate('sleepOthers'), keywords: () => translate('paletteKeywordsSleepOthers'), error: () => translate('errorSleep'), run: (tab) => sleepOthers(tab) },
+  { id: 'mute-others', group: 'tab', icon: 'muted', after: 'switcher', tab: true, title: () => translate('muteOthers'), keywords: () => translate('paletteKeywordsMuteOthers'), error: () => translate('errorMute'), run: (tab) => muteOthers(tab) },
   { id: 'media-toggle', group: 'tabazing', icon: 'play', after: 'close', when: () => !!currentMedia(), title: () => translate(currentMedia().playing ? 'paletteMediaPause' : 'paletteMediaPlay'), keywords: () => translate('paletteKeywordsMedia'),
     subtitle: () => [currentMedia().title, currentMedia().site].filter(Boolean).join(' · '), error: () => translate('mediaFailed'), run: () => paletteMedia('toggle') },
   { id: 'media-next', group: 'tabazing', icon: 'next', after: 'close', when: () => !!currentMedia() && currentMedia().canNext, title: () => translate('paletteMediaNext'), keywords: () => translate('paletteKeywordsMedia'),
@@ -6666,7 +9049,7 @@ const PALETTE_ACTIONS = [
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
 // The actions that can run now: one about the current tab needs that tab (it may still be loading).
-const paletteActions = () => [...PALETTE_ACTIONS, ...workspaceActions()].filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
+const paletteActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions()].filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
 // What an action is found by: its title and keywords in the interface language, and in English (so "new tab"
 // finds it in every language). The words are scored like the search (searchScore, remembered per field).
 function inEnglish(callback) {
@@ -6932,7 +9315,7 @@ async function copyQuick(result, whole = false) {
 }
 async function runAction(action, { keep = false } = {}) {
   if (state.done) return;
-  notePaletteRecent(action.id).then((recent) => { state.paletteRecent = recent; }).catch(() => {});
+  if (action.remembered !== false) notePaletteRecent(action.id).then((recent) => { state.paletteRecent = recent; }).catch(() => {}); // (not one for this browser session only)
   const tab = action.tab ? sourceTab() : null;
   if (action.tab && !tab) return;
   if (action.opensView) exitPalette(); // what it opens takes the focus and the top layer
@@ -6991,10 +9374,98 @@ async function toggleFullscreen() {
   const browserWindow = await chrome.windows.get(CONTEXT.sourceWindow);
   await chrome.windows.update(CONTEXT.sourceWindow, { state: browserWindow.state === 'fullscreen' ? 'normal' : 'fullscreen' });
 }
+// "Open links…": a box to paste any text into (a mail, a chat, a list); every address in it (utils/web.js linksIn) opens,
+// each once, in a tab of its own: in this window, a new window or a new tab group. How many it found shows as you paste;
+// more than LINKS_CONFIRM at once are asked about first (Open again, or Back). Ctrl+Enter opens, Esc closes.
+const LINKS_CONFIRM = 20;
+const LINKS_WHERE = [{ id: 'here', label: 'linksHere' }, { id: 'window', label: 'linksWindow' }, { id: 'group', label: 'linksGroup' }];
+// Whether the browser opens file: addresses for Windowful tabs, so the dialog finds them: Firefox never does, Chrome only
+// with "Allow access to file URLs" on (else it refuses such a tab, and a new window with one, whole). (Never asked in
+// Firefox: no bridge needed.)
+const fileLinksOpen = () => (IS_FIREFOX || !chrome.extension || !chrome.extension.isAllowedFileSchemeAccess ? Promise.resolve(false)
+  : chrome.extension.isAllowedFileSchemeAccess().then((allowed) => allowed === true, () => false));
+function openLinksDialog() {
+  const form = makeElement('form', 'links-form', null, 'links-form');
+  const title = makeElement('h3', '', translate('linksTitle'), 'dialog-title');
+  title.id = 'dlg-title';
+  const box = makeElement('textarea', 'links-input', null, 'links-input');
+  box.placeholder = translate('linksPlaceholder');
+  box.spellcheck = false;
+  box.setAttribute('aria-labelledby', 'dlg-title');
+  box.setAttribute('aria-describedby', 'links-count');
+  const count = makeElement('p', 'note links-count', null, 'links-count');
+  count.id = 'links-count';
+  count.setAttribute('aria-live', 'polite');
+  const where = makeElement('div', 'links-where', null, 'links-where');
+  where.setAttribute('role', 'radiogroup');
+  where.setAttribute('aria-labelledby', 'links-where-heading');
+  const whereHeading = makeElement('span', 'links-where-heading', translate('linksWhere'), 'links-where-heading');
+  whereHeading.id = 'links-where-heading';
+  where.append(whereHeading);
+  for (const choice of LINKS_WHERE.filter((x) => x.id !== 'group' || !!chrome.tabs.group)) { // (tab groups: where the browser has them)
+    const option = makeElement('label', 'check', null, 'links-where-option');
+    const radio = makeElement('input', '', null, 'links-where-' + choice.id);
+    radio.type = 'radio';
+    radio.name = 'links-where';
+    radio.value = choice.id;
+    radio.checked = choice.id === 'here';
+    option.append(radio, makeElement('span', '', translate(choice.label), 'links-where-label'));
+    where.append(option);
+  }
+  const row = makeElement('div', 'row', null, 'links-buttons');
+  const cancel = button('links-cancel', '', 'quiet', () => { if (confirming) { confirming = false; update(); box.focus(); } else closeDialog(); });
+  const open = makeElement('button', 'button primary', null, 'links-open');
+  open.type = 'submit';
+  open.title = IS_MAC ? '⌘Enter' : 'Ctrl+Enter';
+  row.append(makeElement('span', 'grow', null, 'links-spacer'), cancel, open);
+  form.append(title, paragraph(translate('linksText')), box, count, where, row);
+  let links = [], confirming = false, files = false;
+  const find = () => { links = linksIn(box.value, { files }); };
+  const update = () => {
+    count.textContent = confirming ? translate('linksMany', { count: links.length }) : translate('linksCount', { count: links.length });
+    count.classList.toggle('links-many', confirming);
+    open.textContent = translate('linksOpen', { count: links.length });
+    open.disabled = !links.length;
+    cancel.textContent = translate(confirming ? 'linksBack' : 'cancel');
+  };
+  box.addEventListener('input', () => { find(); confirming = false; update(); });
+  fileLinksOpen().then((allowed) => { files = allowed; if (allowed && box.isConnected && box.value) { find(); update(); } }); // (file: addresses count only where they open)
+  box.addEventListener('keydown', (event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); form.requestSubmit(); } });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!links.length || !pointerAllowed()) return;
+    if (links.length > LINKS_CONFIRM && !confirming) { confirming = true; update(); return open.focus(); }
+    const checked = form.querySelector('input[name="links-where"]:checked');
+    closeDialog();
+    openLinks(links, checked ? checked.value : 'here').catch((error) => toast(translate('actionFailed'), error));
+  });
+  update();
+  showDialog('links', [form]);
+}
+// Open these addresses (`where`: 'here', 'window' or 'group'). In a new window it shows them (Windowful tabs closes); else they
+// open behind it, at the end of the window, and it shows them. One the browser refuses is left out: a new window refused
+// whole (it refuses all of it for one of them) is made one by one instead, with the first it opens, the others in it.
+async function openLinks(urls, where) {
+  if (where === 'window') {
+    if (await chrome.windows.create({ url: urls, focused: true }).then(() => true, () => false)) return finish('switch');
+    let made = null, i = 0;
+    for (; !made && i < urls.length; i++) made = await chrome.windows.create({ url: urls[i], focused: true }).catch(() => null);
+    if (!made) throw new Error('no window opened');
+    for (const url of urls.slice(i)) await chrome.tabs.create({ url, windowId: made.id, active: false }).catch(() => {});
+    return finish('switch');
+  }
+  const made = [];
+  for (const url of urls) { const tab = await chrome.tabs.create({ url, windowId: CONTEXT.sourceWindow, active: false }).catch(() => null); if (tab) made.push(tab.id); }
+  if (!made.length) throw new Error('no tab opened');
+  const groupId = where === 'group' ? await putInGroup(made, { title: '', color: nextColor(CONTEXT.sourceWindow) }, CONTEXT.sourceWindow) : null;
+  await reload();
+  const group = groupId !== null ? state.groups.get(groupId) : null;
+  toast(group ? translate('groupAddedCount', { count: made.length, name: groupName(group) }) : translate('openedCount', { count: made.length }));
+}
 // ---------------------------------------------------------------- dialogs
-// Two dialogs live in the switcher: the first-run tour and the review prompt. While one is
-// open it owns the keyboard (Esc closes it, not the switcher). Neither is shown while Alt is
-// still held from the shortcut, so a quick Alt+Q flick is never interrupted.
+// The dialogs in the middle of the switcher: the first-run tour, "What’s new", the review prompt, Bookmark… While one
+// is open it owns the keyboard (Esc closes it, not the switcher). None shows by itself while Alt is still held from
+// the shortcut (whenTapMode), so a quick Alt+Q flick is never interrupted.
 let asking = false; // a browser permission prompt is open: its focus change must not close us
 
 const keyLabel = (windowsLabel, mac) => makeElement('kbd', '', IS_MAC && mac ? mac : windowsLabel, 'dialog-key');
@@ -7010,6 +9481,7 @@ function showDialog(kind, nodes) {
   elements.modal.classList.toggle('tour', kind === 'tour');
   elements.dialog.classList.toggle('manual', kind === 'tour');
   elements.dialog.classList.toggle('bookmark-dialog', kind === 'bookmark' || kind === 'bookmark-edit');
+  elements.dialog.classList.toggle('whats-new-dialog', kind === 'whats-new');
   updateInert();
   const first = elements.dialog.querySelector('textarea, .primary') || elements.dialog.querySelector('button');
   if (first) first.focus({ preventScroll: true });
@@ -7024,10 +9496,14 @@ function closeDialog() {
   dialogBack = null;
   (back && back !== document.body && back.isConnected ? back : elements.search).focus({ preventScroll: true });
 }
+// Something begun is on screen: a dialog, the palette, the jump letters, Settings or another view, the drawer, the big
+// preview, a menu, a small card (a rename, a note: closePops would throw away what is typed in it), or a search. What
+// shows by itself (the tour, "What’s new", the review prompt) never comes over it.
+const userBusy = () => !!(state.modal || state.palette || state.jump || topLayer() || document.querySelector('.menu, .popover') || elements.search.value);
 function whenTapMode(callback) {
   const startTime = performance.now();
   const tick = () => {
-    if (state.done || state.modal || state.palette || settingsOpen() || elements.search.value) return; // closed, or already busy: don't interrupt
+    if (state.done || userBusy()) return; // closed, or already busy: don't interrupt
     if (!state.holding) return callback();
     if (performance.now() - startTime < 10000) setTimeout(tick, 150); // Alt still held from the shortcut: wait for the release
   };
@@ -7039,21 +9515,26 @@ const keyRows = (...rows) => { const container = makeElement('div', 'keys', null
 const ALT = IS_MAC ? '⌥' : 'Alt+';
 const PALETTE_KEY = IS_MAC ? '⌥R' : 'Alt+R'; // the 'open-palette' command's suggested key (manifest.json)
 
+// The work step's word on the browser's own right-click menus, with their items' names (while Settings has them shown).
+const browserMenusTip = () => (preference('browserMenus') ? [paragraph(translate('tourWorkMenus', { add: translate('menuAddToWorkspace'), star: translate('menuStar') }))] : []);
 // `when`: shown only if that is on screen. `picking`: the step shows every card's tick box.
 const TOUR_ALL = [
   { id: 'switch', title: () => translate('tourSwitchTitle'), highlight: '.card[aria-selected="true"]', body: () => [
     paragraph(translate('tourSwitchBody')),
     keyRows([[keyLabel(ALT + 'Q')], translate('keyPreviousTab')], [[keyLabel(ALT + 'W')], translate('keyNextTab')], [[keyLabel(ALT + 'E')], translate('keyStay')])] },
   { id: 'move', title: () => translate('tour2Title'), highlight: '.card[aria-selected="true"]', body: () => [
-    keyRows([[keyLabel('←'), keyLabel('→'), keyLabel('↑'), keyLabel('↓')], translate('keyPick')], [[keyLabel(ALT + '1'), keyLabel('…'), keyLabel(ALT + '9')], translate('keyNumber')], [[keyLabel('Enter')], translate('keyOpen')], [[keyLabel('Space')], translate('keyPreview')],
+    keyRows([[keyLabel('←'), keyLabel('→'), keyLabel('↑'), keyLabel('↓')], translate('keyPick')], [[keyLabel(ALT + '1'), keyLabel('…'), keyLabel(ALT + '9')], translate('keyNumber')], [[keyLabel(ALT + 'J')], translate('keyJumpLetters')],
+      [[keyLabel('Enter')], translate('keyOpen')], [[keyLabel('Space')], translate('keyPreview')], [[keyLabel('F2')], translate('keyRename')],
       [[keyLabel('Del', '⌘⌫')], translate('keyClose')], [[keyLabel('Ctrl+Z', '⌘Z')], translate('keyUndo')], [[keyLabel('Shift+F10')], translate('keyActions')], [[keyLabel('Esc')], translate('keyLeave')]),
     paragraph(translate('tourKeysMore'))] },
   { id: 'search', title: () => translate('tour3Title'), highlight: '.search', body: () => [paragraph(translate('tour3Body')), keyRows([[keyLabel('Ctrl+F', '⌘F')], translate('keySearch')])] },
   { id: 'palette', title: () => translate('tourPaletteTitle'), highlight: '.search', body: () => [paragraph(translate('tourPaletteBody', { key: PALETTE_KEY })), keyRows([[keyLabel('>'), keyLabel('Ctrl+K', '⌘K')], translate('keyPaletteIn')])] },
   { id: 'groups', title: () => translate('tourGroupsTitle'), highlight: '.group-tile', when: () => !!document.querySelector('.group-tile'), body: () => [paragraph(translate('tourGroupsBody'))] },
-  { id: 'work', title: () => translate('tourWorkTitle'), highlight: '#workspaces', body: () => [paragraph(translate('tourWorkBody')),
-    keyRows([[keyLabel('Alt+Shift+1', '⌥⇧1'), keyLabel('…'), keyLabel('Alt+Shift+9', '⌥⇧9')], translate('keyWorkspace')], [[keyLabel('Alt+↓', '⌥↓')], translate('keySearchSource')], [[keyLabel('Alt+L', '⌥L')], translate('keyRelated')])] },
-  { id: 'cards', title: () => translate('tourCardsTitle'), highlight: '.card[aria-selected="true"]', body: () => [paragraph(translate('tourCardsBody')), paragraph(translate('tourCardsMouse', { key: IS_MAC ? '⌘' : 'Ctrl' }))] },
+  { id: 'work', title: () => translate('tourWorkTitle'), highlight: '#workspaces', body: () => [paragraph(translate('tourWorkBody')), ...browserMenusTip(),
+    keyRows([[keyLabel('Alt+Shift+1', '⌥⇧1'), keyLabel('…'), keyLabel('Alt+Shift+9', '⌥⇧9')], translate('keyWorkspace')], [[keyLabel(ALT + 'A')], translate('keyAddToWorkspace')], [[keyLabel('Alt+Shift+`', '⌥⇧`')], translate('keyPagePreviousWorkspace')],
+      [[keyLabel('Alt+Shift+]', '⌥⇧]'), keyLabel('Alt+Shift+[', '⌥⇧[')], translate('keyWorkspaceStep')],
+      [[keyLabel('Alt+↓', '⌥↓')], translate('keySearchSource')], [[keyLabel('Alt+L', '⌥L')], translate('keyRelated')])] },
+  { id: 'cards', title: () => translate('tourCardsTitle'), highlight: '.card[aria-selected="true"]', body: () => [paragraph(translate('tourCardsBody', { buttons: preference('cardButtons'), key: 'Shift+F10' })), paragraph(translate('tourCardsMouse', { key: IS_MAC ? '⌘' : 'Ctrl' }))] },
   { id: 'later', title: () => translate('tourLaterTitle'), highlight: '#menu-button', body: () => [paragraph(translate('tourLaterBody'))] },
   { id: 'views', title: () => translate('tourViewsTitle'), highlight: '#menu-button', body: () => [paragraph(translate('tourViewsBody')), keyRows([[keyLabel('Ctrl+H', '⌘Y')], translate('keyHistory')], [[keyLabel('Ctrl+Shift+O', '⌘⌥B')], translate('keyBookmarks')])] },
   { id: 'many', title: () => translate('tourManyTitle'), highlight: '.card[aria-selected="true"] .pick', picking: true, body: () => [paragraph(translate('tourManyBody', { key: IS_MAC ? '⌘' : 'Ctrl' }))] },
@@ -7144,12 +9625,138 @@ function askStep2(mood) {
 }
 function askLater() { closeDialog(); }
 
+// ---- "What’s new": the notes of the latest versions, from CHANGELOG.md (utils/changelog.js, which `npm run changelog`
+// writes; read only when they show). They show by themselves once after an update, for the versions since the one
+// whose notes showed last (onboard.seen: firstRun), and on asking: the menu (☰), the palette, the toolbar button's
+// menu (launch show: 'whats-new'), with the latest versions. The notes are in English, as written; the rest is translated.
+const WHATS_NEW_MAX = 6; // versions at most: "All changes" (CHANGELOG.md on GitHub) has every one
+const loadReleases = () => import('./utils/changelog.js').then((module) => module.RELEASES);
+// The heading of each kind of change (the changelog's "### Added", …).
+const RELEASE_HEADINGS = {
+  added: { label: 'whatsNewAdded' }, changed: { label: 'whatsNewChanged' }, deprecated: { label: 'whatsNewDeprecated' },
+  removed: { label: 'whatsNewRemoved' }, fixed: { label: 'whatsNewFixed' }, security: { label: 'whatsNewSecurity' },
+};
+// A release's day ("2026-11-28") as the interface's language writes it ("28 November 2026", "28. November 2026").
+const releaseDay = (date) => {
+  const [year, month, day] = date.split('-').map(Number);
+  try { return new Intl.DateTimeFormat(uiLang(), { dateStyle: 'long', timeZone: 'UTC' }).format(Date.UTC(year, month - 1, day)); } catch { return date; }
+};
+
+/**
+ * Show the notes. `since`: the version whose notes showed last (by itself, after an update: the versions after it);
+ * without it, the latest versions. The version running counts as seen from then on. Resolves to whether it showed.
+ */
+async function showWhatsNew({ since = '' } = {}) {
+  const notes = await loadReleases();
+  if (state.done || (since && userBusy())) return false; // (by itself: never over what was begun meanwhile; it shows at the next open)
+  const { releases, more } = releasesToShow(notes, { current: VERSION, since, max: WHATS_NEW_MAX });
+  updateOnboard((onboard) => (compareVersions(VERSION, onboard.seen) > 0 ? { seen: VERSION } : {})).catch(() => {}); // (an older version run again doesn't make newer notes new)
+  notesShown = true;
+  paintWhatsNewDot(false);
+  if (!releases.length) { if (!since) openUrl(CHANGELOG_URL); return false; } // (no notes here: every version's, on GitHub)
+  closePops();
+  const title = makeElement('h3', '', translate('whatsNewTitle'), 'dialog-title');
+  title.id = 'dlg-title';
+  const body = makeElement('div', 'whats-new-body', null, 'whats-new-body');
+  // It can take the focus, so the keyboard scrolls it (scrollNotes too, from the buttons).
+  body.tabIndex = 0;
+  body.setAttribute('role', 'region');
+  body.setAttribute('aria-labelledby', 'dlg-title');
+  for (const release of releases) body.append(releaseBlock(release));
+  if (more) body.append(makeElement('p', 'note whats-new-more', translate('whatsNewMore'), 'whats-new-more'));
+  const allChanges = button('whats-new-all', translate('whatsNewAll'), 'quiet', () => openUrl(CHANGELOG_URL));
+  allChanges.title = translate('whatsNewAllTitle');
+  const row = makeElement('div', 'row', null, 'whats-new-buttons');
+  row.append(allChanges, makeElement('span', 'grow', null, 'whats-new-spacer'), button('whats-new-close', translate('whatsNewGotIt'), 'primary', closeDialog));
+  const english = uiLang() === 'en' ? [] : [makeElement('p', 'note', translate('whatsNewEnglish'), 'whats-new-english')];
+  showDialog('whats-new', [title, ...english, body, row]);
+  return true;
+}
+// Updated, and the new version's notes not read yet (people who only ever flick Alt+Q never see them show by themselves): a
+// dot on ☰ and on its "What’s new", which screen readers are told of too. Gone once they show (`notesShown`: here, even
+// before what was read of them at the start says they are read).
+let notesShown = false;
+function paintWhatsNewDot(unread) {
+  for (const [button, dot] of [[elements.menuButton, byId('menu-dot')], [byId('whats-new-button'), byId('whats-new-dot')]]) {
+    dot.hidden = !unread;
+    if (unread) button.setAttribute('aria-description', translate('whatsNewUnread', { version: VERSION }));
+    else button.removeAttribute('aria-description');
+  }
+}
+// One version: its number and day, then its changes by kind, each a list.
+function releaseBlock(release) {
+  const block = makeElement('section', 'whats-new-release', null, 'whats-new-release');
+  const head = makeElement('div', 'whats-new-head', null, 'whats-new-head');
+  const date = makeElement('time', 'whats-new-date', releaseDay(release.date), 'whats-new-date');
+  date.dateTime = release.date;
+  head.append(makeElement('h4', 'whats-new-version', translate('whatsNewVersion', { version: release.version }), 'whats-new-version'), date);
+  block.append(head);
+  for (const section of release.sections) {
+    if (Object.hasOwn(RELEASE_HEADINGS, section.kind)) block.append(makeElement('h5', 'whats-new-kind', translate(RELEASE_HEADINGS[section.kind].label), 'whats-new-kind')); // (changes of no kind: no heading)
+    const list = releaseList(section.items);
+    list.lang = 'en'; // (as written: its words read and break as English, left to right in Arabic and Hebrew too)
+    list.dir = 'ltr';
+    block.append(list);
+  }
+  return block;
+}
+// The changes as a list; a change with points of its own has them as a list inside it.
+function releaseList(items, depth = 0) {
+  const list = makeElement('ul', 'whats-new-list', null, depth ? 'whats-new-subitems' : 'whats-new-items');
+  for (const item of items) {
+    const row = makeElement('li', '', null, depth ? 'whats-new-subitem' : 'whats-new-item');
+    row.append(...markdownNodes(typeof item === 'string' ? item : item.text));
+    if (item.items && item.items.length) row.append(releaseList(item.items, depth + 1));
+    list.append(row);
+  }
+  return list;
+}
+// A changelog line's `code` and **bold** as such, links as their text: built as nodes, never parsed as HTML.
+function markdownNodes(text) {
+  return inlineMarkdown(text).map((run) => {
+    let node = run.code ? makeElement('code', '', run.text, 'whats-new-code') : document.createTextNode(run.text);
+    if (run.strong) { const strong = makeElement('strong', '', null, 'whats-new-strong'); strong.append(node); node = strong; }
+    return node;
+  });
+}
+// The arrows, PgUp / PgDn, Home and End scroll the notes while the focus is on a button below them, as they would
+// on the notes themselves. True when the key was one of them.
+function scrollNotes(event) {
+  const notes = elements.dialog.querySelector('.whats-new-body');
+  if (!notes || notes.contains(event.target) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+  const page = notes.clientHeight * 0.9;
+  const to = { ArrowDown: notes.scrollTop + 40, ArrowUp: notes.scrollTop - 40, PageDown: notes.scrollTop + page, PageUp: notes.scrollTop - page, Home: 0, End: notes.scrollHeight }[event.key];
+  if (to === undefined) return false;
+  event.preventDefault();
+  notes.scrollTop = to;
+  return true;
+}
+
+// What a launch can ask to show at once (launch show: the toolbar button's menu, a page's, Alt+Shift+J on a page), an open
+// switcher too (MESSAGE.CYCLE), and one still loading (READY's answer: asked for meanwhile). Shown once the cards are
+// current. `detail`: what follows its name (a workspace's id).
+const SHOWN_AT_LAUNCH = {
+  'whats-new': () => showWhatsNew().catch((error) => toast(translate('actionFailed'), error)),
+  settings: () => { if (!settingsOpen()) openSettings(elements.menuButton); },
+  jump: () => startJump(),
+  duplicates: () => showDuplicates(),
+  'save-window': () => saveWindowAsWorkspace(),
+  workspace: (id) => nameNewWorkspace(id).catch((error) => toast(translate('actionFailed'), error)),
+};
+function showAtLaunch(show) {
+  const shown = launchShow(show);
+  if (!shown) return;
+  if (state.palette) exitPalette();
+  stopHolding();
+  SHOWN_AT_LAUNCH[shown.kind](shown.detail);
+}
+
 // ---- "Bookmark…" (a tab's menu, a recently closed one's, a group's, the ticked tabs' ⋯, the palette): pages
 // ([{ title, url }]) saved as Chrome bookmarks in the folder you choose. A dialog: the name (one page), the folders
 // as a tree (a box finds one by name, ↑/↓ move, "New folder" makes one inside the chosen one), then Save. It starts
 // on the folder last saved into (view.markFolder). A page already in that folder isn't added again, only renamed.
 // The note that follows has Undo, which takes the new bookmarks out again.
-const pageOf = (tab) => ({ title: tab.title || '', url: urlOf(tab) });
+const pageOf = (tab) => ({ title: tabTitle(tab), url: urlOf(tab) }); // (by the name it was given, when it was given one)
 // The folders that can take a bookmark, in the tree's order: [{ id, title, depth, path, other }] (not the archive).
 function markFolders(tree) {
   const out = [];
@@ -7341,7 +9948,7 @@ async function requestHostAccess() {
 }
 // Tabs the current view shows (window, star filter, search) that have no preview yet.
 function missingPreviews() {
-  return state.sections.flatMap((x) => x.entries).flatMap((entry) => (entry.kind === 'group' ? entry.tabs : [entry.tab]))
+  return state.sections.flatMap((x) => x.entries).flatMap((entry) => (entry.kind === 'group' ? entry.tabs : entry.kind === 'tab' ? [entry.tab] : NONE)) // (not a workspace's closed tab)
     .filter((x) => !x.active && canCapture(x) && !state.previews[x.id] && !state.previewPending.has(x.id));
 }
 // "Capture all": a small camera with how many cards have no preview; its tooltip and label say the rest.
@@ -7370,8 +9977,9 @@ async function healthCheck() {
   let shortcut = 'assigned';
   try { const command = (await chrome.commands.getAll()).find((x) => x.name === 'open-switcher'); if (command && !command.shortcut) shortcut = 'missing'; } catch {}
   if (shortcut === 'missing') return showAlert(translate('shortcutMissing'), translate('settingsShortcut'), openShortcutSettings);
-  // Opened with the toolbar icon: the tip about Alt+Q, the first few times only (it has made its point by then).
-  if (CONTEXT.via === 'icon' && preference('iconTips') < ICON_TIPS) {
+  // Opened with the toolbar icon: the tip about Alt+Q, the first few times only (it has made its point by then). Not from its
+  // right-click menu to show something (LAUNCH_SHOWS): the tip would take the place of what that says.
+  if (CONTEXT.via === 'icon' && !CONTEXT.show && preference('iconTips') < ICON_TIPS) {
     toast(translate('iconTip', { key: IS_MAC ? 'Option+Q' : 'Alt+Q' }));
     const iconTips = preference('iconTips') + 1;
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), iconTips };
@@ -7380,7 +9988,7 @@ async function healthCheck() {
   if (!state.hostAllowed) showAlert(translate('hostBlocked'), translate('hostAllow'), requestHostAccess, translate('hostBlockedTip'));
   else {
     const currentEntry = state.entries.find((entry) => entry.kind === 'tab' && entry.tab.id === CONTEXT.sourceTab);
-    if (currentEntry && !currentEntry.preview && /^https?:/.test(urlOf(currentEntry.tab))) {
+    if (currentEntry && !currentEntry.preview && showsShots() && /^https?:/.test(urlOf(currentEntry.tab))) { // (why screenshots fail: only while they show)
       const note = await getCaptureNote().catch(() => null);
       const say = note && note.stage === 'error' && Date.now() - note.t < 120000 ? plainCaptureError(note.message) : null;
       if (say) showAlert(say.text, say.fix ? translate('hostAllow') : '', requestHostAccess, `${note.host || translate('thisPage')}: ${note.message}`);
@@ -7407,6 +10015,16 @@ function applyTheme(value) {
 const applyMotion = (on = preference('animations') !== false) => document.documentElement.classList.toggle('still', !on);
 // Settings -> Cards -> the numbers 1-9 on the first cards: html.no-numbers hides them (Alt+1-9 still work).
 const applyNumbers = (on = preference('showNumbers') !== false) => document.documentElement.classList.toggle('no-numbers', !on);
+// Settings -> Cards, what is only a look (switcher.css): the buttons always shown, the pictures short, less room in and between
+// the cards, smaller or larger text, sleeping tabs not dimmed.
+function applyCardLook(preferences = state.preferences || PREFERENCES_FALLBACK) {
+  document.documentElement.classList.toggle('buttons-always', preferences.cardButtons === 'always');
+  document.documentElement.classList.toggle('pictures-short', preferences.pictureHeight === 'short');
+  document.documentElement.classList.toggle('spacing-compact', preferences.cardSpacing === 'compact');
+  document.documentElement.classList.toggle('text-small', preferences.textSize === 'small');
+  document.documentElement.classList.toggle('text-large', preferences.textSize === 'large');
+  document.documentElement.classList.toggle('asleep-undimmed', preferences.dimAsleep === false);
+}
 lightMediaQuery.addEventListener('change', () => applyTheme(themePreference));
 // Settings -> Theme (or the palette): apply and keep.
 function setTheme(value) {
@@ -7442,6 +10060,12 @@ const COMMANDS = [
   { name: 'open-switcher-stay', label: 'settingsKeyStay', description: 'commandStay', key: 'E' },
   { name: 'open-palette', label: 'settingsKeyPalette', description: 'commandPalette', key: 'R' },
 ];
+// Settings -> Cards -> Card style: what each one sets at once (any other mix is "Custom").
+const CARD_STYLES = {
+  rich: { cardPicture: 'shot', cardButtons: 'hover', showTags: true }, // screenshots, every button on hover, the tags
+  simple: { cardPicture: 'icon', cardButtons: 'close', showTags: true }, // the site's icon, only ×
+  plain: { cardPicture: 'none', cardButtons: 'none', showTags: false }, // the title row alone
+};
 const SETTINGS_NARROW_WIDTH = 640; // below this the categories are a row of tabs above the content
 let settingsTab = 'look';
 let settingsAnchor = null; // what opened Settings: it gets the focus back
@@ -7505,6 +10129,7 @@ async function openSettings(anchor = elements.menuButton, redraw = false) {
   // Back from Chrome's shortcuts page (perhaps in another window): show the keys as they are now.
   back.onFocus = () => { if (back.isConnected) settingsCommands(); };
   const old = document.querySelector('#app > .settings-back');
+  const mark = old && settingsFocusMark(old);
   if (old) { settingsDetach(old); old.replaceWith(back); } else elements.app.append(back);
   document.addEventListener('mousedown', back.onDown, true);
   window.addEventListener('focus', back.onFocus);
@@ -7512,7 +10137,23 @@ async function openSettings(anchor = elements.menuButton, redraw = false) {
   settingsSelect(settingsTab, { focus: !redraw, save: false });
   updateInert();
   settingsCommands();
-  if (redraw) { const lang = byId('set-lang'); if (lang && lang._fancy) lang._fancy.button.focus({ preventScroll: true }); } // where the change was made
+  // Drawn again (a new language, a workspace made or deleted...), the focus that was in it: where it was (the language, the
+  // button pressed: the same control again), else on the category shown; never on one hidden, nor behind Settings. (What a
+  // change is about may take it on from there: a new workspace's name...) Focus elsewhere (a dialog over it) stays there.
+  const lost = !document.activeElement || document.activeElement === document.body;
+  if (redraw && lost) (settingsFocusFind(back, mark) || back.querySelector('.settings-tab[aria-selected="true"]')).focus({ preventScroll: true });
+}
+// The focused control of Settings (`back`), as its test id and its place among those with the same one, or null.
+function settingsFocusMark(back) {
+  const focused = back.contains(document.activeElement) ? document.activeElement : null;
+  if (!focused || !focused.dataset.testid) return null;
+  return { testid: focused.dataset.testid, nth: [...back.querySelectorAll(`[data-testid="${focused.dataset.testid}"]`)].indexOf(focused) };
+}
+// ...that control, in `root` drawn anew: when it is still there to take the focus (shown, not disabled), else null.
+function settingsFocusFind(root, mark) {
+  const same = mark ? [...root.querySelectorAll(`[data-testid="${mark.testid}"]`)] : [];
+  const found = same[Math.min(mark ? mark.nth : 0, same.length - 1)];
+  return found && found.tabIndex >= 0 && !found.disabled && !found.closest('[hidden]') ? found : null;
 }
 function settingsDetach(back) {
   document.removeEventListener('mousedown', back.onDown, true);
@@ -7521,6 +10162,7 @@ function settingsDetach(back) {
 function closeSettings() {
   const back = document.querySelector('#app > .settings-back');
   if (!back) return;
+  if (editorSaves.size) saveEditorsNow();
   settingsDetach(back);
   document.querySelectorAll('.menu').forEach((menuElement) => menuElement.close()); // a select's list
   back.remove();
@@ -7579,6 +10221,15 @@ function settingsKey(event) {
 function settingsPanes(preferences, anchor) {
   const pane = (id, ...nodes) => { const paneElement = makeElement('div', 'settings-pane', null, 'settings-panel-' + id); paneElement.append(...nodes); return paneElement; };
   const fine = (text, testid) => makeElement('p', 'popover-fine-print', text, testid);
+  // A part of a category, under its heading.
+  const section = (testid, title, ...nodes) => {
+    const box = makeElement('section', 'settings-section', null, testid);
+    const heading = makeElement('h3', '', title, testid + '-title');
+    heading.id = testid;
+    box.setAttribute('aria-labelledby', heading.id);
+    box.append(heading, ...nodes);
+    return box;
+  };
   // A labelled control; a <select> gets its themed list.
   const field = (label, testid, control) => {
     const fieldElement = makeElement('div', 'settings-field', null, 'settings-field');
@@ -7674,7 +10325,7 @@ function settingsPanes(preferences, anchor) {
   const theme = select('theme', translate('settingsTheme'), [['system', translate('settingsThemeSystem')], ['dark', translate('settingsThemeDark')], ['light', translate('settingsThemeLight')],
     ['midnight', translate('settingsThemeMidnight')], ['ocean', translate('settingsThemeOcean')], ['forest', translate('settingsThemeForest')], ['paper', translate('settingsThemePaper')], ['contrast', translate('settingsThemeContrast')]], preferences.theme);
   theme.addEventListener('change', () => setTheme(theme.value));
-  const size = select('card-size', translate('settingsSize'), [['default', translate('settingsSizeDefault')], ['small', translate('settingsSizeSmall')], ['list', translate('settingsSizeList')]], preferences.cardSize);
+  const size = select('card-size', translate('settingsSize'), [['default', translate('settingsSizeDefault')], ['small', translate('settingsSizeSmall')], ['large', translate('settingsSizeLarge')], ['list', translate('settingsSizeList')]], preferences.cardSize);
   size.addEventListener('change', () => {
     state.cardSize = size.value;
     updatePreferences({ cardSize: size.value }).catch(() => {});
@@ -7688,6 +10339,44 @@ function settingsPanes(preferences, anchor) {
     applyLines();
     relayout();
   });
+  // Settings -> Cards: how each card looks. A change saves itself and draws the cards again with it (the screenshots are read
+  // again when they come back); "Card style" follows: Rich, Simple or Plain set the picture, the buttons and the tags at once,
+  // and any other mix of them is Custom (said, not chosen).
+  const cardControls = {}; // pref -> its control (a <select>, or a switch's box), for the style to set them
+  const styleOf = () => Object.keys(CARD_STYLES).find((name) => Object.entries(CARD_STYLES[name]).every(([key, value]) => preference(key) === value)) || 'custom';
+  const cardStyle = select('card-style', translate('settingsCardStyle'), [...Object.keys(CARD_STYLES), 'custom'].map((value) => [value, translate('settingsCardStyleName', { style: value })]), styleOf());
+  cardStyle.lastChild.disabled = true; // (Custom)
+  const syncCards = () => {
+    for (const [key, control] of Object.entries(cardControls)) {
+      if (control.type === 'checkbox') control.checked = !!preference(key);
+      else { control.value = preference(key); if (control._fancy) control._fancy.sync(); }
+    }
+    cardStyle.value = styleOf();
+    if (cardStyle._fancy) cardStyle._fancy.sync();
+  };
+  const showCards = async (hadShots) => {
+    syncCards();
+    if (state.done) return;
+    applyCardLook();
+    if (!hadShots && showsShots()) await reload(); else refresh(); // (the screenshots back: read them)
+  };
+  const setCards = async (patch) => {
+    const hadShots = showsShots();
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
+    await updatePreferences(patch).catch(() => {});
+    await showCards(hadShots);
+  };
+  cardStyle.addEventListener('change', () => { if (CARD_STYLES[cardStyle.value]) setCards(CARD_STYLES[cardStyle.value]); });
+  const cardChoice = (key, testid, label, choices, text) => {
+    const control = cardControls[key] = select(testid, label, choices.map((value) => [value, text(value)]), preferences[key]);
+    control.addEventListener('change', () => setCards({ [key]: control.value }));
+    return field(label, 'settings-' + testid + '-label', control);
+  };
+  const cardCheck = (key, label, testid) => {
+    const labelElement = check(key, label, testid, () => showCards(showsShots())); // (a switch: the pictures stay as they are)
+    cardControls[key] = labelElement.querySelector('input');
+    return labelElement;
+  };
   // Settings -> Behaviour: put tabs not used for a while to sleep, or into the archive (the background does it: TIDY_ALARM).
   const duration = (minutes) => (!minutes ? translate('settingsNever') : minutes < 1440 ? translate('settingsAfterHours', { count: minutes / 60 }) : translate('settingsAfterDays', { count: minutes / 1440 }));
   const numberSetting = (key, testid, label, values, text) => {
@@ -7726,21 +10415,43 @@ function settingsPanes(preferences, anchor) {
   inside.append(insideH, ...shortcutSections('skg-'));
   return {
     look: pane('look', field(translate('settingsLanguage'), 'settings-language-label', lang), field(translate('settingsTheme'), 'settings-theme-label', theme),
-      field(translate('settingsAccent'), 'settings-accent-label', accents), field(translate('settingsSize'), 'settings-card-size-label', size),
-      field(translate('settingsLines'), 'settings-title-lines-label', lines),
+      field(translate('settingsAccent'), 'settings-accent-label', accents),
       check('animations', translate('settingsAnimations'), 'animations', () => applyMotion()), fine(translate('settingsAnimationsNote'), 'settings-animations-note'),
       check('showPlayer', translate('settingsShowPlayer'), 'show-player', () => renderPlayer())),
-    cards: pane('cards', check('lite', translate('settingsLite'), 'lite', async () => { applyLite(); await reload(); }), fine(translate('settingsLiteNote'), 'settings-lite-note'),
-      check('pinnedFirst', translate('settingsPinnedFirst'), 'pinned-first', () => refresh()), shows('showAge', translate('settingsShowAge'), 'show-age'),
-      shows('showClosed', translate('settingsShowClosed'), 'show-closed'), shows('showSnoozed', translate('settingsShowSnoozed'), 'show-snoozed'),
-      shows('showSiteTags', translate('settingsShowSiteTags'), 'show-site-tags'), fine(translate('settingsShowSiteTagsNote'), 'settings-show-site-tags-note'),
-      shows('markUpdated', translate('settingsMarkUpdated'), 'mark-updated'), fine(translate('settingsMarkUpdatedNote'), 'settings-mark-updated-note'),
-      check('showNumbers', translate('settingsShowNumbers'), 'show-numbers', () => applyNumbers()), shows('showWindowList', translate('settingsShowWindowList'), 'show-window-list'),
-      // Off: out of the group view too, for good (turned on again later, it doesn't jump back into a group).
-      check('showGroups', translate('settingsShowGroups'), 'show-groups', async () => { if (state.group !== null) { state.group = null; await setGroup(null).catch(() => {}); } refresh(); }),
-      fine(translate('settingsShowGroupsNote'), 'settings-show-groups-note'),
-      check('groupWrap', translate('settingsGroupWrap'), 'group-wrap'), fine(translate('settingsGroupWrapNote'), 'settings-group-wrap-note'),
-      check('allWindows', translate('settingsAllWindows'), 'all-windows', async () => { state.scope = 'all'; await reload(); }), fine(translate('settingsAllWindowsNote'), 'settings-all-windows-note')),
+    // Cards: their style at the top, then their size, what they show, their buttons, and which cards show at all.
+    cards: pane('cards', field(translate('settingsCardStyle'), 'settings-card-style-label', cardStyle), fine(translate('settingsCardStyleNote'), 'settings-card-style-note'),
+      section('settings-cards-size', translate('settingsCardsSize'), field(translate('settingsSize'), 'settings-card-size-label', size),
+        cardChoice('pictureHeight', 'picture-height', translate('settingsPictureHeight'), PICTURE_HEIGHT_CHOICES, (value) => translate('settingsPictureHeightName', { height: value })),
+        cardChoice('cardSpacing', 'card-spacing', translate('settingsCardSpacing'), CARD_SPACING_CHOICES, (value) => translate('settingsCardSpacingName', { spacing: value })),
+        cardChoice('textSize', 'text-size', translate('settingsTextSize'), TEXT_SIZE_CHOICES, (value) => translate('settingsTextSizeName', { size: value })),
+        field(translate('settingsLines'), 'settings-title-lines-label', lines)),
+      section('settings-cards-shows', translate('settingsCardsShows'),
+        cardChoice('cardPicture', 'card-picture', translate('settingsCardPicture'), CARD_PICTURE_CHOICES, (value) => translate('settingsCardPictureName', { picture: value })),
+        check('lite', translate('settingsLite'), 'lite', async () => { applyLite(); await reload(); }), fine(translate('settingsLiteNote'), 'settings-lite-note'),
+        cardChoice('showHost', 'show-host', translate('settingsShowHost'), SHOW_HOST_CHOICES, (value) => translate('settingsShowHostName', { choice: value })),
+        cardCheck('showFavicons', translate('settingsShowFavicons'), 'show-favicons'),
+        cardCheck('showTags', translate('settingsShowTags'), 'show-tags'), fine(translate('settingsShowTagsNote'), 'settings-show-tags-note'),
+        shows('showSiteTags', translate('settingsShowSiteTags'), 'show-site-tags'), fine(translate('settingsShowSiteTagsNote'), 'settings-show-site-tags-note'),
+        shows('showAge', translate('settingsShowAge'), 'show-age'),
+        cardCheck('showUsedTime', translate('settingsShowUsedTime'), 'show-used-time'), fine(translate('settingsShowUsedTimeNote'), 'settings-show-used-time-note'),
+        shows('markUpdated', translate('settingsMarkUpdated'), 'mark-updated'), fine(translate('settingsMarkUpdatedNote'), 'settings-mark-updated-note'),
+        shows('markUnseen', translate('settingsMarkUnseen'), 'mark-unseen'), fine(translate('settingsMarkUnseenNote'), 'settings-mark-unseen-note'),
+        cardCheck('showNotePreview', translate('settingsShowNotePreview'), 'show-note-preview'),
+        cardCheck('showGroupEdge', translate('settingsShowGroupEdge'), 'show-group-edge'),
+        cardCheck('dimAsleep', translate('settingsDimAsleep'), 'dim-asleep'), fine(translate('settingsDimAsleepNote'), 'settings-dim-asleep-note'),
+        check('showNumbers', translate('settingsShowNumbers'), 'show-numbers', () => applyNumbers())),
+      section('settings-cards-buttons', translate('settingsCardsButtons'),
+        cardChoice('cardButtons', 'card-buttons', translate('settingsCardButtons'), CARD_BUTTON_CHOICES, (value) => translate('settingsCardButtonsName', { buttons: value })),
+        fine(translate('settingsCardButtonsNote', { key: 'Shift+F10' }), 'settings-card-buttons-note')),
+      section('settings-cards-lists', translate('settingsCardsLists'),
+        check('pinnedFirst', translate('settingsPinnedFirst'), 'pinned-first', () => refresh()),
+        shows('showClosed', translate('settingsShowClosed'), 'show-closed'), shows('showSnoozed', translate('settingsShowSnoozed'), 'show-snoozed'),
+        shows('showWindowList', translate('settingsShowWindowList'), 'show-window-list'),
+        // Off: out of the group view too, for good (turned on again later, it doesn't jump back into a group).
+        check('showGroups', translate('settingsShowGroups'), 'show-groups', async () => { if (state.group !== null) { state.group = null; await setGroup(null).catch(() => {}); } refresh(); }),
+        fine(translate('settingsShowGroupsNote'), 'settings-show-groups-note'),
+        check('groupWrap', translate('settingsGroupWrap'), 'group-wrap'), fine(translate('settingsGroupWrapNote'), 'settings-group-wrap-note'),
+        check('allWindows', translate('settingsAllWindows'), 'all-windows', async () => { state.scope = 'all'; await reload(); }), fine(translate('settingsAllWindowsNote'), 'settings-all-windows-note'))),
     search: pane('search', searches('searchPages', translate('settingsSearchPages'), 'search-pages'), fine(translate('settingsSearchPagesNote'), 'settings-search-pages-note'),
       searches('searchHistory', translate('settingsSearchHistory'), 'search-history'), searches('searchBookmarks', translate('settingsSearchBookmarks'), 'search-bookmarks'),
       searches('searchArchive', translate('settingsSearchArchive'), 'search-archive'), searches('searchClosed', translate('settingsSearchClosed'), 'search-closed'),
@@ -7750,35 +10461,131 @@ function settingsPanes(preferences, anchor) {
     behave: pane('behave', check('ownWindow', translate('settingsOwnWindow'), 'own-window'), fine(translate('settingsOwnWindowNote'), 'settings-own-window-note'),
       field(translate('settingsAutoSleep'), 'settings-auto-sleep-label', autoSleep), field(translate('settingsAutoArchive'), 'settings-auto-archive-label', autoArchive), fine(translate('settingsAutoTidyNote'), 'settings-auto-tidy-note'),
       check('noDuplicates', translate('settingsNoDuplicates'), 'no-duplicates'), fine(translate('settingsNoDuplicatesNote'), 'settings-no-duplicates-note'),
+      check('browserMenus', translate('settingsBrowserMenus'), 'browser-menus'), fine(translate('settingsBrowserMenusNote'), 'settings-browser-menus-note'),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
-    workspaces: pane('workspaces', fine(translate('settingsWorkspacesNote'), 'settings-workspaces-note'), ...state.workspaces.map(workspaceEditor),
-      button('settings-workspace-new', translate('workspaceNew'), 'settings-button', () => { const entry = state.entries[state.selected]; newWorkspace(entry && entry.kind === 'tab' ? entry.tab : sourceTab()); })),
+    workspaces: pane('workspaces', ...workspaceSettings(preferences, { select, field, check, fine, section })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
   };
 }
 
-// Settings -> Workspaces: one workspace, its fields saving themselves (a moment after typing stops, in the text ones).
+// Settings -> Workspaces: how they behave (the settings), then each one as a card that opens to change it (its name, icon,
+// colour and shortcut, its tabs, what it takes in by itself, what can be done with it), then a new one. What is typed saves
+// itself a moment after typing stops; the rest at once.
+const openEditors = new Map(); // workspace id -> whether its card is open in Settings (as opened or closed by hand; else: open when it is the only one)
+const openRules = new Set(); // ...and whose "Also include automatically" is open
+const editorSaves = new Set(); // ...and what its fields have yet to save (typed a moment ago): each saves it at once
+// Saved at once, what was typed in them a moment ago (Settings closing, Windowful tabs closing: the page may be gone before
+// it would have been). Resolves once it is, or after `most` milliseconds at most.
+function saveEditorsNow(most = 300) {
+  const saving = Promise.all([...editorSaves].map((saveNow) => saveNow()));
+  return Promise.race([saving, new Promise((resolve) => setTimeout(resolve, most))]);
+}
+function workspaceSettings(preferences, { select, field, check, fine, section }) {
+  const choice = (key, testid, label, choices, text) => {
+    const control = select(testid, label, choices.map((value) => [value, text(value)]), preferences[key]);
+    control.addEventListener('change', async () => {
+      state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: control.value };
+      await updatePreferences({ [key]: control.value }).catch(() => {});
+    });
+    return field(label, 'settings-' + testid + '-label', control);
+  };
+  const how = section('settings-workspaces-how', translate('settingsWorkspacesHow'),
+    choice('workspaceWindow', 'workspace-window', translate('settingsWorkspaceWindow'), WORKSPACE_WINDOW_CHOICES, (value) => translate('settingsWorkspaceWindowChoice', { choice: value })),
+    choice('workspaceJoin', 'workspace-join', translate('settingsWorkspaceJoin'), WORKSPACE_JOIN_CHOICES, (value) => translate('settingsWorkspaceJoinChoice', { choice: value })),
+    fine(translate('settingsWorkspaceJoinNote'), 'settings-workspace-join-note'),
+    choice('workspaceLeave', 'workspace-leave', translate('settingsWorkspaceLeave'), WORKSPACE_LEAVE_CHOICES, (value) => translate('settingsWorkspaceLeaveChoice', { choice: value })),
+    check('workspaceLazy', translate('settingsWorkspaceLazy'), 'workspace-lazy'),
+    check('workspaceFollow', translate('settingsWorkspaceFollow'), 'workspace-follow'),
+    check('showWorkspaceTags', translate('settingsShowWorkspaceTags'), 'show-workspace-tags', () => refresh()));
+  const add = button('settings-workspace-new', translate('workspaceNew'), 'settings-button', () => newWorkspaceMenu(add, { direct: true }));
+  add.setAttribute('aria-haspopup', 'menu');
+  const list = section('settings-workspaces-list', translate('settingsWorkspacesList'), fine(translate('settingsWorkspacesNote'), 'settings-workspaces-note'), ...state.workspaces.map(workspaceEditor), add);
+  return [how, list];
+}
+// One workspace's card: a row that opens it (its colour, icon, name, how many of its tabs are open, its shortcut), and, open,
+// what can be changed.
 function workspaceEditor(workspace) {
-  const box = makeElement('section', 'settings-section workspace-editor', null, 'settings-workspace');
-  box.dataset.workspace = workspace.id;
-  box.setAttribute('aria-labelledby', 'workspace-title-' + workspace.id);
-  const save = (patch) => changeWorkspaces(({ list, current }) => ({ list: list.map((x) => (x.id === workspace.id ? { ...x, ...patch } : x)), current })).catch(() => {});
+  const id = workspace.id, open = openEditors.has(id) ? openEditors.get(id) : state.workspaces.length === 1;
+  const membership = workspaceMembership();
+  const box = makeElement('section', 'settings-section workspace-editor' + (open ? ' open' : ''), null, 'settings-workspace');
+  box.dataset.workspace = id;
+  box._signature = editorSignature(workspace, membership);
+  box.setAttribute('aria-labelledby', 'workspace-title-' + id);
+  // (a change that waited while a field of it had the focus: shown once the focus leaves its fields)
+  box.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget instanceof Element && box.contains(event.relatedTarget) ? event.relatedTarget : null;
+    if (box._stale && !(next && next.matches('input, textarea'))) setTimeout(() => { if (box.isConnected && !state.done) refreshWorkspaceEditors(); }, 0);
+  });
+  const heading = makeElement('h3', 'workspace-heading', null, 'workspace-title');
+  const summary = makeElement('button', 'workspace-summary', null, 'workspace-summary');
+  summary.type = 'button';
+  summary.setAttribute('aria-expanded', String(open));
+  if (open) summary.setAttribute('aria-controls', 'workspace-body-' + id);
+  const chevron = makeElement('span', 'chevron', null, 'workspace-summary-chevron');
+  chevron.append(svgOf(ICON.chevron));
+  const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
+  dot.dataset.groupColor = workspace.color;
+  const name = makeElement('span', 'workspace-summary-name', workspaceLabel(workspace), 'workspace-summary-name');
+  name.id = 'workspace-title-' + id;
+  summary.append(chevron, dot, name, makeElement('span', 'workspace-summary-state', workspaceSummary(membership, id), 'workspace-tab-count'));
+  if (workspace.key) summary.append(makeElement('kbd', '', shiftAltKey(workspace.key), 'workspace-summary-key'));
+  summary.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (!pointerAllowed()) return;
+    openEditors.set(id, !open);
+    redrawWorkspaceEditor(id, '[data-testid="workspace-summary"]');
+  });
+  heading.append(summary);
+  box.append(heading);
+  if (open) box.append(workspaceEditorBody(workspace, membership));
+  return box;
+}
+// What a card shows: it is drawn again (refreshWorkspaceEditors) only when that changed.
+const editorSignature = (workspace, membership) => JSON.stringify([workspace, workspaceSummary(membership, workspace.id), workspace.tabs.map((member) => !!membership.memberTab(workspace.id, member.id)),
+  state.workspace === workspace.id, state.workspaces.map((x) => x.key + x.name)]);
+function workspaceEditorBody(workspace, membership) {
+  const id = workspace.id;
+  const body = makeElement('div', 'workspace-body', null, 'workspace-body');
+  body.id = 'workspace-body-' + id;
+  const save = (patch) => changeWorkspaces(({ list, current }) => ({ list: list.map((x) => (x.id === id ? { ...x, ...patch } : x)), current })).catch(() => {});
+  // What is typed saves a moment after the last key, or at once on Enter, on leaving the field, as Settings or Windowful
+  // tabs close (saveEditorsNow).
   let timer = 0, pending = {};
-  const later = (patch) => { pending = { ...pending, ...patch() }; clearTimeout(timer); timer = setTimeout(() => { const next = pending; pending = {}; save(next); }, 400); };
+  const saveNow = () => {
+    clearTimeout(timer);
+    editorSaves.delete(saveNow);
+    if (!Object.keys(pending).length) return null;
+    const next = pending;
+    pending = {};
+    return save(next);
+  };
+  const later = (patch) => { pending = { ...pending, ...patch() }; clearTimeout(timer); timer = setTimeout(saveNow, 400); editorSaves.add(saveNow); };
+  const typed = (control) => {
+    control.addEventListener('change', saveNow);
+    control.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing && control.tagName === 'INPUT') saveNow(); });
+  };
   const labelled = (text, control, testid, tag = 'label') => { const label = makeElement(tag, 'workspace-field', null, testid); label.append(makeElement('span', 'workspace-label', text, testid + '-text'), control); return label; };
   const name = makeElement('input', 'workspace-input', null, 'workspace-name-input');
   name.type = 'text';
   name.value = workspace.name;
-  name.maxLength = 60;
+  name.maxLength = WORKSPACE_LIMITS.NAME;
   name.addEventListener('input', () => { if (name.value.trim()) later(() => ({ name: name.value })); });
+  typed(name);
+  const icon = makeElement('input', 'workspace-input workspace-icon-input', null, 'workspace-icon-input');
+  icon.type = 'text';
+  icon.value = workspace.icon;
+  icon.maxLength = WORKSPACE_LIMITS.ICON;
+  icon.spellcheck = false;
+  icon.addEventListener('input', () => later(() => ({ icon: icon.value })));
+  typed(icon);
   const color = makeElement('select', '', null, 'workspace-color');
   for (const value of GROUP_COLORS) { const option = makeElement('option', '', translate('groupColorName', { color: value }), 'workspace-color-option'); option.value = value; option.selected = value === workspace.color; color.append(option); }
   color.setAttribute('aria-label', translate('groupColorLabel'));
   color.addEventListener('change', () => save({ color: color.value }));
   const keyChoice = makeElement('select', '', null, 'workspace-key');
   for (const value of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-    const owner = value && state.workspaces.find((x) => x.key === value && x.id !== workspace.id);
+    const owner = value && state.workspaces.find((x) => x.key === value && x.id !== id);
     const option = makeElement('option', '', value ? shiftAltKey(value) + (owner ? ' · ' + owner.name : '') : translate('workspaceKeyNone'), 'workspace-key-option');
     option.value = String(value);
     option.disabled = !!owner;
@@ -7787,6 +10594,18 @@ function workspaceEditor(workspace) {
   }
   keyChoice.setAttribute('aria-label', translate('workspaceKey'));
   keyChoice.addEventListener('change', () => save({ key: Number(keyChoice.value) }));
+  const fields = makeElement('div', 'workspace-fields', null, 'workspace-fields');
+  fields.append(labelled(translate('workspaceName'), name, 'workspace-name'), labelled(translate('workspaceIcon'), icon, 'workspace-icon'),
+    labelled(translate('groupColorLabel'), color, 'workspace-color-field', 'div'), labelled(translate('workspaceKey'), keyChoice, 'workspace-key-field', 'div'));
+  // Its tabs, in their order (the order they open in): each one's page, whether it is open; up, down, out.
+  const membersTitle = makeElement('h4', 'workspace-members-title', translate('workspaceMembers', { count: workspace.tabs.length }), 'workspace-members-title');
+  membersTitle.id = 'workspace-members-' + id;
+  const members = makeElement('ol', 'workspace-members', null, 'workspace-members');
+  members.setAttribute('aria-labelledby', membersTitle.id);
+  workspace.tabs.forEach((member, i) => members.append(memberRow(workspace, member, i, membership)));
+  const windowTabs = memberTabsOf(CONTEXT.sourceWindow);
+  const addWindow = windowTabs.length ? button('workspace-add-window', translate('workspaceAddWindowTabs', { count: windowTabs.length }), 'small', () => addToWorkspace(id, adding(windowTabs))) : null;
+  // What it takes in by itself while open (its rules): closed at first, unless it has some.
   const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean);
   const area = (field, testid, placeholder) => {
     const control = makeElement('textarea', 'workspace-area', null, testid);
@@ -7795,6 +10614,7 @@ function workspaceEditor(workspace) {
     control.placeholder = placeholder;
     control.spellcheck = false;
     control.addEventListener('input', () => later(() => ({ [field]: lines(control.value) })));
+    typed(control);
     return control;
   };
   const pinned = makeElement('input', '', null, 'workspace-pinned');
@@ -7803,26 +10623,121 @@ function workspaceEditor(workspace) {
   pinned.addEventListener('change', () => save({ pinned: pinned.checked }));
   const pinnedLabel = makeElement('label', 'check', translate('workspacePinned'), 'workspace-pinned-label');
   pinnedLabel.prepend(pinned);
-  const actions = makeElement('div', 'workspace-actions', null, 'workspace-actions');
-  actions.append(
-    button('workspace-use', translate(state.workspace === workspace.id ? 'workspaceAll' : 'workspaceUse'), 'small', () => { closeSettings(); switchWorkspace(state.workspace === workspace.id ? null : workspace.id); }),
-    button('workspace-delete', translate('workspaceDelete'), 'small danger', () => deleteWorkspace(workspace.id)),
-  );
-  const count = state.tabs.filter((x) => inWorkspace(workspace, x, state.groups)).length;
-  const head = makeElement('div', 'settings-section-head', null, 'workspace-head');
-  const dot = makeElement('span', 'group-dot', null, 'workspace-dot');
-  dot.dataset.groupColor = workspace.color;
-  const title = makeElement('h3', '', workspace.name, 'workspace-title');
-  title.id = 'workspace-title-' + workspace.id;
-  head.append(dot, title, makeElement('span', 'count-badge', translate('tabs', { count }), 'workspace-tab-count'));
-  box.append(head,
-    labelled(translate('workspaceName'), name, 'workspace-name'), labelled(translate('groupColorLabel'), color, 'workspace-color-field', 'div'), labelled(translate('workspaceKey'), keyChoice, 'workspace-key-field', 'div'),
+  const rulesShown = openRules.has(id) || workspace.sites.length > 0 || workspace.groups.length > 0 || workspace.pinned;
+  const rules = makeElement('div', 'workspace-rules', null, 'workspace-rules');
+  rules.id = 'workspace-rules-' + id;
+  rules.hidden = !rulesShown;
+  rules.append(makeElement('p', 'popover-fine-print', translate('workspaceRulesNote'), 'workspace-rules-note'),
     labelled(translate('workspaceSites'), area('sites', 'workspace-sites', 'dev.azure.com/contoso/shop\n*wrike.com'), 'workspace-sites-field'), makeElement('p', 'popover-fine-print', translate('workspaceSitesNote'), 'workspace-sites-note'),
-    labelled(translate('workspaceGroups'), area('groups', 'workspace-groups', ''), 'workspace-groups-field'), pinnedLabel,
-    labelled(translate('workspacePages'), area('pages', 'workspace-pages', 'https://'), 'workspace-pages-field'), makeElement('p', 'popover-fine-print', translate('workspacePagesNote'), 'workspace-pages-note'),
-    actions);
+    labelled(translate('workspaceGroups'), area('groups', 'workspace-groups', ''), 'workspace-groups-field'), pinnedLabel);
+  const rulesToggle = makeElement('button', 'workspace-rules-toggle', null, 'workspace-rules-toggle');
+  rulesToggle.type = 'button';
+  rulesToggle.setAttribute('aria-expanded', String(rulesShown));
+  rulesToggle.setAttribute('aria-controls', rules.id);
+  const rulesChevron = makeElement('span', 'chevron', null, 'workspace-rules-chevron');
+  rulesChevron.append(svgOf(ICON.chevron));
+  rulesToggle.append(rulesChevron, makeElement('span', '', translate('workspaceRules'), 'workspace-rules-label'));
+  rulesToggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (!pointerAllowed()) return;
+    rules.hidden = !rules.hidden;
+    if (rules.hidden) openRules.delete(id); else openRules.add(id);
+    rulesToggle.setAttribute('aria-expanded', String(!rules.hidden));
+  });
+  // What can be done with it.
+  const open = openCount(membership, id) > 0, closed = membership.closedMembers(id).length, at = state.workspaces.findIndex((x) => x.id === id);
+  const moved = (step, testid) => async () => {
+    await moveWorkspace(id, step);
+    await openSettings(settingsAnchor || elements.menuButton, true);
+    const again = document.querySelector('.settings-back [data-workspace="' + id + '"] [data-testid="' + testid + '"]') || document.querySelector('.settings-back [data-workspace="' + id + '"] [data-testid="workspace-summary"]');
+    if (again) again.focus({ preventScroll: true });
+  };
+  const actions = makeElement('div', 'workspace-actions', null, 'workspace-actions');
+  const remove = button('workspace-delete', translate('workspaceDelete'), 'small danger', () => askDeleteWorkspace(id, remove));
+  if (workspace.tabs.length) remove.setAttribute('aria-haspopup', 'menu'); // (it asks first)
+  actions.append(...[
+    button('workspace-use', translate(state.workspace === id ? 'workspaceAll' : 'workspaceUse'), 'small', () => { closeSettings(); switchWorkspace(state.workspace === id ? null : id); }),
+    !open && closed && button('workspace-open-window', translate('workspaceOpenWindow'), 'small', () => { closeSettings(); openWorkspaceWindow(id); }),
+    open && button('workspace-close', translate('workspaceClose'), 'small', () => closeWorkspace(id)),
+    button('workspace-duplicate', translate('workspaceDuplicate'), 'small', () => duplicateWorkspace(id)),
+    at > 0 && button('workspace-move-up', translate('workspaceMove', { way: 'up' }), 'small', moved(-1, 'workspace-move-up')),
+    at < state.workspaces.length - 1 && button('workspace-move-down', translate('workspaceMove', { way: 'down' }), 'small', moved(1, 'workspace-move-down')),
+    remove,
+  ].filter(Boolean));
+  body.append(fields, membersTitle, workspace.tabs.length ? members : makeElement('p', 'popover-fine-print', translate('workspaceMembersEmpty'), 'workspace-members-empty'),
+    ...(addWindow ? [addWindow] : []), rulesToggle, rules, actions);
   for (const control of [color, keyChoice]) fancySelect(control, { inPop: true });
-  return box;
+  return body;
+}
+// One of its tabs in its card: its icon, title (the name given to it, else its page's) and site, "open" while it is; ↑ ↓ ×.
+function memberRow(workspace, member, index, membership) {
+  const row = makeElement('li', 'workspace-member', null, 'workspace-member');
+  row.dataset.member = member.id;
+  row.title = member.url;
+  const icon = makeElement('img', 'favicon', null, 'workspace-member-favicon');
+  icon.src = favicon(member.url);
+  icon.alt = '';
+  const title = makeElement('span', 'workspace-member-title', customTitle(member.url) || member.title || siteOf(member.url), 'workspace-member-title');
+  title.id = 'workspace-member-' + workspace.id + '-' + member.id; // (what its buttons act on, for screen readers)
+  row.append(icon, title, makeElement('span', 'workspace-member-host', siteOf(member.url), 'workspace-member-host'));
+  if (membership.memberTab(workspace.id, member.id)) row.append(makeElement('span', 'tag workspace-member-open', translate('workspaceMemberOpen'), 'workspace-member-open'));
+  const last = workspace.tabs.length - 1;
+  const step = (testid, iconName, label, to, disabled) => {
+    const control = makeElement('button', 'workspace-member-button', null, testid);
+    control.type = 'button';
+    control.disabled = disabled;
+    control.title = label;
+    control.setAttribute('aria-label', label);
+    control.setAttribute('aria-describedby', title.id);
+    control.append(svgOf(ICON[iconName]));
+    control.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      if (!pointerAllowed()) return;
+      if (testid === 'workspace-member-remove') return removeFromWorkspace(workspace.id, [member.id]);
+      await moveMembers(workspace.id, [member.id], to);
+      await readWorkspaces();
+      if (state.done) return;
+      refresh();
+      // (the focus stays with the tab it moved: on the same button, or, at an end now, on the other one)
+      const other = testid === 'workspace-member-up' ? 'workspace-member-down' : 'workspace-member-up';
+      redrawWorkspaceEditor(workspace.id, `[data-member="${member.id}"] [data-testid="${testid}"]:not(:disabled), [data-member="${member.id}"] [data-testid="${other}"]`);
+    });
+    return control;
+  };
+  row.append(step('workspace-member-up', 'arrowUp', translate('workspaceMove', { way: 'up' }), index - 1, index === 0),
+    step('workspace-member-down', 'arrowDown', translate('workspaceMove', { way: 'down' }), index + 1, index === last),
+    step('workspace-member-remove', 'close', translate('memberRemove', { name: workspaceLabel(workspace) }), 0, false));
+  return row;
+}
+// Draw one card again (after a change to it), the focus where it was in it (by its test id), or on `focus` (a selector in
+// it); when that control is gone (Close, once its tabs closed), on the card's heading: never behind Settings.
+function redrawWorkspaceEditor(id, focus = null) {
+  const box = document.querySelector('.settings-back [data-workspace="' + id + '"]');
+  const workspace = workspaceById(id);
+  if (!box || !workspace) return;
+  const mark = settingsFocusMark(box);
+  const fresh = workspaceEditor(workspace);
+  box.replaceWith(fresh);
+  const target = (focus && fresh.querySelector(focus)) || (mark && (settingsFocusFind(fresh, mark) || fresh.querySelector('[data-testid="workspace-summary"]')));
+  if (target) target.focus({ preventScroll: true });
+}
+// The workspaces changed while Settings is open (the background, a press elsewhere): each card that shows something else now
+// is drawn again; one added or deleted, all of Settings. Not while one of its text fields has the focus (typing in it would
+// lose its place): that waits until the focus leaves the card.
+function refreshWorkspaceEditors() {
+  const boxes = [...document.querySelectorAll('.settings-back .workspace-editor')];
+  const typing = (box) => box.contains(document.activeElement) && document.activeElement.matches('input, textarea');
+  const busy = boxes.find(typing);
+  if (boxes.length !== state.workspaces.length || boxes.some((box, i) => box.dataset.workspace !== state.workspaces[i].id)) {
+    if (busy) busy._stale = true; else openSettings(settingsAnchor || elements.menuButton, true);
+    return;
+  }
+  const membership = workspaceMembership();
+  for (const box of boxes) {
+    const workspace = workspaceById(box.dataset.workspace);
+    if (!workspace || box._signature === editorSignature(workspace, membership)) continue;
+    if (box === busy) box._stale = true; else redrawWorkspaceEditor(workspace.id);
+  }
 }
 
 // Settings -> Shortcuts: each command with the key Chrome has for it now, or "Not set" (then only the in-page
@@ -7866,10 +10781,12 @@ function shortcutGroups() {
     ['move', translate('keysGroupMove'), [
       [['←', '→', '↑', '↓'], translate('keyPick')], [['Home', 'End', 'PgUp', 'PgDn'], translate('keyJump')], [[altPrefix + '1', '…', altPrefix + '9'], translate('keyNumber')], [['1', '…', '9'], translate('keyNumberPlain')],
       [[IS_MAC ? '⌃←' : 'Ctrl+←', IS_MAC ? '⌃→' : 'Ctrl+→'], translate('keyWindow')], [[IS_MAC ? '⌫' : 'Backspace'], translate('keyLeaveGroup')],
+      [[shiftAltKey('←'), shiftAltKey('→')], translate('keyMoveTab')], [[shiftAltKey('Home'), shiftAltKey('End')], translate('keyMoveTabEnds')],
     ]],
     ['action', translate('keysGroupAction'), [
       [['Enter'], translate('keyOpen')], [['Shift+Enter'], translate('keyOpenTyped')], [['Space'], translate('keyPreview')], [[translate('keyboardClick', { key: 'Shift' })], translate('keyBigClick')],
       [[IS_MAC ? '⌘⌫' : 'Del', translate('keyboardMiddle')], translate('keyClose')], [[ctrlPrefix + 'Z'], translate('keyUndo')], [[altPrefix + 'S'], translate('keyStar')], [[altPrefix + 'P'], translate('keyCapture')], [[altPrefix + 'L'], translate('keyRelated')], [[altPrefix + 'B'], translate('keyOpener')],
+      [[altPrefix + 'J'], translate('keyJumpLetters')], [['F2'], translate('keyRename')],
       [['Shift+F10', translate('keyboardMenuKey'), translate('keyboardRight')], translate('keyActions')],
       [[translate('keyboardClick', { key: CTRL_KEY }), ctrlPrefix + 'Space'], translate('keyTick')], [[translate('keyboardClickBox', { key: 'Shift' })], translate('keyRange')], [['Shift+←→↑↓'], translate('keyExtend')],
       [[translate('keyboardDrag')], translate('keyDrag')],
@@ -7885,10 +10802,13 @@ function shortcutGroups() {
       [[ctrlPrefix + '↑', ctrlPrefix + '↓'], translate('keyViewNudge')], [['Home', 'End', 'PgUp', 'PgDn'], translate('keyViewJump')], [[translate('keyboardDrag')], translate('keyViewDrag')],
       [['Esc'], translate('keyViewEscape')],
     ]],
-    ['workspaces', translate('keysGroupWorkspaces'), [[[shiftAltKey(1), '…', shiftAltKey(9)], translate('keyWorkspace')], [[shiftAltKey(0)], translate('keyWorkspaceAll')]]],
+    ['workspaces', translate('keysGroupWorkspaces'), [[[shiftAltKey(1), '…', shiftAltKey(9)], translate('keyWorkspace')], [[shiftAltKey(0)], translate('keyWorkspaceAll')],
+      [[shiftAltKey('`')], translate('keyPagePreviousWorkspace')], [[shiftAltKey(']'), shiftAltKey('[')], translate('keyWorkspaceStep')],
+      [[altPrefix + 'A'], translate('keyAddToWorkspace')], [[ctrlPrefix + 'Enter', translate('keyboardClick', { key: CTRL_KEY }), translate('keyboardMiddle')], translate('keyMemberBehind')]]],
     ['page', translate('keysGroupPage'), [
-      [[shiftAltKey('C')], translate('keyPageCopy')], [[shiftAltKey('S')], translate('keyPageStar')], [[shiftAltKey('Z')], translate('keyPageLast')], [[shiftAltKey('F')], translate('keyPageSite')],
+      [[shiftAltKey('C')], translate('keyPageCopy')], [[shiftAltKey('S')], translate('keyPageStar')], [[shiftAltKey('Z')], translate('keyPageLast')], [[shiftAltKey('F')], translate('keyPageSite')], [[shiftAltKey('J')], translate('keyPageJump')],
       [[shiftAltKey('P')], translate('keyPagePin')], [[shiftAltKey('M')], translate('keyPageMute')], [[shiftAltKey('D')], translate('keyPageDuplicate')], [[shiftAltKey(1), '…', shiftAltKey(0)], translate('keyPageWorkspace')],
+      [[shiftAltKey('A')], translate('keyPageAddToWorkspace')], [[shiftAltKey('`')], translate('keyPagePreviousWorkspace')], [[shiftAltKey(']'), shiftAltKey('[')], translate('keyWorkspaceStep')],
     ]],
     ['esc', translate('keysGroupEscape'), [[['Esc'], translate('keyEscape')]]],
   ];
@@ -7962,15 +10882,36 @@ async function announceTidied() {
   chrome.storage.session.remove(KEY.TIDIED).catch(() => {});
   toast(translate('tidiedArchived', { count: tidied.count }), null, { label: translate('tidiedShow'), run: () => openArchive().catch((error) => toast(translate('errorArchiveOpen'), error)) });
 }
+// Tabs closed along with the one Windowful tabs sat on (closeMany): it closed with them before it could offer Undo, so
+// its next open does (the note, and Ctrl+Z), for a while after. Said once.
+async function offerUndoLeft() {
+  const left = (await chrome.storage.session.get(KEY.CLOSED_UNDO).catch(() => ({})))[KEY.CLOSED_UNDO];
+  if (!left) return;
+  chrome.storage.session.remove(KEY.CLOSED_UNDO).catch(() => {});
+  const tabs = Array.isArray(left.tabs) ? left.tabs.filter((x) => x && typeof x.url === 'string' && Number.isInteger(x.windowId)) : [];
+  if (!tabs.length || !(Date.now() - left.at < LIMITS.CLOSED_UNDO_MILLISECONDS) || state.done) return;
+  state.undo.push({ kind: 'close', tabs, count: tabs.length, at: left.at, inGroup: null }); // (at: when they closed, so the browser's own copies come back, with their history)
+  undoToast(translate('closedCount', { count: tabs.length }));
+}
 async function firstRun() {
   announceTidied().catch(() => {});
+  offerUndoLeft().catch(() => {});
   let onboard = { tour: true }, review = null, firstToday = false;
   const today = dayOf();
   try {
     [onboard, review] = await Promise.all([getOnboard(), updateReview((currentReview) => { firstToday = currentReview.day !== today; return { ...currentReview, opens: currentReview.opens + 1, day: today }; })]);
     if (!onboard.flyout) updateOnboard({ flyout: true }).catch(() => {}); // opened once: the "press Alt+Q" flyout has done its job
   } catch { return; }
+  const unread = !notesShown && !!onboard.seen && compareVersions(VERSION, onboard.seen) > 0; // updated since the notes last showed (not shown here meanwhile)
+  paintWhatsNewDot(unread);
+  if (CONTEXT.show) return; // opened to show something (the toolbar button's menu): nothing else comes over it
   if (!onboard.tour) return whenTapMode(() => tourStep(0));
+  // Updated: the new versions' notes (read while Alt may still be held; the tour came first on a fresh install, where
+  // nothing is new). Not shown (Alt let go first, something begun over it): the dot stays until they are read.
+  if (unread) {
+    loadReleases().catch(() => {});
+    return whenTapMode(() => showWhatsNew({ since: onboard.seen }).catch(() => {}));
+  }
   const plan = reviewPrompt(review, Date.now(), { firstToday });
   if (plan === 'ask') {
     updateReview((currentReview) => ({ ...currentReview, asks: currentReview.asks + 1, lastAsk: Date.now() })).catch(() => {});
@@ -7978,7 +10919,7 @@ async function firstRun() {
   }
 }
 
-// While a dialog is open it takes the keyboard: Esc closes it, the tour has arrow keys,
+// While a dialog is open it takes the keyboard: Esc closes it, the tour has arrow keys, the arrows scroll "What’s new",
 // everything else (Tab, Enter, typing in the feedback box) works on the dialog itself.
 // Ctrl+H (⌘Y on a Mac, as Chrome there) the history, Ctrl+Shift+O (⌘⌥B) the bookmarks, from the switcher or from
 // one view to the other. True when the key was one of them.
@@ -7999,6 +10940,7 @@ function viewKey(event) {
 function dialogKey(event) {
   if (event.target instanceof Element && event.target.closest('.menu')) return; // a select's list over the dialog: its own keys
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); return state.modal === 'tour' ? endTour() : askLater(); }
+  if (state.modal === 'whats-new') return scrollNotes(event);
   if (state.modal === 'tour' && !event.altKey && !event.ctrlKey && !event.metaKey) {
     const direction = event.key === 'ArrowRight' || event.key === 'ArrowLeft' ? ahead(event.key) : 0;
     if (direction > 0) { event.preventDefault(); tourAt < TOUR.length - 1 ? tourStep(tourAt + 1) : endTour(); }
@@ -8008,6 +10950,7 @@ function dialogKey(event) {
 
 // ------------------------------------------------------------------ input
 const MODIFIERS = new Set(['Alt', 'Control', 'Meta']);
+const MENU_KEYS = new Set(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' ', 'Escape']); // (a menu's own, Alt held or not)
 
 // Is Option/Alt down right now (without Ctrl, so AltGr typing still works)?
 // On a Mac, Option+letter types a symbol (Option+W is "∑") through the
@@ -8019,19 +10962,20 @@ function trackAlt(event) { altDown = event.altKey && !event.ctrlKey; }
 function onKeyDown(event) {
   if (state.done) return;
   if (refreshing) { // (still opening, or a prepared frame just shown, reading the tabs again: acts once they are current)
-    // A letter goes into the box as typed (Chrome types it there; played back later, it would only focus the box).
+    // A letter goes into the box as typed (Chrome types it there; played back later, it would only focus the box). Not
+    // when it opens with the jump letters (Alt+Shift+J on a page): a letter is for them, which show once the cards are current.
     const letter = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
-    if (letter) { const field = state.palette ? elements.paletteInput : elements.search; if (document.activeElement !== field) field.focus({ preventScroll: true }); return; }
+    if (letter && CONTEXT.show !== 'jump') { const field = state.palette ? elements.paletteInput : elements.search; if (document.activeElement !== field) field.focus({ preventScroll: true }); return; }
     if (!MODIFIERS.has(event.key)) { event.preventDefault(); event.stopPropagation(); }
     return whenCurrent(() => onKeyDown(event));
   }
-  if (!launched) return;
+  if (!launched) { if (event.key === 'Alt' && !event.repeat && takeLaunch) releaseWaiting = false; return; } // (Alt pressed again: held, after all)
   trackAlt(event);
   // Tab moves the focus through the page's controls, within the top layer; only while Alt is still held
   // from Alt+Q / Alt+W does it step through the cards, like Alt+Tab (below).
   if (event.key === 'Tab' && !state.holding) return keepFocusIn(event);
   if (state.palette) return paletteKey(event); // the command palette has the keyboard
-  if (!(event.shiftKey && event.key.startsWith('Arrow')) && !MODIFIERS.has(event.key) && event.key !== 'Shift') state.shiftBase = null; // a run of Shift+arrows ends
+  if (!(event.shiftKey && !event.altKey && event.key.startsWith('Arrow')) && !MODIFIERS.has(event.key) && event.key !== 'Shift') state.shiftBase = null; // a run of Shift+arrows ends (Alt+Shift+arrows move a tab)
   if (event.key === 'Escape' && document.querySelector('.tip')) { event.preventDefault(); event.stopPropagation(); return hideTip(); } // the note tooltip first
   if (document.querySelector('.big-backdrop')) { // the big preview has the keyboard: Esc closes it, Enter opens that tab
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeBig(); }
@@ -8079,7 +11023,11 @@ function onKeyDown(event) {
   }
   // In a menu or a card (a note, the ⓘ card) every plain key stays there: Esc closes it, Enter/Space press, typing
   // doesn't jump to the search box behind it.
-  if (own && !event.altKey && !event.ctrlKey && !event.metaKey) return;
+  // (In a menu, with Alt too: it may still be held from Alt+A. Its digits pick a workspace there, the arrows, Home, End,
+  // Enter, Space and Esc are the menu's own, not the cards'. Not with Shift: Alt+Shift+digit switches workspaces.)
+  const menuKey = !!own && own.classList.contains('menu') && !event.shiftKey && (/^Digit[1-9]$/.test(event.code) || MENU_KEYS.has(event.key));
+  if (own && !event.ctrlKey && !event.metaKey && (!event.altKey || menuKey)) return;
+  if (state.jump && jumpKey(event)) return; // the jump letters (Alt+J) take the letters
   // A button, link, checkbox... focused from the keyboard (Tab reaches them): Enter and Space press it, they
   // don't open the selected card; ↑/↓ on a select button open its list. (One that only has the focus because
   // it was clicked leaves Enter to the card, as before.)
@@ -8091,7 +11039,7 @@ function onKeyDown(event) {
   if (searchFrame && (key === 'Enter' || key === 'Tab' || key.startsWith('Arrow'))) flushSearch(); // act on what was just typed
   const altOnly = event.altKey && !event.ctrlKey && !event.metaKey;
   // Our Alt shortcuts must work even if the text system thinks it's composing.
-  if (event.isComposing && !(altOnly && ['KeyQ', 'KeyW', 'KeyE', 'KeyS', 'KeyP', 'KeyR', 'KeyL', 'KeyB'].includes(event.code))) return;
+  if (event.isComposing && !(altOnly && ['KeyQ', 'KeyW', 'KeyE', 'KeyS', 'KeyP', 'KeyR', 'KeyL', 'KeyB', 'KeyJ', 'KeyA'].includes(event.code))) return;
   // A fresh modifier press, or any key without a modifier, means the user
   // had already let go of the shortcut: from now on it's "tap" mode.
   if ((MODIFIERS.has(key) && !event.repeat) || (!event.altKey && !event.ctrlKey && !event.metaKey)) stopHolding();
@@ -8116,6 +11064,32 @@ function onKeyDown(event) {
   if (altOnly && event.code === 'KeyP') { event.preventDefault(); if (!event.repeat) captureOne(state.entries[state.selected]); return; }
   if (altOnly && !event.shiftKey && event.code === 'KeyL' && !(IS_MAC && typing)) { event.preventDefault(); if (!event.repeat) showRelated(keyedEntry()); return; } // its related tabs
   if (altOnly && !event.shiftKey && event.code === 'KeyB' && !(IS_MAC && typing)) { event.preventDefault(); if (!event.repeat) selectOpener(keyedEntry()); return; } // the tab it was opened from
+  // Alt+Shift+← / →: the selected tab (or group) one place along its window's tab strip, the way the arrow points;
+  // Alt+Shift+Home / End: to the start / end of its window. (On a Mac, not while typing: Option+Shift+arrows select words.)
+  if (altOnly && event.shiftKey && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key) && !(IS_MAC && typing)) {
+    event.preventDefault();
+    if (!keysAllowed()) return finish('cancel');
+    return nudgeEntry(keyedEntry(), key === 'Home' ? 'start' : key === 'End' ? 'end' : ahead(key));
+  }
+  // Shift+F10 or the menu key on a window in the window list: its menu (rather than the selected card's).
+  const windowRowFocused = target && elements.windows.contains(target) && target.closest('[data-window-id]');
+  if (windowRowFocused && ((key === 'F10' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) || key === 'ContextMenu')) {
+    event.preventDefault();
+    menuKeyAt = performance.now();
+    if (!event.repeat) windowMenu(Number(windowRowFocused.dataset.windowId));
+    return;
+  }
+  // ...on a workspace's button: its menu.
+  const workspaceChipFocused = target && elements.workspaces.contains(target) && target.closest('[data-workspace]');
+  if (workspaceChipFocused && ((key === 'F10' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) || key === 'ContextMenu')) {
+    event.preventDefault();
+    menuKeyAt = performance.now();
+    const workspace = workspaceById(workspaceChipFocused.dataset.workspace);
+    if (!event.repeat && workspace) workspaceMenu(workspace, workspaceChipFocused);
+    return;
+  }
+  if (altOnly && !event.shiftKey && event.code === 'KeyJ' && !(IS_MAC && typing)) { event.preventDefault(); if (!event.repeat) startJump(); return; } // the jump letters (Alt+J again: jumpKey ends them)
+  if (key === 'F2' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); if (!event.repeat) renameTab(keyedEntry()); return; } // name the selected tab
   if (event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) { event.preventDefault(); return cycleScope(ahead(key)); }
   // Alt+↓ / Alt+↑ with the search's results showing: its filter (all, tabs, in pages, closed...), the next or the one before.
   if (altOnly && !event.shiftKey && (key === 'ArrowDown' || key === 'ArrowUp') && dropdownShown()) { event.preventDefault(); if (!event.repeat) cycleSearchSource(key === 'ArrowDown' ? 1 : -1); return; }
@@ -8144,8 +11118,14 @@ function onKeyDown(event) {
     event.preventDefault();
     return extendPick(key);
   }
-  // Alt+Shift+1…9: that workspace; Alt+Shift+0: all tabs.
-  if (altOnly && event.shiftKey && /^Digit[0-9]$/.test(event.code) && !(IS_MAC && elements.search.value)) { event.preventDefault(); if (!event.repeat) workspaceKey(Number(event.code.slice(5))); return; }
+  // Alt+Shift+1…9: that workspace; Alt+Shift+0: all tabs; Alt+Shift+`: the one in use before; Alt+Shift+] / [: the next one
+  // along their buttons, the one before. Alt+A: the selected (or ticked) tabs into a workspace, from a menu (their digits
+  // pick them there too).
+  // (a menu open, Alt+A's: it closes, only the switch happens)
+  if (altOnly && event.shiftKey && /^Digit[0-9]$/.test(event.code) && !(IS_MAC && elements.search.value)) { event.preventDefault(); if (!event.repeat) { closePopsFirst(); workspaceKey(Number(event.code.slice(5))); } return; }
+  if (altOnly && event.shiftKey && event.code === 'Backquote' && !(IS_MAC && elements.search.value)) { event.preventDefault(); if (!event.repeat) { closePopsFirst(); previousWorkspace(); } return; }
+  if (altOnly && event.shiftKey && (event.code === 'BracketRight' || event.code === 'BracketLeft') && !(IS_MAC && elements.search.value)) { event.preventDefault(); if (!event.repeat) { closePopsFirst(); stepWorkspace(event.code === 'BracketRight' ? 1 : -1); } return; } // the next / the one before
+  if (altOnly && !event.shiftKey && event.code === 'KeyA' && !(IS_MAC && typing)) { event.preventDefault(); if (!event.repeat) addSelectedToWorkspace(); return; }
   // 1-9 switch straight to the card with that number: Alt+number always (Alt may still be held from
   // Alt+Q), a plain number only while the search box doesn't have the focus: there it is search text, so a
   // title that starts with a number can be found ("2024 report").
@@ -8155,7 +11135,7 @@ function onKeyDown(event) {
     if (event.repeat) return;
     if (!keysAllowed()) return finish('cancel');
     const i = Number(event.code.slice(5)) - 1;
-    if (i < state.openCount) choose(i);
+    if (i < state.openCount && state.entries[i].kind !== 'member') choose(i); // (the numbered cards: open tabs and groups)
     return;
   }
 
@@ -8182,6 +11162,12 @@ function onKeyDown(event) {
       event.preventDefault();
       // Shift+Enter: what was typed, as an address or a Google search. With the dropdown up: its row.
       if (state.query.trim() && event.shiftKey) return openFromBox(state.query.trim());
+      // Ctrl+Enter on a workspace's closed tab (its card, or its result): open it behind, Windowful tabs stays.
+      if (event.ctrlKey || event.metaKey) {
+        const row = dropdownShown() ? state.dropdown.items[state.dropdown.highlighted] : null, entry = row ? null : state.entries[state.selected];
+        if (row && row.kind === 'member') return openMembers(row.workspace.id, [row.member.id], { focus: false });
+        if (entry && entry.kind === 'member') return openMembers(entry.workspaceId, [entry.member.id], { focus: false });
+      }
       if (dropdownShown()) return dropdownActivate(state.dropdown.items[state.dropdown.highlighted]); // only the row you can see (a hidden dropdown is not a choice)
       return choose(state.selected);
     case ' ': // Space, with nothing typed: the selected card's big preview
@@ -8218,13 +11204,17 @@ let handedOver = false, releaseWaiting = false;
 function altReleased() {
   if (!state.holding) return;
   if (!handedOver) { releaseWaiting = true; return; }
-  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || settingsOpen() || elements.search.value || !state.entries.length) return stopHolding();
+  // (a workspace's closed tab selected, its only cards being those: letting go doesn't open one, Windowful tabs stays; nor
+  // with a menu or a small card open meanwhile: it is for using first)
+  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || settingsOpen() || document.querySelector('.menu, .popover')
+    || elements.search.value || !state.entries.length || (state.entries[state.selected] || {}).kind === 'member') return stopHolding();
   state.holding = false;
   keysAllowed() ? choose(state.selected) : finish('cancel');
 }
 // Alt is no longer held but the switcher stays open: opened with Alt+Q / Alt+W it hid what needs typing
 // (html.alttab: the search box, note buttons), so bring that back. A moment later, and only if still open,
-// so a key that closes it at once (Esc, Enter) doesn't flash the search box first.
+// so a key that closes it at once (Esc, Enter) doesn't flash the search box first. The focus goes to the search box, unless
+// a menu or a small card opened meanwhile has it (Alt+A's menu: its keys are for it).
 function stopHolding() {
   state.holding = false;
   if (!document.documentElement.classList.contains('alttab')) return;
@@ -8232,14 +11222,16 @@ function stopHolding() {
     if (state.done || state.holding) return;
     document.documentElement.classList.remove('alttab');
     relayout();
-    if (!state.palette) elements.search.focus({ preventScroll: true });
+    if (!state.palette && !(document.activeElement && document.activeElement.closest('.menu, .popover'))) elements.search.focus({ preventScroll: true });
   }, 60);
 }
 
 function onKeyUp(event) {
   if (state.done) return;
   if (refreshing) return whenCurrent(() => onKeyUp(event));
-  if (!launched) return;
+  // A prepared frame has the keyboard from the moment its page puts it on screen, which can be before the launch has got
+  // here (the background's word of it, or the page's): Alt let go then is kept for it, as when its page saw it (RELEASED).
+  if (!launched) { if (event.key === 'Alt' && takeLaunch) releaseWaiting = true; return; }
   trackAlt(event);
   if (event.key === 'Alt') altDown = false;
   if (state.modal) return;
@@ -8338,6 +11330,7 @@ function listen() {
   // A click anywhere but the search box or its dropdown closes the dropdown; a click in the box (or ↓, or typing)
   // brings it back.
   document.addEventListener('mousedown', (event) => {
+    endJump(); // (the pointer, not the jump letters: a click on a card still opens it)
     if (event.target === elements.search) return showDropdownAgain();
     if (!(event.target instanceof Element) || event.target.closest('.search, .dropdown, .dropdown-sources')) return;
     if (!state.dropdown.hidden && state.dropdown.items.length) { state.dropdown.hidden = true; renderDropdown(); }
@@ -8362,6 +11355,7 @@ function listen() {
   byId('history-button-key').textContent = IS_MAC ? '⌘Y' : 'Ctrl+H';
   byId('bookmarks-button-key').textContent = IS_MAC ? '⌘⌥B' : 'Ctrl+Shift+O';
   on(byId('settings-button'), () => openSettings(elements.menuButton));
+  on(byId('whats-new-button'), () => { closeDrawer(); showWhatsNew().catch((error) => toast(translate('actionFailed'), error)); }); // (closed first: ☰ gets the focus back)
   on(byId('backup-button'), () => openBackup());
   on(byId('archive-button'), () => openArchive().catch((error) => toast(translate('errorArchiveOpen'), error)));
   on(byId('history-button'), () => openHistory().catch((error) => toast(translate('actionFailed'), error)));
@@ -8371,7 +11365,13 @@ function listen() {
   on(elements.duplicatesButton, closeDuplicates);
   on(elements.mergeButton, () => mergeWindows(state.otherWindows));
   on(elements.closedMore, () => { state.closedMore = !state.closedMore; refresh(); });
+  on(elements.openClosed, () => { const workspace = currentWorkspace(); if (workspace) openClosedMembers(workspace.id); });
   on(elements.groupLeave, leaveGroup);
+  // A double-click on a window in the window list: rename it. (Its rows are drawn again on each click: one listener for all.)
+  elements.windows.addEventListener('dblclick', (event) => {
+    const row = event.target instanceof Element && !event.target.closest('.window-merge, .window-more') ? event.target.closest('[data-window-id]') : null;
+    if (row && pointerAllowed()) windowNameEditor(Number(row.dataset.windowId), row);
+  });
   // The note at the bottom waits while the pointer or the focus is on it (its Undo stays reachable).
   elements.toast.addEventListener('mouseenter', toastPause);
   elements.toast.addEventListener('focusin', toastPause);
@@ -8409,7 +11409,10 @@ function listen() {
   // The second click of a double-click: the first one already acted (a tile opened its group, and the cards moved), so
   // what is under the pointer now is another card. It is not a choice.
   elements.scroller.addEventListener('click', (event) => { if (event.detail > 1 && event.target instanceof Element && event.target.closest('.card')) { event.stopPropagation(); event.preventDefault(); } }, true);
+  holdForMenu(elements.scroller); // (a long touch on a card: its menu)
   setupDropZones();
+  // (what is dragged over the workspaces' buttons is theirs to take or not: it never falls through to the open tabs around them)
+  for (const type of ['dragenter', 'dragover', 'drop']) elements.workspaces.addEventListener(type, (event) => event.stopPropagation());
   document.addEventListener('dragend', endDrag); // (its card may be gone by then: a drop redraws the cards)
   document.addEventListener('drop', (event) => { if (!event.defaultPrevented) { event.preventDefault(); endDrag(); } }); // (a link dropped anywhere else isn't opened as a page in Windowful tabs' frame)
   for (const type of ['dragenter', 'dragover']) document.addEventListener(type, (event) => { const draggedItem = dragged(event); if (draggedItem && draggedItem.link) event.preventDefault(); });
@@ -8439,8 +11442,10 @@ function listen() {
     if (state.done || !launched || sender.id !== chrome.runtime.id || sender.tab) return; // (a prepared frame isn't open)
     if (message && message.type === MESSAGE.CYCLE) {
       whenCurrent(() => {
+        endJump();
         if (typeof message.query === 'string' && message.query) { stopHolding(); fillSearch(message.query); }
         else if (message.palette === true) openPalette({ from: state.palette ? state.palette.from : 'switcher' }); // Alt+R
+        else if (typeof message.show === 'string' && message.show) showAtLaunch(message.show); // (the toolbar button's menu, Alt+Shift+J on a page)
         else if (message.direction === 0) stopHolding(); // Alt+E: stay open
         else cyclePress(message.direction === -1 ? -1 : 1, message.hold === true);
       });
@@ -8448,24 +11453,33 @@ function listen() {
     }
   });
   // (A prepared frame doesn't follow what changes meanwhile: its launch reads everything again.)
-  chrome.tabs.onRemoved.addListener((id) => { if (!state.done && launched) forgetTab(id); });
+  chrome.tabs.onRemoved.addListener((id) => { if (!state.done && launched) forgetTab(id); }); // (another window's too: forgetTabs)
   // Groups made, renamed, recoloured, collapsed or gone, and tabs moved into or out of one, in Chrome while
   // Windowful tabs is open: read again (once for a burst).
   let groupsTimer = 0;
   const groupsChanged = () => { if (!launched) return; clearTimeout(groupsTimer); groupsTimer = setTimeout(() => { if (!state.done) reload(); }, 150); };
   if (chrome.tabGroups) for (const eventName of ['onCreated', 'onUpdated', 'onRemoved']) if (chrome.tabGroups[eventName]) chrome.tabGroups[eventName].addListener(groupsChanged);
   chrome.tabs.onUpdated.addListener((id, changes) => { if (!state.done && changes && changes.groupId !== undefined) groupsChanged(); });
+  // Firefox stopped the background, unused a while, and with it went all it passes on to a framed switcher (utils/api-bridge.js):
+  // open, everything is read again (which starts it again: it passes them on, and can reach this one, from then on).
+  onBackgroundStopped(() => { if (launched && !state.done) { reload().catch(() => {}); refreshMedia(); } });
   // A preview saved while we are open (the current tab's, grabbed just before we opened, is stored as we
   // load): show it on its cards.
   onStorageChange((changes, area) => {
     if (!launched) return;
     if (area === 'session' && changes[KEY.MEDIA] && !state.done) refreshMedia(); // a page started, stopped or changed its media
+    // The background bound a tab to a workspace, opened or closed one's tabs, changed the one in use; Settings changed one.
+    if ((area === 'session' && changes[KEY.WORKSPACE_TABS]) || (area === 'local' && changes[KEY.WORKSPACES])) workspacesLater();
     if (area === 'local' && changes[KEY.FAVICONS] && IS_FIREFOX) getFavicons().then((favicons) => { state.favicons = favicons; }).catch(() => {}); // (Firefox: a site's icon kept)
     if (area !== 'local' || state.done) return;
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
+    if (changes[KEY.WINDOW_NAMES]) { // a window named elsewhere, or given its name back (the background keeps what each is recognized by: no change of name)
+      const names = windowNamesOf(cleanWindowNames(changes[KEY.WINDOW_NAMES].newValue));
+      if (JSON.stringify(names) !== JSON.stringify(state.windowNames)) { state.windowNames = names; relabelWindows(); }
+    }
     for (const [key, change] of Object.entries(changes)) {
-      if (!key.startsWith('pv:') || !change.newValue || typeof change.newValue.img !== 'string') continue;
+      if (!key.startsWith('pv:') || !change.newValue || typeof change.newValue.img !== 'string' || !showsShots()) continue; // (cards without screenshots: Settings -> Cards)
       for (const id of state.urlTabs.get(key.slice(3)) || NONE) { state.previews[id] = change.newValue; state.previewPending.delete(id); hit.push(id); }
     }
     if (hit.length) drawLater(hit); // just those cards (and the window list's pictures)
@@ -8506,7 +11520,6 @@ function getLaunch() {
         if (!takeLaunch || data.token === standbyToken) return;
         standbyToken = data.token;
         // When the computer has a moment: preparing ahead must not slow down what is being done now.
-        const whenIdle = (done) => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 1500 }) : setTimeout(done, 0));
         if (!preparing) {
           preparedFor = standby;
           preparing = new Promise((start) => { hurryPrepare = start; whenIdle(start); }).then(() => prepare(standby));
@@ -8609,6 +11622,7 @@ async function applySettings(preferences) {
   applyLite(preferences.lite === true);
   applyMotion(preferences.animations !== false);
   applyNumbers(preferences.showNumbers !== false);
+  applyCardLook({ ...PREFERENCES_FALLBACK, ...preferences });
   localizePage();
 }
 let decorated = false;
@@ -8635,8 +11649,9 @@ async function prepare({ tabId, windowId }) {
   if (takeLaunch) parent.postMessage({ tabazing: FRAME_MESSAGE.PREPARED }, '*'); // its page may put it on screen the moment a key is pressed
   // The rest of the previews and "Recently closed" afterwards: a launch meanwhile doesn't wait for them (it reads
   // everything again itself).
-  loadPreviews(state.tabs).then((ids) => { if (ids.length && !launched) drawLater(ids); }).catch(() => {});
+  loadPreviews(state.tabs.concat(elsewhereTabs())).then((ids) => { if (ids.length && !launched) drawLater(ids); }).catch(() => {});
   loadExtras().then(() => { if (!launched) drawLater(); }).catch(() => {});
+  warmMemberFields();
   return preferences;
 }
 
@@ -8693,6 +11708,10 @@ const drawnSignature = () => JSON.stringify([
   state.entries.map((entry) => [entry.key, entry.tab ? [entry.tab.title, urlOf(entry.tab), entry.tab.favIconUrl, entry.tab.pinned, entry.tab.discarded, entry.tab.audible, isMuted(entry.tab), entry.tab.groupId, entry.tab.active] : entry.kind,
     entry.preview ? entry.preview.t : 0, entry.tabs ? entry.tabs.length : 0]),
   Object.keys(state.stars).length, Object.keys(state.notes).length, state.snoozed.length, Object.keys(state.woken).length, Object.keys(state.changed).length, [...state.groups.values()].map((group) => [group.id, group.title, group.color, group.collapsed]),
+  state.windows.map((windowEntry) => [windowEntry.label, windowEntry.count]), // (the window list: a window named meanwhile)
+  Object.keys(state.unseen).length, Object.keys(state.titles).length, Object.values(state.titles).reduce((latest, name) => Math.max(latest, name.t), 0),
+  state.workspace, state.workspaces.map((workspace) => [workspace.id, workspaceLabel(workspace), workspace.color, workspace.key, workspace.tabs.length]), Object.keys(state.workspaceTabs).length, // (their buttons)
+  state.entries.map((entry) => (entry.tab ? usedTime(entry.tab) : '')).join(), // ("5m ago" on every card: Settings -> Cards)
 ]);
 
 // The launch of a prepared frame: shown at once, as it was drawn; then read again, and drawn again if anything changed.
@@ -8706,7 +11725,7 @@ async function showPrepared(preparedPreferences) {
   // The order of use as it is now: switching to this tab since it was drawn changed it, and Alt+Q / Alt+W start from
   // it. The background says it with the launch it tells straight (nothing to ask for then).
   const mru = launchMru || await getMru().catch(() => null);
-  if (mru) { sortByUse(state.tabs, mru); derive(); }
+  if (mru) { sortByUse(state.tabs, mru); sortByUse(state.workspaceOthers, mru); derive(); }
   leaveGroupIfElsewhere();
   const at = firstSelection(); // (may open a section, to select a card in it)
   if (drawnSignature() !== drawn) refresh({ keepKey: (state.entries[at] || {}).key });
@@ -8734,7 +11753,8 @@ async function showPrepared(preparedPreferences) {
   } catch {}
   refreshMedia();
   refreshing = false;
-  for (const callback of waiting.splice(0)) callback();
+  if (CONTEXT.show) showAtLaunch(CONTEXT.show); // (the cards current now: the jump letters go to those there are)
+  for (const callback of waiting.splice(0)) callback(); // (the keys pressed meanwhile act on it: the jump letters' too)
   loadExtras().then(() => drawLater()).catch(() => {});
   firstRun();
   healthCheck();
@@ -8750,6 +11770,7 @@ async function handOver() {
     for (let i = 0; i < Math.abs(extra); i++) cyclePress(Math.sign(extra));
     if (response && response.stay === true) stopHolding();
     if (response && response.palette === true) openPalette({ from: state.palette ? state.palette.from : 'switcher' });
+    if (response && typeof response.show === 'string') showAtLaunch(response.show);
   } catch {}
   handedOver = true;
   if (releaseWaiting) { releaseWaiting = false; altReleased(); }
@@ -8798,15 +11819,17 @@ async function boot(resume) {
   render();
   markEnd('render', 'render-start');
   requestAnimationFrame(() => markEnd('cards', 'launched'));
-  loadPreviews(state.tabs).then((ids) => { if (ids.length) drawLater(ids); requestAnimationFrame(() => markEnd('previews', 'launched')); });
+  loadPreviews(state.tabs.concat(elsewhereTabs())).then((ids) => { if (ids.length) drawLater(ids); requestAnimationFrame(() => markEnd('previews', 'launched')); });
   tellReady();
   window.focus();
   (state.palette ? elements.paletteInput : elements.search).focus({ preventScroll: true });
   refreshing = false;
-  for (const callback of waiting.splice(0)) callback();
+  if (CONTEXT.show) showAtLaunch(CONTEXT.show); // (the toolbar button's menu: "What’s new", Settings; Alt+Shift+J on a page: the jump letters)
+  for (const callback of waiting.splice(0)) callback(); // (the keys pressed meanwhile act on it: the jump letters' too)
   // Then "Recently closed" and starred pages that aren't open; drawn once the opening animation is over,
   // so it doesn't restart on the cards.
   loadExtras().then(() => drawLater()).catch(() => {});
+  warmMemberFields();
   if (!resume) firstRun();
   healthCheck();
   await handOver();
@@ -8842,8 +11865,10 @@ export {
   undoRecord, pushUndo, undoLast, reopenAt, reload, closeMany, copyText, copyLinks,
   moveToNewWindow, googleUrl, asUrl, openFromBox, DROPDOWN_MAX, DROPDOWN_SOURCES, loadMarks, historyEntryOf, loadHistory, historyTimer,
   searchHistory, historyMemo, historyItems, urlKeys, urlKey, bigHits, fullTimer, scoreBig, fullPass, NONE, dropdownRows,
+  firstRows, keptField,
   searchFrame, flushSearch, dropdownShown, dropdownMove, dropdownHighlight, dropdownPictures, dropdownPicture, renderDropdown, dropdownActivate,
   restoreClosed, openPage, mergeWindows, snoozeChoices, whenLabel, snoozeMenu, snoozeTabs, unsnooze, drag,
+  windowNumber, defaultWindowLabel, windowLabel, windowChoices, windowChoicesMemo, goToWindow, windowActions, windowRow, windowMenu, windowNameEditor, nameWindow, relabelWindows, closeWindow, reopenWindow, byIndex, windowStrip, tabsBeside, closeBeside, arrangeWindow, restoreOrder, NUDGE_RUN_MILLISECONDS, queueStripMove, nudgeEntry, stepTab, stepGroup, tabToEdge, moveTabsAlong, moveTabsToEdge, splitWindow, sortedStrip, sortWindowTabs, siteClusters, sourceClusters, groupWindowSites, linkTabs, copyWindowLinks, copyAllLinks, undoToast,
   clearDrop, dropAfter, dragToMove, dragToOpen, cardDrop, openDropped, moveToWindow, startDrag, endDrag, moveTabs, moveGroup, addToGroup, groupFlags, sleepTabs, pinTabs, muteTabs, duplicateUrls, duplicates, closeDuplicates,
   isMuted, audioBadge, togglePin, toggleMute, reloadTab, duplicateTab, loadArchived, archiveTabs, unarchive,
   openArchived, archiveOpen, openArchive, archiveCard, dropArchived, archivedBehind, archiveSelect, closeArchive, archiveKey,
@@ -8852,8 +11877,13 @@ export {
   bookmarksOpen, openBookmarks, closeBookmarks, drawBookmarks, bookmarksViewRows, bookmarksViewSelect, bookmarksViewToggle, bookmarksViewPick, bookmarksViewDelete, bookmarksViewEdit, bookmarksViewMenu, bookmarksViewKey, bookmarksViewNote, webAddress, bookmarkNoteOf, reloadBookmarks,
   bookmarksViewMove, bookmarksViewSort, bookmarksViewNudge, bookmarksViewOpenAll, bookmarksViewImportStars, bookmarksViewFilter, bookmarksViewFind, bookmarksViewOpenSiblings, bookmarksViewMoveDialog,
   quickActions, noteOf, paintNote, noteButton, TIP_DELAY_MILLISECONDS, DATE_TIP_DELAY_MILLISECONDS, tipTimer, noteTip, hideTip, notePopover, bigEntry,
+  JUMP_LETTERS, jumpLabels, labelJump, startJump, endJump, paintJump, jumpLetter, jumpKey, jumpTo, topLayer, customTitle, tabTitle, namedTier, renameTab, nameTab, isUnseen, everyTab, sleepOthers, muteOthers, LINKS_CONFIRM, LINKS_WHERE, openLinksDialog, openLinks,
+  userBusy, fileLinksOpen, offerUndoLeft,
   openBig, closeBig, closePops, menu, fancySelect, asking, keyLabel, paragraph, button, showDialog, closeDialog,
   whenTapMode, keyRows, ALT, TOUR_ALL, TOUR, tourAt, tourStep, placeTour, endTour, openUrl, reviewDone,
+  WHATS_NEW_MAX, loadReleases, RELEASE_HEADINGS, releaseDay, showWhatsNew, releaseBlock, releaseList, markdownNodes, scrollNotes, SHOWN_AT_LAUNCH, showAtLaunch,
+  showDuplicates,
+  SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, browserMenusTip, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,
   goReview, askStep1, askStep2, askLater, showAlert, requestHostAccess, missingPreviews, updateSweepButton,
   plainCaptureError, healthCheck, lightMediaQuery, themePreference, applyTheme, openSettings, closeSettings, settingsOpen, settingsSelect, settingsTabKey, settingsLayout, settingsKey, settingsPanes,
   settingsCommands, settingsDetach, commandRow, keyCaps, COMMANDS, BROWSER_PAGES, browserPage, openShortcutSettings, SETTINGS_NARROW_WIDTH, SETTINGS_CATEGORIES, shortcutSections, firstRun, dialogKey, MODIFIERS,
@@ -8861,6 +11891,7 @@ export {
   timings, prepare, prepareAgain, showPrepared, reveal, tellReady, shotsTaken, cancelled, fromBackground, sortByUse, rangeIds, pageTier, paletteMedia, showDropdownAgain, movePage, dialogSubtitle, ACCENT_NAMES, boot, firstSelection, drawnSignature, applySettings, isLite, applyLite, readPreviews, MANY_CARDS, MANY_CARDS_WIDTH, watchVisibility, pointerAllowed, readyAt, stuckFallback, keysAllowed, listen, getLaunch, syncCombo, focusMark,
   refocus, mouseOnly, toastAction, toastUndo, tipHide, hideTipSoon, updateInert, TABBABLE, tabbables, focusLayer,
   keepFocusIn, menuKeyAt, cardMenu, dialogBack, svgTemplates, svgOf, PREFERENCES_FALLBACK, loadPreviews, FIRST_PREVIEWS,
+  SUBMENU_DELAY_MILLISECONDS, TYPE_AHEAD_MILLISECONDS, MENU_INSET, menuChain, focusMenu, menuPanel, foldLabel, menuItem, keyHint, openSubmenu, closeSubmenu, placeSubmenu, starItem, noteItem, copyItem, snoozeItem, tabMenuItems, groupMenuItems, groupMoveItems, closedMenuItems, memberMenuItems, snoozedMenuItems, starMenuItems, moreActionItems, snoozeItems, groupItems, moveItems, sortItems, moveMemberItems,
   firstShown, loadSnoozePreviews, shots, shotImage, redrawCards, redraw, topOf, cardList, selectedCard, cardAt,
   drawLater, duplicateMemo, duplicateIds, resizeFrame, relayout, switchToTab, currentMedia, mediaPreview, mediaPictures, mediaPicture,
   loadMediaPreviews, DOUBLE_PRESS_MILLISECONDS, paintToggle, playerSignature, renderPlayer, renderMedia, mediaLoading, refreshMedia, mediaCommand, playerCommand,
@@ -8868,13 +11899,24 @@ export {
   previewBatch, gridColumns, deriveHits, markHits, preference, wokenTag, pinnedBadge, headButtons, layoutHeader, NARROW_WIDTH, TIGHT_WIDTH,
   toastRun, toastPause, toastResume, placeToast, toastLeft, moveBack, UNDO_SESSION_MILLISECONDS, localInput, snoozePicker, extendPick,
   applyLines, searchPlaceholder, shortcutGroups, openShortcuts, ICON_TIPS,
+  showsShots, readCardPreviews, rowCards, allButtonsShown, closeButtonShown, quickPlace, usedTime, usedTag, noteFirstLine, noteLine, groupEdge, asleepBadge, applyCardLook, CARD_STYLES, COMPACT_GRID_GAP, gridGap, LONG_PRESS_MILLISECONDS, LONG_PRESS_TOLERANCE, heldForMenu, holdForMenu,
   searchFor, foundFor, foundMemo, searchText, renderSearch, dropdownTitleRow, dropdownRowElement, openNewTab, captureAll, startSearch, setTheme,
   PALETTE_SOURCES, PALETTE_TYPED_MAX, PALETTE_USEFUL, ZOOMS, sourceTabInformation, sourceTab, sourceEntry, tabName, isWeb, staleTabs, otherTabs, chromePage,
   PALETTE_ACTIONS, PALETTE_BY_ID, paletteActions, inEnglish, actionFields, paletteItems, PALETTE_ICON, paletteActionRow, paletteQuickRow,
   lookups, lookupItem, paletteLookupRow, paletteFrame, renderPalette, paletteHighlight, paletteMove, openPalette, exitPalette, paletteRun, copyQuick, runAction,
   paletteKey, onPaletteInput, nextZoom, zoomTab, toggleFullscreen, PALETTE_KEY, dropFrom,
   siteField, siteTag, searchPages, sourceOn, renderSources, setSearchSource, cycleSearchSource, tabScore, pageMatches, searchWords, ROW_SOURCES, PAGE_ROWS,
-  currentWorkspace, pageInWorkspace, shiftAltKey, renderWorkspaces, switchWorkspace, workspaceKey, changeWorkspaces, newWorkspace, editWorkspace, deleteWorkspace, addSiteToWorkspace, workspaceMenu, workspaceActions, workspaceEditor, fillSearch,
+  rowSources,
+  currentWorkspace, pageInWorkspace, shiftAltKey, renderWorkspaces, switchWorkspace, workspaceKey, changeWorkspaces, editWorkspace, deleteWorkspace, workspaceMenu, workspaceActions, workspaceEditor, fillSearch,
+  workspaceMembership, askWorkspaces, workspaceInUse, workspacesLater,
+  workspaceById, workspaceLabel, closedInWorkspace, takeWorkspaces, readWorkspaces, memberEntryCache, memberEntry, closedMemberList, loadMemberPreviews, memberPreviewsLater, removeMemberCard, workspaceTag, listOf, joinedTag, workspaceTagSignature,
+  workspaceSummary, workspaceChip, workspaceMoreButton, renderOpenClosed, renderWorkspaceEmpty, memberTabsOf, showWorkspace, openWorkspaceWindow, previousWorkspace, adding, pageOfEntry, addables, droppedOn, addToWorkspaceItems, addToWorkspaceMenu,
+  addSelectedToWorkspace, addToWorkspace, removeFromWorkspace, keepInWorkspace, workspaceItemsOf, moveMember, openMembers, openClosedMembers, workspaceToWindow, sleepWorkspace, closeWorkspace, workspaceMenuItems, menuGroups,
+  newWorkspaceMenu, newWorkspaceItems, workspaceDraft, newWorkspaceForm, WORKSPACE_EMOJIS, workspaceForm, createWorkspace, duplicateWorkspace, moveWorkspace, dropWorkspace, memberSignature, signatureOf,
+  openEditors, openRules, workspaceSettings, editorSignature, workspaceEditorBody, memberRow, redrawWorkspaceEditor, refreshWorkspaceEditors,
+  memberRemoveHeld, MEMBER_PAUSE_MILLISECONDS, MEMBER_AGAIN_MILLISECONDS, putMembersBack, rowAddables, freeColor, closeWorkspaceHere, closePopsFirst, MENU_KEYS,
+  focusWorkspaceEditor, focusFirstWorkspaceEditor, settingsFocusMark, settingsFocusFind,
+  elsewhereTabs, elsewherePreviews, elsewherePreviewsLater, windowTagLabel, lookIntoWorkspace, drawWorkspace, renderWorkspaceNote, stepWorkspace, WORKSPACE_LIST_FROM, workspaceBarParts, placeWorkspaces, showShownWorkspace, fadeStrip, stripWheel, workspaceListMenu, askDeleteWorkspace, deleteAnchor, endClosedLook, saveEditorsNow, restoreWorkspace, moveBackToWorkspace, menuPrompt, workspaceMoveItems,
   forgetTabs, dropTab, isUpdated, localRelated, showRelated, leaveRelated, relatedTag, renderRelatedBar, selectOpener, keyedEntry, siteTabs, groupTabs, groupSite, oldTabs, LEARNED_MIN, frecency, announceTidied,
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,

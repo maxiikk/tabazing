@@ -27,7 +27,7 @@
 // when the tab is shown. A frame that isn't prepared stays invisible and click-through until the switcher reports
 // it has drawn (READY), so a page that blocks it is never left covered by an empty frame.
 export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold, dropMilliseconds, label = 'Windowful tabs', wait = false) {
-  const VERSION = 2; // of the handle kept on the page: one left by an older Windowful tabs (before an update) is replaced
+  const VERSION = 3; // of the handle kept on the page: one left by an older Windowful tabs (before an update) is replaced
   let host = window.__tabazingOverlay;
   if (host && (host.version !== VERSION || !host.frame.isConnected)) { host.cleanup(); host = null; } // an older host, or removed by the page
   if (mode === 'released') { if (host) host.altLetGo(token); return; }
@@ -86,7 +86,9 @@ export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold
       frame.inert = false;
       frame.tabIndex = 0;
       frame.removeAttribute('aria-hidden');
-      frame.focus();
+      // Alt+Q / Alt+W with a frame still loading: the page keeps the keyboard until the switcher shows (reveal), so Alt let
+      // go meanwhile reaches this page's key-up (passed on then), not a frame that can't hear it yet and would wait for it.
+      if (!session.hold || hostHandle.prepared) frame.focus();
       if (hostHandle.prepared && !session.wait) reveal(); // drawn ahead: on screen now
       sendLaunch();
     }

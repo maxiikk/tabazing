@@ -1,6 +1,7 @@
 // What a page is on Azure DevOps, GitHub, GitLab, Bitbucket, Jira and Wrike, from its address alone.
-import { describe, it, expect } from 'vitest';
-import { siteInfo, siteScope } from '../../utils/sites.js';
+import { describe, it, expect, vi } from 'vitest';
+import { URL as NodeUrl } from 'node:url';
+import { siteInfo, siteScope, SITE_ADDRESSES } from '../../utils/sites.js';
 
 describe('siteInfo: Azure DevOps', () => {
   const ado = 'https://dev.azure.com/contoso/Shop';
@@ -69,5 +70,35 @@ describe('siteScope', () => {
     expect(siteScope('https://www.wrike.com/open.htm?id=1')).toMatchObject({ key: 'wrike', prefix: 'wrike.com' });
     expect(siteScope('https://www.Example.com/a?b')).toEqual({ key: 'example.com', name: 'example.com', prefix: 'example.com' });
     expect(siteScope('file:///C:/notes.txt')).toEqual({ key: 'file', name: 'file', prefix: '' });
+  });
+});
+
+describe('remembered', () => {
+  // Each address parsed once, however often it is asked about: the switcher asks on every keystroke and draw, for the
+  // workspaces' closed tabs too (40 x 300). The oldest go first past SITE_ADDRESSES, more than a search goes through.
+  it('40 workspaces of 300 tabs and 500 open ones, asked about again: none parsed again (a cap of 5000 parsed them all each time)', () => {
+    let parsed = 0;
+    vi.stubGlobal('URL', class extends NodeUrl { constructor(...parameters) { parsed++; super(...parameters); } });
+    try {
+      const urls = Array.from({ length: 40 * 300 + 500 }, (unused, i) => 'https://dev.azure.com/remembered/Project' + (i % 40) + '/_git/web/pullrequest/' + i);
+      const first = urls.map(siteInfo), scopes = urls.map(siteScope);
+      parsed = 0;
+      expect(urls.map(siteInfo).every((info, i) => info === first[i])).toBe(true);
+      expect(urls.map(siteScope).every((scope, i) => scope === scopes[i])).toBe(true);
+      expect(parsed).toBe(0);
+      expect(scopes[7]).toEqual({ key: 'azure:remembered/project7', name: 'Project7', prefix: 'dev.azure.com/remembered/project7' });
+      expect(Object.isFrozen(scopes[7])).toBe(true); // (the same one for every caller)
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('past SITE_ADDRESSES, the address asked about longest ago is the one parsed again', () => {
+    vi.stubGlobal('URL', NodeUrl);
+    try {
+      const urls = Array.from({ length: SITE_ADDRESSES + 1 }, (unused, i) => 'https://github.com/cap/repo' + i + '/pull/1');
+      const first = urls.map(siteInfo);
+      expect(siteInfo(urls[SITE_ADDRESSES])).toBe(first[SITE_ADDRESSES]);
+      expect(siteInfo(urls[1])).toBe(first[1]);
+      expect(siteInfo(urls[0])).not.toBe(first[0]); // (parsed again: the same, a new object)
+      expect(siteInfo(urls[0])).toEqual(first[0]);
+    } finally { vi.unstubAllGlobals(); }
   });
 });

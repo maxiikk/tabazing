@@ -57,8 +57,7 @@
   function onKey(event) {
     if (!event.isTrusted || event.repeat) return;
     // Alt+Shift with a letter or a digit: a shortcut on web pages (unless Settings turned them off: then the page's own).
-    const pageAction = event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey
-      ? PAGE_KEYS[event.code] || (/^Digit[0-9]$/.test(event.code) && workspaceKeys.has(Number(event.code.slice(5))) ? 'workspace' : null) : null;
+    const pageAction = event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey ? PAGE_KEYS[event.code] || workspacePageKey(event.code) : null;
     if (pageAction) {
       if (pageKeysOn === false || !alive() || typingIn(event)) return;
       event.preventDefault();
@@ -76,22 +75,36 @@
   }
 
   // Shortcuts on web pages: Alt+Shift+C copies the page's link (as Markdown), S stars it, Z goes back to the tab used
-  // before, F shows the tabs of this site or project, P pins, M mutes, D duplicates it, 1-9 switch to that workspace and 0
-  // to all tabs. The background does them (MESSAGE.PAGE_KEY) and says so in a short note at the bottom of the page. A
-  // link to copy comes back to be copied here, in the frame that has the keyboard (and so the clipboard).
+  // before, F shows the tabs of this site or project, J opens the switcher with a letter on each card (type it to go
+  // there), P pins, M mutes, D duplicates it, 1-9 switch to that workspace and 0 to all tabs, A adds the tab to the
+  // workspace in use, ` goes back to the workspace in use before, ] and [ go to the next and the previous workspace (in
+  // their order). The background does them (MESSAGE.PAGE_KEY) and says so in a short note at the bottom of the page. A link
+  // to copy comes back to be copied here, in the frame that has the keyboard (and so the clipboard); the page's right-click
+  // menu has it copied here too (copy, run by the background).
   const PAGE_KEY = 'tabazing:page-key'; // keep in sync with MESSAGE.PAGE_KEY in utils/constants.js
   const PAGE_TOAST = 'tabazing:page-toast'; // ...and MESSAGE.PAGE_TOAST
-  const PAGE_KEYS = { KeyC: 'copy', KeyS: 'star', KeyZ: 'last', KeyF: 'site', KeyP: 'pin', KeyM: 'mute', KeyD: 'duplicate' };
+  const PAGE_KEYS = { KeyC: 'copy', KeyS: 'star', KeyZ: 'last', KeyF: 'site', KeyJ: 'jump', KeyP: 'pin', KeyM: 'mute', KeyD: 'duplicate' };
+  const WORKSPACE_STEPS = { BracketRight: 'workspace-next-in-order', BracketLeft: 'workspace-previous-in-order' };
+  // The workspaces' keys, only while they mean something (the others stay the page's): a digit a workspace has (0, A while
+  // there is one), ` while there is one to go back to (all tabs too, from one), ] and [ while there are two or more.
+  const workspacePageKey = (code) => (/^Digit[0-9]$/.test(code) ? (workspaceKeys.has(Number(code.slice(5))) ? 'workspace' : null)
+    : code === 'KeyA' ? (workspaceKeys.size ? 'workspace-add' : null) : code === 'Backquote' ? (workspaceBefore ? 'workspace-previous' : null)
+    : (workspaceCount >= 2 && WORKSPACE_STEPS[code]) || null);
   // Settings -> Shortcuts -> On web pages: read each time Alt goes down here (no read at all on a page where it never does;
   // nothing listens to every change of storage), before the letter comes. Until it is known they are on, as by default.
+  // What they need of the workspaces is kept apart from them (KEY.WORKSPACE_KEYS, written with them: utils/workspaces.js).
   let pageKeysOn = null;
-  let workspaceKeys = new Set(); // the digits a workspace has (0 too, while there is one): the others stay the page's
+  let workspaceKeys = new Set(); // the digits a workspace has (0 too, while there is one)
+  let workspaceBefore = false; // is there a workspace to go back to (or all tabs, from the one in use)?
+  let workspaceCount = 0; // how many workspaces there are
   function readPageKeys() {
     if (!alive()) return;
-    chrome.storage.local.get(['prefs', 'workspaces']).then((stored) => {
+    chrome.storage.local.get(['prefs', 'workspaceKeys']).then((stored) => {
       pageKeysOn = !(stored.prefs && stored.prefs.pageKeys === false);
-      const list = stored.workspaces && Array.isArray(stored.workspaces.list) ? stored.workspaces.list : [];
-      workspaceKeys = new Set(list.length ? [0, ...list.map((workspace) => workspace && workspace.key).filter((key) => Number.isInteger(key) && key > 0)] : []);
+      const workspaces = stored.workspaceKeys || {};
+      workspaceKeys = new Set(Array.isArray(workspaces.digits) ? workspaces.digits.filter((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9) : []);
+      workspaceBefore = workspaces.previous === true;
+      workspaceCount = Number.isInteger(workspaces.count) ? workspaces.count : 0;
     }).catch(() => {});
   }
   // Typing in a field or an editor: the keys are its own (Option+Shift types € or Ç on a Mac; code editors use Alt+Shift).
@@ -194,5 +207,5 @@
   window.addEventListener('keydown', onAlt, true);
   window.addEventListener('keyup', onAlt, true);
   window.addEventListener('blur', onBlur, true);
-  window.__tabazingHotkey = { alive, onKey, onAlt, onBlur, onVisibility, onToast, altState, altSeen };
+  window.__tabazingHotkey = { alive, onKey, onAlt, onBlur, onVisibility, onToast, altState, altSeen, copy: copyText };
 })();

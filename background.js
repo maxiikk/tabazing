@@ -3,6 +3,8 @@
 //   1. Track tab usage order (MRU) and screenshots  -> utils/store.js, utils/capture.js
 //   2. Open the switcher when the shortcut is pressed -> openSwitcher()
 //   3. Put focus back where it belongs when the switcher closes
+//   4. Follow the workspaces' open tabs, open and close them  -> utils/workspace-tabs.js
+//   5. The browser's own right-click menus (a page, a link, the toolbar button)  -> utils/context-menus.js
 //
 // Trust: messages can come from the content script on any page (untrusted
 // page context, possibly a compromised renderer) or from our own switcher
@@ -14,15 +16,16 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, VERSION, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
   rememberTab, rememberTabs, forgetTabMeta, logClosedTab, flushClosedTabs, cleanupClosedLog,
   setOverlayTab, clearOverlayTab, isOverlayTab, createLaunch, createStandby, getOnboard, updateOnboard,
   getNudge, updateNudge, getReview, getPreferences,
-  takeDueSnoozed, putBackSnoozed, markWoken, forgetWoken, parseMedia, setMedia, forgetMedia, replaceMedia, getMedia,
-  markChanged, forgetChanged, getStars, getNotes, toggleStar, getMru,
+  takeDueSnoozed, putBackSnoozed, addSnoozed, removeSnoozed, markWoken, forgetWoken, parseMedia, setMedia, forgetMedia, replaceMedia, getMedia,
+  markChanged, forgetChanged, getStars, getNotes, toggleStar, setStar, getMru,
+  markUnseen, forgetUnseen, moveUnseen, getClosedLog,
 } from './utils/store.js';
 import { dayOf } from './utils/review.js';
 import { loadLang, isRtl, uiLang } from './utils/i18n.js';
@@ -31,9 +34,14 @@ import BACKGROUND_MESSAGES from './utils/background-messages.js';
 import { runSweep, cancelSweep, isSweeping, sweepJobs } from './utils/sweep.js';
 import { scheduleCapture, cancelCapture, grabForOpen, grabAffordable, storeShot } from './utils/capture.js';
 import { isOwnUrl, normalizeUrl, isWorthReopening } from './utils/extension.js';
-import { addArchived } from './utils/archive.js';
+import { addArchived, removeArchived } from './utils/archive.js';
 import { siteInfo, siteScope } from './utils/sites.js';
-import { getWorkspaces, setCurrentWorkspace, inWorkspace } from './utils/workspaces.js';
+import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, workspaceId, freeKey, memberOf, ownsTab, getWorkspaceTabs, isMemberUrl, writeWorkspaceKeys } from './utils/workspaces.js';
+import {
+  workspaceAction, workspaceSwitcherClosed, workspacesChanged, workspaceTabCreated, workspaceTabUpdated, workspaceTabActivated,
+  workspaceTabRemoved, workspaceTabReplaced, workspaceWindowRemoved, workspaceWindowCreated, workspaceWindowTabsChanged, rebindWorkspaceTabs,
+  workspaceWriteTabs, knownWorkspaces, useWorkspace,
+} from './utils/workspace-tabs.js';
 import { noteChoice } from './utils/choices.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
 import { IS_FIREFOX, EXTENSION_ORIGIN } from './utils/browser.js';
@@ -41,8 +49,12 @@ import { keepFavicon } from './utils/favicons.js';
 import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.js';
 import { pageMediaAction } from './utils/media.js';
 import { exchangeRates, weatherNow } from './utils/lookups.js';
-import { groupOf, putInGroup } from './utils/groups.js';
+import { GROUP_COLORS, groupOf, putInGroup } from './utils/groups.js';
 import { cleanPageText, findInPages } from './utils/page-text.js';
+import { isVersion } from './utils/releases.js';
+import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
+import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
+import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus } from './utils/context-menus.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -66,6 +78,7 @@ ensureBoot().catch(() => {});
 // settings, and the tabs' order of use (handed to the switcher with its launch).
 let preferencesKnown = null;
 const readPreferences = () => getPreferences().then((preferences) => (preferencesKnown = preferences), () => ({}));
+const currentPreferences = () => preferencesKnown || readPreferences(); // (what the workspaces' tabs follow: utils/workspace-tabs.js)
 let mruKnown = null;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes[KEY.PREFERENCES]) {
@@ -73,7 +86,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     readPreferences();
     if (changes[KEY.PREFERENCES].newValue && changes[KEY.PREFERENCES].newValue.searchPages === false) forgetPageTexts(); // (turned off: none is kept)
     syncTidyAlarm(changes[KEY.PREFERENCES].newValue || {});
+    updateActionTitle(); // (its language)
   }
+  if (area === 'local' && changes[KEY.WORKSPACES]) { workspacesChanged(); updateActionTitle(); updateBadgeColor(); }
   if (area === 'session' && changes[KEY.MRU]) mruKnown = Array.isArray(changes[KEY.MRU].newValue) ? changes[KEY.MRU].newValue : null;
 });
 readPreferences();
@@ -90,9 +105,45 @@ function updateBadge() {
     } catch {}
   }, 300);
 }
-Promise.resolve().then(() => chrome.action.setBadgeBackgroundColor({ color: '#1B2A4A' })).catch(() => {});
-Promise.resolve().then(() => chrome.action.setBadgeTextColor({ color: '#D2FF3C' })).catch(() => {});
 updateBadge();
+// Its colour is that of the workspace in use (the tab group colours, as Chrome shows them on a light toolbar, with white or
+// near-black text, whichever reads better on it), so the tabs you open are seen to join it; its own on All tabs. Read once
+// the workspaces are (they are big), and set only when it changes (the browser keeps it while this worker sleeps).
+const BADGE_OWN_COLORS = Object.freeze(['#1B2A4A', '#D2FF3C']);
+const BADGE_COLORS = Object.freeze({
+  grey: ['#5f6368', '#ffffff'], blue: ['#1a73e8', '#ffffff'], red: ['#d93025', '#ffffff'], yellow: ['#e37400', '#10131a'], green: ['#188038', '#ffffff'],
+  pink: ['#d01884', '#ffffff'], purple: ['#9334e6', '#ffffff'], cyan: ['#007b83', '#ffffff'], orange: ['#c26401', '#10131a'],
+});
+let badgeColorTimer = null, badgeColored = '';
+function updateBadgeColor() {
+  clearTimeout(badgeColorTimer);
+  badgeColorTimer = setTimeout(async () => {
+    try {
+      const { list, current } = await knownWorkspaces();
+      const workspace = list.find((x) => x.id === current);
+      const [background, text] = (workspace && BADGE_COLORS[workspace.color]) || BADGE_OWN_COLORS;
+      if (background === badgeColored) return;
+      await chrome.action.setBadgeBackgroundColor({ color: background });
+      badgeColored = background;
+      await chrome.action.setBadgeTextColor({ color: text });
+    } catch {}
+  }, 300);
+}
+updateBadgeColor();
+// The toolbar icon's tooltip names the workspace in use: "Windowful tabs · Shop (Alt+Q)" (as last read: they are big).
+let titleTimer = null;
+function updateActionTitle() {
+  clearTimeout(titleTimer);
+  titleTimer = setTimeout(async () => {
+    try {
+      await loadLang();
+      const { list, current } = await knownWorkspaces();
+      const workspace = list.find((x) => x.id === current);
+      await chrome.action.setTitle({ title: workspace ? translate('actionTitleWorkspace', { name: (workspace.icon ? workspace.icon + ' ' : '') + workspace.name }) : translate('actionTitle') });
+    } catch {}
+  }, 300);
+}
+updateActionTitle();
 // A worker that has just started is not sweeping: clear a "running" flag a dead worker left behind.
 chrome.storage.session.get(KEY.SWEEP).then((sweepStorage) => {
   if (sweepStorage[KEY.SWEEP] && sweepStorage[KEY.SWEEP].running && !isSweeping()) chrome.storage.session.set({ [KEY.SWEEP]: { running: false, done: 0, total: 0 } });
@@ -114,6 +165,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   forgetWoken(tabId).catch(() => {}); // a tab back from snooze has now been seen
   forgetChanged(tabId).catch(() => {}); // ...and one that changed in the background
   changedMarked.delete(tabId);
+  forgetUnseen(tabId).catch(() => {}); // ...and one opened in the background
   let tab;
   try { tab = await chrome.tabs.get(tabId); } catch { return; }
   prepareSwitcher(tab);
@@ -121,9 +173,14 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   touchMru(tabId);
   scheduleCapture(windowId);
   watchCycling(tab);
+  workspaceTabActivated(tab).catch(() => {}); // (gone to a tab of another workspace: you are in that one now)
 });
 
-chrome.tabs.onCreated.addListener((tab) => { remember(tab); quietAt = Date.now(); updateBadge(); createdAt.set(tab.id, Date.now()); });
+chrome.tabs.onCreated.addListener((tab) => {
+  remember(tab); quietAt = Date.now(); updateBadge(); createdAt.set(tab.id, Date.now());
+  noteUnseen(tab).catch(() => {});
+  workspaceTabCreated(tab, currentPreferences).catch(() => {}); // (opened from a workspace's tab: in it too)
+});
 
 // What the closed-tabs log needs of a tab, with its group's name and colour when it is in one.
 // A grouped tab waits for its group, one out of a group doesn't: an older snapshot can come in after a newer
@@ -137,6 +194,7 @@ function remember(tab) {
 }
 chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   if (changes.url || changes.title || changes.favIconUrl || changes.groupId !== undefined) remember(tab);
+  workspaceTabUpdated(tabId, changes, tab, currentPreferences).catch(() => {}); // (a workspace's tab takes it along to another page)
   // Its title or icon changed while nobody looked at it, once its page had settled: news (a build finished, a comment).
   if ((changes.title !== undefined || changes.favIconUrl !== undefined) && !tab.active && tab.status === 'complete' && !ownPage(tab.url)
     && Date.now() - (loadedAt.get(tabId) || 0) > LIMITS.CHANGED_SETTLE_MILLISECONDS) noteChanged(tabId).catch(() => {});
@@ -175,14 +233,15 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
     offerFlyout(tab);
   }
 });
-chrome.windows.onRemoved.addListener((windowId) => { updateBadge(); openedStates.delete(windowId); });
+chrome.windows.onRemoved.addListener((windowId) => { updateBadge(); openedStates.delete(windowId); workspaceWindowRemoved(windowId).catch(() => {}); });
+chrome.windows.onCreated.addListener(() => { workspaceWindowCreated().catch(() => {}); }); // (the browser runs on: a window closed as the last one was closed for good)
 
 // Previews are keyed by URL, so a closed or replaced tab keeps its preview
 // (it's what "Recently closed" shows); old ones expire in cleanupPreviews().
 // Every closed tab goes into our own 7-day log, including tabs that close with
 // their window (isWindowClosing): the switcher drops those from the list when
 // Chrome still holds the whole window as one "Window" card.
-chrome.tabs.onRemoved.addListener((tabId) => {
+chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
   quietAt = Date.now(); // Chrome now shows the closed tab's neighbour: not a Ctrl+Tab step
   updateBadge();
   removeFromMru(tabId);
@@ -194,25 +253,85 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   forgetWoken(tabId).catch(() => {});
   forgetChanged(tabId).catch(() => {});
   changedMarked.delete(tabId);
+  forgetUnseen(tabId).catch(() => {});
   forgetPageText(tabId);
   loadedAt.delete(tabId);
   createdAt.delete(tabId);
   firstPageSeen.delete(tabId);
+  workspaceTabRemoved(tabId, removeInfo).catch(() => {}); // (a workspace's tab stays in it, closed; one that joined it and closed with its window too)
 });
-// Closes are logged in batches a moment later (logClosedTab): write a waiting one before Chrome stops the worker.
-if (chrome.runtime.onSuspend) chrome.runtime.onSuspend.addListener(() => { flushClosedTabs().catch(() => {}); });
+// Closes are logged in batches a moment later (logClosedTab): write a waiting one before Chrome stops the worker, and
+// what was seen of the workspaces' tabs.
+if (chrome.runtime.onSuspend) chrome.runtime.onSuspend.addListener(() => { flushClosedTabs().catch(() => {}); workspaceWriteTabs().catch(() => {}); });
 
 chrome.tabs.onReplaced.addListener((addedId, removedId) => {
+  workspaceTabReplaced(addedId, removedId).catch(() => {});
   replaceInMru(removedId, addedId);
   rememberSequence.delete(removedId);
   forgetTabMeta(removedId).catch(() => {});
   moveDiscarded(removedId, addedId).catch(() => {});
+  moveUnseen(removedId, addedId).catch(() => {});
   chrome.tabs.get(addedId).then(remember).catch(() => {});
 });
 // A group renamed or recoloured: its tabs' entries follow.
 if (chrome.tabGroups) chrome.tabGroups.onUpdated.addListener((group) => {
   chrome.tabs.query({ groupId: group.id }).then((tabs) => tabs.forEach((tab) => rememberTab(tab, groupOf(group)).catch(() => {}))).catch(() => {});
 });
+
+// ------------------------------------------------------------- named windows (utils/window-names.js)
+// A named window is recognized by its first tabs' addresses: they are kept current, a moment after its tabs change
+// (a burst of changes writes once). When the browser starts again each name goes back to the window it was given to,
+// once the browser has put its windows back (and to a window that comes back later, for a day). A window closed while
+// others stay open loses its name, a moment later (the browser quitting may close its windows one by one first). So is a
+// window opened for a workspace (utils/workspace-tabs.js).
+const WINDOW_URLS_MILLISECONDS = 2000, WINDOW_GONE_MILLISECONDS = 10000;
+let namedWindows = null; // Promise of the named windows' ids (a Set), kept current from storage.onChanged
+const windowNamesRead = () => (namedWindows = namedWindows || getWindowNames().then((names) => new Set(Object.keys(windowNamesOf(names)).map(Number)), () => new Set()));
+const windowUrlsTimers = new Map(); // windowId -> its refresh, waiting for the tabs to settle
+function windowTabsChanged(windowId) {
+  if (!Number.isInteger(windowId) || windowId < 0) return;
+  workspaceWindowTabsChanged(windowId).catch(() => {});
+  windowNamesRead().then((named) => {
+    if (!named.has(windowId)) return;
+    clearTimeout(windowUrlsTimers.get(windowId));
+    windowUrlsTimers.set(windowId, setTimeout(() => {
+      windowUrlsTimers.delete(windowId);
+      chrome.tabs.query({ windowId }).then((tabs) => updateWindowUrls(windowId, windowUrls(tabs))).catch(() => {});
+    }, WINDOW_URLS_MILLISECONDS));
+  });
+}
+let rematchTimer = 0;
+function rematchWindowsSoon() {
+  clearTimeout(rematchTimer);
+  rematchTimer = setTimeout(async () => {
+    try {
+      const windows = await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] });
+      await rematchWindowNames(windows.map((window) => ({ id: window.id, urls: windowUrls(window.tabs || []) })));
+    } catch {}
+  }, LIMITS.STARTUP_OPEN_MILLISECONDS); // (as long as the browser takes to put its tabs back)
+}
+const namesWaiting = () => getWindowNames().then((names) => Object.values(names).some((entry) => entry.pending), () => false);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[KEY.WINDOW_NAMES]) namedWindows = Promise.resolve(new Set(Object.keys(windowNamesOf(cleanWindowNames(changes[KEY.WINDOW_NAMES].newValue))).map(Number)));
+});
+chrome.tabs.onCreated.addListener((tab) => windowTabsChanged(tab.windowId));
+chrome.tabs.onUpdated.addListener((tabId, changes, tab) => { if (changes.url) windowTabsChanged(tab.windowId); });
+chrome.tabs.onRemoved.addListener((tabId, removeInfo) => { if (!removeInfo.isWindowClosing) windowTabsChanged(removeInfo.windowId); });
+chrome.tabs.onMoved.addListener((tabId, moveInfo) => windowTabsChanged(moveInfo.windowId));
+chrome.tabs.onAttached.addListener((tabId, attachInfo) => windowTabsChanged(attachInfo.newWindowId));
+chrome.tabs.onDetached.addListener((tabId, detachInfo) => windowTabsChanged(detachInfo.oldWindowId));
+chrome.windows.onRemoved.addListener((windowId) => {
+  windowNamesRead().then((named) => {
+    if (!named.has(windowId)) return;
+    setTimeout(async () => {
+      const others = await chrome.windows.getAll({ windowTypes: ['normal'] }).catch(() => []);
+      await windowNameClosed(windowId, others.length > 0).catch(() => {});
+    }, WINDOW_GONE_MILLISECONDS);
+  });
+});
+chrome.windows.onCreated.addListener(() => { namesWaiting().then((waiting) => { if (waiting) rematchWindowsSoon(); }); });
+chrome.runtime.onStartup.addListener(() => markWindowNamesPending().then((waiting) => { if (waiting) rematchWindowsSoon(); }).catch(() => {}));
+namesWaiting().then((waiting) => { if (waiting) rematchWindowsSoon(); }); // (a worker that stopped while some waited)
 
 // ------------------------------------------------------------- the "use Alt+Q" nudge
 // Chrome never tells extensions about Ctrl+Tab / Ctrl+PgDn. What it looks like from here: several
@@ -329,6 +448,7 @@ chrome.windows.onFocusChanged.addListener(async (windowId) => {
     if (tab && !ownPage(tab.url)) {
       touchMru(tab.id);
       scheduleCapture(windowId);
+      workspaceTabActivated(tab).catch(() => {}); // (gone to a window whose tab is another workspace's: you are in that one now)
     }
   } catch {}
 });
@@ -360,6 +480,7 @@ async function setup({ fresh = false } = {}) {
       if (IS_FIREFOX) keepFavicons(tabs); // (Firefox: the icons of the sites already open)
       return rememberTabs(tabs, new Map(groups.map((group) => [group.id, groupOf(group)])));
     }).catch(() => {});
+  rebindWorkspaceTabs().catch(() => {}); // (each open tab at a workspace's tab's address is that tab again)
   const active = await chrome.tabs.query({ active: true, windowType: 'normal' });
   await seedMru(active.map((tab) => tab.id));
   const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -374,10 +495,14 @@ chrome.runtime.onStartup.addListener(async () => {
   if (preferences.startup) setTimeout(() => trigger(1, null, 'startup'), LIMITS.STARTUP_OPEN_MILLISECONDS);
 });
 chrome.runtime.onInstalled.addListener(async (details) => {
+  // "What’s new" shows the notes of the versions after the one updated from, once (switcher.js firstRun): kept first
+  // thing, before a switcher opened right after the update looks. A fresh install has nothing new (seen: below).
+  if (details.reason === 'update' && isVersion(details.previousVersion)) updateOnboard((onboard) => (onboard.seen ? {} : { seen: details.previousVersion })).catch(() => {});
   await setup({ fresh: true });
   chrome.storage.local.remove('ntpHidden').catch(() => {}); // left by the New Tab page (removed in 6.0.0)
+  writeWorkspaceKeys().catch(() => {}); // (what the shortcuts on web pages read of the workspaces: kept apart since 6.25)
   if (details.reason === 'install') {
-    await updateOnboard({ at: Date.now(), flyout: false, tour: false }).catch(() => {});
+    await updateOnboard({ at: Date.now(), flyout: false, tour: false, seen: VERSION }).catch(() => {});
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
     if (tab) offerFlyout(tab);
   }
@@ -451,23 +576,25 @@ const within = (age, milliseconds) => age >= 0 && age < milliseconds;
 // tab). Alt+E, the toolbar icon and the rest open it to stay. dir 0 (Alt+E) moves nothing.
 // `palette`: Alt+R, straight into the command palette (dir 0, never held).
 // `query`: what the search box starts with (a shortcut on web pages: Alt+Shift+F, "site:" and the page's site).
-function trigger(direction, tab, via = 'key', hold = false, palette = false, query = '') {
+// `show`: what it shows at once, one of LAUNCH_SHOWS ('whats-new', 'settings', 'duplicates', 'save-window': the toolbar
+// button's menu; 'workspace:<id>': a page's menu made it; 'jump': the jump letters, Alt+Shift+J on a page).
+function trigger(direction, tab, via = 'key', hold = false, palette = false, query = '', show = '') {
   // Both Chrome's shortcut and the in-page listener may see the same press;
   // this also rate-limits a misbehaving sender. A last press "in the future" (the clock was set back) is long ago.
   if (within(Date.now() - lastTrigger, 120)) return;
   lastTrigger = Date.now();
-  openSwitcher(direction, tab, via, hold, palette, false, query).catch((error) => console.warn('[Windowful tabs] could not open the switcher:', error && error.message));
+  openSwitcher(direction, tab, via, hold, palette, false, query, show).catch((error) => console.warn('[Windowful tabs] could not open the switcher:', error && error.message));
 }
 
 // Opening is one straight run when the worker is warm: nothing is awaited between the key and the calls that show
 // the switcher. The launch is stored and told to the tab's prepared frame straight (MESSAGE.LAUNCH: it shows itself
 // without waiting for its page), and the page is told to put the frame on screen, all at once.
 // `resume`: opened again after stepping aside to take screenshots (the switcher left a note of what it showed).
-async function openSwitcher(direction, fromTab, via = 'key', hold = false, palette = false, resume = false, query = '') {
-  // 1. Already open anywhere? Just move its selection (or show its palette). Asked only while one may be: every
-  //    launch is known here, and so is every close (MESSAGE.CLOSED).
+async function openSwitcher(direction, fromTab, via = 'key', hold = false, palette = false, resume = false, query = '', show = '') {
+  // 1. Already open anywhere? Just move its selection (or show its palette, or what `show` names). Asked only while
+  //    one may be: every launch is known here, and so is every close (MESSAGE.CLOSED).
   // `palette` is only added when set, so every other message and launch stays exactly as it was.
-  const paletteOption = palette ? { palette: true } : query ? { query } : {};
+  const paletteOption = palette ? { palette: true } : query ? { query } : show ? { show } : {};
   if (switcherMayBeOpen) {
     const launchBefore = lastLaunch;
     const cycle = { type: MESSAGE.CYCLE, direction, hold, ...paletteOption };
@@ -477,11 +604,12 @@ async function openSwitcher(direction, fromTab, via = 'key', hold = false, palet
   }
 
   // 2. Still loading from a press a moment ago? Queue the move for it, and an Alt+R (palette) or Alt+E
-  //    (stay open), which move nothing: READY hands them all over.
+  //    (stay open), which move nothing, or what to show: READY hands them all over.
   if (opening && within(Date.now() - opening.t, LIMITS.OPENING_LOCK_MILLISECONDS)) {
     opening.extra += direction;
     if (palette) opening.palette = true;
     else if (direction === 0) opening.stay = true;
+    if (show) opening.show = show;
     return;
   }
   opening = { t: Date.now(), extra: 0, palette: false, stay: false };
@@ -748,6 +876,19 @@ async function noteChanged(tabId) {
   changedMarked.add(tabId);
   await markChanged(tabId);
 }
+// A tab that opened in the background (a link opened in a new tab, one an app or another extension opened behind) and that
+// nobody has looked at yet: "New" on its card until it is (Settings -> Cards). Not the tabs the browser puts back as it
+// starts, nor a tab coming back whose page a tab closed on a moment ago (an Undo, a window reopened): those were seen.
+async function noteUnseen(tab) {
+  if (tab.active || tab.incognito || !Number.isInteger(tab.id) || ownPage(tab.pendingUrl || tab.url)) return;
+  const openedAt = Date.now();
+  const [preferences, bootStorage] = await Promise.all([preferencesKnown || readPreferences(), chrome.storage.session.get(KEY.BOOT_AT)]);
+  if (preferences.markUnseen === false || openedAt - (bootStorage[KEY.BOOT_AT] || 0) < LIMITS.BROWSER_START_MILLISECONDS) return;
+  const page = normalizeUrl(tab.pendingUrl || tab.url);
+  if (page && (await getClosedLog().catch(() => [])).some((closed) => openedAt - closed.closedAt < LIMITS.REOPENED_MILLISECONDS && normalizeUrl(closed.url) === page)) return;
+  const now = await chrome.tabs.get(tab.id).catch(() => null);
+  if (now && !now.active) await markUnseen(tab.id, openedAt); // (looked at meanwhile, or closed: nothing to mark)
+}
 // Settings -> Put tabs to sleep / Archive tabs not used for a while: an alarm every quarter of an hour while either is on.
 async function syncTidyAlarm(preferences) {
   const wanted = preferences.autoSleep > 0 || preferences.autoArchive > 0;
@@ -801,7 +942,7 @@ async function switchToOpenCopy(tab) {
   const preferences = preferencesKnown || await readPreferences();
   if (!preferences.noDuplicates || !tab.active || tab.incognito || !INJECTABLE.test(tab.url || '') || (switcherMayBeOpen && lastLaunch !== null)) return; // (opened behind: you stay where you are; one this worker opened may be open)
   const bootAt = (await chrome.storage.session.get(KEY.BOOT_AT))[KEY.BOOT_AT] || 0;
-  if (Date.now() - bootAt < 20000) return;
+  if (Date.now() - bootAt < LIMITS.BROWSER_START_MILLISECONDS) return;
   const tabs = await chrome.tabs.query({ windowType: 'normal' });
   const opener = Number.isInteger(tab.openerTabId) ? tabs.find((other) => other.id === tab.openerTabId) : null;
   if (opener && samePage(opener.url, tab.url)) return;
@@ -818,6 +959,17 @@ async function switchToOpenCopy(tab) {
 // top frame shows it (hotkey.js). Nothing where Chrome lets no extension in.
 function pageToast(tabId, text) {
   return chrome.tabs.sendMessage(tabId, { type: MESSAGE.PAGE_TOAST, text, ...pageDirection() }, { frameId: 0 }).catch(() => {});
+}
+// ...on a tab that has only just opened: its page may not have its listener yet (hotkey.js comes as it starts loading), so
+// it is asked again a moment later, a few times.
+const TOAST_TRIES = 12, TOAST_RETRY_MILLISECONDS = 500;
+async function pageToastSoon(tabId, text) {
+  for (let tries = 1; ; tries++) {
+    try { await chrome.tabs.sendMessage(tabId, { type: MESSAGE.PAGE_TOAST, text, ...pageDirection() }, { frameId: 0 }); return; } catch (error) {
+      if (tries >= TOAST_TRIES || !/receiving end does not exist/i.test(String(error && error.message))) return; // (not a page that is still starting)
+    }
+    await new Promise((resolve) => setTimeout(resolve, TOAST_RETRY_MILLISECONDS));
+  }
 }
 
 // ---------------------------------------------------------------- shortcuts on web pages
@@ -839,7 +991,12 @@ async function pageKeyAction(tab, message) {
     }
     case 'last': return goToLastTab(tab);
     case 'site': trigger(0, tab, 'key', false, false, 'site:' + siteScope(tab.url).prefix); return null; // the switcher, on this site's tabs
+    case 'jump': trigger(0, tab, 'key', false, false, '', 'jump'); return null; // the switcher, with the jump letters on its cards
     case 'workspace': return goToWorkspace(tab, Number.isInteger(message.key) ? message.key : -1);
+    case 'workspace-add': return addPageToWorkspace(tab);
+    case 'workspace-previous': return goToPreviousWorkspace(tab);
+    case 'workspace-next-in-order': return goToWorkspaceInOrder(tab, 1);
+    case 'workspace-previous-in-order': return goToWorkspaceInOrder(tab, -1);
     default: return null;
   }
 }
@@ -856,29 +1013,316 @@ async function goToLastTab(tab) {
   pageToast(tab.id, translate('pageToastNoLastTab'));
   return null;
 }
-// Alt+Shift+1…9: the workspace with that key (utils/workspaces.js), Alt+Shift+0 all tabs. Its tab used last is shown; from
-// one of its tabs already, or when none is open and it has no pages to open, the switcher shows its tabs; else its pages
-// open.
+// Alt+Shift+1…9: the workspace with that key (utils/workspaces.js), Alt+Shift+0 all tabs.
 async function goToWorkspace(tab, key) {
-  const { list } = await getWorkspaces();
-  if (key === 0) { await setCurrentWorkspace(null); pageToast(tab.id, translate('pageToastAllTabs')); return null; }
-  const workspace = list.find((x) => x.key === key);
+  if (key === 0) { await workspaceAction({ action: 'leave' }, currentPreferences); pageToast(tab.id, translate('pageToastAllTabs')); return null; }
+  const workspace = (await getWorkspaces()).list.find((x) => x.key === key);
   if (!workspace) { pageToast(tab.id, translate('pageToastNoWorkspace', { key: String(key) })); return null; }
-  await setCurrentWorkspace(workspace.id);
-  const [tabs, groups] = await Promise.all([chrome.tabs.query({ windowType: 'normal' }), chrome.tabGroups ? chrome.tabGroups.query({}).catch(() => []) : []]);
-  const byId = new Map(groups.map((group) => [group.id, group]));
-  const inside = tabs.filter((other) => !other.incognito && !ownPage(other.url) && inWorkspace(workspace, other, byId));
-  if (inside.some((other) => other.id === tab.id) || (!inside.length && !workspace.pages.length)) { trigger(0, tab); return null; }
-  if (!inside.length) {
-    for (const [i, url] of workspace.pages.entries()) await chrome.tabs.create({ url, windowId: tab.windowId, active: i === 0 }).catch(() => {});
+  return switchFromPage(tab, workspace);
+}
+// Alt+Shift+`: back to the workspace in use before this one (all tabs, when none was).
+async function goToPreviousWorkspace(tab) {
+  const { list, current, last } = await getWorkspaces();
+  const previous = list.find((x) => x.id === last);
+  if (previous) return switchFromPage(tab, previous);
+  if (!current) { pageToast(tab.id, translate('pageToastNoPreviousWorkspace')); return null; }
+  await workspaceAction({ action: 'leave' }, currentPreferences);
+  pageToast(tab.id, translate('pageToastAllTabs'));
+  return null;
+}
+// Alt+Shift+] / Alt+Shift+[: the next (`step` 1) or the previous (-1) workspace in their order (as the switcher's buttons
+// are), from the last round to the first; from All tabs, the first or the last.
+async function goToWorkspaceInOrder(tab, step) {
+  const { list, current } = await getWorkspaces();
+  if (!list.length) return null;
+  const at = list.findIndex((x) => x.id === current);
+  return switchFromPage(tab, list[at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length]);
+}
+// Switching from a page (utils/workspace-tabs.js): its tab used last is shown, or all its tabs open when none is; the page
+// says which. From one of its tabs already, or when it has no tab at all, the switcher shows its tabs (or that it has none).
+// `shown`: the tab on screen, when `tab` is one behind it (right-clicked in Firefox's tab strip): that one is shown when it
+// is one of the workspace's own tabs; else it is as from the page on screen (which is the one left as it is, as you leave).
+async function switchFromPage(tab, workspace, shown = tab) {
+  const behind = tab.id !== shown.id && ownsTab(workspace, tab, await getWorkspaceTabs().catch(() => ({})));
+  const answer = await workspaceAction({ action: 'switch', id: workspace.id, sourceTabId: behind ? tab.id : shown.id }, currentPreferences);
+  if (!answer.ok) return null;
+  if (answer.state === 'here' && behind) {
+    await chrome.tabs.update(tab.id, { active: true });
+    pageToastSoon(tab.id, translate('pageToastWorkspace', { name: workspace.name })); // (it may be asleep: loading again)
+  } else if (answer.state === 'here' || answer.state === 'empty') trigger(0, shown);
+  else if (answer.state === 'opened') pageToastSoon(answer.tabId, translate('pageToastWorkspaceOpened', { name: workspace.name, count: answer.opened }));
+  else if (answer.state === 'shown') pageToastSoon(answer.tabId, translate('pageToastWorkspace', { name: workspace.name })); // (it may be asleep: loading again)
+  return null;
+}
+// Alt+Shift+A: this tab into the workspace in use (it stays in it when it closes).
+async function addPageToWorkspace(tab) {
+  const { list, current } = await getWorkspaces();
+  const workspace = list.find((x) => x.id === current);
+  if (!workspace) { pageToast(tab.id, translate('pageToastNoCurrentWorkspace')); return null; }
+  return addTabToWorkspace(tab, workspace);
+}
+// The tab into `workspace` (Alt+Shift+A, the page's right-click menu), said on the page (`say`: on the one on screen).
+async function addTabToWorkspace(tab, workspace, say = (text) => pageToast(tab.id, text)) {
+  if (!isMemberUrl(tab.url)) { say(translate('pageToastCantAddPage')); return null; }
+  const answer = await workspaceAction({ action: 'add', id: workspace.id, tabIds: [tab.id] }, currentPreferences);
+  if (answer.ok) say(addedText(answer, workspace));
+  return null;
+}
+// What adding a page to `workspace` did (utils/workspace-tabs.js answers { added, kept, skipped }), said. Nothing added,
+// kept or skipped: the tab was not there to add (closed meanwhile).
+const addedText = (answer, workspace) => (answer.added ? translate('pageToastAddedToWorkspace', { name: workspace.name })
+  : answer.kept ? translate('pageToastAlreadyInWorkspace', { name: workspace.name })
+  : answer.skipped ? translate('pageToastWorkspaceFull', { name: workspace.name }) : translate('pageToastCantAddPage'));
+// MESSAGE.WORKSPACE, as asked; a switch that opened the workspace's tabs says so on the one shown (the switcher has closed).
+// So does closing one from the switcher drawn over one of its tabs (`notify`: it closed with them, it can offer no Undo): on
+// the tab its window (`windowId`) shows then, with how to open them again.
+async function workspaceFromSwitcher(message) {
+  const answer = await workspaceAction(message, currentPreferences);
+  if (message.action === 'switch' && answer.state === 'opened') {
+    await loadLang();
+    pageToastSoon(answer.tabId, translate('pageToastWorkspaceOpened', { name: answer.name, count: answer.opened }));
+  }
+  if (message.action === 'close' && message.notify === true && answer.ok && Number.isInteger(message.windowId)) {
+    const workspace = (await getWorkspaces()).list.find((x) => x.id === message.id);
+    if (workspace) {
+      await loadLang();
+      toastInWindow(message.windowId, translate('pageToastWorkspaceClosed', { name: workspace.name, count: answer.memberIds.length, key: workspace.key ? String(workspace.key) : 'none' }));
+    }
+  }
+  return answer;
+}
+
+// ---------------------------------------------------------------- the browser's own right-click menus (utils/context-menus.js)
+// On a page: add it to a workspace (or take it out: its checkmark) or to a new one, switch workspaces, star it, snooze it,
+// archive it, copy its title and link, show its site's tabs. On a link: add it to a workspace, or open it in one. On the
+// toolbar button: the workspaces, saving the window as a workspace (the switcher asks its name), closing duplicate tabs (the
+// switcher shows them first, as its palette does), Settings, What's new. In Firefox, on a tab of the tab strip: the page's
+// items, for that tab. Each says on the page on screen what it did, as the shortcuts on web pages do. Settings -> Behaviour
+// can turn off those of pages, links and tabs (browserMenus).
+// Made again when what they list changes (the workspaces, the language, that setting), kept current otherwise (the
+// checkmarks: the page shown, its star, the workspace in use), a moment after each change, as Chrome never says when one is
+// about to show (Firefox does: they are made right for its tab then). A checkmark that is not current yet when its menu
+// shows does no harm: its item does what its checkmark says once clicked.
+const menus = chrome.menus || chrome.contextMenus || null; // (Firefox: menus, its own name, whose API has the tab strip's menu: scripts/firefox.js)
+const MENUS_MILLISECONDS = 150; // a burst of changes (going through tabs) is one update
+// What they show, as last read (null: read again when next needed); every change to these is heard below. The workspaces:
+// as the rest of this worker last read them (utils/workspace-tabs.js), read once for all after they change.
+let menuStars = null, menuBindings = null;
+const readAgainOnFailure = (promise, forget, fallback) => promise.catch(() => { forget(); return fallback; });
+const menuData = () => Promise.all([
+  knownWorkspaces().catch(() => ({ list: [], current: null, last: null })),
+  menuStars ||= readAgainOnFailure(getStars(), () => { menuStars = null; }, {}),
+  menuBindings ||= readAgainOnFailure(getWorkspaceTabs(), () => { menuBindings = null; }, {}),
+]);
+const forgetMenuData = () => { menuStars = null; menuBindings = null; workspacesChanged(); };
+// The tab whose page the menus show (the one shown in the window used last), or null.
+const menuTab = () => chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => tab || null, () => null);
+async function menuTexts() {
+  await loadLang();
+  return {
+    add: translate('menuAddToWorkspace'), addNew: translate('menuNewWorkspace'), switchTo: translate('menuSwitchWorkspace'), allTabs: translate('workspaceAll'),
+    star: translate('menuStar'), snooze: translate('menuSnooze'), archive: translate('paletteArchive'), copy: translate('paletteCopyMarkdown'), site: translate('menuSiteTabs'),
+    snoozes: { hour: translate('snoozeOneHour'), evening: translate('snoozeEvening'), tomorrow: translate('snoozeTomorrow'), 'tomorrow-evening': translate('snoozeTomorrowEvening'), week: translate('snoozeWeek') },
+    addLink: translate('menuAddLink'), openLink: translate('menuOpenLink'),
+    workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
+  };
+}
+// Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
+// -> Behaviour can leave out those of pages and links (browserMenus): the toolbar button's own menu stays.
+let menusTimer = 0, menusRun = Promise.resolve(false), eveningAt = 0;
+async function updateMenus(tab = undefined) {
+  const [[workspaces, stars, bindings], texts, shown, preferences] = await Promise.all([menuData(), menuTexts(), tab === undefined ? menuTab() : tab, currentPreferences()]);
+  const page = shown && !shown.incognito && !ownPage(shown.url) ? shown : null;
+  const states = menuStates(workspaces, page, { starred: !!(page && stars[normalizeUrl(page.url)]), bindings });
+  const changed = await applyMenus(menus, menuItems(workspaces, texts, { tabStrip: IS_FIREFOX, pages: preferences.browserMenus !== false }), states);
+  // At 17:00 "This evening" gives way to "Tomorrow evening", and comes back at midnight: an alarm wakes this worker then
+  // (a timer would be lost as it sleeps).
+  const next = nextSnoozeChange() + 1000;
+  if (next !== eveningAt) { eveningAt = next; Promise.resolve().then(() => chrome.alarms.create(MENUS_ALARM, { when: next })).catch(() => {}); }
+  return changed;
+}
+const menusInTurn = (task) => (menusRun = menusRun.then(task).catch(() => false));
+function menusSoon(delay = MENUS_MILLISECONDS) {
+  if (!menus) return;
+  clearTimeout(menusTimer);
+  menusTimer = setTimeout(() => menusInTurn(() => updateMenus()), delay);
+}
+if (menus) {
+  menus.onClicked.addListener((info, tab) => {
+    menusInTurn(() => forgetMenuStates()); // (the browser has moved the checkmark it showed: they are all given again)
+    menuClicked(info, tab).catch(() => {}).finally(() => menusSoon());
+  });
+  // (Firefox: what they show is read anew for it, as a star or a workspace changed a moment ago elsewhere may not have been
+  // heard of here yet, and the menu stays as it shows)
+  if (menus.onShown && menus.refresh) menus.onShown.addListener((info, tab) => { menusInTurn(() => { forgetMenuData(); return updateMenus(tab || null); }).then((changed) => { if (changed) menus.refresh(); }); });
+}
+chrome.tabs.onActivated.addListener(() => menusSoon());
+// Another window brought to the front: at once (a right-click into a window behind brings it to the front just before its
+// menu shows).
+chrome.windows.onFocusChanged.addListener((windowId) => { if (windowId !== chrome.windows.WINDOW_ID_NONE) menusSoon(0); });
+chrome.tabs.onUpdated.addListener((tabId, changes, tab) => { if (changes.url && tab.active) menusSoon(); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  const changed = (change, name) => change && ((change.newValue || {})[name] !== (change.oldValue || {})[name]);
+  if (area === 'local' && changes[KEY.WORKSPACES]) menusSoon();
+  if (area === 'local' && changes[KEY.STARS]) { menuStars = null; menusSoon(); }
+  if (area === 'local' && (changed(changes[KEY.PREFERENCES], 'lang') || changed(changes[KEY.PREFERENCES], 'browserMenus'))) menusSoon(); // (their language; whether pages and links have them)
+  if (area === 'session' && changes[KEY.WORKSPACE_TABS]) { menuBindings = null; menusSoon(); }
+});
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === MENUS_ALARM) menusSoon(0); });
+// Made at once as this worker starts, when they aren't known to be there: the browser has just started (Chrome keeps them
+// while the worker sleeps, and storage.session what they are). Made again when the extension is installed or updated (an
+// update may drop them).
+chrome.runtime.onInstalled.addListener(() => { forgetMenus(); menusSoon(); });
+if (menus) menusInTurn(async () => ((await menusKnown()) ? false : updateMenus()));
+
+// What a click on an item does, to the tab it was on (the toolbar button's: the tab shown in its window). Said on the page on
+// screen: a tab of Firefox's tab strip that isn't the one shown (`shown`) can't show it.
+async function menuClicked(info, clicked) {
+  const tab = clicked && Number.isInteger(clicked.id) && clicked.id >= 0 ? clicked : await menuTab();
+  if (!tab || tab.incognito || ownPage(tab.url)) return null;
+  await loadLang();
+  const shown = tab.active ? tab : (await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []))[0] || tab;
+  const say = (text) => pageToast(shown.id, text);
+  const { item, detail } = menuChoice(info.menuItemId);
+  const workspace = detail && detail !== 'all' && ['add', 'switch', 'workspaces', 'link-add', 'link-open'].includes(item) ? (await getWorkspaces()).list.find((x) => x.id === detail) : null;
+  const linkTitle = typeof info.linkText === 'string' ? info.linkText : ''; // (Firefox says what the link reads)
+  // A checkmark's item does what its checkmark says now (null: not one), not the other way round from how things are: one
+  // that wasn't current yet as its menu showed can't do the opposite of what was chosen.
+  const ticked = typeof info.checked === 'boolean' ? info.checked : null;
+  switch (item) {
+    case 'add': return workspace ? setWorkspaceTab(tab, workspace, ticked, say) : null;
+    case 'add-new': return newWorkspaceWithPage(tab, shown, say);
+    case 'switch': case 'workspaces': return detail === 'all' ? goToWorkspace(shown, 0) : workspace ? switchFromPage(tab, workspace, shown) : null;
+    case 'star': return starPage(tab, ticked, say);
+    case 'snooze': return snoozeFromPage(tab, menuSnoozeAt(detail), say);
+    case 'archive': return archiveFromPage(tab, say);
+    case 'copy': return copyFromPage(tab, info.frameId);
+    case 'site': trigger(0, shown, 'icon', false, false, 'site:' + siteScope(tab.url).prefix); return null; // (as Alt+Shift+F)
+    case 'link-add': return workspace ? addLinkToWorkspace(tab, workspace, info.linkUrl, linkTitle) : null;
+    case 'link-open': return workspace ? openLinkInWorkspace(tab, workspace, info.linkUrl, linkTitle) : null;
+    case 'settings': case 'whats-new': case 'duplicates': case 'save-window': trigger(0, tab, 'icon', false, false, '', item); return null; // (the switcher, showing that at once)
+    default: return null;
+  }
+}
+// "Add to workspace" ▸ a workspace: the tab into it when its checkmark is ticked, out of it when not (`ticked` null: the
+// other way round from now).
+async function setWorkspaceTab(tab, workspace, ticked, say) {
+  const member = pageMember(workspace, tab, await getWorkspaceTabs().catch(() => ({})));
+  if (ticked ?? !member) {
+    if (!member) return addTabToWorkspace(tab, workspace, say);
+    say(translate('pageToastAlreadyInWorkspace', { name: workspace.name }));
     return null;
   }
-  const mru = await getMru();
-  const rank = (other) => { const i = mru.indexOf(other.id); return i < 0 ? Infinity : i; };
-  const next = inside.sort((first, second) => rank(first) - rank(second))[0];
-  await chrome.tabs.update(next.id, { active: true });
-  await chrome.windows.update(next.windowId, { focused: true }).catch(() => {});
-  pageToast(next.id, translate('pageToastWorkspace', { name: workspace.name }));
+  if (!member) { say(translate('pageToastNotInWorkspace', { name: workspace.name })); return null; }
+  const answer = await workspaceAction({ action: 'remove', id: workspace.id, memberIds: [member.id] }, currentPreferences);
+  if (answer.ok) say(translate('pageToastRemovedFromWorkspace', { name: workspace.name }));
+  return null;
+}
+// "Star this page": starred when its checkmark is ticked, its star taken off when not (`ticked` null: the other way round).
+async function starPage(tab, ticked, say) {
+  const on = ticked === null ? await toggleStar(tab.url, tab.title || '') : await setStar(tab.url, tab.title || '', ticked);
+  say(on ? translate('pageToastStarred') : translate('pageToastUnstarred'));
+  return null;
+}
+// "Add to workspace" ▸ "New workspace with this page": named after the page's site or project, in the next free colour, with
+// the next free shortcut digit (as the switcher's + makes one), the tab its first tab. Not the one in use: you stay where you
+// are (Switch to workspace goes there). Then the switcher, over the page on screen (`shown`), shows its card in Settings ->
+// Workspaces, its name ready to be typed over (launch show 'workspace:<id>'), and says so.
+async function newWorkspaceWithPage(tab, shown, say) {
+  if (!isMemberUrl(tab.url)) { say(translate('pageToastCantAddPage')); return null; }
+  const id = workspaceId();
+  const kept = await updateWorkspaces((workspaces) => {
+    if (workspaces.list.length >= WORKSPACE_LIMITS.COUNT) return workspaces;
+    const used = new Set(workspaces.list.map((x) => x.color));
+    return { list: [...workspaces.list, {
+      id, name: siteScope(tab.url).name || translate('workspaceDefaultName', { number: workspaces.list.length + 1 }),
+      color: GROUP_COLORS.find((color) => color !== 'grey' && !used.has(color)) || 'blue', key: freeKey(workspaces.list), icon: '',
+      tabs: [{ url: tab.url, title: tab.title || '', pinned: !!tab.pinned }], sites: [], groups: [], pinned: false,
+    }] };
+  });
+  const workspace = kept.list.find((x) => x.id === id);
+  if (!workspace) { say(translate('workspaceTooMany', { count: WORKSPACE_LIMITS.COUNT })); return null; }
+  workspacesChanged(); // (read again now: the storage's word that they changed may come after this)
+  await workspaceAction({ action: 'add', id, tabIds: [tab.id] }, currentPreferences); // (the tab is its tab now: bound to it)
+  trigger(0, shown, 'icon', false, false, '', 'workspace:' + id);
+  return null;
+}
+// "Snooze" ▸ a time: the tab closes and opens again then, as the switcher's Snooze does it (in its window, pinned if it was,
+// in its tab group); said on the tab shown in its place (`say`: what went wrong, on the one on screen).
+async function snoozeFromPage(tab, at, say) {
+  if (!at) return null;
+  const now = Date.now();
+  const group = tab.groupId >= 0 && chrome.tabGroups ? groupOf(await chrome.tabGroups.get(tab.groupId).catch(() => null)) : null;
+  const item = { id: `${tab.id}-${now}-0`, url: tab.url, title: tab.title || '', at, windowId: tab.windowId, pinned: !!tab.pinned, t: now, group };
+  const kept = isWorthReopening(tab.url) && (await addSnoozed([item]).catch(() => [])).some((x) => x.id === item.id);
+  if (!kept) { say(translate('errorSnooze')); return null; }
+  if (!(await closeTab(tab.id))) { await removeSnoozed([item.id]).catch(() => {}); say(translate('errorSnooze')); return null; }
+  return toastInWindow(tab.windowId, translate('snoozedCount', { count: 1, time: whenLabel(at) }));
+}
+// "Archive this tab": into the "Tabs Archive" bookmarks folder (as the switcher's Archive), and closed.
+async function archiveFromPage(tab, say) {
+  if (!isWorthReopening(tab.url) || !chrome.bookmarks) { say(translate('archiveCant')); return null; }
+  const added = await addArchived([{ url: tab.url, title: tab.title || '' }]).catch(() => null);
+  if (!added) { say(translate('errorArchive')); return null; }
+  if (!(await closeTab(tab.id))) { await removeArchived(added.map((x) => x.id)); say(translate('errorArchive')); return null; }
+  return toastInWindow(tab.windowId, translate('archivedCount', { count: 1 }));
+}
+// Close a tab. Resolves to whether it is closed (one closed meanwhile is).
+const closeTab = (tabId) => chrome.tabs.remove(tabId).then(() => true, () => chrome.tabs.get(tabId).then(() => false, () => true));
+// Said on the tab a window shows now (one that closed a tab shows another), or, when the window closed with it, on the one
+// shown in the window used last. Not on a page that can't show it.
+async function toastInWindow(windowId, text) {
+  const [shown] = await chrome.tabs.query({ active: true, windowId }).catch(() => []);
+  const tab = shown || (await menuTab());
+  if (tab && INJECTABLE.test(tab.url || tab.pendingUrl || '')) await pageToastSoon(tab.id, text);
+  return null;
+}
+// "Copy title and link (Markdown)": copied in the page, by hotkey.js, as Alt+Shift+C does (only the page has the clipboard):
+// in the frame right-clicked in, else in the page itself.
+async function copyFromPage(tab, frameId) {
+  const text = markdownLink(tab);
+  let copied = false;
+  for (const frame of Number.isInteger(frameId) && frameId > 0 ? [frameId, 0] : [0]) {
+    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frame] }, func: copyInPage, args: [text] }).catch(() => []);
+    if ((copied = !!injection && injection.result === true)) break;
+  }
+  pageToast(tab.id, copied ? translate('pageToastCopied') : translate('copyFailed'));
+  return null;
+}
+// Runs in the page (the frame's isolated world, where hotkey.js is): resolves to whether it copied.
+function copyInPage(text) {
+  const hotkey = window.__tabazingHotkey;
+  return hotkey && typeof hotkey.copy === 'function' ? hotkey.copy(text) : false;
+}
+// On a link: "Add link to workspace" ▸ a workspace: the page it leads to is one of its tabs (closed until it is opened).
+async function addLinkToWorkspace(tab, workspace, url, title) {
+  if (!isMemberUrl(url)) { pageToast(tab.id, translate('pageToastCantAddLink')); return null; }
+  const answer = await workspaceAction({ action: 'add', id: workspace.id, pages: [{ url, title }] }, currentPreferences);
+  if (answer.ok) pageToast(tab.id, addedText(answer, workspace));
+  return null;
+}
+// "Open link in workspace" ▸ a workspace: the page it leads to becomes one of its tabs, opens in its window (or in this one)
+// and is shown: you are in that workspace then (the one you were in is the one before it). Open already: that tab is shown.
+async function openLinkInWorkspace(tab, workspace, url, title) {
+  if (!isMemberUrl(url)) { pageToast(tab.id, translate('pageToastCantAddLink')); return null; }
+  const added = await workspaceAction({ action: 'add', id: workspace.id, pages: [{ url, title }] }, currentPreferences);
+  if (!added.ok) return null;
+  const member = memberOf((await getWorkspaces()).list.find((x) => x.id === workspace.id), url);
+  if (!member) { pageToast(tab.id, translate('pageToastWorkspaceFull', { name: workspace.name })); return null; }
+  const opened = await workspaceAction({ action: 'open-members', id: workspace.id, memberIds: [member.id], sourceTabId: tab.id }, currentPreferences);
+  if (opened.ok && opened.opened) {
+    await useWorkspace(workspace.id);
+    pageToastSoon(opened.tabId, translate('pageToastOpenedInWorkspace', { name: workspace.name }));
+    return null;
+  }
+  // Its tab is open: the one bound to it, else one at its address.
+  const [bindings, tabs] = await Promise.all([getWorkspaceTabs().catch(() => ({})), chrome.tabs.query({ windowType: 'normal' })]);
+  const open = tabs.find((x) => bindings[x.id] && bindings[x.id][workspace.id] === member.id) || tabs.find((x) => !x.incognito && normalizeUrl(x.url || x.pendingUrl) === normalizeUrl(url));
+  if (!open) return null;
+  await chrome.tabs.update(open.id, { active: true });
+  await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
+  await useWorkspace(workspace.id);
+  pageToast(open.id, translate('pageToastAlreadyInWorkspace', { name: workspace.name }));
   return null;
 }
 
@@ -1239,10 +1683,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     case MESSAGE.READY:
       if (!fromSwitcher(sender)) return;
       disarmWatchdog();
-      // `palette` / `stay`: an Alt+R / Alt+E pressed while it loaded (only added when there was one).
+      // `palette` / `stay`: an Alt+R / Alt+E pressed while it loaded (only added when there was one); `show`: what was
+      // asked to be shown meanwhile.
       respond({
         extra: opening ? Math.max(-20, Math.min(20, opening.extra)) : 0,
         ...(opening && opening.palette ? { palette: true } : {}), ...(opening && opening.stay ? { stay: true } : {}),
+        ...(opening && opening.show ? { show: opening.show } : {}),
       });
       opening = null;
       return;
@@ -1312,6 +1758,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!fromSwitcher(sender) || typeof message.query !== 'string') return;
       readPageTexts().then(() => respond({ found: findInPages(pageTexts.values(), message.query.slice(0, 200)) }), () => respond({ found: [] }));
       return true;
+    case MESSAGE.WORKSPACE:
+      // The switcher switches to a workspace, opens, closes or changes its tabs (utils/workspace-tabs.js).
+      if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
+      workspaceFromSwitcher(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
+      return true;
     case MESSAGE.MEDIA_CHECK:
       if (fromSwitcher(sender)) checkMedia().catch(() => {});
       return;
@@ -1346,6 +1797,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       // The switcher of the last launch (or of a worker before this one) has closed: none is open now.
       if (lastLaunch === null || message.launch === lastLaunch) switcherMayBeOpen = false;
       quietAt = Date.now(); // the switch Windowful tabs just made isn't the user cycling with Ctrl+Tab
+      workspaceSwitcherClosed(currentPreferences, { sourceTabId: Number.isInteger(message.sourceTab) ? message.sourceTab : null, windowId: Number.isInteger(message.window) ? message.window : null }).catch(() => {}); // (what leaving the workspace it switched away from does)
       if (message.reason === 'cancel' && Number.isInteger(message.window)) {
         const state = openedIn && openedIn.id === message.window ? openedIn.state : WINDOW_STATES.includes(message.state) ? message.state : 'normal';
         restoreWindow(message.window, state);
@@ -1367,4 +1819,10 @@ export {
   flyoutOver, offerFlyout, injectFlyout, injectPageScripts, mediaResync, resyncMedia, checkMedia, pageMediaState, CHECK_MILLISECONDS, captureOne, reopenOver, fromContentScript, fromSwitcher,
   pageTexts, readPageTexts, keepPageText, forgetPageText, forgetPageTexts,
   loadedAt, createdAt, firstPageSeen, samePage, awayClock, noteChanged, syncTidyAlarm, tidyTabs, switchToOpenCopy, pageToast, referenceIn, relatedTabs, markdownLink, pageKeyAction, goToLastTab, goToWorkspace,
+  currentPreferences, updateActionTitle, pageToastSoon, TOAST_TRIES, TOAST_RETRY_MILLISECONDS, goToPreviousWorkspace, switchFromPage, addPageToWorkspace, workspaceFromSwitcher,
+  noteUnseen,
+  menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
+  copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText,
+  goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
+  forgetMenuData,
 };

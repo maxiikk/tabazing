@@ -74,7 +74,7 @@ describe('overlayHost', () => {
     document.documentElement.append(window.__tabazingOverlay.frame);
     host('standby');
     expect(cleanup).toHaveBeenCalled();
-    expect(window.__tabazingOverlay.version).toBe(2);
+    expect(window.__tabazingOverlay.version).toBe(3);
   });
 
   it('standby again keeps the frame that is there', () => {
@@ -136,6 +136,22 @@ describe('overlayHost', () => {
     expect(shown()).toBe(true);
     expect(frame().inert).toBe(false);
     expect(document.activeElement).toBe(frame());
+  });
+
+  // (Chrome: the frame of a page just loaded may still be loading its code: a key-up sent to it then is lost, and Alt+Q
+  // tapped quickly left the switcher open, waiting for Alt to be let go)
+  it('hold, a frame not prepared yet: the page keeps the keyboard (its key-up hears Alt let go) until the switcher shows', () => {
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.focus();
+    host('launch', 'tok', true);
+    expect(document.activeElement).toBe(input);
+    fromFrame({ tabazing: FRAME_MESSAGE.READY });
+    expect(document.activeElement).toBe(frame());
+    fromFrame({ tabazing: FRAME_MESSAGE.CLOSE });
+    host('launch', 'typed', false); // (Alt+E: what is typed goes to the switcher, which keeps it until it shows)
+    expect(document.activeElement).toBe(frame());
+    input.remove();
   });
 
   it('PREPARED without a launch shows nothing; one that comes during a launch shows it', () => {

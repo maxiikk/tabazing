@@ -4,12 +4,12 @@ import { describe, it, expect } from 'vitest';
 import { key, waitFor, tick } from '../helpers/switcher.js';
 import { boot as quietBoot } from '../helpers/quiet-boot.js';
 import { byTestId, allByTestId, openCards, titleOf, selectedTitle } from '../helpers/switcher-ui.js';
+import { menuLabels, menuItem, openSubmenu } from '../helpers/menus.js';
 import { translate } from '../../utils/translations.js';
 import { MESSAGE, KEY } from '../../utils/constants.js';
 
 const tab = (title, url, more = {}) => ({ title, url, ...more });
 const card = (title) => openCards().find((x) => titleOf(x) === title);
-const menuLabels = () => allByTestId('menu-item').map((x) => x.textContent);
 const typeInSearch = (text) => { const box = byTestId('search'); box.focus(); box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); };
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 const DAY = 864e5;
@@ -84,8 +84,12 @@ describe('a site’s tabs, and tidying old ones', () => {
     const switcher = await quietBoot({ tabs: tabs(), context: { direction: 0 } });
     switcher.cardMenu(switcher.state.entries.find((entry) => entry.tab && entry.tab.title === 'PR'));
     const group = translate('siteGroup', { count: 2, site: 'acme/api' }), close = translate('siteClose', { count: 2, site: 'acme/api' });
-    expect(menuLabels()).toEqual(expect.arrayContaining([group, close]));
-    allByTestId('menu-item').find((x) => x.textContent === close).click();
+    await openSubmenu(translate('actionMore'));
+    expect(menuLabels()).toContain(group);
+    key('Escape');
+    await openSubmenu(translate('menuCloseMany'));
+    expect(menuLabels()).toContain(close);
+    menuItem(close).click();
     await waitFor(() => chrome._data.tabs.length === 2);
     expect(chrome._data.tabs.map((x) => x.title).sort()).toEqual(['Other repo', 'Start']);
   });

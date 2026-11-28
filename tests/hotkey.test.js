@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MESSAGE } from '../utils/constants.js';
+import { updateWorkspaces } from '../utils/workspaces.js';
 
 // hotkey.js is a classic content script (an IIFE, no imports): run its source in the jsdom window.
 const SOURCE = readFileSync(resolve(process.cwd(), 'hotkey.js'), 'utf8');
@@ -284,14 +285,14 @@ describe('searching inside pages: the text the page shows', () => {
 describe('shortcuts on web pages (Alt+Shift with a letter or a digit)', () => {
   const pageKeys = () => sent().filter((message) => message.type === MESSAGE.PAGE_KEY);
   it('each one asks the background, and the key is the page’s no more', () => {
-    for (const [code, action] of [['KeyS', 'star'], ['KeyZ', 'last'], ['KeyF', 'site'], ['KeyP', 'pin'], ['KeyM', 'mute'], ['KeyD', 'duplicate']]) {
+    for (const [code, action] of [['KeyS', 'star'], ['KeyZ', 'last'], ['KeyF', 'site'], ['KeyJ', 'jump'], ['KeyP', 'pin'], ['KeyM', 'mute'], ['KeyD', 'duplicate']]) {
       const event = press(code, { shiftKey: true });
       expect(event.defaultPrevented, code).toBe(true);
       expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action });
     }
   });
   it('a digit only when a workspace has it (0 while there is one); the others stay the page’s', async () => {
-    await chrome.storage.local.set({ workspaces: { list: [{ id: 'shop', name: 'Shop', key: 3 }], current: null } });
+    await updateWorkspaces(() => ({ list: [{ id: 'shop', name: 'Shop', key: 3 }], current: null }));
     key('keydown', { key: 'Alt', code: 'AltLeft', altKey: true }); // (read as Alt goes down)
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(press('Digit3', { shiftKey: true }).defaultPrevented).toBe(true);
@@ -299,6 +300,48 @@ describe('shortcuts on web pages (Alt+Shift with a letter or a digit)', () => {
     expect(press('Digit0', { shiftKey: true }).defaultPrevented).toBe(true);
     expect(press('Digit5', { shiftKey: true }).defaultPrevented).toBe(false);
     expect(pageKeys().map((message) => message.key)).toEqual([3, 0]);
+  });
+  it('A (add the tab to the workspace in use) only while there is a workspace; ` (back to the one before) only while there is one to go back to', async () => {
+    const readKeys = async () => { key('keydown', { key: 'Alt', code: 'AltLeft', altKey: true }); await new Promise((resolve) => setTimeout(resolve, 0)); };
+    await readKeys();
+    expect(press('KeyA', { shiftKey: true }).defaultPrevented).toBe(false); // (no workspace yet: the page's own)
+    expect(press('Backquote', { shiftKey: true }).defaultPrevented).toBe(false);
+    const list = [{ id: 'shop', name: 'Shop', key: 1 }, { id: 'docs', name: 'Docs', key: 0 }];
+    await updateWorkspaces(() => ({ list, current: null, last: 'gone' }));
+    chrome.storage.local.get.mockClear();
+    await readKeys();
+    expect(chrome.storage.local.get).toHaveBeenCalledWith(['prefs', 'workspaceKeys']); // (not the workspaces themselves: they can be big)
+    expect(press('KeyA', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action: 'workspace-add' });
+    expect(press('Backquote', { shiftKey: true }).defaultPrevented).toBe(false); // (none in use, and the one before is gone)
+    for (const [current, last] of [['shop', null], [null, 'docs'], ['shop', 'docs']]) {
+      await updateWorkspaces(() => ({ list, current, last }));
+      await readKeys();
+      expect(press('Backquote', { shiftKey: true }).defaultPrevented, `${current} ${last}`).toBe(true);
+      expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action: 'workspace-previous' });
+    }
+    expect(press('Backquote', {}).defaultPrevented).toBe(false); // (Alt alone: not a shortcut)
+    await chrome.storage.local.set({ workspaceKeys: { digits: 'junk', previous: 'yes' } });
+    await readKeys();
+    expect(press('KeyA', { shiftKey: true }).defaultPrevented).toBe(false);
+    expect(press('Backquote', { shiftKey: true }).defaultPrevented).toBe(false);
+  });
+  it('] and [ (the next and the previous workspace, in their order) only while there are two or more', async () => {
+    const readKeys = async () => { key('keydown', { key: 'Alt', code: 'AltLeft', altKey: true }); await new Promise((resolve) => setTimeout(resolve, 0)); };
+    const steps = () => [press('BracketRight', { shiftKey: true }).defaultPrevented, press('BracketLeft', { shiftKey: true }).defaultPrevented];
+    await readKeys();
+    expect(steps()).toEqual([false, false]); // (no workspace: the page's own)
+    await updateWorkspaces(() => ({ list: [{ id: 'shop', name: 'Shop', key: 1 }], current: 'shop' }));
+    await readKeys();
+    expect(steps()).toEqual([false, false]); // (one: nothing to go through)
+    await updateWorkspaces(() => ({ list: [{ id: 'shop', name: 'Shop', key: 1 }, { id: 'docs', name: 'Docs', key: 0 }], current: null }));
+    await readKeys();
+    expect(steps()).toEqual([true, true]);
+    expect(pageKeys().slice(-2)).toEqual([{ type: MESSAGE.PAGE_KEY, action: 'workspace-next-in-order' }, { type: MESSAGE.PAGE_KEY, action: 'workspace-previous-in-order' }]);
+    expect(press('BracketRight', {}).defaultPrevented).toBe(false); // (Alt alone: not a shortcut)
+    await chrome.storage.local.set({ workspaceKeys: { digits: [0], previous: false, count: 'many' } });
+    await readKeys();
+    expect(steps()).toEqual([false, false]);
   });
   it('not while typing in a field or an editor: Option+Shift types characters there on a Mac', () => {
     const field = document.createElement('input');
@@ -318,6 +361,15 @@ describe('shortcuts on web pages (Alt+Shift with a letter or a digit)', () => {
     await vi.waitFor(() => expect(pageKeys().some((message) => message.action === 'copied')).toBe(true));
     expect(writeText).toHaveBeenCalledWith('[Page](https://a.example/)');
     expect(pageKeys().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action: 'copied', ok: true });
+  });
+  it('copy (the page’s right-click menu has the background run it): copies, and says whether it could', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    expect(await window.__tabazingHotkey.copy('[Page](https://a.example/)')).toBe(true);
+    expect(writeText).toHaveBeenCalledWith('[Page](https://a.example/)');
+    writeText.mockRejectedValueOnce(new Error('Document is not focused'));
+    document.execCommand = vi.fn(() => false);
+    try { expect(await window.__tabazingHotkey.copy('x')).toBe(false); } finally { delete document.execCommand; }
   });
   it('turned off in Settings: the keys are the page’s own', async () => {
     await chrome.storage.local.set({ prefs: { pageKeys: false } });

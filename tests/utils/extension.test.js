@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { isOwnUrl, normalizeUrl, isCapturableUrl, isWorthReopening } from '../../utils/extension.js';
+import { URL as NodeUrl } from 'node:url';
+import { isOwnUrl, normalizeUrl, NORMALIZED_URLS, isCapturableUrl, isWorthReopening } from '../../utils/extension.js';
 
 const OWN = `chrome-extension://${chrome.runtime.id}/`;
 
@@ -62,6 +63,22 @@ describe('normalizeUrl', () => {
       expect(normalizeUrl(long)).toBe(long.slice(0, -1));
       expect(normalizeUrl(long)).toBe(long.slice(0, -1));
       expect(made).toBe(4);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('remembers NORMALIZED_URLS addresses (the workspaces’ 40 x 300 tabs and the open ones fit), the oldest going first', () => {
+    let made = 0;
+    vi.stubGlobal('URL', class extends NodeUrl { constructor(...parameters) { made++; super(...parameters); } }); // (as fast as a browser's)
+    try {
+      expect(NORMALIZED_URLS).toBeGreaterThanOrEqual(20000);
+      const urls = Array.from({ length: NORMALIZED_URLS }, (unused, i) => 'https://cache.example/' + i + '/');
+      for (const url of urls) normalizeUrl(url);
+      for (const url of urls) expect(normalizeUrl(url)).toBe(url.slice(0, -1));
+      expect(made).toBe(NORMALIZED_URLS); // (all still remembered)
+      normalizeUrl('https://cache.example/one-more');
+      normalizeUrl(urls.at(-1));
+      expect(made).toBe(NORMALIZED_URLS + 1);
+      normalizeUrl(urls[0]); // (the oldest went)
+      expect(made).toBe(NORMALIZED_URLS + 2);
     } finally { vi.unstubAllGlobals(); }
   });
 });

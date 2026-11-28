@@ -25,9 +25,15 @@ describe('the Firefox manifest', () => {
     expect(firefox.web_accessible_resources.every((resource) => !('use_dynamic_url' in resource))).toBe(true);
   });
 
+  it('asks for the right-click menus under Firefox’s own name (menus: its API has the tab strip’s menu too)', () => {
+    expect(MANIFEST.permissions).toContain('contextMenus');
+    expect(firefox.permissions).toContain('menus');
+    expect(firefox.permissions).not.toContain('contextMenus');
+  });
+
   it('keeps the rest as Chrome has it: version, shortcuts, permissions, pages, policy', () => {
     for (const key of ['version', 'name', 'commands', 'host_permissions', 'content_security_policy', 'action', 'icons', 'default_locale', 'incognito']) expect(firefox[key], key).toEqual(MANIFEST[key]);
-    expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => permission !== 'favicon'));
+    expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => permission !== 'favicon').map((permission) => (permission === 'contextMenus' ? 'menus' : permission)));
     expect(MANIFEST.background).toEqual({ service_worker: 'background.js', type: 'module' }); // (Chrome's is left as it was)
   });
 });

@@ -25,11 +25,14 @@ export const MESSAGE = Object.freeze({
   CANCEL: 'tabazing:cancel', // background -> switcher: its launch is called off (its page didn't show it in time: the popup window is used): { launch: token }
   LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), or the weather ({ what: 'weather', place, lang })
   PAGE_TEXT: 'tabazing:page-text', // content script (hotkey.js) -> background: the text the page shows ({ text }); answered { more: false } when it isn't wanted
-  PAGE_KEY: 'tabazing:page-key', // content script (hotkey.js) -> background: a shortcut on a web page ({ action: 'copy' | 'copied' | 'star' | 'pin' | 'mute' | 'duplicate' | 'last' | 'site' | 'workspace', key?, ok? })
+  PAGE_KEY: 'tabazing:page-key', // content script (hotkey.js) -> background: a shortcut on a web page ({ action: 'copy' | 'copied' | 'star' | 'pin' | 'mute' | 'duplicate' | 'last' | 'site' | 'jump' | 'workspace' | 'workspace-add' | 'workspace-previous' | 'workspace-next-in-order' | 'workspace-previous-in-order', key?, ok? })
   PAGE_TOAST: 'tabazing:page-toast', // background -> a page's top frame (hotkey.js): show this short note ({ text, dir, lang })
   CHOICE: 'tabazing:choice',  // switcher -> background: a search result was chosen for these words ({ typed, key }): the search learns it (utils/choices.js)
   RELATED: 'tabazing:related', // switcher -> background: the open tabs whose text names this tab's pull request, work item... or that this one's names ({ tabId }), answered { related: [{ tabId, why }] }
   FIND_TEXT: 'tabazing:find-text', // switcher -> background: the tabs whose text has these words ({ query }), answered { found: [{ tabId, hits, snippet }] }
+  // switcher -> background: switch to a workspace, open, close, put to sleep or change its tabs (utils/workspace-tabs.js):
+  // { action, id, memberIds?, tabIds?, pages?, where?: 'auto'|'new'|'current', windowId?, sourceTabId?, focus? }, answered { ok, opened?, tabId?, error?, ... }
+  WORKSPACE: 'tabazing:workspace',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -49,13 +52,14 @@ export const KEY = Object.freeze({
   CLOSED_LOG: 'closedlog',    // storage.local: [{ url, title, favIconUrl, closedAt }] tabs closed in the last 7 days
   SHARP_INDEX: 'pvhdidx',     // storage.local: { [normalizedUrl]: { t, n, s } } like PREVIEW_INDEX, for the sharp copies
   PREVIEW_INDEX: 'pvidx',     // storage.local: { [normalizedUrl]: { t, n, s } } captured-at, size, and when an open tab last had this URL
-  ONBOARD: 'onb',             // storage.local: { at, flyout, tour } first-run flags
+  ONBOARD: 'onb',             // storage.local: { at, flyout, tour, seen } first-run flags; seen: the version whose notes “What’s new” showed last
   REVIEW: 'rv',               // storage.local: { since, opens, soft, lastSoft, asks, lastAsk, done } review-prompt counters (never sent anywhere)
   CAPTURE_DIAGNOSIS: 'capdiag',         // storage.session: { t, stage, msg, host } outcome of the last preview attempt
   SWEEP: 'sweep',             // storage.session: { running, done, total, startedAt } progress of "Capture all previews" (startedAt: when the run began)
   WOKEN: 'woken',             // storage.session: { [tabId]: wokeAt } snoozed tabs reopened and not yet looked at
   SNOOZED: 'snoozed',         // storage.local: [{ id, url, title, at, windowId, pinned, t }] tabs closed for now, reopened at `at`
   NOTES: 'notes',             // storage.local: { [normalizedUrl]: { u, n, t } } notes the user wrote on tabs
+  TITLES: 'titles',           // storage.local: { [normalizedUrl]: { u, n, t } } names the user gave tabs (shown instead of their pages' titles)
   BOOKMARK_NOTES: 'bmNotes',        // storage.local: { [bookmarkId]: { u, n, t } } notes on bookmarks (kept by the bookmark, not its address)
   STARS: 'stars',             // storage.local: { [normalizedUrl]: { u, ti, t } } pages the user starred
   FAVICONS: 'favicons',       // storage.local (Firefox only): { [host]: { d, s, t } } each site's icon as a data: URL (d), from s, kept at t
@@ -63,27 +67,39 @@ export const KEY = Object.freeze({
   VIEW: 'view',               // storage.local: { sort, collapsed: string[], settingsTab } how the switcher lays tabs out, and Settings' last category
   NUDGE: 'nudge',             // storage.local: { day, runs, shown, last, never } the "use Alt+Q" nudge (never sent anywhere)
   LAST_OPEN: 'lastOpen',      // storage.session: when the switcher last opened
-  PREFERENCES: 'prefs',             // storage.local: { lang: 'auto'|one of LANGS (utils/i18n.js), startup: boolean, cardSize: 'default'|'small'|'list', accent: '#rrggbb', allWindows: boolean, theme: 'dark'|'light'|'system',
-                              //   pinnedFirst, showClosed, showSnoozed, showAge, showGroups, groupWrap, ownWindow, searchHistory, searchBookmarks, searchPages, searchArchive, searchClosed, showSiteTags, lite: boolean, titleLines: 1|2, searchLimit: 8|14|24, iconTips: number } Settings (store.js getPreferences has the defaults)
+  PREFERENCES: 'prefs',             // storage.local: { lang: 'auto'|one of LANGS (utils/i18n.js), startup: boolean, cardSize: 'default'|'small'|'large'|'list', accent: '#rrggbb', allWindows: boolean, theme: 'dark'|'light'|'system',
+                              //   pinnedFirst, showClosed, showSnoozed, showAge, showGroups, groupWrap, ownWindow, searchHistory, searchBookmarks, searchPages, searchArchive, searchClosed, showSiteTags, lite: boolean, titleLines: 1|2, searchLimit: 8|14|24, iconTips: number,
+                              //   cardButtons, cardPicture, pictureHeight, cardSpacing, textSize, showHost: one of their CHOICES (store.js), showFavicons, showTags, showNotePreview, showUsedTime, showGroupEdge, dimAsleep: boolean } Settings (store.js getPreferences has the defaults)
   NO_CAPTURE: 'nocap',             // storage.session: normalized URLs Chrome refused to screenshot (the Web Store, some built-in pages)
   RESUME: 'resume',           // storage.session: { t, query, scope, sort, starred, filter, key } reopen the switcher where it was (after a one-tab capture)
   OVERLAY: 'overlay',         // { tabId, t } tab currently covered by the overlay
   LAUNCH: 'launch',           // { token, t, ctx } one-time launch for the next switcher
   GRAB: 'grab',               // storage.session: how many milliseconds Chrome's last screenshot took (utils/capture.js grabAffordable)
+  MENUS: 'menus',             // storage.session: { signature, states } the browser's right-click menus as last made (utils/context-menus.js); background only
   STANDBY: 'standby',         // storage.session: { [token]: { tabId, windowId, t } } what lets a prepared frame read and draw the tabs ahead (one per tab)
   PALETTE_RECENT: 'palRecent', // storage.local: string[] ids of the command palette's actions, most recently run first
+  WINDOW_NAMES: 'windowNames', // storage.local: { [windowId]: { name, urls, t, pending? } } the names given to windows (utils/window-names.js)
   GROUP: 'group',             // storage.session: { id, t } the tab group the switcher is inside of (group ids last one browser session)
   CLOSED_HIDDEN: 'closedHidden', // storage.local: { [key]: t } "Recently closed" entries removed from the list (key: normalized URL, 'w:' + it for a window)
-  WORKSPACES: 'workspaces',   // storage.local: { list: [{ id, name, color, key, sites, groups, pinned, pages }], current } named sets of tabs, and the one in use (utils/workspaces.js)
+  WORKSPACES: 'workspaces',   // storage.local: { list: [{ id, name, color, key, icon, tabs: [{ id, url, title, pinned, used }], sites, groups, pinned }], current, last } named sets of tabs, the one in use and the one before it (utils/workspaces.js)
+  WORKSPACE_KEYS: 'workspaceKeys', // storage.local: { digits: number[], previous: boolean, count: number } what the shortcuts on web pages need of the workspaces (hotkey.js reads it as Alt goes down); written with them
+  WORKSPACE_TABS: 'workspaceTabs', // storage.session: { [tabId]: { [workspaceId]: memberId | '' } } which open tab is which workspace's tab ('': joined until it closes); written by the background only
+  WORKSPACE_WINDOWS: 'workspaceWindows', // storage.session: { [windowId]: workspaceId } the windows opened for a workspace (its tabs open there again); written by the background only
+  WORKSPACE_PENDING: 'workspacePending', // storage.session: { members, keep, leaving, empty } what the background has yet to do of the workspaces, kept for its next start (utils/workspaces.js getWorkspacePending); background only
+  WORKSPACE_JOINED: 'workspaceJoined', // storage.local: [{ workspace, tab, url, pinned, window? }] the tabs that joined a workspace until they close, by their page's address: they join it again when the browser puts them back as it starts (utils/workspaces.js getWorkspaceJoined); background only
+  WORKSPACE_WINDOW_PAGES: 'workspaceWindowPages', // storage.local: [{ workspace, urls, window? }] the windows opened for a workspace, by their tabs' addresses: each is its window again when the browser puts it back as it starts (utils/workspaces.js getWorkspaceWindowPages); background only
   CHOICES: 'choices',         // storage.local: { [typed]: { [result key]: { c, t } } } which result the search's list was chosen in for what was typed (utils/choices.js)
   CHANGED: 'changed',         // storage.session: { [tabId]: when } tabs whose title or icon changed while nobody looked at them, until they are looked at
+  UNSEEN: 'unseen',           // storage.session: { [tabId]: when } tabs opened in the background and not looked at yet ("New")
   TIDY_CLOCK: 'tidyClock',    // storage.local: { last, away: [[from, to]] } when the tidying last ran, and the stretches of time away since (not counted as unused)
   TIDIED: 'tidied',           // storage.session: { count, days, t } tabs the last automatic tidying archived (the switcher says so once)
+  CLOSED_UNDO: 'closedUndo',  // storage.session: { at, tabs: [{ url, windowId, index, pinned, group? }] } tabs closed along with the one the overlay sat on (it closed too, before it could offer Undo): its next open offers it
   MEDIA: 'media',             // storage.session: { [tabId]: { [frameId]: { media, playing, kind, title, artist, canPrevious, canNext, muted, t } } } what each frame plays (media-hook.js)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
 export const TIDY_ALARM = 'tabazing:tidy'; // chrome.alarms name: every quarter of an hour, tabs not used for long go to sleep or into the archive (Settings)
+export const MENUS_ALARM = 'tabazing:menus'; // chrome.alarms name: at 17:00 and at midnight the right-click menu's "This evening" and "Tomorrow evening" change places
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
@@ -97,6 +113,17 @@ export const PREVIEW_PREFIXES = Object.freeze([PREVIEW_PREFIX, 'data:image/jpeg;
 export const WINDOW_STATES = Object.freeze(['normal', 'maximized', 'fullscreen']);
 export const MODES = Object.freeze(['overlay', 'window']);
 export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur']);
+// What a launch can ask the switcher to show at once (its `show`): “What’s new”, Settings, the jump letters, the duplicate
+// tabs (before they close), a new workspace of the window's tabs to name (the toolbar button's menu), and one workspace's
+// card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu).
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace']);
+/** A launch's `show` as { kind, detail } (one of LAUNCH_SHOWS; 'workspace' only with a workspace's id after it), else null. */
+export function launchShow(show) {
+  if (typeof show !== 'string') return null;
+  const at = show.indexOf(':'), kind = at < 0 ? show : show.slice(0, at), detail = at < 0 ? '' : show.slice(at + 1);
+  if (!LAUNCH_SHOWS.includes(kind) || (kind === 'workspace' ? !/^[a-z0-9]{1,24}$/.test(detail) : at >= 0)) return null; // (a workspace's id: utils/workspaces.js)
+  return { kind, detail };
+}
 
 export const LIMITS = Object.freeze({
   THUMB_MAX: 560,               // px, longest side of a stored thumbnail (the cards)
@@ -136,6 +163,8 @@ export const LIMITS = Object.freeze({
   RECENTLY_CLOSED_MAX_AGE_SECONDS: 4 * 3600, // only things closed in the last 4 hours
   NOTE_MAX: 1000,               // characters in one tab note
   MAX_NOTES: 500,
+  TITLE_MAX: 200,               // characters in a name given to a tab
+  MAX_TITLES: 1000,             // most names given to tabs kept (the oldest go first)
   WOKEN_TIME_TO_LIVE_MILLISECONDS: 24 * 3600 * 1000, // a woken tab stops being "back from snooze" after this long, looked at or not
   MAX_SNOOZED: 300,             // most snoozed tabs kept               // most tab notes kept (the oldest go first)
   MAX_STARS: 300,               // most starred pages kept (their previews are kept like an open tab's)
@@ -143,6 +172,7 @@ export const LIMITS = Object.freeze({
   MAX_CLOSED_HIDDEN: 300,       // most "Recently closed" entries remembered as removed from the list
   CLOSED_HIDDEN_TIME_TO_LIVE_MILLISECONDS: 30 * 24 * 3600 * 1000, // ...each for this long (Chrome's own list can reach further back than our 7-day log)
   RESUME_TIME_TO_LIVE_MILLISECONDS: 15000,         // a resume note older than this is ignored
+  CLOSED_UNDO_MILLISECONDS: 60000,                 // tabs closed with the switcher's own (KEY.CLOSED_UNDO): its next open offers Undo this long after
   SWEEP_MAX_TABS: 100,          // most tabs one "Capture all previews" run visits
   SWEEP_STALE_MILLISECONDS: 6 * 60 * 60 * 1000, // tabs whose preview is newer than this are skipped
   SWEEP_PAINT_MILLISECONDS: 300,         // wait after a tab finishes loading, so the screenshot isn't blank
@@ -160,6 +190,9 @@ export const LIMITS = Object.freeze({
   PAGE_TEXT_RESULTS: 40,        // most tabs one search inside pages answers with
   CHANGED_SETTLE_MILLISECONDS: 8000, // a tab's title or icon changing this soon after its page loaded is the page settling, not news
   MAX_CHANGED: 500,             // most tabs marked as changed in the background
+  MAX_UNSEEN: 500,              // most tabs marked as not visited yet
+  BROWSER_START_MILLISECONDS: 20000, // tabs that open this soon after the browser started are the ones it puts back (not new, nor copies to close)
+  REOPENED_MILLISECONDS: 10 * 60 * 1000, // a tab of a page a tab closed on this long ago at most is that tab back (Undo, a window reopened): not new
   TIDY_EVERY_MINUTES: 15,       // how often the automatic tidying looks (Settings -> Put tabs to sleep / Archive tabs)
   DUPLICATE_NEW_TAB_MILLISECONDS: 10000, // a tab this new whose first page is open already is the duplicate (Settings -> Switch to the open tab)
   SEARCH_FILTERED: 60,          // most results the search's list shows for one kind (its filter: In pages, Bookmarks...)
@@ -194,7 +227,9 @@ export const REVIEW_URL = IS_FIREFOX ? 'https://addons.mozilla.org/firefox/addon
 // The website (tabatha-vert.vercel.app). Links only: the extension never sends anything there itself.
 export const SITE_URL = 'https://tabatha-vert.vercel.app';
 export const REPO_URL = 'https://github.com/maxiikk/tabazing'; // the source (the header's GitHub button)
-const VERSION = chrome.runtime.getManifest().version;
+export const CHANGELOG_URL = REPO_URL + '/blob/master/CHANGELOG.md'; // every version's changes ("What’s new": All changes)
+/** The version running (manifest.json). */
+export const VERSION = chrome.runtime.getManifest().version;
 // Pages on the site that Windowful tabs opens. Only where the click came from, the version and the
 // language go in the URL; whatever people write is typed on the page itself, never put in a link.
 // The language is the one Windowful tabs is shown in (its own setting, see utils/i18n.js), read at the moment of the click.

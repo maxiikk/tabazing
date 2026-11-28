@@ -153,6 +153,24 @@ describe('the tour', () => {
     expect(translate('keyPreviousTab')).toBe('previous card in the list (wraps around)');
   });
 
+  it('the "move" step teaches the jump letters (Alt+J) and renaming a tab (F2) among its keys', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.tourStep(switcher.TOUR_ALL.findIndex((step) => step.id === 'move'));
+    const rows = allByTestId('dialog-keys-combo').map((combo, i) => [combo.textContent, allByTestId('dialog-keys-action')[i].textContent]);
+    expect(rows).toEqual(expect.arrayContaining([['Alt+J', translate('keyJumpLetters')], ['F2', translate('keyRename')]]));
+    expect(rows.map(([, what]) => what).indexOf(translate('keyJumpLetters'))).toBe(2); // (after picking a card and its digit)
+  });
+
+  it('the "cards" step says what the cards’ buttons do as Settings -> Cards shows them: on the picture, always, only ×, none', async () => {
+    for (const [cardButtons, words] of [['hover', 'The buttons on its picture'], ['always', 'Its buttons pin it'], ['close', 'Its × closes the tab'], ['none', 'Everything it can do is in its menu (right-click the card, or Shift+F10)']]) {
+      const switcher = await boot({ tabs: defaultTabs, preferences: { cardButtons } });
+      switcher.tourStep(switcher.TOUR_ALL.findIndex((step) => step.id === 'cards'));
+      const text = allByTestId('dialog-text')[0].textContent;
+      expect(text, cardButtons).toBe(translate('tourCardsBody', { buttons: cardButtons, key: 'Shift+F10' }));
+      expect(text, cardButtons).toContain(words);
+    }
+  });
+
   it('placeTour puts the card next to its target, or nowhere in particular without one', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     const dialog = byTestId('dialog');
@@ -250,6 +268,20 @@ describe('firstRun', () => {
     await switcher.firstRun();
     await tick(400);
     expect(modalOpen()).toBe(false);
+  });
+});
+
+describe('What’s new, with the notes shipped (utils/changelog.js)', () => {
+  it('shows the version running first, its day and its changes', async () => {
+    const { RELEASES } = await import('../../utils/changelog.js');
+    const switcher = await boot({ tabs: defaultTabs });
+    await switcher.showWhatsNew();
+    expect(switcher.state.modal).toBe('whats-new');
+    expect(byTestId('whats-new-version').textContent).toBe(translate('whatsNewVersion', { version: MANIFEST.version }));
+    expect(byTestId('whats-new-date').dateTime).toBe(RELEASES[0].date);
+    expect(allByTestId('whats-new-release')).toHaveLength(Math.min(switcher.WHATS_NEW_MAX, RELEASES.length));
+    expect(allByTestId('whats-new-item').length).toBeGreaterThan(0);
+    await vi.waitFor(async () => expect((await local('onb')).seen).toBe(MANIFEST.version));
   });
 });
 
@@ -483,10 +515,20 @@ describe('Settings', () => {
     await boot({ tabs: defaultTabs });
     await open();
     const has = (id, ...testids) => { for (const x of testids) expect(panel(id).contains(byTestId(x)), x).toBe(true); };
-    has('look', 'settings-language', 'settings-theme', 'settings-accents', 'settings-card-size', 'settings-title-lines');
-    has('cards', 'settings-lite', 'settings-pinned-first', 'settings-show-age', 'settings-show-closed', 'settings-show-snoozed', 'settings-all-windows');
+    has('look', 'settings-language', 'settings-theme', 'settings-accents', 'settings-animations', 'settings-show-player');
+    has('cards', 'settings-card-style', 'settings-lite', 'settings-pinned-first', 'settings-show-age', 'settings-show-closed', 'settings-show-snoozed', 'settings-all-windows');
+    // Cards: its style, then its parts (size, what a card shows, its buttons, which cards show), each control in its own.
+    has('cards', 'settings-cards-size', 'settings-cards-shows', 'settings-cards-buttons', 'settings-cards-lists');
+    const inPart = (part, ...testids) => { for (const x of testids) expect(byTestId(part).contains(byTestId(x)), x).toBe(true); };
+    inPart('settings-cards-size', 'settings-card-size', 'settings-picture-height', 'settings-card-spacing', 'settings-text-size', 'settings-title-lines');
+    inPart('settings-cards-shows', 'settings-card-picture', 'settings-lite', 'settings-show-host', 'settings-show-favicons', 'settings-show-tags', 'settings-show-site-tags', 'settings-show-age',
+      'settings-show-used-time', 'settings-mark-updated', 'settings-mark-unseen', 'settings-show-note-preview', 'settings-show-group-edge', 'settings-dim-asleep', 'settings-show-numbers');
+    inPart('settings-cards-buttons', 'settings-card-buttons', 'settings-card-buttons-note');
+    inPart('settings-cards-lists', 'settings-pinned-first', 'settings-show-closed', 'settings-show-snoozed', 'settings-show-window-list', 'settings-show-groups', 'settings-group-wrap', 'settings-all-windows');
+    expect(byTestId('settings-card-style').compareDocumentPosition(byTestId('settings-cards-size')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // (the style first)
+    for (const part of ['size', 'shows', 'buttons', 'lists']) expect(byTestId('settings-cards-' + part).getAttribute('aria-labelledby')).toBe(byTestId('settings-cards-' + part + '-title').id);
     has('search', 'settings-search-history', 'settings-search-bookmarks');
-    has('behave', 'settings-own-window', 'settings-startup', 'settings-tour');
+    has('behave', 'settings-own-window', 'settings-browser-menus', 'settings-browser-menus-note', 'settings-startup', 'settings-tour');
     has('keys', 'settings-keys-chrome', 'settings-keys-inside', 'settings-keys-change-all');
     expect(byTestId('settings-shortcut')).toBe(null); // the old links are gone: Shortcuts replaces them
     expect(byTestId('settings-keys')).toBe(null);
@@ -502,6 +544,18 @@ describe('Settings', () => {
     expect(byTestId('settings-theme').value).toBe('light');
     expect(allByTestId('settings-accent').find((button) => button.getAttribute('aria-checked') === 'true').dataset.c).toBe('#86EFAC');
     expect(byTestId('select-label', byTestId('select-settings-card-size')).textContent).toBe(translate('settingsSizeSmall'));
+  });
+
+  it('Behaviour: Windowful tabs in the browser’s right-click menus, on by default; off is saved (the background takes them away)', async () => {
+    await boot({ tabs: defaultTabs });
+    await open();
+    const menus = byTestId('settings-browser-menus');
+    expect(menus.checked).toBe(true);
+    expect(byTestId('settings-browser-menus-label').textContent).toBe(translate('settingsBrowserMenus'));
+    expect(byTestId('settings-browser-menus-note').textContent).toBe(translate('settingsBrowserMenusNote'));
+    expect(translate('settingsBrowserMenus')).toBe('Show Windowful tabs in Chrome’s right-click menus');
+    menus.click();
+    await vi.waitFor(async () => expect((await preferences()).browserMenus).toBe(false));
   });
 
   it('startup and accent persist', async () => {
@@ -536,9 +590,9 @@ describe('Settings', () => {
     await open();
     byTestId('select-settings-card-size').click();
     const items = allByTestId('menu-item');
-    expect(items.map((x) => x.textContent)).toEqual([translate('settingsSizeDefault'), translate('settingsSizeSmall'), translate('settingsSizeList')]);
+    expect(items.map((x) => x.textContent)).toEqual([translate('settingsSizeDefault'), translate('settingsSizeSmall'), translate('settingsSizeLarge'), translate('settingsSizeList')]);
     expect(byTestId('settings')).not.toBe(null); // the list opens over Settings, which stays
-    items[2].click();
+    items[3].click();
     await waitFor(() => switcher.state.cardSize === 'list');
     expect(byTestId('settings-card-size').value).toBe('list');
     expect(document.activeElement).toBe(byTestId('select-settings-card-size'));
@@ -770,6 +824,13 @@ describe('the toolbar-icon tip', () => {
     switcher.toast('');
     await switcher.healthCheck();
     expect(toastText()).not.toBe(translate('iconTip', { key: 'Alt+Q' }));
+  });
+
+  it('not when its right-click menu opened Windowful tabs to show something: the tip would take the place of what that says', async () => {
+    const switcher = await boot({ tabs: defaultTabs, context: { via: 'icon', show: 'duplicates' } });
+    await switcher.healthCheck();
+    expect(toastText()).toBe(translate('duplicatesNoneOpen'));
+    expect(switcher.state.preferences.iconTips).toBe(0); // (not counted: it didn’t show)
   });
 });
 

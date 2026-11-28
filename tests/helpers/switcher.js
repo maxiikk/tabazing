@@ -25,10 +25,14 @@ export function stopSwitcher() {
 afterEach(stopSwitcher);
 
 export const tick = (milliseconds = 0) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+/**
+ * Until `test()` gives something truthy, every `step` ms: resolves to it; throws after `timeout` ms. `test` may be async (it
+ * reads storage): what it resolves to counts, not the promise itself (always truthy: it would pass at once).
+ */
 export async function waitFor(test, { timeout = 2000, step = 5 } = {}) {
   const end = Date.now() + timeout;
   for (;;) {
-    const value = test();
+    const value = await test();
     if (value) return value;
     if (Date.now() > end) throw new Error('waitFor: timed out');
     await tick(step);
