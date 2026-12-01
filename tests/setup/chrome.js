@@ -67,7 +67,7 @@ function area(name) {
 }
 
 // ---- tabs, windows, bookmarks, history, sessions: plain arrays tests can seed
-const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), lang: 'en' };
+const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, sessionRules: new Map(), lang: 'en' };
 
 function freshBookmarks() {
   return {
@@ -379,6 +379,21 @@ const chrome = {
     onAdded: event(), onRemoved: event(),
   },
   scripting: { executeScript: vi.fn(async () => [{ result: undefined }]), insertCSS: vi.fn(async () => {}) },
+  // The browser's downloads: each one asked for, by id (chrome._data.downloads).
+  downloads: {
+    download: vi.fn(async (options) => { const id = data.nextDownload++; data.downloads.set(id, clone(options)); return id; }),
+    show: vi.fn(), search: vi.fn(async () => []), cancel: vi.fn(async () => {}), erase: vi.fn(async () => []),
+    onChanged: event(), onCreated: event(),
+  },
+  webRequest: { onResponseStarted: event(), onBeforeSendHeaders: event() },
+  // declarativeNetRequest's session rules (chrome._data.sessionRules, by id).
+  declarativeNetRequest: {
+    updateSessionRules: vi.fn(async ({ removeRuleIds = [], addRules = [] }) => {
+      for (const id of removeRuleIds) data.sessionRules.delete(id);
+      for (const rule of addRules) data.sessionRules.set(rule.id, clone(rule));
+    }),
+    getSessionRules: vi.fn(async () => [...data.sessionRules.values()].map(clone)),
+  },
   // The right-click menus: each item as made (its create properties, then what update changed), by id in the order made
   // (chrome._data.menus). Like Chrome: an id made twice, or an item under a parent there isn't, is refused (runtime.lastError
   // in its callback).
@@ -424,10 +439,12 @@ chrome._findBookmark = (id) => findMark(id);
 chrome._clearListeners = () => events.forEach((event) => event._listeners.clear());
 chrome._reset = () => {
   for (const area of [chrome.storage.local, chrome.storage.session, chrome.storage.sync]) area._data.clear();
-  Object.assign(data, { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: freshBookmarks(), nextMark: 100, history: [], closed: [], lang: 'en' });
+  Object.assign(data, { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: freshBookmarks(), nextMark: 100, history: [], closed: [], nextDownload: 1, lang: 'en' });
   data.alarms.clear();
   data.zoom.clear();
   data.menus.clear();
+  data.downloads.clear();
+  data.sessionRules.clear();
   chrome.runtime.lastError = undefined;
   // mockReset also undoes a test's mockImplementation (vitest 3+: back to the original implementation)
   const walk = (object) => { for (const value of Object.values(object)) { if (typeof value === 'function' && value.mock) value.mockReset(); else if (value && typeof value === 'object' && !(value instanceof Map) && value !== data) walk(value); } };

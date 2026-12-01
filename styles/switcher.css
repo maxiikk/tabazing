@@ -156,8 +156,18 @@ button { font: inherit; color: inherit; }
 .search input::placeholder { color: var(--foreground-3); }
 .search input::-webkit-search-cancel-button { filter: grayscale(1) brightness(3); opacity: .7; cursor: pointer; }
 .count { font-size: 12px; font-weight: 500; color: var(--foreground-3); white-space: nowrap; padding: 2px 8px; border-radius: var(--radius-extra-small); background: var(--fill); }
-/* The media player: beside the search field, as tall and in the same style. The two share the middle of the bar. */
-.search:has(+ .player:not([hidden])) { margin-inline-end: 0; }
+/* The media player: beside the search field, as tall and in the same style. The two share the middle of the bar, with
+   the media downloader's button (#downloads-button) between them. */
+.search:has(+ #downloads-button) { margin-inline-end: 0; }
+#downloads-button { position: relative; margin-inline: -2px auto; }
+#downloads-button:has(+ .player:not([hidden])) { margin-inline-end: 0; }
+/* its badge: how many videos the page has loaded */
+.downloads-count {
+  position: absolute; top: -3px; inset-inline-end: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--radius-full);
+  background: var(--md-primary); color: var(--md-on-primary); font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
+  font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--md-surface); pointer-events: none;
+}
+.downloads-count[hidden] { display: none; }
 .player {
   flex: 0 1 380px; min-width: 220px; margin-block: 0 0; margin-inline: -2px auto;
   display: flex; align-items: center; gap: 2px; padding: 0 4px 0 4px; height: 42px;
@@ -187,12 +197,13 @@ button { font: inherit; color: inherit; }
 .player-button.more svg { transition: transform .2s var(--ease); }
 .player-button.more[aria-expanded="true"] svg { transform: rotate(180deg); }
 /* While Alt is held (html.alttab) the bar is only for the cards: the player comes back with the search field. */
-html.alttab .player { display: none !important; }
+html.alttab .player, html.alttab #downloads-button { display: none !important; }
 /* A narrow window (.bar.narrow, below 1100 px: switcher.js layoutHeader): the header becomes a grid and the media
    player gets its own row under the search field, as wide as it. Below 900 px (.tight) the buttons around them keep
    only their icons (their words stay, for screen readers). The card area follows the header's height (setTop). */
-.bar.narrow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; gap: 8px 10px; }
+.bar.narrow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; gap: 8px 10px; }
 .bar.narrow .search { flex: none; width: 100%; max-width: 560px; margin: 0 auto; }
+.bar.narrow #downloads-button { margin: 0; }
 .bar.narrow .player { grid-column: 3; grid-row: 2; width: 100%; max-width: 560px; min-width: 0; margin: 0 auto; }
 .bar.tight { padding-inline-start: 16px; padding-inline-end: 16px; gap: 8px; }
 .bar.tight .ghost > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -967,7 +978,7 @@ html.alttab .search, html.alttab .quick-button.note { display: none !important; 
 /* Without the search field (whose auto margins kept them apart) the header's two button groups still sit at its two
    ends: the first button of the end group takes the free room (a wide header), or keeps its own column (narrow). */
 html.alttab #keys-button { margin-inline-start: auto; }
-html.alttab .bar.narrow #keys-button { grid-column: 4; }
+html.alttab .bar.narrow #keys-button { grid-column: 5; }
 
 /* the note's button ("Undo") */
 .toast .toast-action {
@@ -1657,6 +1668,119 @@ html.theme-contrast {
   --focus: var(--accent); --fill: rgba(255, 255, 255, .14);
 }
 html.theme-contrast .grid .card:not([aria-selected="true"]):not(.dragging) .thumb { opacity: 1; }
+
+/* ---------- the media downloader (switcher.js openDownloads): a tall card under its button, the list scrolling ---------- */
+.popover.downloads-popover {
+  width: 560px; max-width: calc(100vw - 24px); height: min(660px, calc(100vh - 96px)); padding: 0; gap: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.downloads-view { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.downloads-view[hidden] { display: none; }
+.downloads-head { display: flex; align-items: center; gap: 2px; padding-block: 12px 8px; padding-inline: 16px 10px; }
+.downloads-head > .downloads-icon:first-child { margin-inline-start: -8px; }
+.downloads-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.downloads-titles h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
+.downloads-status { font-size: 12px; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.downloads-icon { width: 32px; height: 32px; }
+.downloads-icon svg { width: 15px; height: 15px; }
+/* the search, the order, the filters' button */
+.downloads-tools { display: flex; align-items: center; gap: 8px; padding-block: 0 8px; padding-inline: 12px; }
+.downloads-search {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 34px; padding-inline: 10px 6px; cursor: text;
+  background: var(--md-surface-container); border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--md-on-surface-variant);
+  transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
+}
+.downloads-search:hover { border-color: var(--md-outline); }
+.downloads-search:focus-within { border-color: var(--md-primary); box-shadow: 0 0 0 3px var(--halo); }
+.downloads-search svg { flex: none; width: 15px; height: 15px; }
+.popover .downloads-search input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 13.5px; }
+.downloads-tools .fancy-select { flex: 0 1 auto; min-width: 0; max-width: 200px; height: 34px; }
+.downloads-filters-toggle { height: 34px; flex: none; }
+.downloads-filters-toggle[aria-expanded="true"] { border-color: var(--md-primary); }
+.downloads-filters-toggle .count-badge[hidden] { display: none; }
+/* the kinds: one row of chips, each with how many */
+.downloads-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 0 10px; padding-inline: 12px; }
+.downloads-kinds .chip { height: 30px; }
+.downloads-kinds .chip:disabled { opacity: .45; cursor: default; }
+.downloads-kinds .chip:disabled:hover { background: transparent; border-color: var(--line); color: var(--md-on-surface-variant); }
+/* the filters, folded away until asked for */
+.downloads-filters {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; gap: 8px 10px;
+  margin-block: 0 10px; margin-inline: 12px; padding: 10px; border-radius: var(--radius-small); background: var(--md-surface-container); border: 1px solid var(--line);
+}
+.downloads-filters[hidden] { display: none; }
+.downloads-filters > .button { justify-self: end; }
+.downloads-field { display: grid; gap: 4px; min-width: 0; }
+.downloads-label { font-size: 12px; font-weight: 500; color: var(--foreground-3); }
+.downloads-field .fancy-select { width: 100%; justify-content: space-between; }
+/* a note above the list: recording, Deep search on, a page partly out of reach */
+.downloads-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 0 10px; margin-inline: 12px; padding-block: 8px; padding-inline: 12px 8px;
+  border-radius: var(--radius-small); background: var(--md-secondary-container); color: var(--md-on-surface); font-size: 13px;
+}
+.downloads-notice[hidden] { display: none; }
+.downloads-notice-text { flex: 1 1 200px; min-width: 0; }
+.downloads-notice .downloads-field { grid-auto-flow: column; align-items: center; gap: 6px; }
+.downloads-notice .downloads-label { color: inherit; }
+.downloads-notice .fancy-select { height: 30px; }
+/* the list */
+.downloads-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; list-style: none; margin: 0;
+  padding-block: 4px; padding-inline: 6px; border-top: 1px solid var(--line);
+}
+.downloads-list:empty { display: none; }
+.downloads-row { display: flex; align-items: center; gap: 2px; padding-block: 3px; padding-inline: 4px; border-radius: var(--radius-small); }
+.downloads-row:hover { background: var(--fill); }
+.downloads-row:has(.downloads-check:checked) { background: color-mix(in srgb, var(--md-primary) 12%, transparent); }
+.popover .check.downloads-pick { flex: 1 1 auto; min-width: 0; margin: 0; min-height: 52px; gap: 10px; padding-inline: 6px 4px; cursor: pointer; }
+.downloads-pick:has(.downloads-check:disabled) { cursor: default; }
+.popover .check input[type="checkbox"]:disabled { opacity: .35; cursor: default; }
+.popover .check input[type="checkbox"]:indeterminate { background: var(--md-primary); border-color: var(--md-primary); }
+.popover .check input[type="checkbox"]:indeterminate::after { transform: scale(1); width: 10px; height: 2px; border-radius: 1px; -webkit-mask: none; mask: none; }
+.downloads-thumb {
+  position: relative; flex: none; width: 64px; height: 40px; border-radius: var(--radius-extra-small); overflow: hidden;
+  background: var(--md-surface-container-highest); color: var(--md-on-surface-variant); display: grid; place-items: center;
+}
+.downloads-thumb svg { width: 20px; height: 20px; }
+.downloads-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.downloads-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
+.downloads-name { font-size: 13.5px; font-weight: 500; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.downloads-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12px; font-weight: 400; color: var(--foreground-3); font-variant-numeric: tabular-nums; }
+.downloads-badge { padding: 0 6px; border-radius: var(--radius-full); background: var(--fill-2); color: var(--md-on-surface-variant); font-size: 11px; font-weight: 600; line-height: 17px; }
+.downloads-badge.warning { background: var(--md-error-container); color: var(--md-on-error-container); }
+.downloads-row-button { opacity: .7; }
+.downloads-row:hover .downloads-row-button, .downloads-row:focus-within .downloads-row-button, .downloads-row-button[aria-expanded="true"] { opacity: 1; }
+/* nothing to show: why, and what to try */
+.downloads-empty { flex: 1 1 auto; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; border-top: 1px solid var(--line); }
+.downloads-empty[hidden] { display: none; }
+.downloads-empty p { margin: 0; max-width: 360px; font-size: 13.5px; color: var(--md-on-surface-variant); }
+.downloads-empty-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* the selection's bar at the bottom */
+.downloads-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-block: 8px 10px; padding-inline: 12px; border-top: 1px solid var(--line); background: var(--md-surface-container); }
+.popover .check.downloads-all { margin: 0; min-height: 32px; gap: 8px; font-size: 13px; padding-inline: 4px; cursor: pointer; }
+.downloads-selection { flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.downloads-foot .button:disabled { opacity: .45; cursor: default; pointer-events: none; }
+/* Options: where and how */
+.downloads-options-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: grid; align-content: start; gap: 12px; padding-block: 4px 14px; padding-inline: 16px; }
+.downloads-field.wide { position: relative; }
+.popover .downloads-field.wide input { width: 100%; min-width: 0; }
+.downloads-field.wide:has(.downloads-suffix) input { padding-inline-end: 64px; }
+.downloads-suffix { position: absolute; inset-inline-end: 11px; bottom: 9px; font-size: 13px; color: var(--foreground-3); pointer-events: none; }
+.downloads-tokens { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.downloads-token { height: 26px; font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-size: 12px; }
+.popover .downloads-path { overflow-wrap: anywhere; margin-top: -4px; }
+.downloads-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.downloads-toggles { display: grid; gap: 0; }
+.popover .check.downloads-toggle { min-height: 32px; margin: 0; font-size: 13.5px; cursor: pointer; }
+@media (max-width: 520px) {
+  .downloads-tools { flex-wrap: wrap; }
+  .downloads-search { flex-basis: 100%; }
+  .downloads-thumb { width: 48px; height: 32px; }
+}
+@media (forced-colors: active) {
+  .downloads-row:has(.downloads-check:checked) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .downloads-count { border: 1px solid CanvasText; }
+}
 
 /* ---------- Settings -> Lite mode (html.lite): nothing animates, and only the rings mark hover and selection ---------- */
 html.lite *, html.lite *::before, html.lite *::after { animation: none !important; transition: none !important; }

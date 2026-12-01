@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.26.0] - 2026-12-01
+
+### Added
+
+- **A media downloader beside the search box.** Its button lists every video, sound, image and subtitle the page uses, and its badge says how many videos it found before you open it. The list opens on the videos, the largest first:
+  - **Each file shows a picture** (its poster or the image itself, or an icon of its kind when it has none), **its name, how long it plays, its size**, its format and its quality. Sizes and lengths the page doesn’t give are asked for while you look.
+  - **Kinds**: Videos, Audio, Images, Subtitles or All, each with how many there are. **Filters** narrow them by format, minimum size, minimum quality and how they were found (the page’s requests, a scan of the page, a deep search).
+  - **Search** by name, format or address. When nothing matches, it offers to look in every kind or to clear the search.
+  - **Six orders**: largest or smallest first, name A to Z or Z to A, longest or shortest first. The order you pick is kept.
+  - **What it finds**: files the page plays or loads, streams (HLS and DASH, with their qualities and separate sound), files named in the page, its players’ settings and embedded data (YouTube’s, Vimeo’s, Open Graph and Twitter cards and more), background images, `srcset` pictures and subtitles. Sites that cut a video into ranges (YouTube, Facebook, Instagram) show it as one whole file.
+- **Download in one click, to Downloads**: a row’s download button saves the file at once, with its own name and extension. Its ⋯ menu has **Download with options…**, its qualities, **Copy link** and **Open in a new tab**. A video a player builds itself, with no link to it, is recorded instead.
+- **Download many at once**: tick rows (Shift+click ticks a range, **Select all** ticks what is shown), then **Download** or **Options…**. **Copy links** copies the links of the ticked files.
+- **Download options**, for one file or all the ticked ones, kept for next time (**Reset** puts them back):
+  - **Folder inside Downloads**, a **file name** for one file, or **file names** from a pattern for many: `{name}`, `{title}`, `{site}`, `{quality}`, `{index}`, `{date}` and `{kind}`.
+  - **Quality** of a stream (best, smallest file, or one you pick), and **Save the sound too** when it comes separately.
+  - **When the name is taken**: add a number or replace the file. **Ask where to save each file** and **Show the file when it is done**.
+  - **Connections per file** (up to 16, for faster downloads), a **speed limit**, **retries**, and the **referrer** to send for servers that ask for one.
+- **A download page** for what needs more than the browser’s own downloads (streams, several connections, a speed limit): each download shows how much of how much, how fast and how long is left, and can be paused, resumed, cancelled, tried again or shown in its folder. A speed limit can be set for all of them at once, and **Clear finished** tidies the list.
+- **Deep search and recording**, for media a page hides from its links: a deep search reloads the page with a finder that catches the streams its players fetch, and recording saves what plays when no link can be reached.
+- **Made for the keyboard and screen readers**: ↓ ↑ Home End move between the files, Space ticks one, Enter downloads it, Ctrl+A ticks them all, and Esc empties the search, leaves Options, then closes the list. Every control is named, and what changes is announced.
+
 ## [6.25.0] - 2026-11-28
 
 ### Added
@@ -974,7 +995,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.25.0]: https://github.com/maxiikk/tabazing/compare/88bba05...HEAD
+[6.26.0]: https://github.com/maxiikk/tabazing/compare/f5cd03b...HEAD
+[6.25.0]: https://github.com/maxiikk/tabazing/compare/88bba05...f5cd03b
 [6.24.1]: https://github.com/maxiikk/tabazing/compare/3ecda64...88bba05
 [6.24.0]: https://github.com/maxiikk/tabazing/compare/167c68b...3ecda64
 [6.23.0]: https://github.com/maxiikk/tabazing/compare/fea6f44...167c68b

@@ -55,6 +55,7 @@ import { isVersion } from './utils/releases.js';
 import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus } from './utils/context-menus.js';
+import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction } from './utils/media-downloads.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -228,6 +229,9 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
     mediaResync.delete(tabId);
     hadMediaPromise.then((hadMedia) => { if (hadMedia) resyncMedia(tabId); });
   }
+  // The media downloader (utils/media-downloads.js): another address forgets what the last one loaded; a tab with deep search on gets its hook as each page starts.
+  if (changes.url && !ownPage(changes.url)) mediaPageChanged(tabId, changes.url).catch(() => {});
+  if (changes.status === 'loading' && INJECTABLE.test(tab.url || '')) mediaTabLoading(tabId, tab.url).catch(() => {});
   if (changes.status === 'complete' && tab.active && !isSweeping()) {
     scheduleCapture(tab.windowId, 450);
     offerFlyout(tab);
@@ -255,6 +259,7 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
   changedMarked.delete(tabId);
   forgetUnseen(tabId).catch(() => {});
   forgetPageText(tabId);
+  forgetTabMedia(tabId);
   loadedAt.delete(tabId);
   createdAt.delete(tabId);
   firstPageSeen.delete(tabId);
@@ -271,8 +276,13 @@ chrome.tabs.onReplaced.addListener((addedId, removedId) => {
   forgetTabMeta(removedId).catch(() => {});
   moveDiscarded(removedId, addedId).catch(() => {});
   moveUnseen(removedId, addedId).catch(() => {});
+  forgetTabMedia(removedId);
   chrome.tabs.get(addedId).then(remember).catch(() => {});
 });
+// The media downloader: every response a tab gets, sorted out by its headers (what is media is kept for the tab's list), and
+// downloads asked to be shown in their folder once done.
+chrome.webRequest.onResponseStarted.addListener(noteMediaResponse, { urls: ['<all_urls>'] }, ['responseHeaders']);
+chrome.downloads.onChanged.addListener((delta) => { downloadChanged(delta).catch(() => {}); });
 // A group renamed or recoloured: its tabs' entries follow.
 if (chrome.tabGroups) chrome.tabGroups.onUpdated.addListener((group) => {
   chrome.tabs.query({ groupId: group.id }).then((tabs) => tabs.forEach((tab) => rememberTab(tab, groupOf(group)).catch(() => {}))).catch(() => {});
@@ -1763,6 +1773,15 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
       workspaceFromSwitcher(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
       return true;
+    case MESSAGE.MEDIA_FILES:
+      // The switcher's media downloader: find, size up, download, deep search, record (utils/media-downloads.js).
+      if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
+      mediaFilesAction(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
+      return true;
+    case MESSAGE.MEDIA_FOUND:
+      // What a page's deep search found (media-relay.js): only about its own tab, and only while that tab's search is on.
+      if (fromContentScript(sender) && !sender.tab.incognito && Number.isInteger(sender.frameId)) noteFoundReport(sender.tab.id, sender.frameId, message.report).catch(() => {});
+      return;
     case MESSAGE.MEDIA_CHECK:
       if (fromSwitcher(sender)) checkMedia().catch(() => {});
       return;

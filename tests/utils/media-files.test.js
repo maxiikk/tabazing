@@ -1,0 +1,152 @@
+import { describe, it, expect } from 'vitest';
+import {
+  classify, sizeFromHeaders, dispositionName, wholeFileUrl, googleVideo, mediaUrlsIn, safeFileName, safeFolder, mediaName, extensionFor,
+  fillPattern, mergeMedia, filterMedia, sortMedia, countKinds, mediaKey, qualityOf,
+} from '../../utils/media-files.js';
+
+describe('classify', () => {
+  it('goes by the content type first, then by the extension when the type says nothing', () => {
+    expect(classify({ url: 'https://a.com/x', mime: 'video/mp4' })).toEqual({ kind: 'video', format: 'mp4' });
+    expect(classify({ url: 'https://a.com/song.mp3?x=1', mime: 'application/octet-stream' })).toEqual({ kind: 'audio', format: 'mp3' });
+    expect(classify({ url: 'https://a.com/live/index.m3u8', mime: 'text/plain' })).toEqual({ kind: 'video', format: 'hls' });
+    expect(classify({ url: 'https://a.com/x', mime: 'application/dash+xml' })).toEqual({ kind: 'video', format: 'dash' });
+    expect(classify({ url: 'https://a.com/sub.vtt', mime: '' })).toEqual({ kind: 'subtitle', format: 'vtt' });
+    expect(classify({ url: 'https://a.com/photo', mime: 'image/jpeg' })).toEqual({ kind: 'image', format: 'jpg' });
+  });
+
+  it('is not media for pages and scripts, even with a media extension', () => {
+    expect(classify({ url: 'https://a.com/page.mp4', mime: 'text/html' })).toBeNull();
+    expect(classify({ url: 'https://a.com/app.js', mime: 'application/javascript' })).toBeNull();
+  });
+
+  it('leaves out the parts of a stream, but keeps a part read in ranges (a whole file)', () => {
+    expect(classify({ url: 'https://a.com/seg1.ts', mime: 'video/mp2t' })).toBeNull();
+    expect(classify({ url: 'https://a.com/v/chunk-12.m4s', mime: 'video/iso.segment' })).toBeNull();
+    expect(classify({ url: 'https://a.com/v/seg-3-v1.mp4', mime: 'video/mp4' })).toBeNull();
+    expect(classify({ url: 'https://a.com/v/seg-3-v1.mp4', mime: 'video/mp4', size: 50e6 })).toEqual({ kind: 'video', format: 'mp4' });
+    expect(classify({ url: 'https://a.com/30080.m4s', mime: 'video/mp4', status: 206 })).toEqual({ kind: 'video', format: 'mp4' });
+  });
+});
+
+describe('sizes and names from headers', () => {
+  it('takes Content-Range\'s total before Content-Length', () => {
+    expect(sizeFromHeaders([{ name: 'Content-Length', value: '100' }, { name: 'Content-Range', value: 'bytes 0-99/5000' }])).toBe(5000);
+    expect(sizeFromHeaders([{ name: 'content-length', value: '100' }])).toBe(100);
+    expect(sizeFromHeaders(new Headers({ 'content-range': 'bytes 0-0/*' }))).toBe(0);
+  });
+
+  it('reads both forms of Content-Disposition', () => {
+    expect(dispositionName('attachment; filename="My clip.mp4"')).toBe('My clip.mp4');
+    expect(dispositionName("attachment; filename=x.mp4; filename*=UTF-8''%CE%B3%CE%B1%CF%84%CE%B1.mp4")).toBe('γατα.mp4');
+    expect(dispositionName('inline')).toBe('');
+  });
+
+  it('drops the range a player reads from the URL', () => {
+    expect(wholeFileUrl('https://video.fbcdn.net/v.mp4?oh=1&bytestart=0&byteend=999#t=3')).toBe('https://video.fbcdn.net/v.mp4?oh=1');
+  });
+});
+
+describe('googleVideo', () => {
+  const url = 'https://rr1---sn-x.googlevideo.com/videoplayback?expire=1&id=o-ABC&itag=137&mime=video%2Fmp4&clen=123456&dur=212.5&range=0-9999&rn=3';
+  it('reads a YouTube file: its format, size, length and quality, without the range', () => {
+    expect(googleVideo(url)).toMatchObject({ key: 'youtube:o-ABC:137', itag: 137, size: 123456, duration: 212.5, format: 'mp4', height: 1080, videoOnly: true, audioOnly: false });
+    expect(googleVideo(url).url).not.toMatch(/range=|rn=/);
+  });
+
+  it('knows audio formats, and skips what can\'t be a file', () => {
+    expect(googleVideo('https://r.googlevideo.com/videoplayback?itag=251&mime=audio%2Fwebm&id=x')).toMatchObject({ audioOnly: true, format: 'weba', bitrate: 160 });
+    expect(googleVideo('https://r.googlevideo.com/videoplayback?sabr=1&itag=1')).toEqual({ skip: true });
+    expect(googleVideo('https://example.com/videoplayback?itag=18')).toBeNull();
+  });
+
+  it('is one item per video and format, whatever range is asked', () => {
+    expect(mediaKey(url)).toBe(mediaKey(url.replace('range=0-9999', 'range=10000-19999')));
+  });
+});
+
+describe('mediaUrlsIn', () => {
+  it('finds media URLs in scripts and JSON, escaped or not', () => {
+    const text = 'var p={"hls":"https:\\/\\/cdn.a.com\\/v\\/master.m3u8?t=1","mp4":"https:\\u002F\\u002Fcdn.a.com\\u002Fclip.mp4"}; x("https://a.com/no.html")';
+    expect(mediaUrlsIn(text)).toEqual(['https://cdn.a.com/v/master.m3u8?t=1', 'https://cdn.a.com/clip.mp4']);
+  });
+});
+
+describe('names', () => {
+  it('makes a name every system takes', () => {
+    expect(safeFileName(' a/b:c*?"<>|.  ')).toBe('a b c');
+    expect(safeFileName('CON')).toBe('CON_');
+    expect(safeFileName('x'.repeat(300))).toHaveLength(120);
+    expect(safeFolder('../Videos//Cats/./')).toBe('Videos/Cats');
+  });
+
+  it('names a file by its URL, or by the page when the URL says nothing', () => {
+    expect(mediaName({ url: 'https://a.com/files/Holiday%20trip.mp4', title: 'Page' })).toBe('Holiday trip');
+    expect(mediaName({ url: 'https://a.com/hls/master.m3u8', title: 'Cats: the movie' })).toBe('Cats the movie');
+    expect(mediaName({ url: 'https://x.googlevideo.com/videoplayback?itag=1', title: 'Song' })).toBe('Song');
+    expect(mediaName({ url: 'https://a.com/d', disposition: 'attachment; filename="Report.mp3"' })).toBe('Report');
+    expect(mediaName({ url: 'https://a.com/0f3a9c1e2b7d4a5c8e6f1a2b3c4d5e6f.mp4', title: 'Video page' })).toBe('Video page');
+  });
+
+  it('fills a name pattern, keeping unknown tokens as written', () => {
+    expect(fillPattern('{index} - {site} - {name} {quality} {nope}', { index: 2, site: 'a.com', name: 'Cats', quality: '720p' })).toBe('2 - a.com - Cats 720p {nope}');
+  });
+
+  it('saves a stream as an mp4 until its parts say otherwise', () => {
+    expect(extensionFor({ format: 'hls', kind: 'video' })).toBe('mp4');
+    expect(extensionFor({ format: 'hls', kind: 'video', extension: 'ts' })).toBe('ts');
+    expect(extensionFor({ format: 'webm', kind: 'video' })).toBe('webm');
+  });
+
+  it('says a quality', () => {
+    expect(qualityOf({ height: 720 })).toBe('720p');
+    expect(qualityOf({ kind: 'audio', bitrate: 128 })).toBe('128 kbps');
+    expect(qualityOf({})).toBe('');
+  });
+});
+
+describe('mergeMedia', () => {
+  it('keeps what either find knows', () => {
+    const merged = mergeMedia(
+      { url: 'u', name: 'a', size: 0, sources: ['network'], found: 5 },
+      { url: 'u', name: 'b', size: 10, duration: 4, thumbnail: 't', sources: ['page'], found: 3, videoOnly: true },
+    );
+    expect(merged).toMatchObject({ name: 'a', size: 10, duration: 4, thumbnail: 't', sources: ['network', 'page'], found: 3, videoOnly: true });
+  });
+
+  it('a real size replaces an estimate', () => {
+    expect(mergeMedia({ size: 900, estimated: true }, { size: 500 })).toMatchObject({ size: 500, estimated: false });
+  });
+});
+
+describe('the list', () => {
+  const items = [
+    { name: 'b clip', kind: 'video', format: 'mp4', size: 100, duration: 30, height: 720, url: 'https://a.com/1', sources: ['network'] },
+    { name: 'A song', kind: 'audio', format: 'mp3', size: 0, duration: 200, url: 'https://b.com/2', sources: ['page'] },
+    { name: 'c clip 10', kind: 'video', format: 'hls', size: 500, duration: 0, height: 1080, url: 'https://a.com/3', sources: ['page'] },
+    { name: 'c clip 9', kind: 'video', format: 'webm', size: 0, duration: 10, height: 360, url: 'https://a.com/4', sources: ['deep'] },
+  ];
+  const names = (list) => list.map((item) => item.name);
+
+  it('sorts by size, name and length either way, the unknown last', () => {
+    expect(names(sortMedia(items, 'size-desc'))).toEqual(['c clip 10', 'b clip', 'A song', 'c clip 9']);
+    expect(names(sortMedia(items, 'size-asc'))).toEqual(['b clip', 'c clip 10', 'A song', 'c clip 9']);
+    expect(names(sortMedia(items, 'name-asc'))).toEqual(['A song', 'b clip', 'c clip 9', 'c clip 10']);
+    expect(names(sortMedia(items, 'name-desc'))).toEqual(['c clip 10', 'c clip 9', 'b clip', 'A song']);
+    expect(names(sortMedia(items, 'duration-desc'))).toEqual(['A song', 'b clip', 'c clip 9', 'c clip 10']);
+    expect(names(sortMedia(items, 'duration-asc'))).toEqual(['c clip 9', 'b clip', 'A song', 'c clip 10']);
+  });
+
+  it('filters by kind, words, format, size, height and where it was found', () => {
+    expect(names(filterMedia(items, { kinds: new Set(['video']) }))).toEqual(['b clip', 'c clip 10', 'c clip 9']);
+    expect(names(filterMedia(items, { query: 'CLIP b.com' }))).toEqual([]);
+    expect(names(filterMedia(items, { query: 'clip a.com hls' }))).toEqual(['c clip 10']);
+    expect(names(filterMedia(items, { formats: new Set(['mp4', 'mp3']) }))).toEqual(['b clip', 'A song']);
+    expect(names(filterMedia(items, { minSize: 200 }))).toEqual(['c clip 10']);
+    expect(names(filterMedia(items, { minHeight: 720 }))).toEqual(['b clip', 'A song', 'c clip 10']);
+    expect(names(filterMedia(items, { sources: new Set(['deep']) }))).toEqual(['c clip 9']);
+  });
+
+  it('counts each kind', () => {
+    expect(countKinds(items)).toEqual({ video: 3, audio: 1, image: 0, subtitle: 0 });
+  });
+});

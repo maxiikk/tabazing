@@ -1,0 +1,83 @@
+/* The download manager page, in the switcher's look (today's Material UI, like sweep.css): a card of rows, each with its
+   name, a status line, its buttons and a slim progress bar in the accent (utils/accent.js sets --accent). Dark or light as
+   the system is; start / end, so right-to-left languages read it the right way round. */
+@font-face {
+  font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(fonts/roboto-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(fonts/roboto-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(fonts/roboto-cyrillic-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+* { box-sizing: border-box; }
+:root {
+  color-scheme: dark;
+  --accent: #7DD3FC; --on-accent: #1B2A4A;
+  --primary: var(--accent);
+  --surface: #07090d; --container: #151b25; --field: #11161e; --field-highlight: #1e2532;
+  --line: #242c39; --outline: #3a4557; --track: color-mix(in srgb, var(--accent) 18%, #1e2532);
+  --on-surface: #f2f4f8; --on-surface-variant: #a2acbd; --error: #ffb4ab; --done: #86efac;
+  --shadow: 0 4px 10px rgba(0,0,0,.35), 0 14px 36px rgba(0,0,0,.55);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --primary: color-mix(in srgb, var(--accent) 52%, #000);
+    --surface: #f6f7f9; --container: #fff; --field: #fafbfc; --field-highlight: #eef0f4;
+    --line: #e1e5ec; --outline: #c3c9d4; --track: color-mix(in srgb, var(--accent) 24%, #eef0f4);
+    --on-surface: #0b0e14; --on-surface-variant: #4d5768; --error: #b3261e; --done: #166534;
+    --shadow: 0 4px 10px rgba(15,20,30,.06), 0 14px 32px rgba(15,20,30,.12);
+  }
+}
+body {
+  margin: 0; min-height: 100vh; background: var(--surface); color: var(--on-surface);
+  font: 400 14px/1.43 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased;
+}
+main {
+  width: min(760px, calc(100% - 24px)); margin: 32px auto; padding: 18px 18px 8px; border-radius: 14px; background: var(--container);
+  border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.heading { flex: 1; min-width: 160px; }
+h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+.summary { margin: 0; min-height: 18px; font-size: 12px; color: var(--on-surface-variant); }
+.speed { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--on-surface-variant); }
+select {
+  font: inherit; font-size: 13px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--field); color: var(--on-surface); cursor: pointer;
+}
+.note { margin: 0 0 10px; font-size: 12px; color: var(--on-surface-variant); }
+.list { list-style: none; margin: 0; padding: 0; outline: none; }
+.job {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'text buttons' 'bar bar'; gap: 6px 12px;
+  padding: 12px 0; border-top: 1px solid var(--line);
+}
+.job .text { grid-area: text; display: flex; flex-direction: column; min-width: 0; }
+.job .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job .status { font-size: 12px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.job[data-state='failed'] .status { color: var(--error); }
+.job[data-state='done'] .status { color: var(--done); }
+.job .buttons { grid-area: buttons; display: flex; gap: 6px; align-items: center; }
+.bar { grid-area: bar; position: relative; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--primary); transition: width .3s cubic-bezier(.2, 0, 0, 1); }
+.job[data-state='done'] .bar, .job[data-state='cancelled'] .bar, .job[data-state='failed'] .bar { display: none; }
+.bar.busy i { width: 30% !important; animation: busy 1.2s ease-in-out infinite; }
+@keyframes busy { from { margin-inline-start: -30%; } to { margin-inline-start: 100%; } }
+.empty { margin: 8px 0 12px; padding: 24px 0; text-align: center; color: var(--on-surface-variant); border-top: 1px solid var(--line); }
+button {
+  font: inherit; font-size: 13px; font-weight: 500; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+  background: var(--field); color: var(--on-surface); flex: none; transition: background-color .15s, border-color .15s;
+}
+button.quiet { background: transparent; }
+button:hover:not(:disabled) { background: var(--field-highlight); border-color: var(--outline); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, select:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: 2px; }
+@media (max-width: 520px) { .job { grid-template-areas: 'text' 'buttons' 'bar'; grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } .bar.busy i { animation: none; width: 100% !important; opacity: .5; } }

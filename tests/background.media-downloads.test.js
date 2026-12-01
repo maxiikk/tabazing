@@ -1,0 +1,182 @@
+// background.js + utils/media-downloads.js: the media downloader's background half (what tabs load, the page scans, sizes,
+// downloads, deep search).
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { MESSAGE, KEY, foundMediaKey, downloadJobKey } from '../utils/constants.js';
+import { flush, freshWorker, seed, fromSwitcherPage, fromPage, send } from './helpers/background.js';
+
+freshWorker();
+afterEach(() => vi.unstubAllGlobals());
+
+const response = (tab, url, headers = {}, extra = {}) => chrome.webRequest.onResponseStarted._emit({
+  tabId: tab.id, url, statusCode: 200, method: 'GET', type: 'media',
+  responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })), ...extra,
+});
+async function ask(message, tab) {
+  const { result, respond } = send({ type: MESSAGE.MEDIA_FILES, ...message }, fromSwitcherPage());
+  expect(result).toBe(true);
+  for (let i = 0; i < 20 && !respond.mock.calls.length; i++) await flush();
+  return respond.mock.calls[0][0];
+}
+const scanned = (items, frameId = 0, image = '') => chrome.scripting.executeScript.mockResolvedValue([{ frameId, result: { items, image } }]);
+
+describe('what a tab\'s requests load', () => {
+  it('keeps media responses by their headers, with the size, and skips the rest and small pictures', async () => {
+    const { tab } = seed('https://site.test/watch');
+    response(tab, 'https://cdn.test/v/clip.mp4?range=0-100', { 'Content-Type': 'video/mp4', 'Content-Range': 'bytes 0-100/5000000' }, { statusCode: 206 });
+    response(tab, 'https://cdn.test/app.js', { 'Content-Type': 'text/javascript', 'Content-Length': '90000' });
+    response(tab, 'https://cdn.test/icon.png', { 'Content-Type': 'image/png', 'Content-Length': '400' });
+    response(tab, 'https://cdn.test/photo.jpg', { 'Content-Type': 'image/jpeg', 'Content-Length': '200000' });
+    await flush();
+    const { items } = await ask({ action: 'find', tabId: tab.id, scan: false });
+    expect(items.map((item) => [item.url, item.kind, item.size])).toEqual([
+      ['https://cdn.test/v/clip.mp4', 'video', 5000000],
+      ['https://cdn.test/photo.jpg', 'image', 200000],
+    ]);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(chrome.storage.session._data.get(foundMediaKey(tab.id)).items).toHaveLength(2);
+  });
+
+  it('a new page in the tab starts its list again; closing the tab forgets it', async () => {
+    const { tab } = seed('https://site.test/a');
+    response(tab, 'https://cdn.test/a.mp4', { 'Content-Type': 'video/mp4', 'Content-Length': '900000' });
+    await flush();
+    chrome.webRequest.onResponseStarted._emit({ tabId: tab.id, url: 'https://site.test/b', statusCode: 200, type: 'main_frame', responseHeaders: [{ name: 'Content-Type', value: 'text/html' }] });
+    await flush();
+    expect((await ask({ action: 'find', tabId: tab.id, scan: false })).items).toEqual([]);
+    response(tab, 'https://cdn.test/b.mp4', { 'Content-Type': 'video/mp4', 'Content-Length': '900000' });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(chrome.storage.session._data.has(foundMediaKey(tab.id))).toBe(true);
+    chrome.tabs.onRemoved._emit(tab.id, { windowId: tab.windowId, isWindowClosing: false });
+    await flush();
+    expect(chrome.storage.session._data.has(foundMediaKey(tab.id))).toBe(false);
+  });
+
+  it('YouTube\'s pieces are one item per format, with the length and size from the address', async () => {
+    const { tab } = seed('https://www.youtube.com/watch?v=abc');
+    response(tab, 'https://r1.googlevideo.com/videoplayback?id=abc&itag=137&clen=8000000&dur=60.5&mime=video%2Fmp4&range=0-5000&rn=1', { 'Content-Type': 'application/vnd.yt-ump' });
+    response(tab, 'https://r1.googlevideo.com/videoplayback?id=abc&itag=137&clen=8000000&dur=60.5&mime=video%2Fmp4&range=5001-9000&rn=2', { 'Content-Type': 'application/vnd.yt-ump' });
+    await flush();
+    const { items } = await ask({ action: 'find', tabId: tab.id, scan: false });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'video', size: 8000000, duration: 60.5, height: 1080, videoOnly: true });
+    expect(items[0].url).not.toContain('range=');
+  });
+});
+
+describe('find', () => {
+  it('scans every frame of the page in its own world, and checks what it says', async () => {
+    const { tab } = seed('https://site.test/');
+    scanned([
+      { url: 'https://cdn.test/movie.mp4', kind: 'video', duration: 30, thumbnail: 'https://cdn.test/poster.jpg', title: 'Movie' },
+      { url: 'javascript:alert(1)', kind: 'video' },
+      { url: 'blob:https://site.test/1234', kind: 'video', recordable: true },
+      { url: 'https://cdn.test/movie.mp4', kind: 'video', width: 1280, height: 720 },
+      'nonsense',
+    ]);
+    const answer = await ask({ action: 'find', tabId: tab.id }, tab);
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: tab.id, allFrames: true }, world: 'MAIN' }));
+    expect(answer.ok).toBe(true);
+    expect(answer.blocked).toBe(false);
+    expect(answer.items.map((item) => item.format)).toEqual(['mp4', 'mse']);
+    expect(answer.items[0]).toMatchObject({ duration: 30, height: 720, thumbnail: 'https://cdn.test/poster.jpg', name: 'movie', quality: '720p' });
+    expect(answer.items[1].recordable).toBe(true);
+  });
+
+  it('a page it can\'t look into (the Web Store, no access) is said to be blocked', async () => {
+    const { tab } = seed('https://site.test/');
+    chrome.scripting.executeScript.mockRejectedValue(new Error('Cannot access contents of the page'));
+    expect((await ask({ action: 'find', tabId: tab.id }, tab)).blocked).toBe(true);
+  });
+
+  it('only for the switcher', () => {
+    const { tab } = seed('https://site.test/');
+    expect(send({ type: MESSAGE.MEDIA_FILES, action: 'find', tabId: tab.id }, fromPage(tab)).result).toBeUndefined();
+    expect(chrome.scripting.executeScript).not.toHaveBeenCalled();
+  });
+});
+
+describe('probe', () => {
+  it('asks a file\'s server its size, and reads a stream\'s playlist for its qualities and length', async () => {
+    const { tab } = seed('https://site.test/');
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      if (url.endsWith('.mp4')) return new Response(null, { status: 200, headers: { 'Content-Length': init.method === 'HEAD' ? '123456' : '0', 'Content-Type': 'video/mp4' } });
+      if (url.endsWith('master.m3u8')) return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080\nhigh.m3u8\n');
+      if (url.endsWith('high.m3u8')) return new Response('#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\na.ts\n#EXTINF:10,\nb.ts\n#EXT-X-ENDLIST\n');
+      return new Response('', { status: 404 });
+    }));
+    const { results } = await ask({ action: 'probe', tabId: tab.id, items: [
+      { key: 'a', url: 'https://cdn.test/a.mp4', format: 'mp4' },
+      { key: 'b', url: 'https://cdn.test/master.m3u8', format: 'hls' },
+      { key: 'c', url: 'ftp://cdn.test/x.mp4', format: 'mp4' },
+    ] }, tab);
+    const byKey = Object.fromEntries(results.map((result) => [result.key, result]));
+    expect(Object.keys(byKey).sort()).toEqual(['a', 'b']);
+    expect(byKey.a).toMatchObject({ size: 123456, mime: 'video/mp4', estimated: false });
+    expect(byKey.b).toMatchObject({ format: 'hls', duration: 20, live: false, height: 1080, size: 10000000, estimated: true });
+    expect(byKey.b.variants.map((variant) => variant.height)).toEqual([1080, 360]);
+    // The page is the Referer of the extension's own requests to those servers.
+    const rules = await chrome.declarativeNetRequest.getSessionRules();
+    expect(rules.length).toBe(2);
+    expect(rules[0].action.requestHeaders[0]).toEqual({ header: 'referer', operation: 'set', value: 'https://site.test/' });
+  });
+});
+
+describe('download', () => {
+  it('a plain file goes to the browser\'s downloads, in the folder asked, by its name', async () => {
+    const { tab } = seed('https://site.test/');
+    const answer = await ask({ action: 'download', tabId: tab.id, items: [{ url: 'https://cdn.test/a.mp4', name: 'My: clip', extension: 'mp4', format: 'mp4' }], options: { folder: 'Videos/../Clips', conflict: 'overwrite', showWhenDone: true } }, tab);
+    expect(answer).toEqual({ ok: true, direct: 1, managed: 0, failed: 0 });
+    expect([...chrome._data.downloads.values()]).toEqual([{ url: 'https://cdn.test/a.mp4', filename: 'Videos/Clips/My clip.mp4', conflictAction: 'overwrite', saveAs: false }]);
+    expect(chrome.storage.session._data.get(KEY.DOWNLOAD_SHOW)).toEqual([1]);
+    chrome.downloads.onChanged._emit({ id: 1, state: { current: 'complete', previous: 'in_progress' } });
+    await flush();
+    expect(chrome.downloads.show).toHaveBeenCalledWith(1);
+    expect(chrome.storage.session._data.get(KEY.DOWNLOAD_SHOW)).toEqual([]);
+  });
+
+  it('streams, and files with several connections or a speed limit, go to the download manager page', async () => {
+    const { tab } = seed('https://site.test/');
+    const answer = await ask({ action: 'download', tabId: tab.id, items: [
+      { url: 'https://cdn.test/master.m3u8', name: 'Live', extension: 'mp4', format: 'hls', variant: { height: 720 } },
+      { url: 'https://cdn.test/b.mp4', name: 'B', extension: 'mp4', format: 'mp4' },
+    ], options: { connections: 4, speedLimit: 1000000 } }, tab);
+    expect(answer).toMatchObject({ ok: true, direct: 0, managed: 2 });
+    const jobs = [...chrome.storage.session._data.entries()].filter(([key]) => key.startsWith(downloadJobKey('')));
+    expect(jobs.map(([, job]) => [job.name, job.format, job.connections, job.speedLimit, job.referer])).toEqual([
+      ['Live', 'hls', 4, 1000000, 'https://site.test/'], ['B', 'mp4', 4, 1000000, 'https://site.test/'],
+    ]);
+    expect(jobs[0][1].variant).toEqual({ height: 720, bandwidth: 0 });
+    expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: chrome.runtime.getURL('markup/download.html'), active: false }));
+  });
+});
+
+describe('deep search', () => {
+  it('reloads the tab, puts the hook in as each page of the site starts, and takes its reports only while on', async () => {
+    const { tab } = seed('https://site.test/watch');
+    await ask({ action: 'search', mode: 'deep', tabId: tab.id }, tab);
+    expect(chrome.tabs.reload).toHaveBeenCalledWith(tab.id);
+    chrome.tabs.onUpdated._emit(tab.id, { status: 'loading' }, { ...tab, status: 'loading' });
+    await flush();
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ world: 'MAIN', injectImmediately: true, args: [expect.objectContaining({ record: false })] }));
+    send({ type: MESSAGE.MEDIA_FOUND, report: JSON.stringify({ urls: ['https://cdn.test/hidden.mp4', 'javascript:x'], streams: { 'https://cdn.test/s/index': 'hls' } }) }, fromPage(tab));
+    await flush();
+    const { items, search } = await ask({ action: 'find', tabId: tab.id, scan: false });
+    expect(search).toEqual({ deep: true, record: false });
+    expect(items.map((item) => [item.url, item.format])).toEqual([['https://cdn.test/hidden.mp4', 'mp4'], ['https://cdn.test/s/index', 'hls']]);
+    await ask({ action: 'search', mode: 'stop', tabId: tab.id }, tab);
+    send({ type: MESSAGE.MEDIA_FOUND, report: JSON.stringify({ urls: ['https://cdn.test/later.mp4'] }) }, fromPage(tab));
+    await flush();
+    expect((await ask({ action: 'find', tabId: tab.id, scan: false })).items).toHaveLength(2);
+  });
+
+  it('a report from a tab without deep search is ignored; leaving the site turns it off', async () => {
+    const { tab } = seed('https://site.test/');
+    send({ type: MESSAGE.MEDIA_FOUND, report: JSON.stringify({ urls: ['https://cdn.test/a.mp4'] }) }, fromPage(tab));
+    await flush();
+    expect((await ask({ action: 'find', tabId: tab.id, scan: false })).items).toEqual([]);
+    await ask({ action: 'search', mode: 'record', tabId: tab.id }, tab);
+    chrome.tabs.onUpdated._emit(tab.id, { status: 'loading' }, { ...tab, url: 'https://elsewhere.test/', status: 'loading' });
+    await flush();
+    expect(chrome.storage.session._data.get(KEY.MEDIA_SEARCH)).toEqual({});
+  });
+});

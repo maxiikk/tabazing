@@ -80,7 +80,7 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://open.er-api.com https://geocoding-api.open-meteo.com https://api.open-meteo.com; object-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https: http:; connect-src https: http:; object-src 'none'; base-uri 'none'; form-action 'none'"
   },
   "default_locale": "en",
   "description": "__MSG_extensionDescription__",
@@ -108,10 +108,13 @@
     "bookmarks",
     "history",
     "tabGroups",
-    "contextMenus"
+    "contextMenus",
+    "downloads",
+    "webRequest",
+    "declarativeNetRequestWithHostAccess"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.25.0",
+  "version": "6.26.0",
   "web_accessible_resources": [
     {
       "matches": [

@@ -13,7 +13,7 @@ const PLAYING = JSON.stringify({ v: 2, media: true, playing: true, kind: 'video'
 
 function unload() {
   const relay = window.__tabazingMedia;
-  if (relay) { document.removeEventListener('tabazing:media', relay.onMedia, true); document.removeEventListener('tabazing:media-sync', relay.onSync, true); }
+  if (relay) { document.removeEventListener('tabazing:media', relay.onMedia, true); document.removeEventListener('tabazing:media-sync', relay.onSync, true); document.removeEventListener('tabazing:found', relay.onFound, true); }
   delete window.__tabazingMedia;
 }
 beforeEach(() => load());
@@ -23,6 +23,16 @@ describe('media-relay.js', () => {
   it('repeats MESSAGE.MEDIA and the size limit verbatim (it cannot import them)', () => {
     expect(SOURCE).toContain(`'${MESSAGE.MEDIA}'`);
     expect(SOURCE).toContain(`const MAX_STATE_LENGTH = ${LIMITS.MEDIA_STATE_MAX};`);
+    expect(SOURCE).toContain(`'${MESSAGE.MEDIA_FOUND}'`);
+    expect(SOURCE).toContain(`const MAX_REPORT_LENGTH = ${LIMITS.MEDIA_REPORT_MAX};`);
+  });
+
+  it('passes the deep search\'s reports on as is, dropping what isn\'t text or is too long', () => {
+    const found = (detail) => document.dispatchEvent(new CustomEvent('tabazing:found', { detail }));
+    found('{"urls":["https://a.test/v.mp4"]}');
+    found({ urls: [] });
+    found('x'.repeat(LIMITS.MEDIA_REPORT_MAX + 1));
+    expect(sent()).toEqual([{ type: MESSAGE.MEDIA_FOUND, report: '{"urls":["https://a.test/v.mp4"]}' }]);
   });
 
   it('sends each report\'s text, as is, to the background', () => {
@@ -91,6 +101,7 @@ describe('media-relay.js', () => {
       expect(window.__tabazingMedia).not.toBe(old);
       expect(remove).toHaveBeenCalledWith('tabazing:media', old.onMedia, true);
       expect(remove).toHaveBeenCalledWith('tabazing:media-sync', old.onSync, true);
+      expect(remove).toHaveBeenCalledWith('tabazing:found', old.onFound, true);
       chrome.runtime.id = EXTENSION_ID;
       report(PLAYING);
       expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);

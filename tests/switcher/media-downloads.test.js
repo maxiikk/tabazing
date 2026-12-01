@@ -1,0 +1,301 @@
+// The media downloader: the button beside the search box and its card (what the page has, kinds, search, orders, filters,
+// ticking rows, Options, the keys). The background is faked: each MEDIA_FILES message gets the answer it would give.
+import { describe, it, expect } from 'vitest';
+import { tick, waitFor, key } from '../helpers/switcher.js';
+import { boot, byTestId, allByTestId, toastText } from '../helpers/quiet-boot.js';
+import { translate } from '../../utils/translations.js';
+import { KEY, MESSAGE } from '../../utils/constants.js';
+
+const PAGE = { url: 'https://tube.example/watch', title: 'Cats' };
+const item = (name, fields) => ({ key: `https://cdn.example/${name}`, url: `https://cdn.example/${name}`, name, sources: ['network'], ...fields });
+const MEDIA = [
+  item('small', { kind: 'video', format: 'webm', size: 2e6, duration: 600, height: 360, quality: '360p', sources: ['page'] }),
+  item('big', { kind: 'video', format: 'mp4', size: 50e6, duration: 120, height: 720, quality: '720p', thumbnail: 'https://cdn.example/big.jpg' }),
+  item('middle', { kind: 'video', format: 'mp4', size: 9e6, duration: 300, height: 1080, quality: '1080p' }),
+  item('song', { kind: 'audio', format: 'mp3', size: 5e6, duration: 200 }),
+  item('cover', { kind: 'image', format: 'jpeg', size: 2e5 }),
+  item('captions', { kind: 'subtitle', format: 'vtt', size: 3e3 }),
+];
+
+let sent = [];
+function answering(items = MEDIA, extra = {}) {
+  sent = [];
+  chrome.runtime.sendMessage.mockImplementation(async (message) => {
+    if (!message || message.type !== MESSAGE.MEDIA_FILES) return undefined;
+    sent.push(message);
+    if (message.action === 'find') return { ok: true, items: structuredClone(items), blocked: false, search: { deep: false, record: false }, recording: null, ...PAGE, ...extra };
+    if (message.action === 'probe') return { ok: true, results: message.items.map(({ key: itemKey }) => ({ key: itemKey, size: 7e6, duration: 90 })) };
+    if (message.action === 'download') return { ok: true, direct: message.items.length, managed: 0, failed: 0 };
+    return { ok: true };
+  });
+}
+const sentOf = (action) => sent.filter((message) => message.action === action);
+const names = () => allByTestId('downloads-row-name').map((name) => name.textContent);
+const row = (name) => allByTestId('downloads-row').find((element) => byTestId('downloads-row-name', element).textContent.startsWith(name + '.'));
+const kind = (kindName) => allByTestId('downloads-kind').find((chip) => chip.dataset.kind === kindName);
+const change = (element, value) => { element.value = value; element.dispatchEvent(new Event('change')); };
+const typeIn = (input, value) => { input.value = value; input.dispatchEvent(new Event('input')); };
+
+async function openWith(items = MEDIA, options = {}) {
+  await boot({ tabs: [{ title: 'Cats', url: PAGE.url }], beforeImport: () => answering(items, options.extra), ...options });
+  byTestId('downloads-button').click();
+  await waitFor(() => byTestId('downloads-list')?.getAttribute('aria-busy') === 'false' && sentOf('find').some((message) => message.scan));
+  await tick(5);
+  return byTestId('downloads-popover');
+}
+
+describe('the button', () => {
+  it('sits beside the search box, says how many videos the page loaded, and opens the card as a dialog', async () => {
+    await boot({ tabs: [{ title: 'Cats', url: PAGE.url }], beforeImport: () => answering() });
+    const button = byTestId('downloads-button');
+    expect(byTestId('search-box').nextElementSibling).toBe(button);
+    await waitFor(() => !byTestId('downloads-count').hidden);
+    expect(byTestId('downloads-count').textContent).toBe('3');
+    expect(button.getAttribute('aria-label')).toBe(translate('downloadsButtonCount', { count: 3 }));
+    expect(sentOf('find')[0]).toMatchObject({ scan: false }); // the badge only asks what the requests loaded: no scan
+    button.click();
+    const popover = await waitFor(() => byTestId('downloads-popover'));
+    expect(popover.getAttribute('role')).toBe('dialog');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(byTestId('downloads-search'));
+  });
+
+  it('a page with no videos: no badge, the plain name', async () => {
+    await boot({ tabs: [{ title: 'Cats', url: PAGE.url }], beforeImport: () => answering(MEDIA.filter((entry) => entry.kind !== 'video')) });
+    await waitFor(() => sentOf('find').length);
+    await tick(5);
+    expect(byTestId('downloads-count').hidden).toBe(true);
+    expect(byTestId('downloads-button').getAttribute('aria-label')).toBe(translate('downloadsTitle'));
+  });
+});
+
+describe('the list', () => {
+  it('shows the videos, the largest first, each with its name, details and picture', async () => {
+    await openWith();
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
+    expect(kind('video').getAttribute('aria-pressed')).toBe('true');
+    expect(byTestId('downloads-row-details', row('big')).textContent).toBe('MP4 · 720p · 2:00 · 50 MB');
+    expect(byTestId('downloads-row-image', row('big')).getAttribute('src')).toBe('https://cdn.example/big.jpg');
+    expect(byTestId('downloads-row-image', row('middle'))).toBe(null); // no picture: the kind's icon only
+    expect(byTestId('downloads-row-thumb', row('middle')).querySelector('svg')).not.toBe(null);
+    expect(byTestId('downloads-status').textContent).toBe(translate('downloadsShown', { shown: 3, total: 6 }));
+  });
+
+  it('the kinds, each with its count; one with none can’t be picked', async () => {
+    await openWith(MEDIA.filter((entry) => entry.kind !== 'subtitle'));
+    expect(allByTestId('downloads-kind').map((chip) => [chip.dataset.kind, byTestId('downloads-kind-count', chip).textContent])).toEqual([['all', '5'], ['video', '3'], ['audio', '1'], ['image', '1'], ['subtitle', '0']]);
+    expect(kind('subtitle').disabled).toBe(true);
+    kind('audio').click();
+    expect(names()).toEqual(['song.mp3']);
+    kind('image').click();
+    expect(names()).toEqual(['cover.jpg']);
+    kind('all').click();
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'song.mp3', 'small.webm', 'cover.jpg']);
+  });
+
+  it('six orders, the one chosen kept for next time', async () => {
+    await openWith();
+    const sort = byTestId('downloads-sort');
+    change(sort, 'size-asc');
+    expect(names()).toEqual(['small.webm', 'middle.mp4', 'big.mp4']);
+    change(sort, 'name-asc');
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
+    change(sort, 'name-desc');
+    expect(names()).toEqual(['small.webm', 'middle.mp4', 'big.mp4']);
+    change(sort, 'duration-desc');
+    expect(names()).toEqual(['small.webm', 'middle.mp4', 'big.mp4']);
+    change(sort, 'duration-asc');
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
+    await waitFor(async () => (await chrome.storage.local.get(KEY.DOWNLOAD_SETTINGS))[KEY.DOWNLOAD_SETTINGS]?.sort === 'duration-asc');
+    byTestId('downloads-close').click();
+    byTestId('downloads-button').click();
+    await waitFor(() => names().length === 3 && byTestId('downloads-sort').value === 'duration-asc');
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
+  });
+
+  it('the search finds by name, format or address; nothing found offers to look in every kind and to clear', async () => {
+    await openWith();
+    const search = byTestId('downloads-search');
+    typeIn(search, 'webm');
+    expect(names()).toEqual(['small.webm']);
+    typeIn(search, 'song');
+    expect(names()).toEqual([]);
+    expect(byTestId('downloads-empty-text').textContent).toBe(translate('downloadsNoMatch'));
+    byTestId('downloads-empty-all').click();
+    expect(names()).toEqual(['song.mp3']);
+    typeIn(search, 'nothing like it');
+    byTestId('downloads-empty-clear').click();
+    expect(search.value).toBe('');
+    expect(names()).toHaveLength(6);
+  });
+
+  it('the filters: format, minimum size and quality, where it was found; their count on the button', async () => {
+    await openWith();
+    const toggle = byTestId('downloads-filters-toggle');
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    change(byTestId('downloads-filter-format'), 'mp4');
+    expect(names()).toEqual(['big.mp4', 'middle.mp4']);
+    change(byTestId('downloads-filter-quality'), '1080');
+    expect(names()).toEqual(['middle.mp4']);
+    expect(byTestId('downloads-filters-count').textContent).toBe('2');
+    byTestId('downloads-filters-clear').click();
+    change(byTestId('downloads-filter-size'), String(10e6));
+    expect(names()).toEqual(['big.mp4']);
+    change(byTestId('downloads-filter-size'), '0');
+    change(byTestId('downloads-filter-source'), 'page');
+    expect(names()).toEqual(['small.webm']);
+  });
+
+  it('sizes not known yet are asked of the servers, and shown', async () => {
+    await openWith([item('unknown', { kind: 'video', format: 'mp4' })]);
+    await waitFor(() => sentOf('probe').length);
+    expect(sentOf('probe')[0].items).toEqual([{ key: 'https://cdn.example/unknown', url: 'https://cdn.example/unknown', format: 'mp4' }]);
+    await waitFor(() => byTestId('downloads-row-details').textContent === 'MP4 · 1:30 · 7 MB');
+  });
+
+  it('nothing found: says so and offers a deep search; a page the browser keeps out says that', async () => {
+    await openWith([]);
+    expect(byTestId('downloads-empty-text').textContent).toBe(translate('downloadsNone'));
+    expect(byTestId('downloads-empty-deep')).not.toBe(null);
+    byTestId('downloads-close').click();
+    answering([], { blocked: true });
+    byTestId('downloads-button').click();
+    await waitFor(() => byTestId('downloads-empty-text')?.textContent === translate('downloadsBlocked'));
+    expect(byTestId('downloads-empty-deep')).toBe(null);
+  });
+
+  it('a player’s stream is recorded, not downloaded, and can’t be ticked', async () => {
+    await openWith([item('Player', { kind: 'video', format: 'mse', recordable: true, sources: ['deep'] })]);
+    expect(byTestId('downloads-row-name').textContent).toBe('Player');
+    expect(byTestId('downloads-row-check').disabled).toBe(true);
+    expect(byTestId('downloads-row-badge').textContent).toBe(translate('downloadsBadgeRecord'));
+    expect(byTestId('downloads-row-download').getAttribute('aria-label')).toBe(translate('downloadsRecordName', { name: 'Player' }));
+  });
+});
+
+describe('downloading', () => {
+  it('a row’s button saves it to Downloads at once, with its name and extension', async () => {
+    await openWith();
+    byTestId('downloads-row-download', row('big')).click();
+    await waitFor(() => sentOf('download').length);
+    const [message] = sentOf('download');
+    expect(message.items).toEqual([expect.objectContaining({ url: 'https://cdn.example/big', name: 'big', extension: 'mp4', size: 50e6 })]);
+    expect(message.options).toMatchObject({ folder: '', conflict: 'uniquify', connections: 1, speedLimit: 0, saveAs: false });
+    await waitFor(() => toastText() === translate('downloadsStarted', { count: 1 }));
+  });
+
+  it('ticked rows go together; Shift ticks a range; Select all ticks what is shown', async () => {
+    await openWith();
+    const download = byTestId('downloads-download');
+    expect(download.disabled).toBe(true);
+    byTestId('downloads-row-check', row('big')).click();
+    byTestId('downloads-row-check', row('small')).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    expect(allByTestId('downloads-row-check').map((box) => box.checked)).toEqual([true, true, true]);
+    expect(byTestId('downloads-selection').textContent).toBe(translate('downloadsSelected', { count: 3 }) + ' · 61 MB');
+    expect(download.textContent).toBe(translate('downloadsDownloadCount', { count: 3 }));
+    byTestId('downloads-select-all').click();
+    expect(allByTestId('downloads-row-check').map((box) => box.checked)).toEqual([false, false, false]);
+    byTestId('downloads-select-all').click();
+    download.click();
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].items.map((file) => file.name)).toEqual(['big', 'middle', 'small']);
+  });
+
+  it('Options: a folder, the names by a pattern, connections, a speed limit; kept for next time', async () => {
+    await openWith();
+    byTestId('downloads-row-check', row('big')).click();
+    byTestId('downloads-row-check', row('middle')).click();
+    byTestId('downloads-options').click();
+    const view = await waitFor(() => byTestId('downloads-options-view'));
+    expect(byTestId('downloads-popover').getAttribute('aria-labelledby')).toBe('downloads-options-heading');
+    expect(byTestId('downloads-options-subject').textContent).toBe(translate('downloadsFiles', { count: 2 }));
+    typeIn(byTestId('downloads-option-folder'), 'Cats/../videos');
+    const pattern = byTestId('downloads-option-pattern');
+    expect(document.activeElement).toBe(pattern);
+    typeIn(pattern, '');
+    allByTestId('downloads-option-token').find((token) => token.textContent === '{index}').click();
+    pattern.value += ' ';
+    allByTestId('downloads-option-token').find((token) => token.textContent === '{name}').click();
+    expect(pattern.value).toBe('{index} {name}');
+    expect(byTestId('downloads-option-path').textContent).toBe(translate('downloadsWhere', { path: 'Downloads/Cats/videos/1 big.mp4' }));
+    change(byTestId('downloads-option-connections'), '8');
+    change(byTestId('downloads-option-speed'), String(1e6));
+    byTestId('downloads-option-save-as').click();
+    view.requestSubmit(byTestId('downloads-option-download'));
+    await waitFor(() => sentOf('download').length);
+    const [message] = sentOf('download');
+    expect(message.items.map((file) => file.name)).toEqual(['1 big', '2 middle']);
+    expect(message.options).toMatchObject({ folder: 'Cats/videos', connections: 8, speedLimit: 1e6, saveAs: true, referer: PAGE.url });
+    expect(message.options.pattern).toBeUndefined();
+    expect(byTestId('downloads-options-view')).toBe(null);
+    const kept = (await chrome.storage.local.get(KEY.DOWNLOAD_SETTINGS))[KEY.DOWNLOAD_SETTINGS];
+    expect(kept).toMatchObject({ folder: 'Cats/videos', pattern: '{index} {name}', connections: 8, speedLimit: 1e6, saveAs: true, sort: 'size-desc' });
+    // Next time Options starts from them; Reset goes back to the defaults.
+    byTestId('downloads-row-more', row('big')).click();
+    allByTestId('menu-item').find((entry) => entry.textContent.includes(translate('downloadsWithOptions'))).click();
+    await waitFor(() => byTestId('downloads-options-view'));
+    expect(byTestId('downloads-option-folder').value).toBe('Cats/videos');
+    expect(byTestId('downloads-option-name').value).toBe('big');
+    expect(byTestId('downloads-option-connections').value).toBe('8');
+    byTestId('downloads-option-reset').click();
+    expect(byTestId('downloads-option-folder').value).toBe('');
+    expect(byTestId('downloads-option-connections').value).toBe('1');
+    expect(byTestId('downloads-option-save-as').checked).toBe(false);
+  });
+
+  it('one file’s Options: its own name, with its extension beside it', async () => {
+    await openWith();
+    byTestId('downloads-row-more', row('small')).click();
+    allByTestId('menu-item').find((entry) => entry.textContent.includes(translate('downloadsWithOptions'))).click();
+    const view = await waitFor(() => byTestId('downloads-options-view'));
+    expect(byTestId('downloads-option-extension').textContent).toBe('.webm');
+    typeIn(byTestId('downloads-option-name'), 'My: clip?');
+    view.requestSubmit(byTestId('downloads-option-download'));
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].items[0]).toMatchObject({ name: 'My clip', extension: 'webm' }); // what Windows forbids in a name goes
+  });
+});
+
+describe('the keys', () => {
+  it('↓ ↑ Home End move between the rows, Enter on a row downloads it', async () => {
+    await openWith();
+    const checks = () => allByTestId('downloads-row-check');
+    checks()[0].focus();
+    key('ArrowDown');
+    expect(document.activeElement).toBe(checks()[1]);
+    key('End');
+    expect(document.activeElement).toBe(checks()[2]);
+    key('Home');
+    expect(document.activeElement).toBe(checks()[0]);
+    key('Enter');
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].items[0].name).toBe('big');
+  });
+
+  it('Ctrl+A in the list ticks every row', async () => {
+    await openWith();
+    allByTestId('downloads-row-check')[1].focus();
+    key('a', { ctrlKey: true });
+    expect(allByTestId('downloads-row-check').every((box) => box.checked)).toBe(true);
+  });
+
+  it('Esc empties the search first, then leaves Options, then closes the card, back on the button', async () => {
+    await openWith();
+    const search = byTestId('downloads-search');
+    typeIn(search, 'big');
+    search.focus();
+    key('Escape');
+    expect(search.value).toBe('');
+    expect(byTestId('downloads-popover')).not.toBe(null);
+    byTestId('downloads-row-check', row('big')).click();
+    byTestId('downloads-options').click();
+    await waitFor(() => byTestId('downloads-options-view'));
+    key('Escape');
+    expect(byTestId('downloads-options-view')).toBe(null);
+    expect(byTestId('downloads-popover')).not.toBe(null);
+    key('Escape');
+    expect(byTestId('downloads-popover')).toBe(null);
+    expect(document.activeElement).toBe(byTestId('downloads-button'));
+  });
+});

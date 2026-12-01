@@ -50,8 +50,9 @@ describe('the player', () => {
     expect(byTestId('player-title', player).textContent).toBe('Cats');
     expect(byTestId('player-subtitle', player).textContent).toBe('CatChannel');
     expect(byTestId('player-text', player).title).toBe('Cats');
-    // It sits right after the search box, in the header.
-    expect(byTestId('search-box').nextElementSibling).toBe(player);
+    // It sits right after the search box and its media downloader, in the header.
+    expect(byTestId('search-box').nextElementSibling).toBe(byTestId('downloads-button'));
+    expect(byTestId('downloads-button').nextElementSibling).toBe(player);
     expect(player.closest('[data-testid="header"]')).toBe(byTestId('header'));
   });
 

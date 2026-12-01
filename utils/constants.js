@@ -33,6 +33,9 @@ export const MESSAGE = Object.freeze({
   // switcher -> background: switch to a workspace, open, close, put to sleep or change its tabs (utils/workspace-tabs.js):
   // { action, id, memberIds?, tabIds?, pages?, where?: 'auto'|'new'|'current', windowId?, sourceTabId?, focus? }, answered { ok, opened?, tabId?, error?, ... }
   WORKSPACE: 'tabazing:workspace',
+  // switcher -> background: the media downloader (utils/media-downloads.js): { action: 'find' | 'probe' | 'download' | 'search' | 'record', tabId, ... }
+  MEDIA_FILES: 'tabazing:media-files',
+  MEDIA_FOUND: 'tabazing:media-found', // content script (media-relay.js) -> background: what a page's deep search found ({ report: JSON string })
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -95,6 +98,9 @@ export const KEY = Object.freeze({
   TIDIED: 'tidied',           // storage.session: { count, days, t } tabs the last automatic tidying archived (the switcher says so once)
   CLOSED_UNDO: 'closedUndo',  // storage.session: { at, tabs: [{ url, windowId, index, pinned, group? }] } tabs closed along with the one the overlay sat on (it closed too, before it could offer Undo): its next open offers it
   MEDIA: 'media',             // storage.session: { [tabId]: { [frameId]: { media, playing, kind, title, artist, canPrevious, canNext, muted, t } } } what each frame plays (media-hook.js)
+  MEDIA_SEARCH: 'mediaSearch', // storage.session: { [tabId]: { origin, record } } tabs whose deep search (or recording) is on (utils/media-downloads.js); background only
+  DOWNLOAD_SHOW: 'downloadShow', // storage.session: number[] downloads to show in their folder when they finish; background only
+  DOWNLOAD_SETTINGS: 'downloadSettings', // storage.local: { folder, conflict, saveAs, connections, speedLimit, retries, showWhenDone, audio, pattern, sort } the media downloader's advanced options and order as last used
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -104,6 +110,8 @@ export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already 
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
 export const pageTextKey = (tabId) => 'pt:' + tabId; // storage.session: { u, x, t } the text an open tab showed (utils/page-text.js), in memory only
+export const foundMediaKey = (tabId) => 'fm:' + tabId; // storage.session: { page, items } the media files a tab's requests were seen to load (utils/media-downloads.js)
+export const downloadJobKey = (id) => 'dj:' + id; // storage.session: one download for the download manager page to take (download.js)
 // The cards' previews are WebP (a third smaller than JPEG at the same quality, so more of them fit). Those stored
 // before 6.18 are JPEG, and still read: PREVIEW_PREFIXES; so are the sharp copies (WebP is too slow to write at
 // their size: see storeShot in capture.js).
@@ -196,6 +204,13 @@ export const LIMITS = Object.freeze({
   TIDY_EVERY_MINUTES: 15,       // how often the automatic tidying looks (Settings -> Put tabs to sleep / Archive tabs)
   DUPLICATE_NEW_TAB_MILLISECONDS: 10000, // a tab this new whose first page is open already is the duplicate (Settings -> Switch to the open tab)
   SEARCH_FILTERED: 60,          // most results the search's list shows for one kind (its filter: In pages, Bookmarks...)
+  FOUND_MEDIA_MAX: 300,         // media files remembered per tab from its requests (pictures go first)
+  FOUND_IMAGE_MIN_BYTES: 8192,  // ...pictures smaller than this aren't (icons, tracking pixels)
+  MEDIA_SCAN_MILLISECONDS: 4000, // a page's scan for media is given up after this long
+  MEDIA_PROBE_MILLISECONDS: 6000, // ...and asking a server a file's size
+  MEDIA_PROBE_MAX: 40,          // files asked about at once
+  MEDIA_DOWNLOAD_MAX: 500,      // files one download takes
+  MEDIA_REPORT_MAX: 300000,     // characters in one deep search report (JSON text from an untrusted page)
 });
 
 // The "use Alt+Q" nudge: Chrome never tells extensions about Ctrl+Tab, so a run of quick
@@ -237,3 +252,4 @@ export const siteUrl = (path, from, extra = '') => `${SITE_URL}${path}?from=${fr
 
 export const SWITCHER_PAGE = 'markup/switcher.html';
 export const SWEEP_PAGE = 'markup/sweep.html';
+export const DOWNLOAD_PAGE = 'markup/download.html';

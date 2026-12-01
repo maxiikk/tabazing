@@ -2,6 +2,41 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.26.0",
+    "date": "2026-12-01",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**A media downloader beside the search box.** Its button lists every video, sound, image and subtitle the page uses, and its badge says how many videos it found before you open it. The list opens on the videos, the largest first:",
+            "items": [
+              "**Each file shows a picture** (its poster or the image itself, or an icon of its kind when it has none), **its name, how long it plays, its size**, its format and its quality. Sizes and lengths the page doesn’t give are asked for while you look.",
+              "**Kinds**: Videos, Audio, Images, Subtitles or All, each with how many there are. **Filters** narrow them by format, minimum size, minimum quality and how they were found (the page’s requests, a scan of the page, a deep search).",
+              "**Search** by name, format or address. When nothing matches, it offers to look in every kind or to clear the search.",
+              "**Six orders**: largest or smallest first, name A to Z or Z to A, longest or shortest first. The order you pick is kept.",
+              "**What it finds**: files the page plays or loads, streams (HLS and DASH, with their qualities and separate sound), files named in the page, its players’ settings and embedded data (YouTube’s, Vimeo’s, Open Graph and Twitter cards and more), background images, `srcset` pictures and subtitles. Sites that cut a video into ranges (YouTube, Facebook, Instagram) show it as one whole file."
+            ]
+          },
+          "**Download in one click, to Downloads**: a row’s download button saves the file at once, with its own name and extension. Its ⋯ menu has **Download with options…**, its qualities, **Copy link** and **Open in a new tab**. A video a player builds itself, with no link to it, is recorded instead.",
+          "**Download many at once**: tick rows (Shift+click ticks a range, **Select all** ticks what is shown), then **Download** or **Options…**. **Copy links** copies the links of the ticked files.",
+          {
+            "text": "**Download options**, for one file or all the ticked ones, kept for next time (**Reset** puts them back):",
+            "items": [
+              "**Folder inside Downloads**, a **file name** for one file, or **file names** from a pattern for many: `{name}`, `{title}`, `{site}`, `{quality}`, `{index}`, `{date}` and `{kind}`.",
+              "**Quality** of a stream (best, smallest file, or one you pick), and **Save the sound too** when it comes separately.",
+              "**When the name is taken**: add a number or replace the file. **Ask where to save each file** and **Show the file when it is done**.",
+              "**Connections per file** (up to 16, for faster downloads), a **speed limit**, **retries**, and the **referrer** to send for servers that ask for one."
+            ]
+          },
+          "**A download page** for what needs more than the browser’s own downloads (streams, several connections, a speed limit): each download shows how much of how much, how fast and how long is left, and can be paused, resumed, cancelled, tried again or shown in its folder. A speed limit can be set for all of them at once, and **Clear finished** tidies the list.",
+          "**Deep search and recording**, for media a page hides from its links: a deep search reloads the page with a finder that catches the streams its players fetch, and recording saves what plays when no link can be reached.",
+          "**Made for the keyboard and screen readers**: ↓ ↑ Home End move between the files, Space ticks one, Enter downloads it, Ctrl+A ticks them all, and Esc empties the search, leaves Options, then closes the list. Every control is named, and what changes is announced."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.25.0",
     "date": "2026-11-28",
     "sections": [
@@ -468,18 +503,6 @@ export const RELEASES = [
           "Faster to open with many tabs: cards off screen are no longer laid out or drawn until they scroll near (with 60 tabs, the first draw takes about half as long).",
           "With more than 48 open cards, the default card size uses slightly narrower cards (more fit on the screen, each costs less to draw).",
           "Dialogs, the menu and the big preview no longer blur the switcher behind them (the dimmed backdrop stays); the dimmed cards and pictures are cheaper to draw."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.16.6",
-    "date": "2026-10-22",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Behind the scenes only: every name in the code, styles and translations is written out in full words. Nothing you see or do changes; the History's look and time range and the open bookmark folders are kept across the update."
         ]
       }
     ]
