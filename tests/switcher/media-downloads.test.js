@@ -81,16 +81,32 @@ describe('the list', () => {
     expect(byTestId('downloads-status').textContent).toBe(translate('downloadsShown', { shown: 3, total: 6 }));
   });
 
-  it('the kinds, each with its count; one with none can’t be picked', async () => {
+  it('the kinds, each with its count; one with none can be picked too, and says so', async () => {
     await openWith(MEDIA.filter((entry) => entry.kind !== 'subtitle'));
     expect(allByTestId('downloads-kind').map((chip) => [chip.dataset.kind, byTestId('downloads-kind-count', chip).textContent])).toEqual([['all', '5'], ['video', '3'], ['audio', '1'], ['image', '1'], ['subtitle', '0']]);
-    expect(kind('subtitle').disabled).toBe(true);
+    expect(allByTestId('downloads-kind').every((chip) => !chip.disabled)).toBe(true);
+    kind('subtitle').click();
+    expect(kind('subtitle').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual([]);
+    expect(byTestId('downloads-empty-text').textContent).toBe(translate('downloadsNoKind'));
+    byTestId('downloads-empty-all').click();
+    expect(kind('all').getAttribute('aria-pressed')).toBe('true');
     kind('audio').click();
     expect(names()).toEqual(['song.mp3']);
     kind('image').click();
     expect(names()).toEqual(['cover.jpg']);
     kind('all').click();
     expect(names()).toEqual(['big.mp4', 'middle.mp4', 'song.mp3', 'small.webm', 'cover.jpg']);
+  });
+
+  it('the wheel scrolls the list and Options (the overlay keeps it only from what can’t scroll)', async () => {
+    await openWith();
+    const wheel = (element) => { const event = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); element.dispatchEvent(event); return event.defaultPrevented; };
+    expect(wheel(byTestId('downloads-row-name', row('big')))).toBe(false);
+    expect(wheel(byTestId('downloads-heading'))).toBe(true);
+    byTestId('downloads-select-all').click();
+    byTestId('downloads-options').click();
+    expect(wheel(await waitFor(() => byTestId('downloads-options-body')))).toBe(false);
   });
 
   it('six orders, the one chosen kept for next time', async () => {

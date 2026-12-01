@@ -6578,7 +6578,7 @@ function clearDownloadFilters() {
 function renderDownloads() {
   if (!downloadsOpen()) return;
   const parts = downloader.parts, items = downloader.items, counts = countKinds(items);
-  // The kinds, each with how many there are (one with none can't be picked, unless it is the one shown).
+  // The kinds, each with how many there are (any can be picked: one with none says so).
   const focusedKind = parts.kinds.contains(document.activeElement) ? document.activeElement.dataset.kind : null;
   parts.kinds.replaceChildren(...DOWNLOAD_KINDS.map((kind) => {
     const count = kind === 'all' ? items.length : counts[kind];
@@ -6589,7 +6589,6 @@ function renderDownloads() {
     chip.setAttribute('aria-label', translate('chipAria', { name: translate(DOWNLOAD_KIND_LABELS[kind]), count }));
     if (kind !== 'all') chip.append(svgOf(ICON[DOWNLOAD_KIND_ICONS[kind]]));
     chip.append(makeElement('span', '', translate(DOWNLOAD_KIND_LABELS[kind]), 'downloads-kind-label'), makeElement('span', 'count-badge', String(count), 'downloads-kind-count'));
-    chip.disabled = !count && downloader.kind !== kind && !downloader.loading;
     chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.kind = kind; downloader.kindChosen = true; renderDownloads(); } });
     return chip;
   }));
@@ -12640,7 +12639,7 @@ function listen() {
     }
     // In the overlay, a wheel over anything that can't scroll would scroll the web page underneath.
     // Every area that scrolls on its own must be listed here, or the wheel does nothing over it (the palette's list was missing once).
-    if (!(event.target instanceof Element) || !event.target.closest('#scroller, .windows, .modal-back, .dropdown, .menu, .archive-body, .media-list, .settings-body, .settings-tabs, .palette-list, .big-grid')) event.preventDefault();
+    if (!(event.target instanceof Element) || !event.target.closest('#scroller, .windows, .modal-back, .dropdown, .menu, .archive-body, .media-list, .settings-body, .settings-tabs, .palette-list, .big-grid, .downloads-list, .downloads-options-body')) event.preventDefault();
   }, { passive: false });
 
   // Only the background service worker may move the selection (content

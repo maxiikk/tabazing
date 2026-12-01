@@ -2,6 +2,24 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.27.1",
+    "date": "2026-12-01",
+    "sections": [
+      {
+        "kind": "changed",
+        "items": [
+          "Every kind in the media downloader (Videos, Audio, Images, Subtitles) can be picked, also when the page has none of it: the list then says so and offers to show every kind."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "In the overlay on a page, the media downloader’s list and its Options didn’t scroll with the mouse wheel or the touchpad, though they showed a scroll bar."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.27.0",
     "date": "2026-12-01",
     "sections": [
@@ -524,19 +542,6 @@ export const RELEASES = [
         "kind": "changed",
         "items": [
           "Opening over a page no longer blurs the whole page behind Tabazing: it is dimmed with a plain shade instead (the switcher covers it almost completely anyway). Lighter on the graphics card at every open, most on large and high-resolution screens."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.1",
-    "date": "2026-10-22",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Previews are saved as WebP instead of JPEG: about a third smaller at the same quality, so about half again as many fit in the space Tabazing keeps for them. Previews saved before stay as they are and still show.",
-          "Each Tabazing page reads only the language it shows, instead of all ten."
         ]
       }
     ]

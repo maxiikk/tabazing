@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.27.1] - 2026-12-01
+
+### Changed
+
+- Every kind in the media downloader (Videos, Audio, Images, Subtitles) can be picked, also when the page has none of it: the list then says so and offers to show every kind.
+
+### Fixed
+
+- In the overlay on a page, the media downloader’s list and its Options didn’t scroll with the mouse wheel or the touchpad, though they showed a scroll bar.
+
 ## [6.27.0] - 2026-12-01
 
 ### Added
@@ -1031,7 +1041,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.27.0]: https://github.com/maxiikk/tabazing/compare/929944c...HEAD
+[6.27.1]: https://github.com/maxiikk/tabazing/compare/5de2341...HEAD
+[6.27.0]: https://github.com/maxiikk/tabazing/compare/929944c...5de2341
 [6.26.0]: https://github.com/maxiikk/tabazing/compare/f5cd03b...929944c
 [6.25.0]: https://github.com/maxiikk/tabazing/compare/88bba05...f5cd03b
 [6.24.1]: https://github.com/maxiikk/tabazing/compare/3ecda64...88bba05

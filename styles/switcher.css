@@ -1701,8 +1701,6 @@ html.theme-contrast .grid .card:not([aria-selected="true"]):not(.dragging) .thum
 /* the kinds: one row of chips, each with how many */
 .downloads-kinds { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 0 10px; padding-inline: 12px; }
 .downloads-kinds .chip { height: 30px; }
-.downloads-kinds .chip:disabled { opacity: .45; cursor: default; }
-.downloads-kinds .chip:disabled:hover { background: transparent; border-color: var(--line); color: var(--md-on-surface-variant); }
 /* the filters, folded away until asked for */
 .downloads-filters {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; gap: 8px 10px;
