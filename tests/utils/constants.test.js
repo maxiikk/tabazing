@@ -48,7 +48,15 @@ describe('message and storage names', () => {
     for (const name of names) expect(name).toMatch(/^tabazing:[a-z]+$/);
   });
   it('lists what a launch can show at once', () => {
-    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace']);
+    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads']);
+  });
+  it('launchShow: the media downloader with nothing, a kind, or a web link to look up', () => {
+    expect(C.launchShow('downloads')).toEqual({ kind: 'downloads', detail: '' });
+    expect(C.launchShow('downloads:audio')).toEqual({ kind: 'downloads', detail: 'audio' });
+    expect(C.launchShow('downloads:link:https://a.example/watch?v=1')).toEqual({ kind: 'downloads', detail: 'link:https://a.example/watch?v=1' });
+    for (const show of ['downloads:', 'downloads:all', 'downloads:movie', 'downloads:link:', 'downloads:link:javascript:alert(1)', 'downloads:link:https://a b', 'downloads:link:https://a.example/' + 'a'.repeat(C.LAUNCH_LINK_MAX)]) {
+      expect(C.launchShow(show), show.slice(0, 60)).toBe(null);
+    }
   });
   it('launchShow: one of them, as { kind, detail }; a workspace’s card only with its id, the others with nothing after them', () => {
     expect(C.launchShow('settings')).toEqual({ kind: 'settings', detail: '' });

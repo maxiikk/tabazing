@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, VERSION, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -54,8 +54,8 @@ import { cleanPageText, findInPages } from './utils/page-text.js';
 import { isVersion } from './utils/releases.js';
 import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
-import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus } from './utils/context-menus.js';
-import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction } from './utils/media-downloads.js';
+import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA } from './utils/context-menus.js';
+import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -1134,6 +1134,8 @@ async function menuTexts() {
     star: translate('menuStar'), snooze: translate('menuSnooze'), archive: translate('paletteArchive'), copy: translate('paletteCopyMarkdown'), site: translate('menuSiteTabs'),
     snoozes: { hour: translate('snoozeOneHour'), evening: translate('snoozeEvening'), tomorrow: translate('snoozeTomorrow'), 'tomorrow-evening': translate('snoozeTomorrowEvening'), week: translate('snoozeWeek') },
     addLink: translate('menuAddLink'), openLink: translate('menuOpenLink'),
+    media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
+    mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
   };
 }
@@ -1211,6 +1213,10 @@ async function menuClicked(info, clicked) {
     case 'link-add': return workspace ? addLinkToWorkspace(tab, workspace, info.linkUrl, linkTitle) : null;
     case 'link-open': return workspace ? openLinkInWorkspace(tab, workspace, info.linkUrl, linkTitle) : null;
     case 'settings': case 'whats-new': case 'duplicates': case 'save-window': trigger(0, tab, 'icon', false, false, '', item); return null; // (the switcher, showing that at once)
+    case 'downloader': trigger(0, tab, 'icon', false, false, '', 'downloads'); return null;
+    case 'media': return detail === 'show' ? (trigger(0, shown, 'icon', false, false, '', 'downloads'), null) : mediaFromPage(tab, detail, say);
+    case 'media-video': case 'media-audio': return mediaElement(tab, shown, item.slice(6), info.srcUrl, say);
+    case 'link-media': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'downloads:link:' + info.linkUrl), null) : null;
     default: return null;
   }
 }
@@ -1287,6 +1293,30 @@ async function toastInWindow(windowId, text) {
   if (tab && INJECTABLE.test(tab.url || tab.pendingUrl || '')) await pageToastSoon(tab.id, text);
   return null;
 }
+// "Media downloader" ▸ "Download the best video" / "Download the sound" / "Download all pictures": found and downloaded
+// without opening the list (utils/media-downloads.js: downloadFromPage), said on the page as it goes (finding takes a moment:
+// the sites are asked too).
+async function mediaFromPage(tab, kind, say) {
+  if (!MENU_MEDIA.includes(kind)) return null;
+  say(translate('pageToastMediaLooking'));
+  const answer = await downloadFromPage(tab.id, kind).catch(() => null);
+  if (answer && !answer.count) say(translate('pageToastMediaNone', { kind }));
+  else if (!answer || !(answer.direct + answer.managed)) say(translate('downloadsFailed'));
+  else if (kind === 'image') say(translate('pageToastImagesDownloading', { count: answer.count }));
+  else say(translate('pageToastMediaDownloading', { name: answer.name }));
+  return null;
+}
+// "Download this video" / "Download this audio", on one: its source, downloaded as it is. One whose source the page makes
+// itself (a blob: a player fed piece by piece, as YouTube's) has no address to download: the downloader opens on its kind,
+// where the site's own files are.
+async function mediaElement(tab, shown, kind, url, say) {
+  if (typeof url !== 'string' || !/^(https?:|data:)/i.test(url)) { trigger(0, shown, 'icon', false, false, '', 'downloads:' + kind); return null; }
+  const answer = await downloadElement(tab.id, { url, kind }).catch(() => null);
+  if (!answer || !(answer.direct + answer.managed)) say(translate('downloadsFailed'));
+  else say(answer.managed ? translate('downloadsManaged', { count: 1 }) : translate('downloadsStarted', { count: 1 }));
+  return null;
+}
+const isWebLink = (url) => typeof url === 'string' && /^https?:\/\//i.test(url) && url.length <= LAUNCH_LINK_MAX;
 // "Copy title and link (Markdown)": copied in the page, by hotkey.js, as Alt+Shift+C does (only the page has the clipboard):
 // in the frame right-clicked in, else in the page itself.
 async function copyFromPage(tab, frameId) {
@@ -1847,7 +1877,7 @@ export {
   currentPreferences, updateActionTitle, pageToastSoon, TOAST_TRIES, TOAST_RETRY_MILLISECONDS, goToPreviousWorkspace, switchFromPage, addPageToWorkspace, workspaceFromSwitcher,
   noteUnseen,
   menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
-  copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText,
+  copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
   forgetMenuData,
 };

@@ -1,0 +1,19 @@
+{
+ "playback_url": {
+  "dvr": "",
+  "imasdk": "",
+  "live": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.196233775518.channel.DsuAwCgUc9Bh.m3u8?token=eyJhbGciOiJIUzI1NiJ9.e30.signature",
+  "thumbnail": "https://stream.kick.com/3c81249a5ce0/ivs/v1/196233775518/DsuAwCgUc9Bh/2026/11/30/21/42/QQ7TCCnFkGtl/media/thumbnails/thumbnail-sheet-{index}.webp",
+  "video_aspect": "",
+  "vod": "https://web.kick.com/api/v1/stream/manifest.m3u8?init=eyJhbGciOiJIUzI1NiJ9.e30.signature",
+  "vod_session": "https://web.kick.com/api/v1/stream/vod_session?init=eyJhbGciOiJIUzI1NiJ9.e30.signature"
+ },
+ "video_session": {
+  "creator_id": "668",
+  "video_duration": 38717,
+  "video_encryption_type": "NONE",
+  "video_id": "01a22e69-2b30-77b4-bd96-cf08a2bb583a",
+  "video_stream_status": "vod",
+  "video_title": "🐈LIVE🐈CLICK🐈HERE🐈LOCK IN🐈DRAMA🐈NEWS🐈VIDEOS🐈REACTS🐈BEST GAMER 2026🐈BEST STREAMER IN THE W O R L D 🐈"
+ }
+}

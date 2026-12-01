@@ -262,15 +262,24 @@ export function mergeMedia(first, second) {
 }
 
 // -------------------------------------------------------------------------------------------- the list: search, sort
-/** The items the list shows: of these kinds, with every searched word in their name, format, site or quality, and within the filters. */
-export function filterMedia(items, { kinds = null, query = '', formats = null, minSize = 0, minHeight = 0, sources = null } = {}) {
+/**
+ * The items the list shows: of these kinds, with every searched word in their name, format, site or quality, and within the
+ * filters (`minDuration`: seconds, for what plays; `providers`: the sites whose rows they are; `hideDownloaded`; `bestOnly`:
+ * one row for each site's video, its best: bestOfEach).
+ */
+export function filterMedia(items, { kinds = null, query = '', formats = null, minSize = 0, minHeight = 0, minDuration = 0, sources = null, providers = null, hideDownloaded = false, bestOnly = false } = {}) {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const best = bestOnly ? bestOfEach(items) : null;
   return items.filter((item) => {
     if (kinds && kinds.size && !kinds.has(item.kind)) return false;
+    if (best && !best.has(item)) return false;
     if (formats && formats.size && !formats.has(item.format)) return false;
     if (minSize > 0 && !(item.size >= minSize)) return false;
     if (minHeight > 0 && item.kind !== 'audio' && item.kind !== 'subtitle' && !(item.height >= minHeight)) return false;
+    if (minDuration > 0 && (item.kind === 'video' || item.kind === 'audio') && !(item.duration >= minDuration)) return false;
     if (sources && sources.size && !(item.sources || []).some((source) => sources.has(source))) return false;
+    if (providers && providers.size && !providers.has(item.provider)) return false;
+    if (hideDownloaded && item.downloaded) return false;
     if (!words.length) return true;
     const text = `${item.name} ${item.format} ${hostOf(item.url)} ${item.quality || ''} ${extensionFor(item)}`.toLowerCase();
     return words.every((word) => text.includes(word));
@@ -303,6 +312,65 @@ export function countKinds(items) {
   const counts = Object.fromEntries(MEDIA_KINDS.map((kind) => [kind, 0]));
   for (const item of items) if (Object.hasOwn(counts, item.kind)) counts[item.kind]++;
   return counts;
+}
+
+// ------------------------------------------------------------------------------------------------------- the best one
+// Which of two is better: one that isn't live (a live stream never ends), then a video with its sound (in the file or
+// beside it), the tallest (a stream: its tallest quality), the largest, the highest bit rate; a sound: its bit rate, its size.
+const tallest = (item) => Math.max(Number(item.height) || 0, ...(Array.isArray(item.variants) ? item.variants.map((variant) => Number(variant && variant.height) || 0) : []));
+const rankOf = (item) => (item.kind === 'audio'
+  ? [item.live ? 0 : 1, Number(item.bitrate) || 0, Number(item.size) || 0]
+  : [item.live ? 0 : 1, !item.videoOnly || item.audio ? 1 : 0, tallest(item), Number(item.size) || 0, Number(item.bitrate) || 0]);
+function isBetter(first, second) {
+  const a = rankOf(first), b = rankOf(second);
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+
+/** The best item of a kind ('video' or 'audio') to save at once: not a player's stream (recorded instead) nor DRM-protected; or null. */
+export function bestMedia(items, kind) {
+  let best = null;
+  for (const item of items) {
+    if (item.kind !== kind || item.format === 'mse' || item.protected) continue;
+    if (!best || isBetter(item, best)) best = item;
+  }
+  return best;
+}
+
+/**
+ * The items left when each site's video keeps only its best version (a set): its best video row and its best sound row
+ * (a site's rows share `provider:id` at the start of their keys). Its subtitles, and what no site gave, all stay.
+ */
+export function bestOfEach(items) {
+  const best = new Map(), kept = new Set();
+  for (const item of items) {
+    if (!item.provider || (item.kind !== 'video' && item.kind !== 'audio')) { kept.add(item); continue; }
+    const group = `${String(item.key).split(':').slice(0, 2).join(':')}:${item.kind}`;
+    const current = best.get(group);
+    if (!current || isBetter(item, current)) best.set(group, item);
+  }
+  for (const item of best.values()) kept.add(item);
+  return kept;
+}
+
+// ------------------------------------------------------------------------------------------------------ the list, saved
+const webLinked = (items) => items.filter((item) => /^https?:\/\//i.test(item.url || ''));
+const oneLine = (text) => String(text ?? '').replace(/[\r\n]+/g, ' ').trim();
+
+/** The items as an M3U playlist a player opens (VLC, mpv…): each one's length, name and address. */
+export function playlistText(items) {
+  const lines = ['#EXTM3U'];
+  for (const item of webLinked(items)) lines.push(`#EXTINF:${Math.round(Number(item.duration) || -1)},${oneLine(item.name)}`, item.url);
+  return lines.join('\n') + '\n';
+}
+
+/** The items as a CSV table (a spreadsheet): name, kind, format, quality, length in seconds, size in bytes, address. */
+export function csvText(items) {
+  // (A cell starting with = + - @ would be run as a formula by a spreadsheet: a ' before it keeps it text.)
+  const cell = (value) => { const text = oneLine(value); return `"${(/^[=+\-@]/.test(text) ? "'" + text : text).replace(/"/g, '""')}"`; };
+  const rows = [['name', 'kind', 'format', 'quality', 'duration', 'size', 'url']];
+  for (const item of webLinked(items)) rows.push([item.name, item.kind, item.format, item.quality || '', Math.round(Number(item.duration) || 0) || '', Number(item.size) || '', item.url]);
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
 // ------------------------------------------------------------------------------------------------------------- numbers

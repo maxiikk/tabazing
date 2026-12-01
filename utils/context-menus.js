@@ -1,8 +1,10 @@
 // The browser's own right-click menus (chrome.contextMenus, which Firefox also calls `menus`): what they hold, and keeping
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
-// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs. On a
-// link: add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window as a workspace,
-// closing duplicate tabs, Settings, What's new. In Firefox, on a tab of its tab strip too: the page's items, for that tab.
+// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
+// (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
+// link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
+// as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
+// too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
 // and what a click does is background.js's (menuClicked).
 import { KEY } from './constants.js';
@@ -13,6 +15,8 @@ import { snoozeTimes } from './snooze.js';
 export const MENU_PAGES = Object.freeze(['http://*/*', 'https://*/*', 'file:///*']);
 /** The snooze items, by the end of their ids (menuSnoozeAt). */
 export const MENU_SNOOZES = Object.freeze(['hour', 'evening', 'tomorrow', 'tomorrow-evening', 'week']);
+/** The page's media items that download at once, by the end of their ids: its best video, its sound, all its pictures. */
+export const MENU_MEDIA = Object.freeze(['video', 'audio', 'image']);
 
 // A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".
 const plain = (title) => String(title).replace(/&/g, '&&');
@@ -55,6 +59,16 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
     separator('copy-separator', page);
     add('copy', texts.copy, inPage);
     add('site', texts.site, page);
+    // Its media (the downloader): the list, or its best video, its sound, its pictures at once; on a video or a sound, that one.
+    separator('media-separator', inPage);
+    add('media', texts.media, inPage);
+    add('media:show', texts.mediaItems.show, inPage, { parentId: 'media' });
+    separator('media:separator', inPage, { parentId: 'media' });
+    for (const kind of MENU_MEDIA) add('media:' + kind, texts.mediaItems[kind], inPage, { parentId: 'media' });
+    add('media-video', texts.mediaVideo, { contexts: ['video'], documentUrlPatterns: MENU_PAGES });
+    add('media-audio', texts.mediaAudio, { contexts: ['audio'], documentUrlPatterns: MENU_PAGES });
+    // On a link: the media at it (a video's page, a playlist, a file), in the downloader.
+    add('link-media', texts.linkMedia, link);
     // On a link (while there is a workspace).
     if (list.length) {
       add('link-add', texts.addLink, link);
@@ -71,6 +85,7 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
   }
   add('save-window', texts.saveWindow, button);
   add('duplicates', texts.duplicates, button);
+  add('downloader', texts.media, button);
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
   return items;

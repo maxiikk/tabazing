@@ -1,0 +1,11 @@
+{
+  "id": "vi5fv44Hol1jFrCovyktAJS9",
+  "title": "test subtitles ",
+  "description": "",
+  "video": {
+    "mp4": "https://custom-vod.api.video.legacy/vod/vi5fv44Hol1jFrCovyktAJS9/mp4/source.mp4",
+    "poster": "https://custom-vod.api.video.legacy/vod/vi5fv44Hol1jFrCovyktAJS9/thumbnail.jpg",
+    "src": "https://custom-vod.api.video.legacy/vod/vi5fv44Hol1jFrCovyktAJS9/hls/manifest.m3u8"
+  },
+  "panoramic": false
+}

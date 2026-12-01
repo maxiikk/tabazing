@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:jwplayer="http://rss.jwpcdn.com/" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Own feed</title>
+    <item>
+      <title><![CDATA[Tom & Jerry]]></title>
+      <guid isPermaLink="false">episode-1</guid>
+      <media:thumbnail url="/pictures/tom.jpg" width="720" />
+      <media:group>
+        <media:content url="/videos/tom-720.mp4" medium="video" type="video/mp4" duration="95" width="1280" height="720" fileSize="5000000" />
+        <media:content url="/videos/tom-360.mp4" medium="video" type="video/mp4" duration="95" width="640" height="360" fileSize="2000000" />
+      </media:group>
+      <enclosure url="/videos/tom-720.mp4" type="video/mp4" length="5000000" />
+      <jwplayer:track file="/captions/tom.en.vtt" kind="captions" label="English" />
+      <jwplayer:track file="/thumbnails/tom.vtt" kind="thumbnails" />
+    </item>
+    <item>
+      <title>Second &amp; last</title>
+      <guid isPermaLink="false">Abc12345</guid>
+      <jwplayer:image>https://media.example.com/pictures/second.jpg</jwplayer:image>
+      <jwplayer:source file="https://media.example.com/videos/second.m3u8" type="application/vnd.apple.mpegurl" />
+    </item>
+  </channel>
+</rss>

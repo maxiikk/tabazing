@@ -1812,6 +1812,8 @@ html.theme-contrast .grid .card:not([aria-selected="true"]):not(.dragging) .thum
 }
 .downloads-filters[hidden] { display: none; }
 .downloads-filters > .button { justify-self: end; }
+.downloads-filter-toggles { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.downloads-filter-toggles > .button { margin-inline-start: auto; }
 .downloads-field { display: grid; gap: 4px; min-width: 0; }
 .downloads-label { font-size: 12px; font-weight: 500; color: var(--foreground-3); }
 .downloads-field .fancy-select { width: 100%; justify-content: space-between; }

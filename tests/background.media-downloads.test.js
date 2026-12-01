@@ -2,7 +2,7 @@
 // downloads, deep search).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MESSAGE, KEY, foundMediaKey, downloadJobKey } from '../utils/constants.js';
-import { flush, freshWorker, seed, fromSwitcherPage, fromPage, send } from './helpers/background.js';
+import { flush, freshWorker, seed, fromSwitcherPage, fromPage, send, launch } from './helpers/background.js';
 
 freshWorker();
 afterEach(() => vi.unstubAllGlobals());
@@ -147,6 +147,71 @@ describe('download', () => {
     ]);
     expect(jobs[0][1].variant).toEqual({ height: 720, bandwidth: 0 });
     expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: chrome.runtime.getURL('markup/download.html'), active: false }));
+  });
+});
+
+describe('the browser’s right-click menus', () => {
+  const toasts = () => chrome.tabs.sendMessage.mock.calls.filter(([, message]) => message.type === MESSAGE.PAGE_TOAST).map(([, message]) => message.text);
+  async function click(menuItemId, tab, info = {}) {
+    chrome.contextMenus.onClicked._emit({ menuItemId, ...info }, structuredClone(tab));
+    await vi.advanceTimersByTimeAsync(3000);
+    await flush(20);
+  }
+  const sized = () => vi.stubGlobal('fetch', vi.fn(async (url) => new Response(null, { status: 200, headers: { 'Content-Length': url.includes('720') ? '9000000' : '3000000', 'Content-Type': 'video/mp4' } })));
+
+  it('Media downloader ▸ Download the best video: the best the page has (its sizes asked first), downloaded without the list, said on the page', async () => {
+    const { tab } = seed('https://site.test/watch');
+    sized();
+    scanned([
+      { url: 'https://cdn.test/clip-360.mp4', kind: 'video', height: 360, title: 'Clip' },
+      { url: 'https://cdn.test/clip-720.mp4', kind: 'video', height: 720, title: 'Clip' },
+    ]);
+    await click('media:video', tab);
+    expect([...chrome._data.downloads.values()].map((download) => download.url)).toEqual(['https://cdn.test/clip-720.mp4']);
+    expect(toasts()).toEqual(['Looking for this page’s media…', expect.stringMatching(/^Downloading “.+”$/)]);
+  });
+
+  it('...Download the best audio with no sound of its own: the best video’s sound, as M4A (the download page); none at all: said', async () => {
+    const { tab } = seed('https://site.test/watch');
+    sized();
+    scanned([{ url: 'https://cdn.test/clip-720.mp4', kind: 'video', height: 720 }]);
+    await click('media:audio', tab);
+    const jobs = [...chrome.storage.session._data.entries()].filter(([key]) => key.startsWith(downloadJobKey(''))).map(([, job]) => job);
+    expect(jobs.map((job) => [job.url, job.convert, job.extension])).toEqual([['https://cdn.test/clip-720.mp4', 'm4a', 'm4a']]);
+    scanned([]);
+    await click('media:audio', tab);
+    expect(toasts().at(-1)).toBe('No audio found on this page');
+  });
+
+  it('...Download all pictures: one ZIP in the download page', async () => {
+    const { tab } = seed('https://site.test/gallery');
+    scanned([{ url: 'https://cdn.test/a.jpg', kind: 'image' }, { url: 'https://cdn.test/b.png', kind: 'image' }]);
+    await click('media:image', tab);
+    const jobs = [...chrome.storage.session._data.entries()].filter(([key]) => key.startsWith(downloadJobKey(''))).map(([, job]) => job);
+    expect(jobs).toHaveLength(2);
+    expect(new Set(jobs.map((job) => job.zip.id)).size).toBe(1);
+    expect(toasts().at(-1)).toBe('Downloading 2 pictures in a ZIP');
+  });
+
+  it('Download this video: its source as it is; one the page makes itself (blob:) opens the downloader on videos', async () => {
+    const { tab } = seed('https://site.test/watch');
+    await click('media-video', tab, { srcUrl: 'https://cdn.test/movie.webm', mediaType: 'video' });
+    expect([...chrome._data.downloads.values()].map((download) => download.url)).toEqual(['https://cdn.test/movie.webm']);
+    expect(toasts()).toEqual(['Downloading 1 file']);
+    await click('media-audio', tab, { srcUrl: 'blob:https://site.test/1234', mediaType: 'audio' });
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'downloads:audio' });
+  });
+
+  it('Show this page’s media, the toolbar button’s Media downloader and Find media at this link: the downloader in the switcher', async () => {
+    const { tab } = seed('https://site.test/');
+    await click('media:show', tab);
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'downloads' });
+    await vi.advanceTimersByTimeAsync(2000);
+    await click('link-media', tab, { linkUrl: 'https://video.test/watch?v=1' });
+    expect(launch().context).toMatchObject({ show: 'downloads:link:https://video.test/watch?v=1' });
+    await vi.advanceTimersByTimeAsync(2000);
+    await click('downloader', tab);
+    expect(launch().context).toMatchObject({ show: 'downloads' });
   });
 });
 

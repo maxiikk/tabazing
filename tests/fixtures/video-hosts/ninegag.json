@@ -1,0 +1,37 @@
+{
+ "meta": {
+  "timestamp": 1700000000,
+  "status": "Success"
+ },
+ "data": {
+  "post": {
+   "id": "ae5Ag7B",
+   "title": "Capybara Agility Training &amp; More",
+   "type": "Animated",
+   "images": {
+    "image700": {
+     "width": 700,
+     "height": 394,
+     "url": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_700b.jpg",
+     "webpUrl": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_700b.webp"
+    },
+    "image460": {
+     "width": 460,
+     "height": 259,
+     "url": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_460s.jpg",
+     "webpUrl": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_460swp.webp"
+    },
+    "image460sv": {
+     "width": 500,
+     "height": 281,
+     "url": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_460sv.mp4",
+     "hasAudio": 1,
+     "duration": 16,
+     "vp8Url": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_460svvp8.webm",
+     "h265Url": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_460svh265.mp4",
+     "vp9Url": "https://img-9gag-fun.9cache.com/photo/ae5Ag7B_460svvp9.webm"
+    }
+   }
+  }
+ }
+}

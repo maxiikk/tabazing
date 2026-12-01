@@ -10,6 +10,8 @@ const TEXTS = {
   snoozes: { hour: 'In 1 hour', evening: 'This evening', tomorrow: 'Tomorrow morning', 'tomorrow-evening': 'Tomorrow evening', week: 'Next week' },
   archive: 'Archive this tab', copy: 'Copy title and link (Markdown)', site: 'Show this site’s tabs', addLink: 'Add link to workspace', openLink: 'Open link in workspace',
   workspaces: 'Workspaces', saveWindow: 'Save this window as a workspace', duplicates: 'Close duplicate tabs', settings: 'Settings', whatsNew: 'What’s new',
+  media: 'Media downloader', mediaItems: { show: 'Show this page’s media…', video: 'Download the best video', audio: 'Download the best audio', image: 'Download all pictures (ZIP)' },
+  mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link',
 };
 const workspace = (id, name, more = {}) => cleanWorkspace({ id, name, tabs: [], ...more });
 const SHOP = workspace('shop', 'Shop', { icon: '🛒', key: 1, tabs: [{ id: 'cart', url: 'https://shop.example/cart', title: 'Cart' }] });
@@ -23,11 +25,14 @@ describe('menuItems', () => {
     const items = menuItems({ list: [] }, TEXTS);
     expect(ids(items)).toEqual([
       'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
-      'save-window', 'duplicates', 'settings', 'whats-new',
+      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
+      'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
     ]);
     expect(items.map((item) => item.title).filter(Boolean)).toEqual([
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
-      'Archive this tab', 'Copy title and link (Markdown)', 'Show this site’s tabs', 'Save this window as a workspace', 'Close duplicate tabs', 'Settings', 'What’s new',
+      'Archive this tab', 'Copy title and link (Markdown)', 'Show this site’s tabs',
+      'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Find media at this link',
+      'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Settings', 'What’s new',
     ]);
   });
 
@@ -36,8 +41,9 @@ describe('menuItems', () => {
     expect(ids(items)).toEqual([
       'add', 'add:shop', 'add:docs', 'add-separator', 'add-new', 'switch', 'switch:all', 'switch:shop', 'switch:docs',
       'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
+      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
       'link-add', 'link-add:shop', 'link-add:docs', 'link-open', 'link-open:shop', 'link-open:docs',
-      'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'settings', 'whats-new',
+      'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
     ]);
     const item = byId(items);
     expect(item.get('add:shop')).toMatchObject({ parentId: 'add', type: 'checkbox', title: '🛒 Shop' });
@@ -58,7 +64,12 @@ describe('menuItems', () => {
       expect(item.get(id).documentUrlPatterns, id).toEqual(MENU_PAGES);
     }
     expect(item.get('link-add:shop')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES });
-    for (const id of ['workspaces', 'workspaces:shop', 'save-window', 'duplicates', 'settings', 'whats-new']) expect(item.get(id).contexts, id).toEqual(['action']);
+    expect(item.get('link-media')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES });
+    expect(item.get('media-video')).toMatchObject({ contexts: ['video'], documentUrlPatterns: MENU_PAGES });
+    expect(item.get('media-audio')).toMatchObject({ contexts: ['audio'], documentUrlPatterns: MENU_PAGES });
+    for (const id of ['media', 'media:show', 'media:image']) expect(item.get(id).contexts, id).toEqual(['page', 'frame']);
+    expect(item.get('media:video').parentId).toBe('media');
+    for (const id of ['workspaces', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new']) expect(item.get(id).contexts, id).toEqual(['action']);
     expect(MENU_PAGES).toEqual(['http://*/*', 'https://*/*', 'file:///*']);
   });
 
@@ -75,8 +86,8 @@ describe('menuItems', () => {
   });
 
   it('Settings -> Behaviour turned them off (pages: false): none on pages, links or tabs; the toolbar button keeps its own', () => {
-    expect(ids(menuItems({ list: [SHOP] }, TEXTS, { tabStrip: true, pages: false }))).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'settings', 'whats-new']);
-    expect(ids(menuItems({ list: [] }, TEXTS, { pages: false }))).toEqual(['save-window', 'duplicates', 'settings', 'whats-new']);
+    expect(ids(menuItems({ list: [SHOP] }, TEXTS, { tabStrip: true, pages: false }))).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new']);
+    expect(ids(menuItems({ list: [] }, TEXTS, { pages: false }))).toEqual(['save-window', 'duplicates', 'downloader', 'settings', 'whats-new']);
   });
 
   it('a tab strip with a menu (Firefox): the page’s items show on its tabs too, but copying (only the page can)', () => {

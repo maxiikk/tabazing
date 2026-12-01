@@ -1,0 +1,19 @@
+{
+ "id": 668,
+ "user_id": 676,
+ "slug": "xqc",
+ "playback_url": "https://fa723fc1b171.us-west-2.playback.live-video.net/api/video/v1/us-west-2.196233775518.channel.DsuAwCgUc9Bh.m3u8?token=eyJhbGciOiJIUzI1NiJ9.e30.signature",
+ "livestream": {
+  "id": 91234567,
+  "slug": "91234567-live-drama-news",
+  "session_title": "LIVE DRAMA NEWS",
+  "is_live": true,
+  "thumbnail": {
+   "url": "https://images.kick.com/video_thumbnails/xqc/thumbnail.webp"
+  }
+ },
+ "user": {
+  "id": 676,
+  "username": "xQc"
+ }
+}

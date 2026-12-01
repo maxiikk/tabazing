@@ -1,0 +1,55 @@
+{
+ "thread": {
+  "post": {
+   "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l3vgf77uco2g",
+   "author": {
+    "did": "did:plc:z72i7hdynmk6r22z27h6tvur",
+    "handle": "bsky.app",
+    "displayName": "Bluesky"
+   },
+   "record": {
+    "text": "Bluesky now has video! Update your app to version 1.91 or refresh on desktop!\n\nWe’ve begun gradually rolling out the ability to post video. Thanks for your patience! \n\nEstamos gradualmente implementando a capacidade de postar vídeos. Obrigado pela sua paciência!",
+    "embed": {
+     "$type": "app.bsky.embed.video",
+     "alt": "Bluesky video feature announcement",
+     "aspectRatio": {
+      "height": 1080,
+      "width": 1920
+     },
+     "captions": [
+      {
+       "file": {
+        "$type": "blob",
+        "ref": {
+         "$link": "bafkreidmznutyb2nxfndhw7czz6vngeljt6rua7hiih7tj4prsthtsqb2a"
+        },
+        "mimeType": "text/vtt",
+        "size": 139
+       },
+       "lang": "en"
+      }
+     ],
+     "video": {
+      "$type": "blob",
+      "ref": {
+       "$link": "bafkreih7qpo7ef7hhtm7ehi7paimlieddrn5argpq4eayz6teez2qbsr7m"
+      },
+      "mimeType": "video/mp4",
+      "size": 6688967
+     }
+    }
+   },
+   "embed": {
+    "cid": "bafkreih7qpo7ef7hhtm7ehi7paimlieddrn5argpq4eayz6teez2qbsr7m",
+    "playlist": "https://video.bsky.app/watch/did%3Aplc%3Az72i7hdynmk6r22z27h6tvur/bafkreih7qpo7ef7hhtm7ehi7paimlieddrn5argpq4eayz6teez2qbsr7m/playlist.m3u8",
+    "thumbnail": "https://video.bsky.app/watch/did%3Aplc%3Az72i7hdynmk6r22z27h6tvur/bafkreih7qpo7ef7hhtm7ehi7paimlieddrn5argpq4eayz6teez2qbsr7m/thumbnail.jpg",
+    "alt": "Bluesky video feature announcement",
+    "aspectRatio": {
+     "height": 1080,
+     "width": 1920
+    },
+    "$type": "app.bsky.embed.video#view"
+   }
+  }
+ }
+}

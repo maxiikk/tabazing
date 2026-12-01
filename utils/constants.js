@@ -125,14 +125,19 @@ export const WINDOW_STATES = Object.freeze(['normal', 'maximized', 'fullscreen']
 export const MODES = Object.freeze(['overlay', 'window']);
 export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur']);
 // What a launch can ask the switcher to show at once (its `show`): “What’s new”, Settings, the jump letters, the duplicate
-// tabs (before they close), a new workspace of the window's tabs to name (the toolbar button's menu), and one workspace's
-// card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu).
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace']);
-/** A launch's `show` as { kind, detail } (one of LAUNCH_SHOWS; 'workspace' only with a workspace's id after it), else null. */
+// tabs (before they close), a new workspace of the window's tabs to name (the toolbar button's menu), one workspace's
+// card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu), and the media
+// downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…').
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads']);
+/** The longest link a launch may ask the downloader to look up. */
+export const LAUNCH_LINK_MAX = 4096;
+const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
+/** A launch's `show` as { kind, detail } (one of LAUNCH_SHOWS; 'workspace' only with a workspace's id after it; 'downloads' with nothing, a kind or a link), else null. */
 export function launchShow(show) {
   if (typeof show !== 'string') return null;
   const at = show.indexOf(':'), kind = at < 0 ? show : show.slice(0, at), detail = at < 0 ? '' : show.slice(at + 1);
-  if (!LAUNCH_SHOWS.includes(kind) || (kind === 'workspace' ? !/^[a-z0-9]{1,24}$/.test(detail) : at >= 0)) return null; // (a workspace's id: utils/workspaces.js)
+  if (!LAUNCH_SHOWS.includes(kind)) return null;
+  if (kind === 'workspace' ? !/^[a-z0-9]{1,24}$/.test(detail) : kind === 'downloads' ? at >= 0 && !(LAUNCH_DOWNLOADS.test(detail) && detail.length <= LAUNCH_LINK_MAX + 5) : at >= 0) return null; // (a workspace's id: utils/workspaces.js)
   return { kind, detail };
 }
 

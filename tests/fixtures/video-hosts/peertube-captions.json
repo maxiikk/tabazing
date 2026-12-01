@@ -1,0 +1,23 @@
+{
+ "total": 2,
+ "data": [
+  {
+   "language": {
+    "id": "en",
+    "label": "English"
+   },
+   "automaticallyGenerated": false,
+   "captionPath": "/lazy-static/video-captions/423f7e0c-01c5-40ba-92c1-bbe35f4c30ba-en.vtt",
+   "fileUrl": "https://framatube.org/lazy-static/video-captions/423f7e0c-01c5-40ba-92c1-bbe35f4c30ba-en.vtt"
+  },
+  {
+   "language": {
+    "id": "fr",
+    "label": "French"
+   },
+   "automaticallyGenerated": false,
+   "captionPath": "/lazy-static/video-captions/9ed8f2fc-daeb-492f-bcb1-47d9551115c0-fr.vtt",
+   "fileUrl": "https://framatube.org/lazy-static/video-captions/9ed8f2fc-daeb-492f-bcb1-47d9551115c0-fr.vtt"
+  }
+ ]
+}

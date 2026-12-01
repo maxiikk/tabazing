@@ -1,0 +1,49 @@
+{
+ "thread": {
+  "post": {
+   "uri": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n2m24be4e223",
+   "author": {
+    "did": "did:plc:z72i7hdynmk6r22z27h6tvur",
+    "handle": "bsky.app",
+    "displayName": "Bluesky"
+   },
+   "record": {
+    "text": "Encrypted DMs from your Bluesky profile—now for Android and iOS!\n\nOur friends at Germ have built end-to-end encrypted messaging, including voice notes, on the same open protocol as Bluesky. Log in to Germ with your Bluesky account for fully private DMs.\n\nTry it: @germnetwork.com",
+    "embed": {
+     "$type": "app.bsky.embed.images",
+     "images": [
+      {
+       "alt": "Graphic showing the Germ DM button at the top of a Bluesky profile.",
+       "aspectRatio": {
+        "height": 2400,
+        "width": 2400
+       },
+       "image": {
+        "$type": "blob",
+        "ref": {
+         "$link": "bafkreiau3zyexluy3ri4q4az2fiiagzsmn5x4drfv2pttv7z4bzxd7nopu"
+        },
+        "mimeType": "image/jpeg",
+        "size": 1216309
+       }
+      }
+     ]
+    }
+   },
+   "embed": {
+    "images": [
+     {
+      "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreiau3zyexluy3ri4q4az2fiiagzsmn5x4drfv2pttv7z4bzxd7nopu",
+      "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreiau3zyexluy3ri4q4az2fiiagzsmn5x4drfv2pttv7z4bzxd7nopu",
+      "alt": "Graphic showing the Germ DM button at the top of a Bluesky profile.",
+      "aspectRatio": {
+       "height": 2400,
+       "width": 2400
+      }
+     }
+    ],
+    "$type": "app.bsky.embed.images#view"
+   }
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "data": {
+  "user": {
+   "login": "riotgames",
+   "displayName": "Riot Games",
+   "stream": {
+    "id": "318543253461",
+    "title": "Worlds 2026 - Finals",
+    "type": "live",
+    "previewImageURL": "https://static-cdn.jtvnw.net/previews-ttv/live_user_riotgames-1280x720.jpg"
+   },
+   "broadcastSettings": {
+    "title": "Worlds 2026 - Finals"
+   }
+  },
+  "streamPlaybackAccessToken": {
+   "value": "{\"adblock\":false,\"authorization\":{\"forbidden\":false,\"reason\":\"\"},\"channel\":\"riotgames\",\"channel_id\":36029255,\"expires\":1796134153,\"https_required\":true,\"platform\":\"web\",\"player_type\":\"site\",\"privileged\":false,\"user_id\":null,\"version\":3}",
+   "signature": "32b92172713d5e718ca00d569f83310b0b80d370"
+  }
+ }
+}

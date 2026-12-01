@@ -1,0 +1,26 @@
+{
+ "id": "A61SaA1",
+ "title": "MRW gifv is up and running without any bugs",
+ "is_album": false,
+ "url": "https://imgur.com/A61SaA1",
+ "media": [
+  {
+   "id": "A61SaA1",
+   "mime_type": "image/gif",
+   "type": "image",
+   "url": "https://i.imgur.com/A61SaA1.gif",
+   "ext": "gif",
+   "width": 916,
+   "height": 390,
+   "size": 47551124,
+   "metadata": {
+    "title": "MRW gifv is up and running without any bugs",
+    "description": "",
+    "is_animated": true,
+    "is_looping": true,
+    "duration": 0,
+    "has_sound": false
+   }
+  }
+ ]
+}

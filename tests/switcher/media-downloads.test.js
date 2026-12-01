@@ -1,6 +1,6 @@
 // The media downloader: the button beside the search box and its card (what the page has, kinds, search, orders, filters,
 // ticking rows, Options, the keys). The background is faked: each MEDIA_FILES message gets the answer it would give.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { tick, waitFor, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, toastText } from '../helpers/quiet-boot.js';
 import { translate } from '../../utils/translations.js';
@@ -70,8 +70,11 @@ describe('the button', () => {
 });
 
 describe('the list', () => {
-  it('shows the videos, the largest first, each with its name, details and picture', async () => {
+  it('opens on every kind, the largest first; Videos shows the videos, each with its name, details and picture', async () => {
     await openWith();
+    expect(kind('all').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'song.mp3', 'small.webm', 'cover.jpg', 'captions.vtt']);
+    kind('video').click();
     expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
     expect(kind('video').getAttribute('aria-pressed')).toBe('true');
     expect(byTestId('downloads-row-details', row('big')).textContent).toBe('MP4 · 720p · 2:00 · 50 MB');
@@ -111,6 +114,7 @@ describe('the list', () => {
 
   it('six orders, the one chosen kept for next time', async () => {
     await openWith();
+    kind('video').click();
     const sort = byTestId('downloads-sort');
     change(sort, 'size-asc');
     expect(names()).toEqual(['small.webm', 'middle.mp4', 'big.mp4']);
@@ -125,12 +129,14 @@ describe('the list', () => {
     await waitFor(async () => (await chrome.storage.local.get(KEY.DOWNLOAD_SETTINGS))[KEY.DOWNLOAD_SETTINGS]?.sort === 'duration-asc');
     byTestId('downloads-close').click();
     byTestId('downloads-button').click();
-    await waitFor(() => names().length === 3 && byTestId('downloads-sort').value === 'duration-asc');
+    await waitFor(() => names().length === 6 && byTestId('downloads-sort').value === 'duration-asc');
+    kind('video').click();
     expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
   });
 
   it('the search finds by name, format or address; nothing found offers to look in every kind and to clear', async () => {
     await openWith();
+    kind('video').click();
     const search = byTestId('downloads-search');
     typeIn(search, 'webm');
     expect(names()).toEqual(['small.webm']);
@@ -203,6 +209,7 @@ describe('downloading', () => {
 
   it('ticked rows go together; Shift ticks a range; Select all ticks what is shown', async () => {
     await openWith();
+    kind('video').click();
     const download = byTestId('downloads-download');
     expect(download.disabled).toBe(true);
     byTestId('downloads-row-check', row('big')).click();
@@ -431,6 +438,7 @@ describe('a site’s rows, the preview, commands and links', () => {
 describe('the keys', () => {
   it('↓ ↑ Home End move between the rows, Enter on a row downloads it', async () => {
     await openWith();
+    kind('video').click();
     const checks = () => allByTestId('downloads-row-check');
     checks()[0].focus();
     key('ArrowDown');
@@ -468,5 +476,162 @@ describe('the keys', () => {
     key('Escape');
     expect(byTestId('downloads-popover')).toBe(null);
     expect(document.activeElement).toBe(byTestId('downloads-button'));
+  });
+
+  it('Ctrl+Enter downloads the ticked rows (once); Ctrl+I turns the ticks round; / and Ctrl+F go to the search', async () => {
+    await openWith();
+    kind('video').click();
+    const checks = () => allByTestId('downloads-row-check');
+    checks()[0].click();
+    checks()[0].focus();
+    key('i', { ctrlKey: true });
+    expect(checks().map((box) => box.checked)).toEqual([false, true, true]);
+    key('/');
+    expect(document.activeElement).toBe(byTestId('downloads-search'));
+    expect(key('/').defaultPrevented).toBe(false); // (typed in the search, a / is a /)
+    checks()[0].focus();
+    key('f', { ctrlKey: true });
+    expect(document.activeElement).toBe(byTestId('downloads-search'));
+    checks()[1].focus();
+    key('Enter', { ctrlKey: true });
+    await waitFor(() => sentOf('download').length);
+    await tick(5);
+    expect(sentOf('download')).toHaveLength(1);
+    expect(sentOf('download')[0].items.map((file) => file.name)).toEqual(['middle', 'small']);
+  });
+
+  it('← → Home End move between the kinds', async () => {
+    await openWith();
+    kind('all').focus();
+    key('ArrowRight');
+    expect(document.activeElement).toBe(kind('video'));
+    key('ArrowLeft');
+    expect(document.activeElement).toBe(kind('all'));
+    key('End');
+    expect(document.activeElement).toBe(allByTestId('downloads-kind').at(-1));
+    key('Home');
+    expect(document.activeElement).toBe(kind('all'));
+  });
+});
+
+describe('more for the list', () => {
+  const menuItem = (label) => allByTestId('menu-item').find((entry) => entry.textContent.includes(label));
+  const checked = () => allByTestId('downloads-row-check').map((box) => box.checked);
+  const readText = (blob) => new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsText(blob); });
+  let saved;
+  const realURL = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  beforeEach(() => {
+    saved = [];
+    URL.createObjectURL = (blob) => { saved.push({ blob }); return 'blob:tabazing/' + saved.length; };
+    URL.revokeObjectURL = () => {};
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { if (this.href.startsWith('blob:')) saved.at(-1).name = this.download; });
+  });
+  afterEach(() => { URL.createObjectURL = realURL.create; URL.revokeObjectURL = realURL.revoke; vi.restoreAllMocks(); });
+
+  it('the filters: a minimum length (what plays), only the best of each, not downloaded yet; a site only when sites gave rows', async () => {
+    await openWith(MEDIA.map((entry) => (entry.name === 'big' ? { ...entry, downloaded: true } : entry)));
+    byTestId('downloads-filters-toggle').click();
+    expect(byTestId('downloads-filter-site')).toBe(null);
+    change(byTestId('downloads-filter-length'), '300');
+    expect(names()).toEqual(['middle.mp4', 'small.webm', 'cover.jpg', 'captions.vtt']);
+    expect(byTestId('downloads-filters-count').textContent).toBe('1');
+    byTestId('downloads-filters-clear').click();
+    byTestId('downloads-filter-new').click();
+    expect(names()).toEqual(['middle.mp4', 'song.mp3', 'small.webm', 'cover.jpg', 'captions.vtt']);
+    expect(byTestId('downloads-filter-new').checked).toBe(true);
+  });
+
+  it('the header’s ⋯: the ones not downloaded ticked, the ticks turned round', async () => {
+    await openWith(MEDIA.map((entry) => (entry.name === 'big' ? { ...entry, downloaded: true } : entry)));
+    kind('video').click();
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsSelectNew')))).click();
+    expect(checked()).toEqual([false, true, true]);
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsInvert')))).click();
+    expect(checked()).toEqual([true, false, false]);
+  });
+
+  it('...the ticked rows (else all shown) saved as a playlist or a table, named after the site', async () => {
+    await openWith();
+    byTestId('downloads-row-check', row('song')).click();
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsSavePlaylist')))).click();
+    await waitFor(() => saved.length === 1);
+    expect(saved[0].name).toBe('tube.example.m3u');
+    expect(await readText(saved[0].blob)).toBe('#EXTM3U\n#EXTINF:200,song\nhttps://cdn.example/song\n');
+    expect(toastText()).toBe(translate('downloadsListSaved', { name: 'tube.example.m3u' }));
+    byTestId('downloads-row-check', row('song')).click();
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsSaveTable')))).click();
+    await waitFor(() => saved.length === 2);
+    expect(saved[1].name).toBe('tube.example.csv');
+    expect((await readText(saved[1].blob)).split('\r\n')).toHaveLength(MEDIA.length + 2); // (the header, a line each, the end)
+  });
+
+  it('Delete hides a row (the focus on the next one), with Undo; the header’s ⋯ brings them back', async () => {
+    await openWith();
+    kind('video').click();
+    allByTestId('downloads-row-check')[0].focus();
+    key('Delete');
+    expect(names()).toEqual(['middle.mp4', 'small.webm']);
+    expect(document.activeElement).toBe(byTestId('downloads-row-check', row('middle')));
+    expect(toastText()).toBe(translate('downloadsHid', { count: 1 }));
+    byTestId('toast-action').click();
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
+    key('Delete', { target: byTestId('downloads-row-check', row('small')) });
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsShowHidden', { count: 1 })))).click();
+    expect(names()).toEqual(['big.mp4', 'middle.mp4', 'small.webm']);
+  });
+
+  it('a right-click on a row opens its ⋯ menu there (every MP4 ticked, hidden); so do Shift+F10 and the Menu key', async () => {
+    await openWith();
+    row('big').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 50 }));
+    (await waitFor(() => menuItem(translate('downloadsSelectFormat', { format: 'MP4' })))).click();
+    expect(byTestId('downloads-row-check', row('big')).checked).toBe(true);
+    expect(byTestId('downloads-row-check', row('middle')).checked).toBe(true);
+    expect(byTestId('downloads-row-check', row('small')).checked).toBe(false);
+    byTestId('downloads-row-check', row('song')).focus();
+    key('F10', { shiftKey: true });
+    (await waitFor(() => menuItem(translate('downloadsHide')))).click();
+    expect(names()).not.toContain('song.mp3');
+    byTestId('downloads-row-check', row('cover')).focus();
+    key('ContextMenu');
+    expect(await waitFor(() => menuItem(translate('copyTitle')))).toBeTruthy();
+  });
+
+  it('a row with a web address can be dragged out as a file', async () => {
+    await openWith();
+    const data = new Map();
+    const event = new Event('dragstart', { bubbles: true });
+    event.dataTransfer = { setData: (type, value) => data.set(type, value) };
+    expect(row('big').draggable).toBe(true);
+    row('big').dispatchEvent(event);
+    expect(data.get('DownloadURL')).toBe('video/mp4:big.mp4:https://cdn.example/big');
+    expect(data.get('text/uri-list')).toBe('https://cdn.example/big');
+  });
+});
+
+describe('opened from the browser’s right-click menus', () => {
+  it('on a kind: the downloader shows it at once', async () => {
+    await boot({ tabs: [{ title: 'Cats', url: PAGE.url }], context: { show: 'downloads:audio', direction: 0, via: 'icon' }, beforeImport: () => answering() });
+    await waitFor(() => byTestId('downloads-popover') && byTestId('downloads-list')?.getAttribute('aria-busy') === 'false');
+    expect(kind('audio').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['song.mp3']);
+  });
+
+  it('Find media at this link: looked up once the page’s media is in', async () => {
+    const found = { ...item('linked', { kind: 'video', format: 'mp4', size: 3e6 }), sources: ['link'] };
+    await boot({
+      tabs: [{ title: 'Cats', url: PAGE.url }], context: { show: 'downloads:link:https://other.example/clip', direction: 0, via: 'icon' },
+      beforeImport: () => {
+        answering();
+        const answer = chrome.runtime.sendMessage.getMockImplementation();
+        chrome.runtime.sendMessage.mockImplementation(async (message) => (message && message.action === 'lookup' ? (sent.push(message), { ok: true, items: [found] }) : answer(message)));
+      },
+    });
+    await waitFor(() => names().includes('linked.mp4'));
+    expect(sentOf('lookup')).toEqual([expect.objectContaining({ url: 'https://other.example/clip' })]);
   });
 });

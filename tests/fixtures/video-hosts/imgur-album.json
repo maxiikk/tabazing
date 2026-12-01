@@ -1,0 +1,44 @@
+{
+ "id": "iX265HX",
+ "title": "enen-no-shouboutai",
+ "is_album": true,
+ "url": "https://imgur.com/a/iX265HX",
+ "media": [
+  {
+   "id": "Aa2IZ5m",
+   "mime_type": "image/gif",
+   "type": "image",
+   "url": "https://i.imgur.com/Aa2IZ5m.gif",
+   "ext": "gif",
+   "width": 640,
+   "height": 360,
+   "size": 7282047,
+   "metadata": {
+    "title": "",
+    "description": "Suppress fire",
+    "is_animated": true,
+    "is_looping": true,
+    "duration": 3,
+    "has_sound": false
+   }
+  },
+  {
+   "id": "TO52EIJ",
+   "mime_type": "image/gif",
+   "type": "image",
+   "url": "https://i.imgur.com/TO52EIJ.gif",
+   "ext": "gif",
+   "width": 640,
+   "height": 360,
+   "size": 9920070,
+   "metadata": {
+    "title": "",
+    "description": "Matchbox",
+    "is_animated": true,
+    "is_looping": true,
+    "duration": 4,
+    "has_sound": false
+   }
+  }
+ ]
+}

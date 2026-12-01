@@ -17,7 +17,7 @@
 import { LIMITS, KEY, foundMediaKey, downloadJobKey, DOWNLOAD_PAGE } from './constants.js';
 import {
   classify, sizeFromHeaders, headerValue, googleVideo, mediaKey, mediaName, mergeMedia, wholeFileUrl, isStream, kindOfFormat, extensionOf,
-  safeFileName, safeFolder, qualityOf, MEDIA_URL_PATTERN, MEDIA_KINDS,
+  safeFileName, safeFolder, qualityOf, MEDIA_URL_PATTERN, MEDIA_KINDS, extensionFor, bestMedia, canConvert,
 } from './media-files.js';
 import { parseM3u8, parseMpd, isM3u8, isMpd, estimatedSize } from './streams.js';
 import { scanPageMedia, mediaSearchHook, mediaRecorderAction } from './media-scan.js';
@@ -665,6 +665,55 @@ async function openDownloadPage(tab, show = false) {
     await chrome.windows.update(open[0].windowId, { focused: true }).catch(() => {});
   }
   return open[0];
+}
+
+// ------------------------------------------------------------------------------ the right-click menus' downloads (background.js)
+/** A found row as downloadMedia takes it. */
+function fileOf(item) {
+  const file = { key: item.key, url: item.url, name: item.name || 'media', extension: extensionFor(item), format: item.format, kind: item.kind, size: Number(item.size) || 0 };
+  for (const field of ['audio', 'headers', 'tags', 'match', 'resolve']) if (item[field]) file[field] = item[field];
+  return file;
+}
+
+/**
+ * A page's best video or sound (bestMedia, after asking the servers the sizes no one knows yet), or all its pictures in one
+ * ZIP ('image'), downloaded without opening the list. A page with no sound of its own (a plain video) gets its best video's
+ * sound, saved as M4A. Answers downloadMedia's answer with { count, name }, or { ok: false, count: 0 } when it has none.
+ */
+export async function downloadFromPage(tabId, kind) {
+  const answer = await findMedia(tabId, { scan: true });
+  if (kind === 'image') {
+    const images = answer.items.filter((item) => item.kind === 'image' && isDownloadable(item.url)).slice(0, LIMITS.MEDIA_DOWNLOAD_MAX);
+    if (!images.length) return { ok: false, count: 0 };
+    return { ...(await downloadMedia(tabId, images.map(fileOf), { zip: images.length > 1 })), count: images.length };
+  }
+  const playable = answer.items.filter((item) => item.kind === 'video' || item.kind === 'audio');
+  const unknown = playable.filter((item) => !item.resolve && !item.match && item.format !== 'mse' && isWebUrl(item.url) && (isStream(item.format) ? !item.variants : !(item.size > 0)));
+  if (unknown.length) {
+    const results = await probeMedia(tabId, unknown.map(({ key, url, format }) => ({ key, url, format }))).catch(() => []);
+    for (const result of results) { const item = playable.find((entry) => entry.key === result.key); if (item) Object.assign(item, withoutKey(result)); }
+  }
+  let best = bestMedia(playable, kind), convert = null;
+  if (!best && kind === 'audio') {
+    best = bestMedia(playable, 'video');
+    if (best && canConvert(best.format, 'm4a', 'video')) convert = 'm4a'; else best = null;
+  }
+  if (!best) return { ok: false, count: 0 };
+  const file = { ...fileOf(best), ...(convert ? { convert, extension: convert, kind: 'audio' } : {}) };
+  return { ...(await downloadMedia(tabId, [file], {})), count: 1, name: best.name };
+}
+
+/** A data: address's format ('png' for data:image/png), or ''. */
+const dataFormat = (url) => { const type = /^data:([a-z]+\/[a-z0-9.+-]+)/i.exec(url); return type ? (classify({ url: '', mime: type[1] }) || {}).format || '' : ''; };
+
+/** The video, sound or picture right-clicked on a page (its `url`: the element's source), downloaded as it is. */
+export async function downloadElement(tabId, { url, kind }) {
+  if (!isDownloadable(url) || !MEDIA_KINDS.includes(kind)) return { ok: false, direct: 0, managed: 0, failed: 1 };
+  const tab = await chrome.tabs.get(tabId);
+  const type = url.startsWith('data:') ? { format: dataFormat(url) } : classify({ url }) || {};
+  const format = type.format || extensionOf(url) || { video: 'mp4', audio: 'mp3', image: 'jpg', subtitle: 'vtt' }[kind];
+  const file = { url, kind, format, name: mediaName({ url, title: tab.title || '' }), extension: extensionFor({ kind, format }), ...(isWebUrl(url) ? { key: mediaKey(url) } : {}) };
+  return downloadMedia(tabId, [file], {});
 }
 
 /** downloads.onChanged: a finished download that was asked to be shown in its folder is. */

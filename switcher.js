@@ -34,7 +34,7 @@ const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink',
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
 import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName } from './utils/backup.js';
 import { loadMedia, mediaAction } from './utils/media.js';
-import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert } from './utils/media-files.js';
+import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert, playlistText, csvText } from './utils/media-files.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
 import { compareVersions, releasesToShow, inlineMarkdown } from './utils/releases.js';
@@ -6186,6 +6186,9 @@ const DOWNLOAD_SOURCE_LABELS = {
 };
 const DOWNLOAD_MINIMUM_SIZES = [0, 100e3, 1e6, 10e6, 100e6];
 const DOWNLOAD_MINIMUM_HEIGHTS = [0, 360, 480, 720, 1080, 2160];
+const DOWNLOAD_MINIMUM_LENGTHS = [0, 30, 60, 300, 600, 1800]; // (seconds)
+// A length as the language writes it, short ("30 s", "5 min").
+const lengthText = (seconds) => new Intl.NumberFormat(uiLang(), { style: 'unit', unit: seconds < 60 ? 'second' : 'minute', unitDisplay: 'short' }).format(seconds < 60 ? seconds : seconds / 60);
 const DOWNLOAD_HEIGHTS = [2160, 1440, 1080, 720, 480, 360]; // what a row found only when downloaded (a playlist's video) can ask for
 const DOWNLOAD_SPEEDS = [0, 256e3, 512e3, 1e6, 2e6, 5e6, 10e6, 20e6];
 const DOWNLOAD_CONNECTIONS = [1, 2, 4, 8, 16];
@@ -6202,16 +6205,20 @@ const SITE_NAMES = {
   vimeo: 'Vimeo', dailymotion: 'Dailymotion', twitch: 'Twitch', rutube: 'Rutube', wistia: 'Wistia', brightcove: 'Brightcove', jwplayer: 'JW Player', kaltura: 'Kaltura',
   vidyard: 'Vidyard', streamable: 'Streamable', loom: 'Loom', vk: 'VK Video', ok: 'OK.ru', dzen: 'Dzen', yandexvideo: 'Yandex Video', yandexdisk: 'Yandex Disk',
   facebook: 'Facebook', instagram: 'Instagram', twitter: 'X', tiktok: 'TikTok', reddit: 'Reddit', bilibili: 'Bilibili',
+  pornhub: 'Pornhub', youporn: 'YouPorn', redtube: 'RedTube', tube8: 'Tube8', xvideos: 'XVideos', xnxx: 'XNXX', xhamster: 'xHamster', spankbang: 'SpankBang',
+  eporner: 'Eporner', youjizz: 'YouJizz', kvs: 'KVS player',
+  kick: 'Kick', odysee: 'Odysee', rumble: 'Rumble', peertube: 'PeerTube', bluesky: 'Bluesky', pinterest: 'Pinterest', imgur: 'Imgur', coub: 'Coub',
+  archive: 'Internet Archive', ted: 'TED', bitchute: 'BitChute', ninegag: '9GAG', mux: 'Mux', cloudflare: 'Cloudflare Stream', bunny: 'Bunny Stream', apivideo: 'api.video',
 };
 // What a download is without Options (a row's own button), and what Options starts from until changed there.
 const DOWNLOAD_DEFAULTS = Object.freeze({
   folder: '', pattern: '{name}', conflict: 'uniquify', saveAs: false, connections: 1, speedLimit: 0, retries: 3, showWhenDone: false, audio: true, convert: '', tags: true, subtitles: '', zip: false,
 });
-const emptyDownloadFilters = () => ({ format: '', minSize: 0, minHeight: 0, source: '' });
+const emptyDownloadFilters = () => ({ format: '', minSize: 0, minHeight: 0, minDuration: 0, source: '', site: '', best: false, notDownloaded: false });
 const downloader = {
-  items: [], answer: null, loading: false, kind: 'video', kindChosen: false, query: '', sort: 'size-desc', filters: emptyDownloadFilters(),
+  items: [], answer: null, loading: false, kind: 'all', kindChosen: false, query: '', sort: 'size-desc', filters: emptyDownloadFilters(),
   filtersOpen: false, selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), parts: null,
-  settings: { ...DOWNLOAD_DEFAULTS }, poll: 0, sitesPoll: 0, sitesPolls: 0, lookingUp: false,
+  settings: { ...DOWNLOAD_DEFAULTS }, poll: 0, sitesPoll: 0, sitesPolls: 0, lookingUp: false, pendingLink: '', hidden: new Set(),
 };
 const mediaFiles = (message) => chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_FILES, tabId: CONTEXT.sourceTab, ...message });
 const downloadsOpen = () => !!(downloader.parts && downloader.parts.popover.isConnected);
@@ -6270,8 +6277,8 @@ function openDownloads() {
   closePops();
   if (open) return;
   Object.assign(downloader, {
-    items: [], answer: null, kind: 'video', kindChosen: false, query: '', filters: emptyDownloadFilters(), filtersOpen: false,
-    selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), sitesPolls: 0, lookingUp: false,
+    items: [], answer: null, kind: 'all', kindChosen: false, query: '', filters: emptyDownloadFilters(), filtersOpen: false,
+    selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), sitesPolls: 0, lookingUp: false, pendingLink: '', hidden: new Set(),
   });
   const popover = makeElement('div', 'popover downloads-popover', null, 'downloads-popover');
   popover.id = 'downloads-popover';
@@ -6369,6 +6376,7 @@ function buildDownloads(popover) {
   search.placeholder = translate('downloadsSearchPlaceholder');
   search.setAttribute('aria-label', translate('downloadsSearch'));
   search.setAttribute('aria-controls', 'downloads-list');
+  search.setAttribute('aria-keyshortcuts', 'Control+F /');
   search.addEventListener('input', () => { downloader.query = search.value; renderDownloads(); });
   // A link pasted in the search: Enter looks for the media at it (a video's page, a playlist, a file).
   search.addEventListener('keydown', (event) => {
@@ -6409,6 +6417,7 @@ function buildDownloads(popover) {
   const kinds = makeElement('div', 'downloads-kinds', null, 'downloads-kinds');
   kinds.setAttribute('role', 'group');
   kinds.setAttribute('aria-label', translate('downloadsKinds'));
+  kinds.addEventListener('keydown', downloadsKindsKey);
   const notice = makeElement('div', 'downloads-notice', null, 'downloads-notice');
   notice.hidden = true;
   const list = makeElement('ul', 'downloads-list', null, 'downloads-list');
@@ -6429,6 +6438,7 @@ function buildDownloads(popover) {
   });
   allBox.append(all, makeElement('span', '', translate('downloadsSelectAll'), 'downloads-select-all-label'));
   const selection = makeElement('span', 'downloads-selection', null, 'downloads-selection');
+  selection.setAttribute('aria-live', 'polite');
   const copy = makeElement('button', 'button quiet small', translate('downloadsCopyLinks'), 'downloads-copy');
   copy.type = 'button';
   copy.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) copyDownloadLinks(selectedDownloads()); });
@@ -6437,6 +6447,7 @@ function buildDownloads(popover) {
   options.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDownloadOptions(selectedDownloads()); });
   const download = makeElement('button', 'button primary small', null, 'downloads-download');
   download.type = 'button';
+  download.setAttribute('aria-keyshortcuts', 'Control+Enter');
   download.addEventListener('click', (event) => {
     event.stopPropagation();
     if (!pointerAllowed()) return;
@@ -6466,6 +6477,13 @@ async function loadDownloads() {
   probeDownloads();
   pollRecording();
   pollSites();
+  runPendingLink();
+}
+// A link a right-click menu asked about ("Find media at this link"), looked up once the page's media is in the list.
+function runPendingLink() {
+  const url = downloader.pendingLink;
+  downloader.pendingLink = '';
+  if (url) lookupLink(url);
 }
 
 // While sites are still being asked about the page (a slow API), the list is asked for again: their rows join it as they come.
@@ -6512,9 +6530,20 @@ async function lookupLink(url) {
   toast(translate('downloadsLinkFound', { count: items.length }));
 }
 
-// The header's ⋯: the download manager page, and forgetting which files were downloaded (their "Downloaded" marks).
+// The header's ⋯: the selection (the ones not downloaded yet, the other way round), the list saved (a playlist, a table),
+// the rows hidden brought back, the download manager page, and forgetting which files were downloaded (their marks).
 function downloadsMenu(anchor) {
-  menu(anchor, [
+  const shown = visibleDownloads().filter((item) => !isPlayerStream(item));
+  const listed = selectedDownloads().length ? selectedDownloads() : shown;
+  const hidden = downloader.hidden.size;
+  menu(anchor, menuGroups([
+    { label: translate('downloadsSelectNew'), icon: 'check', disabled: !shown.some((item) => !item.downloaded), run: () => selectDownloads(shown.filter((item) => !item.downloaded)) },
+    { label: translate('downloadsInvert'), icon: 'duplicate', hint: 'Control+I', disabled: !shown.length, run: invertDownloads },
+  ], [
+    { label: translate('downloadsSavePlaylist'), icon: 'mediaAudio', disabled: !listed.some((item) => /^https?:/i.test(chosenFile(item).url) && (item.kind === 'video' || item.kind === 'audio')), run: () => saveDownloadList(listed, 'm3u') },
+    { label: translate('downloadsSaveTable'), icon: 'title', disabled: !listed.length, run: () => saveDownloadList(listed, 'csv') },
+  ], [
+    hidden > 0 && { label: translate('downloadsShowHidden', { count: hidden }), icon: 'reload', run: () => { downloader.hidden.clear(); renderDownloads(); } },
     { label: translate('downloadsManager'), icon: 'download', run: async () => {
       const answer = await mediaFiles({ action: 'manager' }).catch(() => null);
       if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
@@ -6526,7 +6555,40 @@ function downloadsMenu(anchor) {
       renderDownloads();
       toast(translate('downloadsForgotten'));
     } },
-  ], { keepPops: true });
+  ]), { keepPops: true });
+}
+// Exactly these rows ticked.
+function selectDownloads(items) {
+  downloader.selected = new Set(items.map((item) => item.key));
+  renderDownloads();
+}
+function invertDownloads() {
+  selectDownloads(visibleDownloads().filter((item) => !isPlayerStream(item) && !downloader.selected.has(item.key)));
+}
+// The rows (the ticked ones, else all shown) saved as a playlist players open (.m3u: VLC, mpv, foobar2000…) or a table (.csv).
+function saveDownloadList(items, format) {
+  const files = items.map((item) => ({ ...chosenFile(item), name: item.name, duration: item.duration }));
+  const text = format === 'm3u' ? playlistText(files) : csvText(files);
+  let host = '';
+  try { host = new URL((downloader.answer && downloader.answer.url) || '').hostname.replace(/^www\./, ''); } catch {}
+  const name = `${safeFileName(host || 'media')}.${format}`;
+  saveFile(new Blob([format === 'csv' ? '\ufeff' + text : text], { type: format === 'm3u' ? 'audio/x-mpegurl' : 'text/csv' }), name); // (the mark: Excel reads it as UTF-8)
+  toast(translate('downloadsListSaved', { name }));
+}
+// Hiding rows for as long as the card is open (Delete), with Undo.
+function hideDownloads(items) {
+  if (!items.length) return;
+  const rows = [...downloader.parts.list.children], at = rows.findIndex((row) => row.dataset.key === items[0].key);
+  const hadFocus = downloader.parts.popover.contains(document.activeElement) && !downloader.parts.search.matches(':focus');
+  for (const item of items) { downloader.hidden.add(item.key); downloader.selected.delete(item.key); }
+  renderDownloads();
+  // The focus on the row that took its place (else the one before it), not back at the search.
+  const next = at >= 0 && hadFocus ? downloader.parts.list.children[Math.min(at, downloader.parts.list.children.length - 1)] : null;
+  if (next) (next.querySelector('input:not(:disabled)') || next.querySelector('button')).focus({ preventScroll: true });
+  toast(translate('downloadsHid', { count: items.length }), null, { label: translate('undo'), run: () => {
+    for (const item of items) downloader.hidden.delete(item.key);
+    renderDownloads();
+  } });
 }
 
 // The sizes, lengths and qualities the list doesn't know yet, asked of the servers: what is shown first, first.
@@ -6566,14 +6628,15 @@ function pollRecording() {
 
 function visibleDownloads() {
   const { kind, query, filters } = downloader;
-  const shown = filterMedia(downloader.items, {
+  const shown = filterMedia(downloader.items.filter((item) => !downloader.hidden.has(item.key)), {
     kinds: kind === 'all' ? null : new Set([kind]), query, formats: filters.format ? new Set([filters.format]) : null,
-    minSize: filters.minSize, minHeight: filters.minHeight, sources: filters.source ? new Set([filters.source]) : null,
+    minSize: filters.minSize, minHeight: filters.minHeight, minDuration: filters.minDuration, sources: filters.source ? new Set([filters.source]) : null,
+    providers: filters.site ? new Set([filters.site]) : null, hideDownloaded: filters.notDownloaded, bestOnly: filters.best,
   });
   return sortMedia(shown, downloader.sort, uiLang());
 }
 const selectedDownloads = () => visibleDownloads().filter((item) => downloader.selected.has(item.key));
-const activeFilters = () => ['format', 'minSize', 'minHeight', 'source'].filter((name) => downloader.filters[name]).length;
+const activeFilters = () => Object.keys(emptyDownloadFilters()).filter((name) => downloader.filters[name]).length;
 function clearDownloadFilters() {
   downloader.filters = emptyDownloadFilters();
   downloader.query = downloader.parts.search.value = '';
@@ -6640,17 +6703,34 @@ function renderDownloadFilters() {
   const formats = [...new Set(downloader.items.filter((item) => downloader.kind === 'all' || item.kind === downloader.kind).map((item) => item.format))].sort();
   if (filters.format && !formats.includes(filters.format)) formats.unshift(filters.format);
   const set = (name, value) => { downloader.filters[name] = value; renderDownloads(); };
+  const sites = [...new Set(downloader.items.filter((item) => item.provider && (downloader.kind === 'all' || item.kind === downloader.kind)).map((item) => item.provider))]
+    .sort((first, second) => siteName(first).localeCompare(siteName(second), uiLang()));
+  if (filters.site && !sites.includes(filters.site)) sites.unshift(filters.site);
   const fields = [
     downloadsSelect(translate('downloadsFilterFormat'), 'downloads-filter-format', [['', translate('downloadsAny')], ...formats.map((format) => [format, format === 'mse' ? translate('downloadsFormatPlayer') : format.toUpperCase()])], filters.format, (value) => set('format', value)),
     downloadsSelect(translate('downloadsFilterSize'), 'downloads-filter-size', DOWNLOAD_MINIMUM_SIZES.map((size) => [size, size ? translate('downloadsAtLeast', { value: formatBytes(size, uiLang()) }) : translate('downloadsAny')]), filters.minSize, (value) => set('minSize', Number(value))),
     downloadsSelect(translate('downloadsFilterQuality'), 'downloads-filter-quality', DOWNLOAD_MINIMUM_HEIGHTS.map((height) => [height, height ? translate('downloadsAtLeast', { value: `${height}p` }) : translate('downloadsAny')]), filters.minHeight, (value) => set('minHeight', Number(value))),
+    downloadsSelect(translate('downloadsFilterLength'), 'downloads-filter-length', DOWNLOAD_MINIMUM_LENGTHS.map((seconds) => [seconds, seconds ? translate('downloadsAtLeast', { value: lengthText(seconds) }) : translate('downloadsAny')]), filters.minDuration, (value) => set('minDuration', Number(value))),
     downloadsSelect(translate('downloadsFilterSource'), 'downloads-filter-source', [['', translate('downloadsAny')], ...Object.entries(DOWNLOAD_SOURCE_LABELS).map(([source, label]) => [source, translate(label)])], filters.source, (value) => set('source', value)),
-  ];
+    sites.length > 0 && downloadsSelect(translate('downloadsFilterSite'), 'downloads-filter-site', [['', translate('downloadsAny')], ...sites.map((provider) => [provider, siteName(provider)])], filters.site, (value) => set('site', value)),
+  ].filter(Boolean);
+  const toggle = (label, testid, name) => {
+    const field = makeElement('label', 'check downloads-toggle', null, testid + '-field');
+    const box = makeElement('input', '', null, testid);
+    box.type = 'checkbox';
+    box.checked = !!filters[name];
+    box.addEventListener('change', () => set(name, box.checked));
+    field.append(box, makeElement('span', '', label, testid + '-label'));
+    return field;
+  };
+  const toggles = makeElement('div', 'downloads-filter-toggles', null, 'downloads-filter-toggles');
+  toggles.append(toggle(translate('downloadsBestOnly'), 'downloads-filter-best', 'best'), toggle(translate('downloadsHideDownloaded'), 'downloads-filter-new', 'notDownloaded'));
   const clear = makeElement('button', 'button quiet small', translate('downloadsClearFilters'), 'downloads-filters-clear');
   clear.type = 'button';
   clear.disabled = !count;
   clear.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.filters = emptyDownloadFilters(); renderDownloads(); } });
-  parts.filters.replaceChildren(...fields.map((entry) => entry.field), clear);
+  toggles.append(clear);
+  parts.filters.replaceChildren(...fields.map((entry) => entry.field), toggles);
   for (const entry of fields) fancySelect(entry.select, { inPop: true });
   if (focused) { const control = parts.filters.querySelector(`[data-testid="${focused}"]`); if (control) control.focus({ preventScroll: true }); }
 }
@@ -6811,6 +6891,24 @@ function downloadRow(item, index) {
   more.classList.add('downloads-row-button');
   more.setAttribute('aria-haspopup', 'menu');
   more.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) downloadRowMenu(more, item); });
+  // A right-click: its ⋯ menu, at the pointer.
+  row.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!pointerAllowed() || (menuKeyAt && performance.now() - menuKeyAt < 1000)) return;
+    downloadRowMenu(more, item, { x: event.clientX, y: event.clientY });
+  });
+  // Dragged out: a file onto the desktop or a folder (Chrome), its link into anything else.
+  if (/^https?:/i.test(file.url) && !isPlayerStream(item) && !isResolved(item)) {
+    row.draggable = true;
+    row.addEventListener('dragstart', (event) => {
+      const mime = { video: 'video', audio: 'audio', image: 'image' }[item.kind] ? `${item.kind}/${extensionFor(file)}` : 'application/octet-stream';
+      event.dataTransfer.effectAllowed = 'copyLink';
+      event.dataTransfer.setData('DownloadURL', `${mime}:${safeFileName(item.name)}.${extensionFor(file)}:${file.url}`);
+      event.dataTransfer.setData('text/uri-list', file.url);
+      event.dataTransfer.setData('text/plain', file.url);
+    });
+  }
   row.append(pick, download, more);
   downloader.rows.set(item.key, { signature, row });
   return row;
@@ -6827,13 +6925,14 @@ function tickDownloads(item, on, range) {
   renderDownloads();
 }
 
-function downloadRowMenu(anchor, item) {
+function downloadRowMenu(anchor, item, at = null) {
   const variants = Array.isArray(item.variants) ? item.variants : [];
   const chosen = shownVariant(item);
   const file = chosenFile(item);
   const web = /^https?:/i.test(file.url);
   const picture = item.kind !== 'image' && /^https?:/i.test(item.thumbnail || '');
   const commands = isPlayerStream(item) ? [] : DOWNLOAD_COMMANDS.filter((tool) => commandFor(file, tool));
+  const sameFormat = isPlayerStream(item) ? [] : visibleDownloads().filter((entry) => !isPlayerStream(entry) && entry.format === item.format);
   menu(anchor, menuGroups([
     isPlayerStream(item)
       ? { label: translate('downloadsRecord'), icon: 'record', run: () => deepSearch('record') }
@@ -6846,12 +6945,21 @@ function downloadRowMenu(anchor, item) {
     picture && { label: translate('downloadsPicture'), icon: 'mediaImage', run: () => downloadPicture(item) },
   ], [
     !isPlayerStream(item) && { label: translate('copyLink'), icon: 'link', run: () => copyDownloadLinks([item]) },
+    { label: translate('copyTitle'), icon: 'title', run: () => copyDownloadName(item) },
     commands.length > 0 && {
       label: translate('downloadsCopyCommand'), icon: 'keyboard',
       submenu: () => commands.map((tool) => ({ label: translate('downloadsCommandFor', { tool }), run: () => copyCommand(file, tool) })),
     },
     web && { label: translate('downloadsOpen'), icon: 'goto', run: () => openUrl(file.url) },
-  ]), { keepPops: true });
+  ], [
+    sameFormat.length > 1 && { label: translate('downloadsSelectFormat', { format: String(item.format).toUpperCase() }), icon: 'check', run: () => selectDownloads(sameFormat) },
+    { label: translate('downloadsHide'), icon: 'close', hint: 'Delete', run: () => hideDownloads([item]) },
+  ]), { keepPops: true, ...(at ? { at } : {}) });
+}
+async function copyDownloadName(item) {
+  const copied = await copyText(item.title || item.name);
+  toast(copied ? translate('copiedTitle', { count: 1 }) : translate('actionFailed'));
+  if (downloadsOpen()) downloader.parts.search.focus({ preventScroll: true });
 }
 
 async function copyDownloadLinks(items) {
@@ -7082,7 +7190,7 @@ function downloadsListKey(event) {
     const control = target.querySelector(`[data-testid="${event.target.dataset.testid}"]:not(:disabled)`) || target.querySelector('button');
     control.focus();
     control.scrollIntoView({ block: 'nearest' });
-  } else if (key === 'Enter' && event.target.matches('input')) {
+  } else if (key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target.matches('input')) {
     event.preventDefault();
     const item = downloader.items.find((entry) => entry.key === row.dataset.key);
     if (item) row.querySelector('[data-testid="downloads-row-download"]').click();
@@ -7090,17 +7198,53 @@ function downloadsListKey(event) {
     event.preventDefault();
     downloader.parts.all.checked = true;
     downloader.parts.all.dispatchEvent(new Event('change'));
+  } else if (key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    const item = downloader.items.find((entry) => entry.key === row.dataset.key);
+    if (item) hideDownloads([item]);
+  } else if (key === 'ContextMenu' || (key === 'F10' && event.shiftKey)) {
+    event.preventDefault();
+    menuKeyAt = performance.now(); // (the browser's contextmenu that follows the key: not again)
+    row.querySelector('[data-testid="downloads-row-more"]').click();
   }
 }
-// Esc: the search emptied, else out of the preview or Options back to the list, else the card closes.
+// The kinds: ←/→ (and Home/End) move between them.
+function downloadsKindsKey(event) {
+  const chips = [...downloader.parts.kinds.children], i = chips.indexOf(event.target), key = event.key;
+  if (i < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+  const step = key === 'ArrowRight' || key === 'ArrowLeft' ? ahead(key) : 0;
+  const move = step ? (i + step + chips.length) % chips.length : key === 'Home' ? 0 : key === 'End' ? chips.length - 1 : -1;
+  if (move < 0) return;
+  event.preventDefault();
+  chips[move].focus();
+}
+// Esc: the search emptied, else out of the preview or Options back to the list, else the card closes. In the list: Ctrl+Enter
+// downloads the ticked rows, Ctrl+I turns the ticks round, Ctrl+F or / goes to the search.
 function downloadsKey(event) {
+  const parts = downloader.parts, search = parts.search, inList = !parts.previewView && !parts.optionsView;
+  const control = event.ctrlKey || event.metaKey, typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"]), textarea, select');
+  if (inList && control && !event.altKey && event.key === 'Enter') {
+    event.preventDefault();
+    if (!parts.download.disabled) parts.download.click();
+    return;
+  }
+  if (inList && control && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'i' && !typing) {
+    event.preventDefault();
+    invertDownloads();
+    return;
+  }
+  if (inList && ((control && !event.altKey && event.key.toLowerCase() === 'f') || (event.key === '/' && !control && !event.altKey && !typing))) {
+    event.preventDefault();
+    search.focus();
+    search.select();
+    return;
+  }
   if (event.key !== 'Escape') return;
   event.preventDefault();
   event.stopPropagation();
-  const search = downloader.parts.search;
   if (event.target === search && search.value) { search.value = downloader.query = ''; renderDownloads(); } // first the search
-  else if (downloader.parts.previewView) closeDownloadPreview();
-  else if (downloader.parts.optionsView) closeDownloadOptions(); else downloader.parts.popover.close();
+  else if (parts.previewView) closeDownloadPreview();
+  else if (parts.optionsView) closeDownloadOptions(); else parts.popover.close();
 }
 
 // ---- Options: where and how the files are downloaded (one file: its name; several: a name pattern), remembered.
@@ -7675,18 +7819,22 @@ async function exportBackup(button) {
   try {
     const { files, counts } = await makeBackup({ version: chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '' });
     const name = backupName() + '.zip';
-    const url = URL.createObjectURL(new Blob([zipFiles(files)], { type: 'application/zip' }));
-    const anchor = makeElement('a', '', null, 'backup-download');
-    anchor.href = url;
-    anchor.download = name;
-    asking = true; // a "Save as" dialog may take the focus for a moment
-    setTimeout(() => { if (document.hasFocus()) asking = false; }, 1500);
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    saveFile(new Blob([zipFiles(files)], { type: 'application/zip' }), name);
     toast(translate('backupExported', { name, notes: counts.notes + counts.bookmarkNotes, stars: counts.stars, bookmarks: counts.bookmarks }));
   } finally { button.disabled = false; }
+}
+// A file made here, downloaded (as the browser downloads: its own place, or where you choose).
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const anchor = makeElement('a', '', null, 'file-download');
+  anchor.href = url;
+  anchor.download = name;
+  asking = true; // a "Save as" dialog may take the focus for a moment
+  setTimeout(() => { if (document.hasFocus()) asking = false; }, 1500);
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 // The chosen folder's files (or the zip's), read and restored; what was done shown in the dialog.
 async function importBackup(input) {
@@ -11453,7 +11601,22 @@ const SHOWN_AT_LAUNCH = {
   duplicates: () => showDuplicates(),
   'save-window': () => saveWindowAsWorkspace(),
   workspace: (id) => nameNewWorkspace(id).catch((error) => toast(translate('actionFailed'), error)),
+  downloads: (detail) => showDownloadsAtLaunch(detail),
 };
+// The media downloader, from a right-click menu: open (if it isn't), on a kind ('video'), or looking up a link ('link:https://…')
+// once the page's own media is found.
+function showDownloadsAtLaunch(detail) {
+  if (!downloadsOpen()) openDownloads();
+  if (!downloadsOpen()) return;
+  if (/^link:/i.test(detail)) {
+    downloader.pendingLink = detail.slice(5);
+    if (downloader.answer && !downloader.loading) runPendingLink();
+  } else if (detail) {
+    downloader.kind = detail.toLowerCase();
+    downloader.kindChosen = true;
+    renderDownloads();
+  }
+}
 function showAtLaunch(show) {
   const shown = launchShow(show);
   if (!shown) return;
@@ -13684,6 +13847,7 @@ export {
   showDuplicates,
   DOWNLOAD_DEFAULTS, downloader, mediaFiles, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
   visibleDownloads, selectedDownloads, renderDownloads, downloadRow, tickDownloads, downloadRowMenu, copyDownloadLinks, deepSearch, recorder, sendDownloads, variantFor, openDownloadOptions, closeDownloadOptions,
+  showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKindsKey, downloadsKey, downloadsListKey, lengthText, saveFile,
   SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, browserMenusTip, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,
   goReview, askStep1, askStep2, askLater, showAlert, requestHostAccess, missingPreviews, updateSweepButton,
   plainCaptureError, healthCheck, lightMediaQuery, themePreference, applyTheme, openSettings, closeSettings, settingsOpen, settingsSelect, settingsTabKey, settingsLayout, settingsKey, settingsPanes,

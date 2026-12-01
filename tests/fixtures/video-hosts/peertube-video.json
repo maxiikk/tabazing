@@ -1,0 +1,63 @@
+{
+ "uuid": "9c9de5e8-0a1e-484a-b099-e80766180a6d",
+ "shortUUID": "kkGMgK9ZtnKfYAgnEtQxbv",
+ "name": "What is PeerTube?",
+ "duration": 113,
+ "thumbnailPath": "/lazy-static/thumbnails/2463a64d-561c-4442-9a76-15337b58a4b2.jpg",
+ "previewPath": "/lazy-static/thumbnails/294e3020-218a-4af6-b1e9-b755102a5c5a.jpg",
+ "isLive": false,
+ "channel": {
+  "displayName": "A propos de PeerTube"
+ },
+ "files": [],
+ "streamingPlaylists": [
+  {
+   "type": 1,
+   "playlistUrl": "https://framatube.org/static/streaming-playlists/hls/9c9de5e8-0a1e-484a-b099-e80766180a6d/c28d0633-b88d-44c0-a236-e5f40f7e2d35-master.m3u8",
+   "files": [
+    {
+     "resolution": {
+      "id": 1080,
+      "label": "1080p"
+     },
+     "width": 1920,
+     "height": 1080,
+     "size": 16815344,
+     "fps": 24,
+     "fileUrl": "https://framatube.org/static/streaming-playlists/hls/9c9de5e8-0a1e-484a-b099-e80766180a6d/9c9de5e8-0a1e-484a-b099-e80766180a6d-1080-fragmented.mp4",
+     "fileDownloadUrl": "https://framatube.org/download/streaming-playlists/hls/videos/9c9de5e8-0a1e-484a-b099-e80766180a6d-1080-fragmented.mp4",
+     "hasAudio": true,
+     "hasVideo": true
+    },
+    {
+     "resolution": {
+      "id": 720,
+      "label": "720p"
+     },
+     "width": 1280,
+     "height": 720,
+     "size": 10017104,
+     "fps": 24,
+     "fileUrl": "https://framatube.org/static/streaming-playlists/hls/9c9de5e8-0a1e-484a-b099-e80766180a6d/9c9de5e8-0a1e-484a-b099-e80766180a6d-720-fragmented.mp4",
+     "fileDownloadUrl": "https://framatube.org/download/streaming-playlists/hls/videos/9c9de5e8-0a1e-484a-b099-e80766180a6d-720-fragmented.mp4",
+     "hasAudio": true,
+     "hasVideo": true
+    },
+    {
+     "resolution": {
+      "id": 480,
+      "label": "480p"
+     },
+     "width": 852,
+     "height": 480,
+     "size": 6557911,
+     "fps": 24,
+     "fileUrl": "https://framatube.org/static/streaming-playlists/hls/9c9de5e8-0a1e-484a-b099-e80766180a6d/9c9de5e8-0a1e-484a-b099-e80766180a6d-480-fragmented.mp4",
+     "fileDownloadUrl": "https://framatube.org/download/streaming-playlists/hls/videos/9c9de5e8-0a1e-484a-b099-e80766180a6d-480-fragmented.mp4",
+     "hasAudio": true,
+     "hasVideo": true
+    }
+   ]
+  }
+ ]
+}

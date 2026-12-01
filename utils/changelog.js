@@ -2,6 +2,54 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.29.0",
+    "date": "2026-12-01",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**The media downloader in the browser’s right-click menus:**",
+            "items": [
+              "On a page, **Media downloader ▸** shows the page’s media, or at once, without opening the list, downloads **the best video**, **the best audio** or **all the pictures** in one ZIP.",
+              "On a video or a sound, **Download this video** / **Download this audio**. One the page streams opens the media downloader on its kind instead.",
+              "On a link, **Find media at this link** looks up what is at that address.",
+              "The toolbar button’s menu opens the media downloader too."
+            ]
+          },
+          {
+            "text": "**More sites and players in the media downloader:**",
+            "items": [
+              "Twitch past broadcasts and live channels, Kick, Rumble, Odysee, BitChute, PeerTube, TED, Coub, 9GAG, Imgur, Pinterest, Bluesky and the Internet Archive.",
+              "Pornhub, YouPorn, RedTube, Tube8, XVideos, XNXX, xHamster, SpankBang, Eporner, YouJizz and sites built on the KVS player, in every quality.",
+              "Videos in JW Player (and its playlists), Video.js, Plyr, Vidstack, Mux, Cloudflare Stream, Bunny Stream, api.video, Bitmovin, THEOplayer, Shaka, Clappr, Flowplayer, ArtPlayer, DPlayer, MediaElement and others, and the addresses a page names in its own setup."
+            ]
+          },
+          "**More filters**: a minimum **length**, the **site** a row comes from, **Only the best of each** (one video and one sound per video) and hiding what you already **downloaded**.",
+          "**More in the list’s ⋯ menu**: **Select the ones not downloaded**, **Invert selection**, **Save as playlist (.m3u)** to play in VLC or mpv, **Save as table (.csv)** and **Show the hidden ones**.",
+          "**More in a row’s ⋯ menu**, also opened with a right-click: **Copy title**, **Select every MP4** (or the row’s format) and **Hide from the list** (with Undo).",
+          "**Drag a row out** of the list onto a folder or the desktop to save its file there.",
+          "**More keys in the list**: **Ctrl+Enter** downloads the ticked rows, **Ctrl+I** turns the ticks round, **Delete** hides a row, **Shift+F10** or the Menu key opens its ⋯, **Ctrl+F** or **/** goes to the search, and **←** **→** **Home** **End** move between the kinds."
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "**The media downloader opens on All**, not on Videos (on a music site, still on Audio).",
+          "Screen readers hear how many rows the list shows as it changes."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Some of the media downloader’s Russian and Hebrew texts were garbled.",
+          "**Ctrl+Enter** on a row’s box downloaded that row as well as the ticked ones.",
+          "The Menu key opened a row’s menu and closed it again at once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.28.0",
     "date": "2026-12-01",
     "sections": [
@@ -560,25 +608,6 @@ export const RELEASES = [
         "kind": "changed",
         "items": [
           "Opening over a page is much faster, most of all on a busy computer: Tabazing now reads and draws your tabs ahead, invisibly, while you browse, so a shortcut only has to show it (then it checks for anything that changed meanwhile). In tests with 60 tabs it appeared in about 50 ms instead of 200–400 ms, and in about a quarter of a second on a heavily loaded machine instead of up to a second and a half."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.3",
-    "date": "2026-10-22",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Opening over a page no longer waits for the page's screenshot first (it is taken alongside), and the switcher appears at once instead of fading in.",
-          "On a page too busy to show Tabazing (frozen), it opens in its own window after 0.8 s instead of 2.5 s."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "Alt+Q / Alt+W / Alt+E / Alt+R could do nothing at all once Chrome had put Tabazing's background to sleep (after half a minute without use): it failed to start again, over and over, because it loaded the translations in a way Chrome can't restart. It now starts again at once, and loads only the few texts it shows itself."
         ]
       }
     ]

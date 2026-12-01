@@ -1,0 +1,70 @@
+{
+ "metadata": {
+  "identifier": "Cops1922",
+  "mediatype": "movies",
+  "title": "Buster Keaton's \"Cops\" (1922)"
+ },
+ "files": [
+  {
+   "name": "Cops-v2.mp4",
+   "source": "original",
+   "format": "MPEG4",
+   "size": "164088517",
+   "length": "1091.96",
+   "height": "480",
+   "width": "640"
+  },
+  {
+   "name": "Cops-v2.ogv",
+   "source": "derivative",
+   "format": "Ogg Video",
+   "size": "70327598",
+   "length": "1091.96",
+   "height": "300",
+   "width": "400",
+   "original": "Cops-v2.mp4"
+  },
+  {
+   "name": "Cops1922.thumbs/Cops-v2_000001.jpg",
+   "source": "derivative",
+   "format": "Thumbnail",
+   "size": "6296",
+   "original": "Cops-v2.mp4"
+  },
+  {
+   "name": "Cops1922_archive.torrent",
+   "source": "metadata",
+   "format": "Archive BitTorrent",
+   "size": "10886"
+  },
+  {
+   "name": "Cops1922_files.xml",
+   "source": "original",
+   "format": "Metadata"
+  },
+  {
+   "name": "Cops1922_meta.sqlite",
+   "source": "original",
+   "format": "Metadata",
+   "size": "21504"
+  },
+  {
+   "name": "Cops1922_meta.xml",
+   "source": "original",
+   "format": "Metadata",
+   "size": "6521"
+  },
+  {
+   "name": "Cops1922_reviews.xml",
+   "source": "original",
+   "format": "Metadata",
+   "size": "3277"
+  },
+  {
+   "name": "__ia_thumb.jpg",
+   "source": "original",
+   "format": "Item Tile",
+   "size": "6311"
+  }
+ ]
+}

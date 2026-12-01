@@ -1,0 +1,48 @@
+{
+ "id": 10558488,
+ "permalink": "5u5n1",
+ "title": "The Matrix Moonwalk",
+ "duration": 4.6,
+ "picture": "https://attachments-cdn-s.coub.com/coub_storage/coub/simple/cw_image/64ddbf43564/35c05608fe9451df6bcc3/1428527937_00015.jpg",
+ "dimensions": {
+  "big": [
+   1280,
+   536
+  ],
+  "med": [
+   640,
+   268
+  ]
+ },
+ "has_sound": true,
+ "file_versions": {
+  "html5": {
+   "video": {
+    "high": {
+     "url": "https://attachments-cdn-s.coub.com/coub_storage/coub/simple/cw_file/34d32434537/6f792459ae9f9487d0a83/muted_mp4_big_size_1567763337_muted_big.mp4",
+     "size": 1838688
+    },
+    "med": {
+     "url": "https://attachments-cdn-s.coub.com/coub_storage/coub/simple/cw_file/34d32434537/6f792459ae9f9487d0a83/muted_mp4_med_size_1567763337_muted_med.mp4",
+     "size": 678114
+    }
+   },
+   "audio": {
+    "high": {
+     "url": "https://attachments-cdn-s.coub.com/coub_storage/coub/simple/cw_looped_audio_med/b0bb8884685/82b11f54f228e4717be8f/1605449358_med_1445496947_med.mp3",
+     "size": 4706637
+    },
+    "med": {
+     "url": "https://attachments-cdn-s.coub.com/coub_storage/coub/simple/cw_looped_audio_med/b0bb8884685/82b11f54f228e4717be8f/1605449358_med_1445496947_med.mp3",
+     "size": 4706637
+    }
+   }
+  },
+  "share": {
+   "default": "https://attachments-cdn-s.coub.com/coub_storage/coub/simple/cw_video_for_sharing/18d112545e4/f9928cad19e229793aab5/1608562316_looped_1608562314.mp4"
+  }
+ },
+ "channel": {
+  "title": "Artem Loskutnikov"
+ }
+}

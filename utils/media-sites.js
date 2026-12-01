@@ -10,6 +10,8 @@ import { youtubeVideoId, youtubePlayer, youtubeMedia, youtubePlaylist } from './
 import * as music from './music.js';
 import * as providers from './providers.js';
 import * as social from './social.js';
+import * as adult from './adult-sites.js';
+import * as videoHosts from './video-hosts.js';
 import { MEDIA_KINDS } from './media-files.js';
 
 const RESOLVED_MILLISECONDS = 5 * 60 * 1000;
@@ -27,10 +29,12 @@ const youtubeListOf = (url) => {
 const youtube = {
   provider: 'youtube',
   pageHints: null,
-  targetsOf({ pageUrl, frameUrls = [] }) {
+  targetsOf({ pageUrl, frameUrls = [], hints = [] }) {
     const targets = [];
     const music = /^https:\/\/music\.youtube\.com\//.test(String(pageUrl));
-    for (const url of [pageUrl, ...frameUrls]) {
+    // (a player that embeds YouTube only once it starts, as Plyr and Vidstack do, names it in a hint)
+    const embeds = (Array.isArray(hints) ? hints : []).filter((hint) => hint && hint.provider === 'embed').map((hint) => hint.url);
+    for (const url of [pageUrl, ...frameUrls, ...embeds]) {
       const id = youtubeVideoId(url);
       if (!id || targets.some((target) => target.id === id) || targets.length > YOUTUBE_FRAMES_MAX) continue;
       targets.push({ provider: 'youtube', id, music: /^https:\/\/music\.youtube\.com\//.test(String(url)) });
@@ -83,7 +87,9 @@ export const SITES = Object.freeze([
   youtube,
   { provider: 'music', pageHints: music.pageHints, targetsOf: music.targetsOf, resolveTarget: music.resolveTarget },
   { provider: 'players', pageHints: providers.pageHints, targetsOf: providers.targetsOf, resolveTarget: providers.resolveTarget },
+  { provider: 'hosts', pageHints: videoHosts.pageHints, targetsOf: videoHosts.targetsOf, resolveTarget: videoHosts.resolveTarget },
   { provider: 'social', pageHints: social.pageHints, targetsOf: social.targetsOf, resolveTarget: social.resolveTarget },
+  { provider: 'adult', pageHints: adult.pageHints, targetsOf: adult.targetsOf, resolveTarget: adult.resolveTarget },
 ]);
 
 /** What the pages of music services are: the list opens on Audio there. */

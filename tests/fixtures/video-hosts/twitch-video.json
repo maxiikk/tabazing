@@ -1,0 +1,20 @@
+{
+ "data": {
+  "video": {
+   "id": "635475444",
+   "title": "Riot Games",
+   "lengthSeconds": 11643,
+   "previewThumbnailURL": "https://static-cdn.jtvnw.net/cf_vods/d2nvs31859zcd8/2baa3119c3dfe03c433a_riotgames_38359486704_1466356187//thumb/thumb0-640x360.jpg",
+   "broadcastType": "ARCHIVE",
+   "status": "RECORDED",
+   "owner": {
+    "login": "riotgames",
+    "displayName": "Riot Games"
+   }
+  },
+  "videoPlaybackAccessToken": {
+   "value": "{\"authorization\":{\"forbidden\":false,\"reason\":\"\"},\"chansub\":{\"restricted_bitrates\":[]},\"device_id\":null,\"expires\":1796204953,\"https_required\":true,\"privileged\":false,\"user_id\":null,\"version\":3,\"vod_id\":635475444,\"maximum_resolution\":\"FULL_HD\",\"maximum_video_bitrate_kbps\":12500,\"maximum_resolution_reasons\":{\"QUAD_HD\":[\"AUTHZ_GEO\",\"AUTHZ_NOT_LOGGED_IN\"],\"ULTRA_HD\":[\"AUTHZ_GEO\",\"AUTHZ_NOT_LOGGED_IN\"]},\"maximum_video_bitrate_kbps_reasons\":[\"AUTHZ_DISALLOWED_BITRATE\"],\"channel_name\":\"riotgames\",\"is_dvr\":false}",
+   "signature": "c515d55f4e5efcb22976b2043a1c5d9604467737"
+  }
+ }
+}

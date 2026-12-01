@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   classify, sizeFromHeaders, dispositionName, wholeFileUrl, googleVideo, mediaUrlsIn, safeFileName, safeFolder, mediaName, extensionFor,
-  fillPattern, mergeMedia, filterMedia, sortMedia, countKinds, mediaKey, qualityOf, canConvert,
+  fillPattern, mergeMedia, filterMedia, sortMedia, countKinds, mediaKey, qualityOf, canConvert, bestMedia, bestOfEach, playlistText, csvText,
 } from '../../utils/media-files.js';
 
 describe('classify', () => {
@@ -148,6 +148,59 @@ describe('the list', () => {
 
   it('counts each kind', () => {
     expect(countKinds(items)).toEqual({ video: 3, audio: 1, image: 0, subtitle: 0 });
+  });
+
+  it('filters by length (what plays), site and what was downloaded', () => {
+    const more = [...items, { name: 'pic', kind: 'image', format: 'png', url: 'https://a.com/5', provider: 'vimeo', downloaded: true }];
+    expect(names(filterMedia(more, { minDuration: 30 }))).toEqual(['b clip', 'A song', 'pic']);
+    expect(names(filterMedia(more, { providers: new Set(['vimeo']) }))).toEqual(['pic']);
+    expect(names(filterMedia(more, { hideDownloaded: true }))).toEqual(names(items));
+  });
+});
+
+describe('the best', () => {
+  const row = (key, more) => ({ key, name: key, url: 'https://a.com/' + key, ...more });
+  const sd = row('youtube:x:360', { kind: 'video', provider: 'youtube', height: 360, size: 9 });
+  const hd = row('youtube:x:1080', { kind: 'video', provider: 'youtube', height: 1080, videoOnly: true, size: 50 });
+  const hdSound = row('youtube:x:720', { kind: 'video', provider: 'youtube', height: 720, size: 30 });
+  const low = row('youtube:x:a1', { kind: 'audio', provider: 'youtube', bitrate: 64 });
+  const high = row('youtube:x:a2', { kind: 'audio', provider: 'youtube', bitrate: 160 });
+  const other = row('youtube:y:360', { kind: 'video', provider: 'youtube', height: 360 });
+  const caption = row('youtube:x:en', { kind: 'subtitle', provider: 'youtube' });
+  const loose = row('page:1', { kind: 'video', height: 240 });
+
+  it('bestMedia: a video with its sound first, then the tallest; never a recorded stream or a protected one', () => {
+    expect(bestMedia([sd, hd, hdSound], 'video')).toBe(hdSound);
+    expect(bestMedia([sd, { ...hd, audio: true }], 'video').key).toBe(hd.key);
+    expect(bestMedia([low, high], 'audio')).toBe(high);
+    expect(bestMedia([sd, row('live', { kind: 'video', height: 2160, live: true })], 'video')).toBe(sd);
+    expect(bestMedia([row('m', { kind: 'video', format: 'mse', height: 2160 }), row('p', { kind: 'video', protected: true, height: 2160 })], 'video')).toBe(null);
+  });
+
+  it('bestOfEach: each site’s video keeps its best video and best sound; subtitles and what no site gave stay', () => {
+    expect([...bestOfEach([sd, hd, hdSound, low, high, other, caption, loose])].map((item) => item.key).sort())
+      .toEqual(['page:1', 'youtube:x:720', 'youtube:x:a2', 'youtube:x:en', 'youtube:y:360']);
+    expect(filterMedia([sd, hdSound, loose], { bestOnly: true })).toEqual([hdSound, loose]);
+  });
+});
+
+describe('the list, saved', () => {
+  const list = [
+    { name: 'Clip\none', kind: 'video', format: 'mp4', quality: '720p', duration: 61.4, size: 2048, url: 'https://a.com/1.mp4' },
+    { name: '=HYPERLINK("x")', kind: 'audio', format: 'mp3', url: 'https://a.com/2.mp3' },
+    { name: 'blob', kind: 'video', format: 'mse', url: 'blob:https://a.com/3' },
+  ];
+
+  it('playlistText: an M3U of what has a web address, a line per name', () => {
+    expect(playlistText(list)).toBe('#EXTM3U\n#EXTINF:61,Clip one\nhttps://a.com/1.mp4\n#EXTINF:-1,=HYPERLINK("x")\nhttps://a.com/2.mp3\n');
+  });
+
+  it('csvText: quoted cells, CRLF lines, a formula kept as text', () => {
+    expect(csvText(list)).toBe([
+      '"name","kind","format","quality","duration","size","url"',
+      '"Clip one","video","mp4","720p","61","2048","https://a.com/1.mp4"',
+      '"\'=HYPERLINK(""x"")","audio","mp3","","","","https://a.com/2.mp3"',
+    ].join('\r\n') + '\r\n');
   });
 });
 

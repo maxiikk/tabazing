@@ -57,6 +57,12 @@ describe('siteTargets', () => {
     expect(youtube('https://music.youtube.com/watch?v=abcdefghijk', [])).toEqual([{ provider: 'youtube', id: 'abcdefghijk', music: true }]);
   });
 
+  it('a YouTube video a page’s player (Plyr, Vidstack) names before it embeds it', () => {
+    const hints = [{ provider: 'embed', url: 'https://www.youtube.com/embed/zyxwvutsrqp' }, { provider: 'embed' }, { provider: 'jwplayer', id: 'abcdefgh' }];
+    const found = siteTargets({ pageUrl: 'https://example.com/post', frameUrls: [], hints }).filter(({ site }) => site.provider === 'youtube').map(({ target }) => target);
+    expect(found).toEqual([{ provider: 'youtube', id: 'zyxwvutsrqp', music: false }]);
+  });
+
   it('music services open on Audio', () => {
     expect(['https://open.spotify.com/track/1', 'https://www.deezer.com/track/1', 'https://artist.bandcamp.com/album/x', 'https://soundcloud.com/a/b'].every((url) => MUSIC_PAGE.test(url))).toBe(true);
     expect(MUSIC_PAGE.test('https://www.youtube.com/watch?v=x')).toBe(false);
