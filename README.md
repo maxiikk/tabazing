@@ -373,9 +373,17 @@ A panel opens at the top centre with one box and one list; the switcher behind i
 - **Actions**, found by their name and other words for them ("refresh" finds Reload) in your language and in English, so "new tab" works in every language. Typos are fine, as in the search. An action comes before a search result that matches as well.
 - **Search results**: exactly what the search dropdown shows for the same text (open tabs, recently closed, archived, bookmarks, history), with the same icons and pictures.
 
-With nothing typed it lists the most useful actions first, then the ones you ran recently (tagged **Recent**), then all the others. Only what can be done right now is listed (no "Merge windows" with one window, no media controls when nothing plays).
+With nothing typed it lists, under headings, the actions you pinned, the most useful ones, the ones you ran recently, then all the others by what they act on (this tab, the browser, Windowful tabs). Only what can be done right now is listed (no "Merge windows" with one window, no media controls when nothing plays).
 
-**Keys.** **↑ / ↓** choose, **Enter** runs, **Shift+Enter** runs and stays in the palette (to zoom in a few steps, say), **Esc** goes back to your tabs with the search box as it was, or closes Windowful tabs when you opened the palette with the shortcut. **Backspace** in the empty box also goes back. The mouse works too.
+**Where it looks.** The chips under the box choose: **All**, **Actions**, **Tabs**, **Bookmarks**, **History** or **Calculator** (Bookmarks and History while the search looks through them). They are one radio group: **Tab** reaches the checked chip, **←** / **→**, **Home** and **End** choose. A sign typed first does the same without leaving the box: **>** actions, **@** open tabs (all of them, with nothing more typed), **\*** bookmarks, **^** history, **=** the calculator, **?** everything the palette understands. **Backspace** in the empty box goes back to where it opened (Settings chooses that place). The number of results is read out to screen readers once you stop typing.
+
+**Web search keywords.** `yt cats` searches YouTube for cats, as a browser's keywords do: `g` Google, `ddg` DuckDuckGo, `yt` YouTube, `w` Wikipedia (in your language), `gh` GitHub, `maps` Google Maps, `so` Stack Overflow, `r` Reddit. The search is the first row; Enter opens it.
+
+**Keys.** **↑ / ↓** choose, **PgUp / PgDn** move a page, **Ctrl+Home / Ctrl+End** go to the first and last row, **Enter** runs, **Shift+Enter** runs and stays in the palette (to zoom in a few steps, say), **Alt+1–9** run the numbered rows at once, **Esc** goes back to your tabs with the search box as it was, or closes Windowful tabs when you opened the palette with the shortcut. **Backspace** in the empty box also goes back. **Ctrl+C** with nothing selected in the box copies the highlighted row: an action's name, a page's link, an answer. **Alt+↑ / Alt+↓** bring back what you typed before running something (the last 20), then what you were typing. The mouse works too.
+
+**Each row's menu.** The **⋯** at a row's end (shown on hover), **Shift+F10**, the menu key or a right-click open everything the row can do: run it, run it and stay, **Pin to the top** (up to 20 pinned actions, listed first), **Set a shortcut…**, **Remove the shortcut**, copy its name; a page's: open it, copy its link or its name.
+
+**Your own shortcuts.** **Set a shortcut…** waits for the next key pressed with **Ctrl** or **Alt** (Shift may come too) and a letter, a digit or F1–F12; **Esc** gives up. The shortcut shows at the end of the action's row and runs it from anywhere in the palette. Keys the browser or the box need (Ctrl+C, Ctrl+T…), Alt+1–9 and Alt+Q / W / E / R can't be given, nor one another action has: the palette says which. The switcher's own keys for an action (Alt+J to jump, Ctrl+H for history…) work in the palette too. Settings lists your shortcuts, each with **×** to take it away.
 
 After an action, Windowful tabs gives you the page back when the action was about the page or Chrome (reload, zoom, full screen, media, opening Chrome's pages), shows the switcher when the result (or its **Undo**) is there (closing tabs, pinning, theme, sort…), and stays in the palette after copying, with a note.
 
@@ -833,6 +841,14 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **Include recently closed tabs** | On (default): tabs and windows closed in the last 7 days in the search's list. |
 | | **Results in the list** | 8, 14 (default) or 24 rows at once (a filter shows up to 60). |
 | | **Learn from the results you choose** | On (default): what you chose comes first the next time. **Forget what the search has learned** empties it. |
+| Command palette | *Look and layout:* **Theme** | Same as Windowful tabs (default), **Glass** (see-through, the page blurred behind it), **Nord**, **Solarized** (light), **Dracula** and **Terminal** (green on black, monospaced). |
+| | **Place on the screen**, **Width**, **Rows** | Top (default), middle or bottom; normal (default), narrow or wide; comfortable (default) or compact rows. |
+| | **Show icons**, **Show the second line**, **Show the keys at the bottom** | On (default). |
+| | *What it lists:* **Where it looks when it opens** | All (default), Actions, Tabs, Bookmarks, History or Calculator (see [Command palette](#command-palette)). |
+| | **Actions under headings**, **Recently run actions near the top**, **Number the first nine rows**, **Show the actions' shortcuts** | On (default). |
+| | **Open with the last search** | Off (default). On: the palette opens with what you typed last, selected (typing replaces it). |
+| | **Search the web with a keyword** | On (default): `yt cats` and the others. |
+| | *Your pins and shortcuts* | Your shortcuts, each with **×**, and how many actions are pinned; **Unpin all**, **Remove all shortcuts**, **Forget recent actions and searches**, **Open the command palette**. |
 | Behaviour | **Always open in its own window** | Off (default): over the page you are on when Chrome allows it. On: always in its own popup window. |
 | | **Put tabs to sleep when not used for** | Never (default), 1 hour, 4 hours, 1, 3 or 7 days (see [Tidying up](#tidying-up-tabs-you-dont-use)). |
 | | **Move tabs into the archive when not used for** | Never (default), 7, 14 or 30 days. |

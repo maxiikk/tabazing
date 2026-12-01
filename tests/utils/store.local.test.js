@@ -350,7 +350,7 @@ describe('view', () => {
   });
 
   it('SETTINGS_TABS lists the categories of Settings', () => {
-    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'behave', 'workspaces', 'keys']);
+    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'keys']);
     expect(Object.isFrozen(store.SETTINGS_TABS)).toBe(true);
   });
 
@@ -397,9 +397,12 @@ describe('prefs', () => {
     animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
     cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
     showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
+    paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
+    paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true,
+    palettePinned: [], paletteKeys: {},
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
-    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep']; // on unless set to false
+    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords']; // on unless set to false
   // Settings -> Cards: each choice list, its first the default.
   const CARD_CHOICES = { cardSize: 'CARD_SIZE_CHOICES', cardButtons: 'CARD_BUTTON_CHOICES', cardPicture: 'CARD_PICTURE_CHOICES', pictureHeight: 'PICTURE_HEIGHT_CHOICES', cardSpacing: 'CARD_SPACING_CHOICES', textSize: 'TEXT_SIZE_CHOICES', showHost: 'SHOW_HOST_CHOICES' };
 
@@ -461,6 +464,27 @@ describe('prefs', () => {
     expect(await store.getPreferences()).toMatchObject({ iconTips: 1, showAge: false, startup: true });
   });
 
+  it('the command palette’s: its choices (the first the default), your pins (valid ids, once, capped) and shortcuts (one action per key)', async () => {
+    const PALETTE_CHOICES = { paletteTheme: 'PALETTE_THEME_CHOICES', palettePosition: 'PALETTE_POSITION_CHOICES', paletteWidth: 'PALETTE_WIDTH_CHOICES', paletteDensity: 'PALETTE_DENSITY_CHOICES', paletteScope: 'PALETTE_SCOPE_CHOICES' };
+    for (const [key, list] of Object.entries(PALETTE_CHOICES)) {
+      expect(store[list][0], key).toBe(defaults[key]);
+      for (const value of store[list]) { localArea._data.set(KEY.PREFERENCES, { [key]: value }); expect((await store.getPreferences())[key], key).toBe(value); }
+      localArea._data.set(KEY.PREFERENCES, { [key]: 'bogus' });
+      expect((await store.getPreferences())[key], key).toBe(defaults[key]);
+    }
+    expect(store.PALETTE_THEME_CHOICES).toHaveLength(6); // its own colours, and five themes
+    localArea._data.set(KEY.PREFERENCES, { paletteRemember: true, palettePinned: ['reload', 'reload', 'Bad Id', 7, 'new-tab', ...Array.from({ length: 30 }, (_, i) => 'pin-' + i)] });
+    const kept = await store.getPreferences();
+    expect(kept.paletteRemember).toBe(true);
+    expect(kept.palettePinned.slice(0, 3)).toEqual(['reload', 'new-tab', 'pin-0']);
+    expect(kept.palettePinned).toHaveLength(LIMITS.PALETTE_PINNED);
+    localArea._data.set(KEY.PREFERENCES, { paletteKeys: { reload: 'Control+Shift+R', 'new-tab': 'Control+Shift+R', zoom: 'Alt+F2', bad: 'Shift+D', worse: 'D', 'Bad Id': 'Alt+D', mac: 'Control+Alt+Shift+9' } });
+    expect((await store.getPreferences()).paletteKeys).toEqual({ reload: 'Control+Shift+R', zoom: 'Alt+F2', mac: 'Control+Alt+Shift+9' });
+    for (const paletteKeys of [null, [], 'Alt+D']) { localArea._data.set(KEY.PREFERENCES, { paletteKeys }); expect((await store.getPreferences()).paletteKeys).toEqual({}); }
+    expect(['Control+K', 'Alt+F12', 'Control+Shift+1'].map(store.isPaletteCombo)).toEqual([true, true, true]);
+    expect(['Shift+K', 'K', 'Control+F13', 'Control+ArrowUp', 'Alt+Control+K', ''].map(store.isPaletteCombo)).toEqual([false, false, false, false, false, false]);
+  });
+
   it('concurrent updates are not lost', async () => {
     await Promise.all([store.updatePreferences({ theme: 'light' }), store.updatePreferences({ startup: true }), store.updatePreferences({ lang: 'ru' })]);
     expect(await store.getPreferences()).toEqual({ ...defaults, theme: 'light', startup: true, lang: 'ru' });
@@ -481,6 +505,22 @@ describe('the command palette’s recent actions', () => {
     expect(await store.notePaletteRecent('c')).toEqual(['c', 'g', 'f', 'e', 'd', 'b'].slice(0, LIMITS.PALETTE_RECENT));
     expect(localArea._data.get(KEY.PALETTE_RECENT)[0]).toBe('c');
     expect(await store.notePaletteRecent('Not valid!')).toEqual(localArea._data.get(KEY.PALETTE_RECENT)); // nothing written
+  });
+
+  it('what was typed: newest first, trimmed, once, capped; blank or too long is not kept; forgetPaletteHistory forgets both', async () => {
+    expect(await store.getPaletteQueries()).toEqual([]);
+    await store.notePaletteQuery(' yt cats ');
+    await store.notePaletteQuery('2+2');
+    expect(await store.notePaletteQuery('yt cats')).toEqual(['yt cats', '2+2']);
+    expect(await store.notePaletteQuery('   ')).toEqual(['yt cats', '2+2']);
+    expect(await store.notePaletteQuery('x'.repeat(LIMITS.PALETTE_QUERY_LENGTH + 1))).toEqual(['yt cats', '2+2']);
+    for (let i = 0; i < LIMITS.PALETTE_QUERIES + 5; i++) await store.notePaletteQuery('q' + i);
+    expect(await store.getPaletteQueries()).toHaveLength(LIMITS.PALETTE_QUERIES);
+    localArea._data.set(KEY.PALETTE_QUERIES, ['a', 'a', 5, '', 'b']);
+    expect(await store.getPaletteQueries()).toEqual(['a', 'b']);
+    await store.notePaletteRecent('reload');
+    await store.forgetPaletteHistory();
+    expect([await store.getPaletteQueries(), await store.getPaletteRecent()]).toEqual([[], []]);
   });
 });
 

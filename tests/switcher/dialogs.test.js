@@ -404,8 +404,8 @@ describe('Settings', () => {
     const list = byTestId('settings-tabs');
     expect(list.getAttribute('role')).toBe('tablist');
     expect(list.getAttribute('aria-orientation')).toBe('vertical');
-    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('settingsGroupBehave'), translate('settingsGroupWorkspaces'), translate('settingsGroupKeys')]);
-    expect(allByTestId('settings-tab-icon')).toHaveLength(6);
+    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('keysGroupPalette'), translate('settingsGroupBehave'), translate('settingsGroupWorkspaces'), translate('settingsGroupKeys')]);
+    expect(allByTestId('settings-tab-icon')).toHaveLength(7);
     for (const id of SETTINGS_TABS) {
       expect(tab(id).getAttribute('role')).toBe('tab');
       expect(document.getElementById(tab(id).getAttribute('aria-controls'))).toBe(panel(id));
@@ -528,6 +528,7 @@ describe('Settings', () => {
     expect(byTestId('settings-card-style').compareDocumentPosition(byTestId('settings-cards-size')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // (the style first)
     for (const part of ['size', 'shows', 'buttons', 'lists']) expect(byTestId('settings-cards-' + part).getAttribute('aria-labelledby')).toBe(byTestId('settings-cards-' + part + '-title').id);
     has('search', 'settings-search-history', 'settings-search-bookmarks');
+    has('palette', 'settings-palette-look', 'settings-palette-results', 'settings-palette-mine', 'select-settings-palette-theme', 'settings-palette-remember', 'settings-palette-open');
     has('behave', 'settings-own-window', 'settings-browser-menus', 'settings-browser-menus-note', 'settings-startup', 'settings-tour');
     has('keys', 'settings-keys-chrome', 'settings-keys-inside', 'settings-keys-change-all');
     expect(byTestId('settings-shortcut')).toBe(null); // the old links are gone: Shortcuts replaces them

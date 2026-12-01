@@ -62,7 +62,7 @@ describe('opening and leaving', () => {
     expect(byTestId('header').hasAttribute('inert')).toBe(true);
     expect(byTestId('body').hasAttribute('inert')).toBe(true);
     expect(byTestId('toast').hasAttribute('inert')).toBe(false);
-    expect(byTestId('palette-foot').textContent).toBe(translate('paletteFootClose'));
+    expect(allByTestId('palette-foot-label').at(-1).textContent).toBe(translate('paletteFootClose'));
     key('Escape');
     await tick();
     expect(closedMessage()).toMatchObject({ reason: 'cancel' });
@@ -97,7 +97,7 @@ describe('opening and leaving', () => {
     expect(switcher.state.palette.from).toBe('switcher');
     expect(document.documentElement.classList.contains('palette-solo')).toBe(false); // over the switcher, dimmed
     expect(input().value).toBe('br');
-    expect(byTestId('palette-foot').textContent).toBe(translate('paletteFootBack'));
+    expect(allByTestId('palette-foot-label').at(-1).textContent).toBe(translate('paletteFootBack'));
     key('Escape');
     expect(shown()).toBe(false);
     expect(document.documentElement.classList.contains('palette-open')).toBe(false);
@@ -254,12 +254,19 @@ describe('the keyboard and the mouse', () => {
     expect(switcher.state.done).toBe(false);
   });
 
-  it('Tab stays in the panel', async () => {
+  it('Tab stays in the panel: the box, then the place to look (one stop for all the chips), then the box again', async () => {
     await boot({ tabs: defaultTabs });
     key('k', { code: 'KeyK', ctrlKey: true });
-    const event = key('Tab');
-    expect(event.defaultPrevented).toBe(true);
+    const chosen = byTestId('palette-scopes').querySelector('[aria-checked="true"]');
+    expect(chosen.dataset.scope).toBe('all');
+    expect(allByTestId('palette-scope').filter((chip) => chip.tabIndex === 0)).toEqual([chosen]);
+    const stops = [...byTestId('palette').querySelectorAll('button, input, [tabindex]')].filter((element) => element.tabIndex >= 0);
+    expect(stops).toEqual([input(), chosen]); // (the rows' buttons are the mouse's: the keyboard has Shift+F10)
+    chosen.focus();
+    expect(key('Tab').defaultPrevented).toBe(true); // past the last: back to the box
     expect(document.activeElement).toBe(input());
+    expect(key('Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(chosen);
   });
 });
 
@@ -271,8 +278,13 @@ describe('what it lists', () => {
     const ids = actionIds();
     expect(ids.slice(0, 5)).toEqual(['new-tab', 'new-window', 'incognito', 'reopen', 'settings']);
     expect(ids.slice(5, 7)).toEqual(['downloads', 'history']);
-    expect(byTestId('palette-recent-tag', rowOf('downloads')).textContent).toBe(translate('paletteRecent'));
-    expect(byTestId('palette-recent-tag', rowOf('new-tab'))).toBeNull();
+    // under headings: each group named by its heading (read once, as the group's name)
+    const headings = allByTestId('palette-heading').map((heading) => heading.textContent);
+    expect(headings.slice(0, 2)).toEqual([translate('paletteSectionName', { section: 'suggested' }), translate('paletteSectionName', { section: 'recent' })]);
+    const recent = rowOf('downloads').closest('[data-testid="palette-group"]');
+    expect(recent.getAttribute('role')).toBe('group');
+    expect(byTestId('palette-heading', recent).id).toBe(recent.getAttribute('aria-labelledby'));
+    expect(byTestId('palette-recent-tag', rowOf('downloads'))).toBeNull();
     expect(ids.length).toBe(switcher.paletteActions().length); // everything that can run now
     // each row: its icon, and where it acts at the end of the title row
     expect(byTestId('palette-action-icon', rowOf('new-tab'))).not.toBeNull();
@@ -346,6 +358,7 @@ describe('what it lists', () => {
     await tick(200); // Chrome's own history search for the text
     switcher.flushSearch();
     const signature = (root) => [...root.querySelectorAll('[role="option"]')].filter((row) => /^dropdown-row-/.test(row.dataset.testid))
+      .map((row) => row.cloneNode(true)).map((row) => { row.querySelectorAll('[data-testid="palette-row-number"], [data-testid="palette-row-end"]').forEach((x) => x.remove()); return row; }) // (the palette's own: Alt+1-9, ?)
       .map((row) => [row.dataset.testid, row.textContent, row.querySelector('img') && row.querySelector('img').getAttribute('src')]);
     const dropdown = signature(byTestId('search-dropdown'));
     expect(dropdown.length).toBeGreaterThanOrEqual(3);
@@ -823,5 +836,322 @@ describe('keys that belong elsewhere, and actions that fail', () => {
     await switcher.runAction(switcher.PALETTE_BY_ID.get('media-toggle'));
     expect(switcher.state.done).toBe(false);
     expect(toastText()).toContain(translate('mediaFailed'));
+  });
+});
+
+describe('where it looks: the chips and the signs', () => {
+  const chip = (scope) => allByTestId('palette-scope').find((x) => x.dataset.scope === scope);
+  const checked = () => allByTestId('palette-scope').filter((x) => x.getAttribute('aria-checked') === 'true').map((x) => x.dataset.scope);
+
+  it('the chips are one radio group with one Tab stop; "@" checks Tabs and lists only tabs; Backspace in the empty box goes back', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    expect(byTestId('palette-scopes').getAttribute('role')).toBe('radiogroup');
+    expect(allByTestId('palette-scope').every((x) => x.getAttribute('role') === 'radio')).toBe(true);
+    expect(allByTestId('palette-scope').filter((x) => x.tabIndex === 0)).toEqual([chip('all')]);
+    expect(chip('tabs').getAttribute('aria-keyshortcuts')).toBe('@');
+    await type('@');
+    expect(checked()).toEqual(['tabs']);
+    expect(actionRows()).toHaveLength(0);
+    expect(switcher.state.palette.items.map((item) => item.kind)).toEqual(['tab', 'tab', 'tab']);
+    await type('@bra');
+    expect(switcher.state.palette.items.map((item) => item.entry && item.entry.tab.title)).toEqual(['Bravo']);
+    await type('');
+    expect(checked()).toEqual(['all']); // (the sign is gone)
+    chip('actions').click();
+    expect(checked()).toEqual(['actions']);
+    expect(switcher.state.palette.items.every((item) => item.kind === 'action')).toBe(true);
+    input().focus();
+    key('Backspace');
+    expect(checked()).toEqual(['all']);
+    expect(switcher.state.palette).not.toBe(null); // (the next one leaves)
+  });
+
+  it('a chip chosen with a sign typed keeps the words; ←/→ on the chips choose and move the focus', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await type('@bra');
+    chip('actions').click();
+    expect(input().value).toBe('bra');
+    const scopes = allByTestId('palette-scope').map((x) => x.dataset.scope);
+    chip('actions').focus();
+    key('ArrowRight');
+    expect(checked()).toEqual([scopes[scopes.indexOf('actions') + 1]]);
+    expect(document.activeElement).toBe(chip(scopes[scopes.indexOf('actions') + 1]));
+    key('Home');
+    expect(checked()).toEqual(['all']);
+    key('End');
+    expect(checked()).toEqual([scopes.at(-1)]);
+    expect(switcher.state.palette.scope).toBe(scopes.at(-1));
+  });
+
+  it('"=" is the calculator: says what to type, then only the answer', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await type('=');
+    expect(byTestId('dropdown-notice', byTestId('palette-list')).textContent).toBe(translate('paletteTypeToSearch', { scope: 'calculator' }));
+    expect(byTestId('palette-empty')).toBe(null);
+    await type('=2+3');
+    expect(switcher.state.palette.items.map((item) => item.kind)).toEqual(['quick']);
+    expect(byTestId('palette-quick-value').textContent).toBe('5');
+  });
+
+  it('Settings -> "Search in": where it opens', async () => {
+    const switcher = await boot({ tabs: defaultTabs, preferences: { paletteScope: 'tabs' } });
+    switcher.openPalette({ from: 'switcher' });
+    expect(checked()).toEqual(['tabs']);
+    expect(switcher.state.palette.items.every((item) => item.kind === 'tab')).toBe(true);
+  });
+
+  it('the number of results is said once typing pauses', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await type('@');
+    expect(byTestId('palette-status').getAttribute('aria-live')).toBe('polite');
+    await waitFor(() => byTestId('palette-status').textContent === translate('paletteCount', { count: 3 }), { timeout: 1500 });
+  });
+});
+
+describe('web search keywords', () => {
+  it('"yt cats": a YouTube search first, Enter opens it; what was typed is remembered', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await type('yt cats');
+    const url = 'https://www.youtube.com/results?search_query=cats';
+    expect(options()[0].dataset.testid).toBe('palette-row-web');
+    expect(titleIn(options()[0])).toBe(translate('paletteWebSearch', { engine: 'YouTube', terms: 'cats' }));
+    expect(byTestId('palette-web-address').textContent).toBe(url);
+    key('Enter');
+    await waitFor(() => chrome.tabs.create.mock.calls.length);
+    expect(chrome.tabs.create).toHaveBeenCalledWith({ url, windowId: 1, active: true });
+    await waitFor(async () => ((await chrome.storage.local.get(KEY.PALETTE_QUERIES))[KEY.PALETTE_QUERIES] || [])[0] === 'yt cats');
+  });
+
+  it('only a known keyword followed by words; off in Settings, none at all', async () => {
+    let switcher = await boot({ tabs: defaultTabs });
+    expect(switcher.paletteWebItem('yt')).toBe(null);
+    expect(switcher.paletteWebItem('zz cats')).toBe(null);
+    expect(switcher.paletteWebItem('GH a b').url).toBe('https://github.com/search?q=a%20b');
+    switcher = await boot({ tabs: defaultTabs, preferences: { paletteWebKeywords: false } });
+    switcher.openPalette({ from: 'switcher' });
+    await type('yt cats');
+    expect(allByTestId('palette-row-web')).toHaveLength(0);
+  });
+});
+
+describe('Alt+1–9, the row menu, Ctrl+C', () => {
+  it('the first nine rows are numbered (Settings can hide the numbers); Alt+2 runs the second', async () => {
+    let switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await type('@');
+    expect(allByTestId('palette-row-number').map((x) => x.textContent)).toEqual(['1', '2', '3']);
+    expect(allByTestId('palette-row-number').every((x) => x.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(options()[1].getAttribute('aria-keyshortcuts')).toBe('Alt+2');
+    key('2', { code: 'Digit2', altKey: true });
+    await tick(20);
+    expect(live(tabByTitle(switcher, 'Bravo').id).active).toBe(true);
+    switcher = await boot({ tabs: defaultTabs, preferences: { paletteNumbers: false } });
+    switcher.openPalette({ from: 'switcher' });
+    await type('@');
+    expect(allByTestId('palette-row-number')).toHaveLength(0);
+    expect(options()[0].getAttribute('aria-keyshortcuts')).toBe('Alt+1'); // (they work either way)
+  });
+
+  it('⋯, Shift+F10 and a right-click open the row’s menu (a right-click highlights the row first)', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await tick();
+    const more = byTestId('palette-row-more', rowOf('open-links'));
+    expect(more.getAttribute('aria-haspopup')).toBe('menu');
+    expect(more.getAttribute('aria-label')).toBe(translate('paletteRowMenu'));
+    more.click();
+    const labels = () => allByTestId('menu-item').map((x) => x.textContent);
+    expect(labels().some((x) => x.includes(translate('paletteMenuPin')))).toBe(true);
+    expect(labels().some((x) => x.includes(translate('paletteMenuSetKey')))).toBe(true);
+    switcher.closePops();
+    input().focus();
+    key('F10', { shiftKey: true });
+    expect(labels().some((x) => x.includes(translate('paletteMenuRun')))).toBe(true);
+    switcher.closePops();
+    const third = options()[2];
+    third.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    expect(switcher.state.palette.highlighted).toBe(2);
+    expect(allByTestId('menu-item').length).toBeGreaterThan(0);
+  });
+
+  it('Ctrl+C with nothing selected in the box copies the highlighted row: an action’s name, a page’s link', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await tick();
+    const name = switcher.paletteActionName(switcher.state.palette.items[0].action);
+    key('c', { code: 'KeyC', ctrlKey: true });
+    await waitFor(() => clipboard.writeText.mock.calls.length);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith(name);
+    await type('@bra');
+    key('c', { code: 'KeyC', ctrlKey: true });
+    await waitFor(() => clipboard.writeText.mock.calls.length === 2);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith('https://bravo.example/');
+  });
+});
+
+describe('your pins and shortcuts', () => {
+  const stored = async () => (await chrome.storage.local.get(KEY.PREFERENCES))[KEY.PREFERENCES] || {};
+
+  it('Pin (from the row’s menu) puts an action first, under Pinned, and keeps it; Unpin takes it out', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await tick();
+    byTestId('palette-row-more', rowOf('open-links')).click();
+    allByTestId('menu-item').find((x) => x.textContent.includes(translate('paletteMenuPin'))).click();
+    await waitFor(async () => (await stored()).palettePinned?.[0] === 'open-links');
+    await tick();
+    expect(actionIds()[0]).toBe('open-links');
+    expect(allByTestId('palette-heading')[0].textContent).toBe(translate('paletteSectionName', { section: 'pinned' }));
+    expect(toastText()).toBe(translate('palettePinned', { name: translate('paletteOpenLinks') }));
+    await switcher.togglePalettePin(switcher.PALETTE_BY_ID.get('open-links'));
+    expect((await stored()).palettePinned).toEqual([]);
+    expect(allByTestId('palette-heading')[0].textContent).not.toBe(translate('paletteSectionName', { section: 'pinned' }));
+  });
+
+  it('without headings, pinned actions come first with a tag', async () => {
+    await boot({ tabs: defaultTabs, preferences: { paletteGrouping: false, palettePinned: ['open-links'] } });
+    key('k', { code: 'KeyK', ctrlKey: true });
+    expect(allByTestId('palette-group')).toHaveLength(0);
+    expect(actionIds()[0]).toBe('open-links');
+    expect(byTestId('palette-pinned-tag', rowOf('open-links'))).not.toBe(null);
+  });
+
+  it('Set shortcut…: plain, reserved and taken keys are refused (it keeps waiting); one with Ctrl is kept, shown and runs the action', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await tick();
+    const action = switcher.PALETTE_BY_ID.get('open-links');
+    switcher.startPaletteRecording(action);
+    const waiting = translate('paletteKeyRecording', { name: translate('paletteOpenLinks'), control: 'Ctrl', alt: 'Alt' });
+    expect(byTestId('palette-foot').textContent).toBe(waiting);
+    expect(byTestId('palette-status').textContent).toBe(waiting);
+    key('d', { code: 'KeyD' });
+    expect(toastText()).toBe(translate('paletteKeyInvalid', { control: 'Ctrl', alt: 'Alt' }));
+    key('t', { code: 'KeyT', ctrlKey: true });
+    expect(toastText()).toBe(translate('paletteKeyReserved', { key: 'Ctrl+T' }));
+    key('j', { code: 'KeyJ', altKey: true });
+    expect(toastText()).toBe(translate('paletteKeyTaken', { key: 'Alt+J', name: translate('paletteJump') }));
+    expect(switcher.state.palette.recording).toBe(action);
+    key('d', { code: 'KeyD', ctrlKey: true, shiftKey: true });
+    await waitFor(async () => (await stored()).paletteKeys?.['open-links'] === 'Control+Shift+D');
+    await tick();
+    expect(switcher.state.palette.recording).toBe(null);
+    expect(toastText()).toBe(translate('paletteKeySet', { key: 'Ctrl+Shift+D', name: translate('paletteOpenLinks') }));
+    expect(byTestId('palette-row-hint', rowOf('open-links')).textContent).toBe('Ctrl+Shift+D');
+    expect(rowOf('open-links').getAttribute('aria-keyshortcuts')).toContain('Control+Shift+D');
+    key('d', { code: 'KeyD', ctrlKey: true, shiftKey: true });
+    await tick(20);
+    expect(switcher.state.palette).toBe(null); // (Open links… opens its dialog)
+  });
+
+  it('Esc while waiting for a shortcut gives up and keeps the palette', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    switcher.startPaletteRecording(switcher.PALETTE_BY_ID.get('open-links'));
+    key('Escape');
+    expect(toastText()).toBe(translate('paletteKeyCancelled'));
+    expect(switcher.state.palette).not.toBe(null);
+    expect(switcher.state.palette.recording).toBe(null);
+    expect(byTestId('palette-foot').classList.contains('recording')).toBe(false);
+  });
+});
+
+describe('what was typed before, "?" and its look', () => {
+  it('Alt+↑ brings back what was typed before running something, Alt+↓ goes back to what was being typed', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await type('2+2');
+    key('Enter');
+    await waitFor(() => switcher.state.paletteQueries[0] === '2+2');
+    await type('half');
+    key('ArrowUp', { altKey: true });
+    expect(input().value).toBe('2+2');
+    key('ArrowUp', { altKey: true });
+    expect(input().value).toBe('2+2'); // (the oldest)
+    key('ArrowDown', { altKey: true });
+    expect(input().value).toBe('half');
+  });
+
+  it('Settings -> "Open with the last search": it, all selected', async () => {
+    await chrome.storage.local.set({ [KEY.PALETTE_QUERIES]: ['yt cats'] });
+    const switcher = await boot({ tabs: defaultTabs, preferences: { paletteRemember: true } });
+    switcher.openPalette({ from: 'switcher' });
+    await waitFor(() => input().value === 'yt cats');
+    expect([input().selectionStart, input().selectionEnd]).toEqual([0, 7]);
+  });
+
+  it('"?" lists the signs, the keywords and the keys; Enter on a sign puts it in the box', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.openPalette({ from: 'switcher' });
+    await type('?');
+    const rows = allByTestId('palette-row-help');
+    expect(rows.length).toBeGreaterThan(10);
+    expect(rows.some((row) => byTestId('palette-help-key', row).textContent === 'yt')).toBe(true);
+    expect(rows.some((row) => row.getAttribute('aria-disabled') === 'true')).toBe(true); // (a key's line is only read)
+    const at = rows.findIndex((row) => byTestId('palette-help-key', row).textContent === '@');
+    switcher.paletteMoveTo(at);
+    key('Enter');
+    await tick();
+    expect(input().value).toBe('@');
+    expect(switcher.paletteQuery().scope).toBe('tabs');
+  });
+
+  it('Settings -> its theme, place, width, density, icons, second lines and keys at the bottom', async () => {
+    const switcher = await boot({ tabs: defaultTabs, preferences: { paletteTheme: 'dracula', palettePosition: 'bottom', paletteWidth: 'wide', paletteDensity: 'compact', paletteIcons: false, paletteSubtitles: false, paletteFooter: false } });
+    switcher.openPalette({ from: 'switcher' });
+    const palette = byTestId('palette');
+    expect({ ...palette.dataset }).toMatchObject({ theme: 'dracula', position: 'bottom', width: 'wide', density: 'compact' });
+    expect(palette.classList.contains('palette-no-icons')).toBe(true);
+    expect(palette.classList.contains('palette-no-subtitles')).toBe(true);
+    expect(byTestId('palette-foot').hidden).toBe(true);
+  });
+
+  it('every theme and layout has its rule (styles/switcher.css)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync(process.cwd() + '/styles/switcher.css', 'utf8');
+    for (const theme of ['glass', 'nord', 'solarized', 'dracula', 'terminal']) expect(css, theme).toContain(`.palette[data-theme="${theme}"]`);
+    for (const rule of ['[data-position="center"]', '[data-position="bottom"]', '[data-width="compact"]', '[data-width="wide"]', '[data-density="compact"]', '.palette-no-icons', '.palette-no-subtitles']) expect(css, rule).toContain(rule);
+  });
+});
+
+describe('Settings -> Command palette', () => {
+  const stored = async () => (await chrome.storage.local.get(KEY.PREFERENCES))[KEY.PREFERENCES] || {};
+  const openSettings = async () => { byTestId('settings-button').click(); await waitFor(() => byTestId('settings')); await tick(); };
+
+  it('a choice is kept; × takes a shortcut away; the buttons clear the pins and the shortcuts, forget, and open the palette', async () => {
+    await chrome.storage.local.set({ [KEY.PALETTE_QUERIES]: ['yt cats'], [KEY.PALETTE_RECENT]: ['reload'] });
+    const switcher = await boot({ tabs: defaultTabs, preferences: { palettePinned: ['open-links'], paletteKeys: { 'open-links': 'Control+Shift+D', jump: 'Alt+F2' } } });
+    await openSettings();
+    const theme = byTestId('settings-palette-theme');
+    theme.value = 'nord';
+    theme.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor(async () => (await stored()).paletteTheme === 'nord');
+    expect(allByTestId('settings-palette-key').map((x) => byTestId('settings-palette-key-combo', x).textContent)).toEqual(['Ctrl+Shift+D', 'Alt+F2']);
+    expect(byTestId('settings-palette-keys').getAttribute('aria-labelledby')).toBe('settings-palette-mine');
+    expect(document.getElementById('settings-palette-mine')).not.toBe(null);
+    const remove = byTestId('settings-palette-key-remove');
+    expect(remove.getAttribute('aria-label')).toBe(translate('settingsPaletteRemoveKey', { name: translate('paletteOpenLinks') }));
+    remove.click();
+    await waitFor(async () => !('open-links' in (await stored()).paletteKeys));
+    expect(allByTestId('settings-palette-key')).toHaveLength(1);
+    expect(document.activeElement).toBe(byTestId('settings-palette-key-remove')); // (on the next one)
+    byTestId('settings-palette-clear-keys').click();
+    await waitFor(async () => Object.keys((await stored()).paletteKeys).length === 0);
+    expect(byTestId('settings-palette-no-keys')).not.toBe(null);
+    byTestId('settings-palette-clear-pins').click();
+    await waitFor(async () => (await stored()).palettePinned.length === 0);
+    expect(byTestId('settings-palette-pinned-count').textContent).toBe(translate('settingsPalettePinnedCount', { count: 0 }));
+    byTestId('settings-palette-forget').click();
+    await waitFor(async () => { const all = await chrome.storage.local.get([KEY.PALETTE_QUERIES, KEY.PALETTE_RECENT]); return !all[KEY.PALETTE_QUERIES] && !all[KEY.PALETTE_RECENT]; });
+    byTestId('settings-palette-open').click();
+    await tick();
+    expect(shown()).toBe(true);
+    expect({ ...byTestId('palette').dataset }).toMatchObject({ theme: 'nord' });
+    expect(switcher.state.palette).not.toBe(null);
   });
 });

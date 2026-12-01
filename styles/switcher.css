@@ -363,6 +363,8 @@ html.lines2 .grid:not(.small):not(.list) .head > :not(.title):not(.head-buttons)
 .snap:hover:not(:disabled) { background: color-mix(in srgb, var(--md-primary) 12%, var(--md-surface-container-low)); }
 .snap:disabled { cursor: default; opacity: 1; border-style: dashed; color: var(--foreground-3); }
 .small .snap { height: 26px; padding: 0 10px; font-size: 12px; }
+.snap { flex-shrink: 0; } /* (a short picture squeezes its words and tile, never the button under 24px) */
+.small .no-preview:has(> .snap) { gap: 6px; padding: 8px; }
 
 /* Small controls reach out to 24x24 px for the pointer (WCAG 2.5.8) without looking bigger. */
 .pick, .grid.small .quick-button, .badge.audio, .window-merge { position: relative; }
@@ -1371,9 +1373,9 @@ html.alttab .bar.narrow #keys-button { grid-column: 5; }
 /* ---------- the command palette (html.palette-open): a panel at the top centre, everything else dimmed and inert ----------
    The mode class on <html> must not be the panel's own class (.palette): the panel's rule (fixed, 660 px, centred)
    would then lay out the whole page. */
-html.palette-open #app > :not(.palette):not(.toast):not(.live) { opacity: .28; transition: opacity .15s ease; }
+html.palette-open #app > :not(.palette):not(.toast):not(.live):not(.menu) { opacity: .28; transition: opacity .15s ease; }
 /* opened with Alt+R: on its own, over the overlay's dimmed backdrop (the switcher behind it isn't shown) */
-html.palette-solo #app > :not(.palette):not(.toast):not(.live) { visibility: hidden; opacity: 0; transition: none; }
+html.palette-solo #app > :not(.palette):not(.toast):not(.live):not(.menu) { visibility: hidden; opacity: 0; transition: none; }
 .palette {
   position: fixed; z-index: 6; top: max(16px, 11vh); left: 50%; transform: translateX(-50%);
   width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - max(32px, 22vh));
@@ -1402,7 +1404,109 @@ html.palette-solo #app > :not(.palette):not(.toast):not(.live) { visibility: hid
 .palette-off .dropdown-title { color: var(--md-on-surface-variant); white-space: normal; }
 .palette-off .dropdown-subtitle { white-space: normal; }
 .palette-none { margin: 14px; color: var(--foreground-3); font-size: 14px; }
-.palette-foot { flex: none; padding: 9px 18px; font-size: 12px; color: var(--foreground-3); border-top: 1px solid var(--line); background: var(--md-surface-container); }
+.palette-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 18px; font-size: 12px; color: var(--foreground-3); border-top: 1px solid var(--line); background: var(--md-surface-container); }
+.palette-foot-hint { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.palette-foot-key { font-size: 10.5px; padding: 0 5px; }
+/* waiting for a shortcut (a row's menu -> Set a shortcut…): the line says what to press */
+.palette-foot.recording { color: var(--md-on-surface); font-weight: 500; background: var(--md-secondary-container); }
+
+/* where it looks: chips under the box (a radio group: one Tab stop, ← → choose), each with the sign that picks it when typed first */
+.palette-scopes { flex: none; display: flex; gap: 6px; padding: 8px 14px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.palette-scopes:empty { display: none; }
+.palette-scope {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-full);
+  background: none; color: var(--md-on-surface-variant); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color .12s var(--ease), border-color .12s var(--ease), color .12s var(--ease);
+}
+.palette-scope:hover { background: var(--fill); color: var(--md-on-surface); }
+.palette-scope.on { background: var(--md-secondary-container); border-color: color-mix(in srgb, var(--md-primary) 50%, transparent); color: var(--md-on-surface); }
+.palette-scope:focus-visible { outline-offset: 1px; }
+.palette-scope-sign { padding: 0 4px; font-size: 10px; line-height: 15px; border-bottom-width: 1px; background: transparent; color: var(--foreground-3); }
+.palette-scope.on .palette-scope-sign { color: var(--md-primary); border-color: color-mix(in srgb, var(--md-primary) 40%, transparent); }
+
+/* the rows under headings (Pinned, Suggested, Recent, This tab…), and what is at a row's ends */
+.palette-group + .palette-group, .palette-group + .palette-row, .palette-row + .palette-group { margin-top: 6px; }
+.palette-heading { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--foreground-3); }
+.palette-number { flex: none; width: 14px; margin-inline-end: -4px; text-align: center; font: 500 11px/1 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--foreground-3); }
+.dropdown-row.on .palette-number { color: var(--md-primary); }
+.palette-row-end { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.palette-hint { color: var(--md-on-surface-variant); white-space: nowrap; }
+.palette-more {
+  flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: var(--radius-small); background: none; color: var(--md-on-surface-variant); cursor: pointer; opacity: 0; transition: opacity .12s var(--ease);
+}
+.palette-more svg { width: 16px; height: 16px; }
+.palette-row:hover .palette-more, .palette-row.on .palette-more, .palette-more:focus-visible { opacity: 1; }
+.palette-more:hover { background: var(--fill-2); color: var(--md-on-surface); }
+@media (hover: none) { .palette-more { opacity: 1; } }
+.palette-list .dropdown-note.palette-note { margin: 14px; font-size: 14px; }
+/* "?": the signs, the web keywords and the keys; only a sign's or a keyword's row can be chosen */
+.palette-help { min-height: 40px; }
+.palette-help-keys { flex: none; display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 72px; }
+.palette-help-keys kbd + kbd { margin-inline-start: 0; }
+.palette-help-title { white-space: normal; font-weight: 400; }
+.palette-help[aria-disabled="true"] { cursor: default; }
+
+/* Settings -> Command palette: place, width, density, icons, second lines */
+.palette[data-position="center"] { top: 50%; transform: translate(-50%, -50%); }
+.palette[data-position="bottom"] { top: auto; bottom: max(16px, 8vh); }
+.palette[data-width="compact"] { width: min(520px, calc(100vw - 32px)); }
+.palette[data-width="wide"] { width: min(900px, calc(100vw - 32px)); }
+.palette[data-density="compact"] .palette-bar { height: 48px; }
+.palette[data-density="compact"] .palette-bar input { font-size: 15px; }
+.palette[data-density="compact"] .palette-row { min-height: 36px; padding-block: 3px; }
+.palette[data-density="compact"] .palette-icon { width: 26px; height: 26px; }
+.palette[data-density="compact"] .palette-icon svg { width: 14px; height: 14px; }
+.palette[data-density="compact"] .dropdown-picture { width: 42px; height: 26px; }
+.palette[data-density="compact"] .palette-value { font-size: 17px; }
+.palette-no-icons :is(.palette-icon:not(.palette-swatch), .dropdown-picture, .dropdown-icon) { display: none; }
+.palette-no-subtitles .dropdown-row:not(.palette-quick):not(.palette-off) .dropdown-subtitle { display: none; }
+
+/* its themes: the same rules, other colours (match: the switcher's own) */
+.palette[data-theme="glass"] {
+  --md-surface-container-high: rgba(24, 31, 43, .62); --md-surface-container: rgba(255, 255, 255, .04); --md-surface-container-highest: rgba(255, 255, 255, .1);
+  --line: rgba(255, 255, 255, .12); --md-on-surface: #f5f7fb; --md-on-surface-variant: #c3cad6; --foreground-3: #a9b2c2;
+  color-scheme: dark; color: var(--md-on-surface); backdrop-filter: blur(22px) saturate(1.5); border-color: rgba(255, 255, 255, .16);
+}
+.palette[data-theme="nord"] {
+  --md-surface-container-high: #2e3440; --md-surface-container: #2a2f3a; --md-surface-container-highest: #3b4252;
+  --line: #434c5e; --md-outline: #4c566a; --md-on-surface: #eceff4; --md-on-surface-variant: #d8dee9; --foreground-3: #a5afc1;
+  --md-primary: #88c0d0; --md-on-primary: #2e3440; --md-secondary-container: #3a4a5a; --fill: rgba(216, 222, 233, .08); --fill-2: rgba(216, 222, 233, .14);
+  --focus: rgba(136, 192, 208, .55); color-scheme: dark; color: var(--md-on-surface);
+}
+.palette[data-theme="solarized"] {
+  --md-surface-container-high: #fdf6e3; --md-surface-container: #f5eedb; --md-surface-container-highest: #eee8d5;
+  --line: #e0d9c3; --md-outline: #c9c1a8; --md-on-surface: #073642; --md-on-surface-variant: #4a5d63; --foreground-3: #4f6369;
+  --md-primary: #1f6fa8; --md-on-primary: #fff; --md-secondary-container: #e4ecec; --fill: rgba(7, 54, 66, .06); --fill-2: rgba(7, 54, 66, .1);
+  --focus: rgba(31, 111, 168, .5); color-scheme: light; color: var(--md-on-surface); box-shadow: 0 8px 18px rgba(0,0,0,.25), 0 24px 56px rgba(0,0,0,.35);
+}
+.palette[data-theme="dracula"] {
+  --md-surface-container-high: #282a36; --md-surface-container: #21222c; --md-surface-container-highest: #343746;
+  --line: #3c3f52; --md-outline: #6272a4; --md-on-surface: #f8f8f2; --md-on-surface-variant: #cfd1dc; --foreground-3: #a6abc6;
+  --md-primary: #bd93f9; --md-on-primary: #282a36; --md-secondary-container: #3d3656; --fill: rgba(248, 248, 242, .07); --fill-2: rgba(248, 248, 242, .12);
+  --focus: rgba(189, 147, 249, .55); color-scheme: dark; color: var(--md-on-surface);
+}
+.palette[data-theme="terminal"] {
+  --md-surface-container-high: #0a0f0a; --md-surface-container: #070a07; --md-surface-container-highest: #132013;
+  --line: #1f3a1f; --md-outline: #2f5a2f; --md-on-surface: #c2f7c2; --md-on-surface-variant: #8fdc8f; --foreground-3: #6fc36f;
+  --md-primary: #4ade4a; --md-on-primary: #031a03; --md-secondary-container: #123312; --fill: rgba(74, 222, 74, .07); --fill-2: rgba(74, 222, 74, .12);
+  --focus: rgba(74, 222, 74, .55); color-scheme: dark; color: var(--md-on-surface); font-family: ui-monospace, 'SF Mono', Consolas, monospace; border-radius: var(--radius-small);
+}
+.palette[data-theme="terminal"] .palette-bar input { font-family: inherit; }
+
+/* Settings -> Command palette -> Your pins and shortcuts */
+.palette-mine { display: grid; gap: 8px; }
+.palette-key-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.palette-key-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding-inline: 10px 4px; border-radius: var(--radius-small); background: var(--fill); }
+.palette-key-combo { flex: none; }
+.palette-key-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-key-remove {
+  flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: var(--radius-small); background: none; color: var(--md-on-surface-variant); cursor: pointer;
+}
+.palette-key-remove svg { width: 14px; height: 14px; }
+.palette-key-remove:hover { background: var(--fill-2); color: var(--md-error); }
+.palette-mine-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- selects (fancySelect): an outlined select; its list is a menu that drops down from it ---------- */
 .fancy-select-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -1420,7 +1524,7 @@ html.palette-solo #app > :not(.palette):not(.toast):not(.live) { visibility: hid
 
 /* ---------- checkboxes in the small cards; in Settings they are switches ---------- */
 :is(.popover, .settings-panel) .check input[type="checkbox"] {
-  appearance: none; -webkit-appearance: none; flex: none; width: 18px; height: 18px; margin: 0; border-radius: 5px;
+  appearance: none; -webkit-appearance: none; flex: none; box-sizing: border-box; width: 18px; height: 18px; margin: 0; padding: 0; border-radius: 5px;
   border: 1.5px solid var(--md-outline); background: var(--md-surface-container); cursor: pointer;
   display: inline-grid; place-content: center; transition: background .12s, border-color .12s;
 }

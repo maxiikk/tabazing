@@ -49,6 +49,7 @@ import { getChoices, choiceWeights, clearChoices } from './utils/choices.js';
 import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, workspaceIndex, memberOf, isMemberUrl, ruleMatches, workspaceId, freeKey, moveMembers, haveWorkspaces } from './utils/workspaces.js';
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
+import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -91,6 +92,7 @@ const elements = {
   player: byId('player'), playerPicture: byId('player-picture'), playerTitle: byId('player-title'), playerSubtitle: byId('player-subtitle'),
   playerPrevious: byId('player-previous'), playerToggle: byId('player-toggle'), playerNext: byId('player-next'), playerMore: byId('player-more'),
   palette: byId('palette'), paletteInput: byId('palette-input'), paletteList: byId('palette-list'), paletteFoot: byId('palette-foot'),
+  paletteScopes: byId('palette-scopes'), paletteStatus: byId('palette-status'),
   openHeading: byId('open-heading'), groupLeave: byId('group-leave'), groupDot: byId('group-dot'), groupCount: byId('group-count'), workspaces: byId('workspaces'),
   workspaceEmpty: byId('workspace-empty'), openClosed: byId('workspace-open-closed'), openClosedText: byId('workspace-open-closed-text'),
   workspaceNote: byId('workspace-note'),
@@ -140,6 +142,7 @@ const state = {
   foundQuery: '',      // the text `found` and `foundClosed` are for (trimmed, lower case)
   palette: null,   // the command palette, while it shows: { from: 'shortcut' | 'switcher', saved, hi, items }
   paletteRecent: [],   // ids of the palette's actions, most recently run first (utils/store.js getPaletteRecent)
+  paletteQueries: [],  // ...and what was typed in it before running something, newest first (getPaletteQueries)
   dropdown: { items: [], highlighted: 0, hidden: false }, // the dropdown under the search box: rows, the highlighted one
   collapsed: new Set(), // section keys the user collapsed (kept between opens)
   peek: new Set(),      // collapsed sections opened for this visit only (Alt+Q landed on a tab inside)
@@ -216,7 +219,7 @@ const ICON = {
   clock: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8.5" r="5.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 5.5v3.2l2 1.3M5 1.8 3 3.4M11 1.8l2 1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   merge: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 3.5h6.5M3 8h10M3 12.5h6.5M10.5 5.5 13 8l-2.5 2.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   link: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9.2 6.8a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>',
-  markdown: '<svg viewBox="0 0 16 16" width="15" height="13" aria-hidden="true"><rect x="1" y="3.5" width="14" height="9" rx="1.5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M3.5 10V6l1.8 2 1.8-2v4M10.5 6v4M9 8.5l1.5 1.5L12 8.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
+  markdown: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1" y="3.5" width="14" height="9" rx="1.5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M3.5 10V6l1.8 2 1.8-2v4M10.5 6v4M9 8.5l1.5 1.5L12 8.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linejoin="round"/></svg>',
   pin: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 2.5h4l-.6 4 2.6 2.5H4l2.6-2.5zM8 9v4.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   reload: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13.2 8.2A5.2 5.2 0 1 1 11.6 4.4M13.2 2.4v3.2H10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   duplicate: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
@@ -313,6 +316,8 @@ const PREFERENCES_FALLBACK = {
   pageKeys: true, browserMenus: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
   cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
   showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
+  paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
+  paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true, palettePinned: [], paletteKeys: {},
 };
 // Settings -> Lite mode: each card shows its page's icon, never a screenshot (none are read, or taken), and
 // nothing animates. For slow computers and windows with hundreds of tabs.
@@ -4232,7 +4237,7 @@ function searchHistory(query) {
   }, 120);
 }
 // What is being searched for: the palette's text while it shows, else the search box's (trimmed).
-const searchText = () => (state.palette ? elements.paletteInput.value : state.query).trim();
+const searchText = () => (state.palette ? paletteQuery().typed : state.query.trim());
 // Draw the results again (a source finished loading): in the palette while it shows, else the dropdown.
 const renderSearch = () => (state.palette ? renderPalette() : renderDropdown());
 // Every history entry (the last 90 days, and Chrome's own search for the text), once per page, newest first.
@@ -10101,6 +10106,7 @@ const PALETTE_SOURCES = {
   tab: { icon: 'tab', label: 'paletteSourceTab' },
   tabazing: { icon: 'bolt', label: 'paletteSourceTabazing' },
   quick: { icon: 'calculator', label: 'paletteSourceQuick' },
+  web: { icon: 'globe', label: 'paletteSourceWeb' },
 };
 const PALETTE_TYPED_MAX = 8; // actions shown while typing (the search results and the quick answer come with them)
 const PALETTE_USEFUL = ['new-tab', 'new-window', 'incognito', 'reopen', 'dupes', 'settings']; // first with nothing typed
@@ -10204,7 +10210,7 @@ const PALETTE_ACTIONS = [
     subtitle: () => windowLabel(CONTEXT.sourceWindow), run: () => windowNameEditor(CONTEXT.sourceWindow, windowRow(CONTEXT.sourceWindow)) },
   { id: 'close-site', group: 'tab', icon: 'close', after: 'switcher', tab: true, when: () => siteTabs(sourceTab()).length > 1, title: () => translate('siteClose', { count: siteTabs(sourceTab()).length, site: siteScope(urlOf(sourceTab())).name }), keywords: () => translate('paletteKeywordsSite'), error: () => translate('errorClose'), run: (tab) => closeMany(siteTabs(tab)) },
   { id: 'group-site', group: 'tab', icon: 'plus', after: 'switcher', tab: true, when: () => !!chrome.tabs.group && siteTabs(sourceTab()).length > 1, title: () => translate('siteGroup', { count: siteTabs(sourceTab()).length, site: siteScope(urlOf(sourceTab())).name }), keywords: () => translate('paletteKeywordsSite'), error: () => translate('actionFailed'), run: (tab) => groupSite(tab) },
-  { id: 'related', group: 'tab', icon: 'goto', opensView: true, tab: true, title: () => translate('relatedShow'), keywords: () => translate('paletteKeywordsRelated'), subtitle: () => (IS_MAC ? '⌥L' : 'Alt+L'), run: (tab) => showRelated(sourceEntry(tab)) },
+  { id: 'related', group: 'tab', icon: 'goto', opensView: true, tab: true, title: () => translate('relatedShow'), keywords: () => translate('paletteKeywordsRelated'), shortcut: () => 'Alt+L', run: (tab) => showRelated(sourceEntry(tab)) },
   { id: 'close-old', group: 'tabazing', icon: 'close', after: 'switcher', when: () => oldTabs().length > 0, title: () => translate('paletteCloseOld'), keywords: () => translate('paletteKeywordsTidy'), subtitle: () => translate('tabs', { count: oldTabs().length }), error: () => translate('errorClose'), run: () => closeMany(oldTabs()) },
   { id: 'archive-old', group: 'tabazing', icon: 'archive', after: 'switcher', when: () => !!chrome.bookmarks && oldTabs().some((x) => isWorthReopening(urlOf(x))), title: () => translate('paletteArchiveOld'), keywords: () => translate('paletteKeywordsTidy'), subtitle: () => translate('tabs', { count: oldTabs().filter((x) => isWorthReopening(urlOf(x))).length }), error: () => translate('errorArchive'), run: () => archiveTabs(oldTabs()) },
   { id: 'sleep-old', group: 'tabazing', icon: 'moon', after: 'switcher', when: () => staleTabs().length > 0, title: () => translate('paletteSleepOld'), keywords: () => translate('paletteKeywordsSleepOld'), subtitle: () => translate('tabs', { count: staleTabs().length }), error: () => translate('errorSleep'), run: () => sleepTabs(staleTabs()) },
@@ -10222,8 +10228,8 @@ const PALETTE_ACTIONS = [
   { id: 'close-group', group: 'tabazing', icon: 'close', after: 'switcher', when: () => !!sourceGroup(), title: () => translate('paletteCloseGroup'), keywords: () => translate('paletteKeywordsGroup'),
     subtitle: () => groupName(sourceGroup()), error: () => translate('errorClose'), run: () => closeMany(groupEntry(sourceGroup()).tabs) },
   { id: 'open-archive', group: 'tabazing', icon: 'archive', opensView: true, title: () => translate('paletteOpenArchive'), keywords: () => translate('paletteKeywordsOpenArchive'), error: () => translate('errorArchiveOpen'), run: () => openArchive() },
-  { id: 'open-history', group: 'tabazing', icon: 'history', opensView: true, when: () => !!chrome.history, title: () => translate('paletteOpenHistory'), keywords: () => translate('paletteKeywordsOpenHistory'), subtitle: () => (IS_MAC ? '⌘Y' : 'Ctrl+H'), error: () => translate('actionFailed'), run: () => openHistory() },
-  { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), subtitle: () => (IS_MAC ? '⌘⌥B' : 'Ctrl+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
+  { id: 'open-history', group: 'tabazing', icon: 'history', opensView: true, when: () => !!chrome.history, title: () => translate('paletteOpenHistory'), keywords: () => translate('paletteKeywordsOpenHistory'), shortcut: () => (IS_MAC ? 'Control+Y' : 'Control+H'), error: () => translate('actionFailed'), run: () => openHistory() },
+  { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), shortcut: () => (IS_MAC ? 'Control+Alt+B' : 'Control+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
   { id: 'settings', group: 'tabazing', icon: 'gear', opensView: true, title: () => translate('paletteSettings'), keywords: () => translate('paletteKeywordsSettings'), run: () => openSettings(elements.menuButton) },
   { id: 'keys', group: 'tabazing', icon: 'keyboard', opensView: true, title: () => translate('keysTitle'), keywords: () => translate('paletteKeywordsKeys'), run: () => openShortcuts() },
   { id: 'whats-new', group: 'tabazing', icon: 'sparkle', opensView: true, title: () => translate('whatsNewMenu'), keywords: () => translate('paletteKeywordsWhatsNew'), subtitle: () => translate('whatsNewVersion', { version: VERSION }), run: () => showWhatsNew() },
@@ -10240,7 +10246,8 @@ const PALETTE_ACTIONS = [
   { id: 'capture-all', group: 'tabazing', icon: 'camera', after: 'switcher', when: () => state.hostAllowed && missingPreviews().length > 0, title: () => translate('paletteCaptureAll'), keywords: () => translate('paletteKeywordsCapture'),
     subtitle: () => translate('tabs', { count: missingPreviews().length }), error: () => translate('errorCapture'), run: () => captureAll() },
   { id: 'tour', group: 'tabazing', icon: 'bolt', opensView: true, title: () => translate('settingsTour'), keywords: () => translate('paletteKeywordsTour'), run: () => tourStep(0) },
-  { id: 'jump', group: 'tabazing', icon: 'jump', opensView: true, title: () => translate('paletteJump'), keywords: () => translate('paletteKeywordsJump'), subtitle: () => (IS_MAC ? '⌥J' : 'Alt+J'), run: () => startJump() },
+  { id: 'jump', group: 'tabazing', icon: 'jump', opensView: true, title: () => translate('paletteJump'), keywords: () => translate('paletteKeywordsJump'), shortcut: () => 'Alt+J', run: () => startJump() },
+  { id: 'open-downloader', group: 'tab', icon: 'download', opensView: true, tab: true, title: () => translate('paletteOpenDownloader'), keywords: () => translate('paletteKeywordsDownloader'), error: () => translate('actionFailed'), run: () => openDownloads() },
   { id: 'open-links', group: 'tabazing', icon: 'link', opensView: true, title: () => translate('paletteOpenLinks'), keywords: () => translate('paletteKeywordsOpenLinks'), run: () => openLinksDialog() },
   { id: 'sleep-others', group: 'tab', icon: 'moon', after: 'switcher', tab: true, title: () => translate('sleepOthers'), keywords: () => translate('paletteKeywordsSleepOthers'), error: () => translate('errorSleep'), run: (tab) => sleepOthers(tab) },
   { id: 'mute-others', group: 'tab', icon: 'muted', after: 'switcher', tab: true, title: () => translate('muteOthers'), keywords: () => translate('paletteKeywordsMuteOthers'), error: () => translate('errorMute'), run: (tab) => muteOthers(tab) },
@@ -10252,8 +10259,41 @@ const PALETTE_ACTIONS = [
     subtitle: () => currentMedia().title, error: () => translate('mediaFailed'), run: () => paletteMedia('previoustrack') },
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
+// ---- where it looks: everything, or one kind of thing (the chips under the box, or a sign typed first: "@" tabs, "?" what
+// it can do). Bookmarks and history only while the search looks through them (Settings -> Search).
+const PALETTE_PREFIXES = { '>': 'actions', '@': 'tabs', '*': 'bookmarks', '^': 'history', '=': 'calculator', '?': 'help' };
+const PALETTE_SCOPE_SOURCES = { tabs: 'tabs', bookmarks: 'bookmarks', history: 'history' }; // (the search's filters: dropdownRows)
+const PALETTE_PAGE = 8; // rows PgUp / PgDn move
+const PALETTE_TABS_MAX = 50; // open tabs "@" lists with nothing typed
+const paletteScopeAvailable = (scope) => (scope === 'bookmarks' ? !!chrome.bookmarks && preference('searchBookmarks') : scope === 'history' ? !!chrome.history && preference('searchHistory') : true);
+// What was typed, read: where to look, the words (without the sign), and whether a sign chose the place.
+function paletteQuery(text = elements.paletteInput.value) {
+  const value = String(text || '').trimStart();
+  const signed = PALETTE_PREFIXES[value[0]];
+  if (signed && paletteScopeAvailable(signed)) return { scope: signed, typed: value.slice(1).trim(), prefixed: true };
+  const chosen = state.palette ? state.palette.scope : preference('paletteScope');
+  return { scope: paletteScopeAvailable(chosen) ? chosen : 'all', typed: value.trim(), prefixed: false };
+}
+// "yt cats" searches YouTube for cats (Settings -> Command palette -> Web search keywords), as browsers' keywords do.
+const WEB_KEYWORDS = [
+  ['g', 'Google', 'https://www.google.com/search?q='], ['ddg', 'DuckDuckGo', 'https://duckduckgo.com/?q='], ['yt', 'YouTube', 'https://www.youtube.com/results?search_query='],
+  ['w', 'Wikipedia', () => 'https://' + uiLang().split('-')[0] + '.wikipedia.org/w/index.php?search='], ['gh', 'GitHub', 'https://github.com/search?q='],
+  ['maps', 'Google Maps', 'https://www.google.com/maps/search/'], ['so', 'Stack Overflow', 'https://stackoverflow.com/search?q='], ['r', 'Reddit', 'https://www.reddit.com/search/?q='],
+].map(([keyword, engine, address]) => ({ keyword, engine, address }));
+function paletteWebItem(typed) {
+  if (!preference('paletteWebKeywords')) return null;
+  const match = /^(\S+)\s+(\S.*)$/.exec(typed);
+  const site = match && WEB_KEYWORDS.find((x) => x.keyword === match[1].toLowerCase());
+  if (!site) return null;
+  const address = typeof site.address === 'function' ? site.address() : site.address;
+  return { kind: 'web', key: 'web:' + site.keyword, engine: site.engine, terms: match[2], url: address + encodeURIComponent(match[2]) };
+}
+
 // The actions that can run now: one about the current tab needs that tab (it may still be loading).
-const paletteActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions()].filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
+const paletteAllActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions()];
+const paletteActions = () => paletteAllActions().filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
+// An action's name even where it can't run (its title may read the current tab).
+const paletteActionName = (action) => { try { return action.title(); } catch { return action.id; } };
 // What an action is found by: its title and keywords in the interface language, and in English (so "new tab"
 // finds it in every language). The words are scored like the search (searchScore, remembered per field).
 function inEnglish(callback) {
@@ -10266,44 +10306,124 @@ function actionFields(action) {
   const [title, keywords] = [action.title(), action.keywords()];
   return [title, keywords, ...inEnglish(() => [action.title(), action.keywords()])];
 }
-// Every row the palette shows for `text`, best first: the quick answer, then actions and search results by
-// score (an action first when they score the same), then "Open …" / "Search Google for …" as the dropdown has
-// them. With nothing typed: the most useful actions, the recently run ones, then all the rest.
-function paletteItems(text) {
-  const typed = String(text || '').trim();
-  const query = typed.toLowerCase();
-  const availableActions = paletteActions();
-  if (!query) {
-    const rank = (action) => { const usefulIndex = PALETTE_USEFUL.indexOf(action.id); if (usefulIndex >= 0) return usefulIndex; const recentIndex = state.paletteRecent.indexOf(action.id); return recentIndex >= 0 ? 100 + recentIndex : 1000; };
-    return availableActions.map((action, i) => ({ kind: 'action', action, recent: !PALETTE_USEFUL.includes(action.id) && state.paletteRecent.includes(action.id), index: i }))
-      .sort((x, y) => rank(x.action) - rank(y.action) || x.index - y.index);
+
+// ---- shortcuts inside the palette: the ones you give actions (its row's menu; kept in prefs.paletteKeys, as aria-keyshortcuts
+// writes them: 'Control+Shift+D') and the switcher's own for the same thing (Alt+L, Alt+J...), which work here too.
+// Kept for something else, so never given: the browser's and the text box's (Ctrl+C...), the switcher's (Alt+Q, Alt+1-9).
+const PALETTE_RESERVED = new Set([...[...'KCVXAZYWTNQRLFP'].map((letter) => 'Control+' + letter), ...[...'ZNTW'].map((letter) => 'Control+Shift+' + letter),
+  'Control+F4', 'Alt+F4', ...[...'123456789'].map((digit) => 'Alt+' + digit), ...[...'QWER'].map((letter) => 'Alt+' + letter)]);
+// A key press as such a shortcut ('' for one that can't be: no letter, digit or F1-F12). By the key's place (event.code),
+// so it is the same in every keyboard layout; ⌘ is Control on a Mac.
+function eventCombo(event) {
+  const code = event.code || '';
+  const key = /^Key[A-Z]$/.test(code) ? code.slice(3) : /^Digit[0-9]$/.test(code) ? code.slice(5) : /^F([1-9]|1[0-2])$/.test(code) ? code : '';
+  return key ? [(event.ctrlKey || event.metaKey) && 'Control', event.altKey && 'Alt', event.shiftKey && 'Shift', key].filter(Boolean).join('+') : '';
+}
+function paletteCombos(action) {
+  const own = preference('paletteKeys')[action.id];
+  return [...new Set([own, action.shortcut ? action.shortcut() : ''].filter(Boolean))];
+}
+// The action a shortcut runs (yours first), or null.
+function paletteComboOwner(combo) {
+  const keys = preference('paletteKeys');
+  const all = paletteAllActions();
+  const own = Object.keys(keys).find((id) => keys[id] === combo);
+  return (own && all.find((action) => action.id === own)) || all.find((action) => action.shortcut && action.shortcut() === combo) || null;
+}
+
+// ---- what it lists
+const paletteQuickItem = (result) => (result.kind === 'currency' || result.kind === 'weather' ? lookupItem(result) : { kind: 'quick', result });
+// With nothing typed: your pinned actions, the most useful ones, the recently run ones, then all the rest (under headings:
+// this tab's, the browser's, Windowful tabs'; else in one list, "Pinned" and "Recent" tags on theirs).
+function paletteStartItems(availableActions) {
+  const byId = new Map(availableActions.map((action) => [action.id, action]));
+  const listed = new Set();
+  const take = (ids, section) => ids.map((id) => byId.get(id)).filter((action) => action && !listed.has(action.id)).map((action) => { listed.add(action.id); return { kind: 'action', action, section }; });
+  const first = [...take(preference('palettePinned'), 'pinned'), ...take(PALETTE_USEFUL, 'suggested'), ...(preference('paletteShowRecent') ? take(state.paletteRecent, 'recent') : [])];
+  const rest = availableActions.filter((action) => !listed.has(action.id)).map((action) => ({ kind: 'action', action, section: action.group }));
+  if (preference('paletteGrouping')) {
+    const order = ['tab', 'chrome', 'tabazing'];
+    return [...first, ...rest.sort((x, y) => order.indexOf(x.section) - order.indexOf(y.section))];
   }
+  return [...first, ...rest].map((item) => ({ ...item, section: null, tag: item.section === 'pinned' || item.section === 'recent' ? item.section : null }));
+}
+// "?": the signs, the web keywords and the palette's keys; a sign's or a keyword's row puts it in the box.
+function paletteHelpItems() {
+  const help = (section, keys, title, fill) => ({ kind: 'help', section, key: 'help:' + section + ':' + keys.join(' '), keys, title, fill });
+  return [
+    ...Object.entries(PALETTE_PREFIXES).filter(([, scope]) => paletteScopeAvailable(scope)).map(([sign, scope]) => help('prefixes', [sign], translate('paletteScopeName', { scope }), scope === 'help' ? null : sign)),
+    ...(preference('paletteWebKeywords') ? WEB_KEYWORDS.map((site) => help('web', [site.keyword], translate('paletteWebHelp', { engine: site.engine }), site.keyword + ' ')) : []),
+    ...paletteShortcutRows().filter(([, what]) => what !== translate('keyPalettePrefixes')).map(([keys, what]) => help('keys', keys, what, null)), // (the signs are listed above)
+  ];
+}
+// Every row the palette shows for what is typed, best first. Everywhere: a web keyword's search, the quick answer, then
+// actions and search results by score (an action first when they score the same), then "Open …" / "Search Google for …"
+// as the dropdown has them. In one place: only that. `{ note, hint }`: a line that says what to type there.
+function paletteItems(text = elements.paletteInput.value) {
+  const { scope, typed } = paletteQuery(text);
+  const query = typed.toLowerCase();
+  if (scope === 'help') return paletteHelpItems();
+  if (scope === 'calculator') {
+    const result = typed && quick(typed, { lang: uiLang() });
+    return result ? [paletteQuickItem(result)] : typed ? [] : [{ note: translate('paletteTypeToSearch', { scope }), hint: true }];
+  }
+  if (PALETTE_SCOPE_SOURCES[scope]) {
+    if (typed) return dropdownRows(typed, { source: PALETTE_SCOPE_SOURCES[scope] });
+    if (scope !== 'tabs') return [{ note: translate('paletteTypeToSearch', { scope }), hint: true }];
+    return state.entries.filter((entry) => entry.kind === 'tab').slice(0, PALETTE_TABS_MAX).map((entry) => ({ kind: 'tab', entry, key: entry.key, score: 1 }));
+  }
+  const availableActions = paletteActions();
+  if (!query) return paletteStartItems(availableActions);
+  const actions = availableActions.map((action) => ({ kind: 'action', action, score: searchScore(query, ...actionFields(action)) })).filter((x) => x.score > 0).sort((x, y) => y.score - x.score);
+  if (scope === 'actions') return actions;
   const out = [];
+  const web = paletteWebItem(typed);
+  if (web) out.push(web);
   const result = quick(typed, { lang: uiLang() });
-  if (result) out.push(result.kind === 'currency' || result.kind === 'weather' ? lookupItem(result) : { kind: 'quick', result });
-  const actions = availableActions.map((action) => ({ kind: 'action', action, score: searchScore(query, ...actionFields(action)) })).filter((x) => x.score > 0)
-    .sort((x, y) => y.score - x.score).slice(0, PALETTE_TYPED_MAX);
+  if (result) out.push(paletteQuickItem(result));
   const rows = dropdownRows(typed);
   const scored = rows.filter((row) => row.kind && row.score > 0);
   const rest = rows.filter((row) => !(row.kind && row.score > 0)); // "Open …", "Search Google for …", and notes
-  out.push(...[...actions, ...scored].sort((x, y) => y.score - x.score || (x.kind === 'action' ? 0 : 1) - (y.kind === 'action' ? 0 : 1)), ...rest);
+  out.push(...[...actions.slice(0, PALETTE_TYPED_MAX), ...scored].sort((x, y) => y.score - x.score || (x.kind === 'action' ? 0 : 1) - (y.kind === 'action' ? 0 : 1)), ...rest);
   return out;
 }
 
 const PALETTE_ICON = (name, testid) => { const icon = makeElement('span', 'palette-icon', null, testid); icon.append(svgOf(ICON[name])); return icon; };
-// An action's row: its icon, title (with "Recent"), where it acts (the source icon), and which tab or page.
-function paletteActionRow(it, query, on, id) {
-  const action = it.action;
-  const row = makeElement('div', 'dropdown-row palette-row' + (on ? ' on' : ''), null, 'palette-row-action');
+const paletteOption = (className, testid, on, id) => {
+  const row = makeElement('div', 'dropdown-row palette-row' + (className ? ' ' + className : '') + (on ? ' on' : ''), null, testid);
   row.id = id;
-  row.dataset.action = action.id;
   row.setAttribute('role', 'option');
   row.setAttribute('aria-selected', String(on));
+  return row;
+};
+// An action's row: its icon, title (a "Pinned" or "Recent" tag), where it acts (the source icon), and which tab or page.
+function paletteActionRow(item, query, on, id) {
+  const action = item.action;
+  const row = paletteOption('palette-action', 'palette-row-action', on, id);
+  row.dataset.action = action.id;
+  const tag = item.tag && makeElement('span', 'dropdown-tag', translate('paletteSectionName', { section: item.tag }), 'palette-' + item.tag + '-tag');
   const textColumn = makeElement('span', 'dropdown-text', null, 'dropdown-text');
-  textColumn.append(dropdownTitleRow(action.title(), PALETTE_SOURCES[action.group], query, 'palette-source-' + action.group, it.recent && makeElement('span', 'dropdown-tag', translate('paletteRecent'), 'palette-recent-tag')));
+  textColumn.append(dropdownTitleRow(action.title(), PALETTE_SOURCES[action.group], query, 'palette-source-' + action.group, tag));
   const subtitle = action.subtitle ? action.subtitle() : action.tab ? tabName(sourceTab()) : '';
   if (subtitle) textColumn.append(highlightSpan('dropdown-subtitle', subtitle, query));
   row.append(PALETTE_ICON(action.icon, 'palette-action-icon'), textColumn);
+  return row;
+}
+// A web keyword's search: "Search YouTube for “cats”", the address below.
+function paletteWebRow(item, on, id) {
+  const row = paletteOption('', 'palette-row-web', on, id);
+  const textColumn = makeElement('span', 'dropdown-text', null, 'dropdown-text');
+  textColumn.append(dropdownTitleRow(translate('paletteWebSearch', { engine: item.engine, terms: item.terms }), PALETTE_SOURCES.web, '', 'palette-source-web'), makeElement('span', 'dropdown-subtitle', item.url, 'palette-web-address'));
+  row.append(PALETTE_ICON('globe', 'palette-web-icon'), textColumn);
+  return row;
+}
+// A line of "?": its keys, what they do. Only a sign's or a keyword's can be chosen (it goes in the box).
+function paletteHelpRow(item, on, id) {
+  const row = paletteOption('palette-help', 'palette-row-help', on, id);
+  if (!item.fill) row.setAttribute('aria-disabled', 'true');
+  const keys = makeElement('span', 'palette-help-keys', null, 'palette-help-keys');
+  item.keys.forEach((key) => keys.append(makeElement('kbd', '', key, 'palette-help-key')));
+  row.append(keys, makeElement('span', 'dropdown-title palette-help-title', item.title, 'palette-help-title'));
   return row;
 }
 // A quick answer: the result big (a colour's swatch beside it), what it is and the whole expression below,
@@ -10393,33 +10513,231 @@ function paletteLookupRow(item, on, id) {
 }
 
 let paletteFrame = 0;
+let paletteCountTimer = 0;
 function renderPalette() {
   const palette = state.palette;
   if (!palette || state.done) return;
   cancelAnimationFrame(paletteFrame);
   paletteFrame = 0;
-  const text = elements.paletteInput.value;
-  const query = text.trim().toLowerCase();
-  const rows = paletteItems(text);
+  const { typed } = paletteQuery();
+  const query = typed.toLowerCase();
+  const rows = paletteItems();
   palette.items = rows.filter((item) => item.kind);
   keepHighlight(palette);
   if (palette.highlighted >= palette.items.length) palette.highlighted = 0;
-  let index = -1;
-  // The pointer doesn't move the highlight (only ↑ / ↓ do), as in the search's results: a click runs the row.
-  const nodes = rows.map((item) => {
-    if (!item.kind) return makeElement('div', 'dropdown-note', item.note, 'dropdown-notice');
-    const i = ++index, on = i === palette.highlighted, id = 'pal-' + i;
-    const row = item.kind === 'action' ? paletteActionRow(item, query, on, id) : item.kind === 'quick' ? paletteQuickRow(item.result, on, id)
-      : item.kind === 'lookup' ? paletteLookupRow(item, on, id) : dropdownRowElement(item, text.trim(), on, id);
-    row.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) paletteRun(item, { shift: event.shiftKey }); });
-    return row;
-  });
-  if (!palette.items.length) nodes.push(makeElement('p', 'palette-none', translate('paletteNothing'), 'palette-empty'));
+  // Rows of one section go in a group under its heading (the heading names the group for screen readers).
+  // The pointer doesn't move the highlight (only the keys do), as in the search's results: a click runs the row.
+  const nodes = [];
+  let index = -1, section, group = null;
+  for (const item of rows) {
+    if (!item.kind) { section = undefined; group = null; nodes.push(makeElement('div', 'dropdown-note' + (item.hint ? ' palette-note' : ''), item.note, 'dropdown-notice')); continue; }
+    const name = item.section || null;
+    if (name !== section) { section = name; group = name ? paletteGroup(name) : null; if (group) nodes.push(group); }
+    const row = paletteRow(item, query, typed, ++index);
+    if (group) group.append(row); else nodes.push(row);
+  }
+  if (!palette.items.length && !rows.some((row) => row.hint)) nodes.push(makeElement('p', 'palette-none', translate('paletteNothing'), 'palette-empty'));
   elements.paletteList.replaceChildren(...nodes);
-  const direct = palette.from === 'shortcut'; // Esc closes Windowful tabs (else it goes back to the switcher)
-  elements.paletteFoot.textContent = translate(direct ? 'paletteFootClose' : 'paletteFootBack');
+  renderPaletteScopes();
+  renderPaletteFoot();
+  announcePaletteCount();
   paletteHighlight();
 }
+const paletteSectionLabel = (section) => (PALETTE_SOURCES[section] && section !== 'quick' && section !== 'web' ? translate(PALETTE_SOURCES[section].label) : translate('paletteSectionName', { section }));
+function paletteGroup(section) {
+  const group = makeElement('div', 'palette-group', null, 'palette-group');
+  group.setAttribute('role', 'group');
+  const heading = makeElement('div', 'palette-heading', paletteSectionLabel(section), 'palette-heading');
+  heading.id = 'pal-section-' + section;
+  heading.setAttribute('aria-hidden', 'true'); // (it names the group: read once, as the group's name)
+  group.setAttribute('aria-labelledby', heading.id);
+  group.append(heading);
+  return group;
+}
+// One row, whatever it is: its number (Alt+1-9 runs it), and at its end the action's shortcuts and ⋯ (its menu).
+function paletteRow(item, query, typed, i) {
+  const on = i === state.palette.highlighted, id = 'pal-' + i;
+  const row = item.kind === 'action' ? paletteActionRow(item, query, on, id) : item.kind === 'quick' ? paletteQuickRow(item.result, on, id)
+    : item.kind === 'lookup' ? paletteLookupRow(item, on, id) : item.kind === 'web' ? paletteWebRow(item, on, id)
+      : item.kind === 'help' ? paletteHelpRow(item, on, id) : dropdownRowElement(item, typed, on, id);
+  const combos = item.kind === 'action' ? paletteCombos(item.action) : [];
+  const shortcuts = [...(i < 9 ? ['Alt+' + (i + 1)] : []), ...combos.map((combo) => keyHint(combo).aria)];
+  row.setAttribute('aria-keyshortcuts', shortcuts.join(' '));
+  if (!shortcuts.length) row.removeAttribute('aria-keyshortcuts');
+  if (preference('paletteNumbers') && i < 9) {
+    const number = makeElement('span', 'palette-number', String(i + 1), 'palette-row-number');
+    number.setAttribute('aria-hidden', 'true');
+    row.prepend(number);
+  }
+  const end = makeElement('span', 'palette-row-end', null, 'palette-row-end');
+  if (preference('paletteHints')) for (const combo of combos) {
+    const hint = makeElement('kbd', 'palette-hint', keyHint(combo).text, 'palette-row-hint');
+    hint.setAttribute('aria-hidden', 'true');
+    end.append(hint);
+  }
+  if (paletteHasMenu(item)) {
+    const more = makeElement('button', 'palette-more', null, 'palette-row-more');
+    more.type = 'button';
+    more.title = translate('paletteRowMenu');
+    more.setAttribute('aria-label', translate('paletteRowMenu'));
+    more.setAttribute('aria-haspopup', 'menu');
+    more.append(svgOf(ICON.more));
+    more.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) paletteRowMenu(item, more); });
+    end.append(more);
+  }
+  if (end.childElementCount) { row.append(end); mouseOnly(end); } // (the keyboard has Shift+F10 for the menu)
+  row.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) paletteRun(item, { shift: event.shiftKey }); });
+  row.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!paletteHasMenu(item) || !pointerAllowed()) return;
+    paletteMoveTo(i, false);
+    paletteRowMenu(item, row, { x: event.clientX, y: event.clientY });
+  });
+  return row;
+}
+// The page a search result is about (its link and name to copy), or null.
+function paletteRowPage(item) {
+  const page = item.kind === 'tab' ? { url: urlOf(item.entry.tab), name: tabName(item.entry.tab) }
+    : item.kind === 'mark' ? { url: item.bookmark.url, name: item.bookmark.title }
+      : item.kind === 'visit' ? { url: item.visit.url, name: item.visit.title }
+        : item.kind === 'archived' ? { url: item.archived.url, name: item.archived.title }
+          : item.kind === 'closed' && item.closed.kind !== 'window' ? { url: item.closed.url, name: item.closed.title }
+            : item.kind === 'member' ? { url: item.member.url, name: item.member.title }
+              : item.kind === 'web' ? { url: item.url, name: translate('paletteWebSearch', { engine: item.engine, terms: item.terms }) }
+                : item.kind === 'url' ? { url: item.url, name: item.url } : null;
+  return page && page.url ? { url: page.url, name: page.name || siteOf(page.url) } : null;
+}
+const paletteHasMenu = (item) => item.kind === 'action' || item.kind === 'quick' || !!paletteRowPage(item);
+// A row's menu: everything it can do. An action's: run it (and stay), pin it, give it a shortcut, copy its name.
+function paletteMenuItems(item) {
+  if (item.kind === 'action') {
+    const action = item.action;
+    const pinned = preference('palettePinned').includes(action.id);
+    const own = preference('paletteKeys')[action.id];
+    return [
+      { label: translate('paletteMenuRun'), icon: 'play', hint: 'Enter', run: () => paletteRun(item) },
+      ...(action.opensView ? [] : [{ label: translate('paletteMenuRunStay'), hint: 'Shift+Enter', run: () => paletteRun(item, { shift: true }) }]),
+      ...(action.remembered === false ? [] : [null,
+        { label: translate(pinned ? 'paletteMenuUnpin' : 'paletteMenuPin'), icon: 'pin', run: () => togglePalettePin(action) },
+        { label: translate(own ? 'paletteMenuChangeKey' : 'paletteMenuSetKey'), icon: 'keyboard', run: () => startPaletteRecording(action) },
+        ...(own ? [{ label: translate('paletteMenuRemoveKey'), icon: 'close', run: () => removePaletteKey(action) }] : [])]),
+      null,
+      { label: translate('paletteCopyName'), icon: 'duplicate', run: () => paletteCopy(paletteActionName(action)) },
+    ];
+  }
+  if (item.kind === 'quick') {
+    return [
+      { label: translate('paletteMenuCopyResult'), icon: 'duplicate', hint: 'Enter', run: () => copyQuick(item.result) },
+      ...(item.result.expression ? [{ label: translate('paletteCopyExpression'), hint: 'Shift+Enter', run: () => copyQuick(item.result, true) }] : []),
+    ];
+  }
+  const page = paletteRowPage(item);
+  return [
+    { label: translate('paletteMenuOpen'), icon: 'globe', hint: 'Enter', run: () => paletteRun(item) },
+    null,
+    { label: translate('copyLink'), icon: 'link', run: () => paletteCopy(page.url) },
+    { label: translate('paletteCopyName'), icon: 'duplicate', run: () => paletteCopy(page.name) },
+  ];
+}
+// ...at its ⋯ (or the row, from the keyboard), or where it was right-clicked (`at`).
+function paletteRowMenu(item, anchor, at) {
+  if (!state.palette || !paletteHasMenu(item)) return;
+  menu(anchor, paletteMenuItems(item), { back: elements.paletteInput, width: 260, ...(at ? { at } : {}) });
+}
+
+// ---- the chips: where it looks (a radio group, one Tab stop: ←/→, Home/End choose)
+function renderPaletteScopes() {
+  const palette = state.palette;
+  const container = elements.paletteScopes;
+  const scopes = PALETTE_SCOPE_CHOICES.filter(paletteScopeAvailable);
+  const shown = paletteQuery().scope;
+  if (container.dataset.scopes !== scopes.join(' ')) {
+    container.dataset.scopes = scopes.join(' ');
+    container.replaceChildren(...scopes.map((scope) => {
+      const chip = makeElement('button', 'palette-scope', null, 'palette-scope');
+      chip.type = 'button';
+      chip.dataset.scope = scope;
+      chip.setAttribute('role', 'radio');
+      chip.append(makeElement('span', 'palette-scope-label', translate('paletteScopeName', { scope }), 'palette-scope-label'));
+      const sign = Object.keys(PALETTE_PREFIXES).find((key) => PALETTE_PREFIXES[key] === scope);
+      if (sign) {
+        const kbd = makeElement('kbd', 'palette-scope-sign', sign, 'palette-scope-sign');
+        kbd.setAttribute('aria-hidden', 'true');
+        chip.append(kbd);
+        chip.setAttribute('aria-keyshortcuts', sign);
+      }
+      // (A click with the keyboard comes with no detail: Enter or Space on the chip.)
+      chip.addEventListener('click', (event) => { event.stopPropagation(); if (event.detail === 0 || pointerAllowed()) choosePaletteScope(scope, event.detail === 0); });
+      return chip;
+    }));
+  }
+  const tabStop = scopes.includes(shown) ? shown : scopes.includes(palette.scope) ? palette.scope : scopes[0];
+  for (const chip of container.children) {
+    chip.setAttribute('aria-checked', String(chip.dataset.scope === shown));
+    chip.classList.toggle('on', chip.dataset.scope === shown);
+    chip.tabIndex = chip.dataset.scope === tabStop ? 0 : -1;
+  }
+}
+// Look there: a sign typed for another place goes (the words stay); `focus`: on its chip (it was chosen from the chips).
+function choosePaletteScope(scope, focus = false) {
+  const palette = state.palette;
+  if (!palette || !paletteScopeAvailable(scope)) return;
+  palette.scope = scope;
+  const { prefixed, typed } = paletteQuery();
+  if (prefixed) elements.paletteInput.value = typed;
+  palette.highlighted = 0;
+  palette.highlightedKey = null;
+  startSearch(paletteQuery().typed);
+  renderPalette();
+  const chip = elements.paletteScopes.querySelector(`[data-scope="${scope}"]`);
+  if (focus && chip) chip.focus({ preventScroll: true });
+}
+// The keys at the bottom (Settings -> Command palette), or, while it waits for a shortcut, what to press.
+function renderPaletteFoot() {
+  const palette = state.palette;
+  const foot = elements.paletteFoot;
+  foot.classList.toggle('recording', !!palette.recording);
+  if (palette.recording) {
+    foot.hidden = false;
+    foot.textContent = paletteRecordingText(palette.recording);
+    return;
+  }
+  foot.hidden = !preference('paletteFooter');
+  if (foot.hidden) { foot.replaceChildren(); return; }
+  const hints = [
+    { keys: ['↑', '↓'], label: 'paletteFootMove' },
+    { keys: ['Enter'], label: 'paletteFootRun' },
+    { keys: [keyHint('Shift+Enter').text], label: 'paletteFootStay' },
+    { keys: ['Shift+F10'], label: 'paletteFootMore' },
+    { keys: ['?'], label: 'paletteFootHelp' },
+    palette.from === 'shortcut' ? { keys: ['Esc'], label: 'paletteFootClose' } : { keys: ['Esc'], label: 'paletteFootBack' }, // (Esc closes Windowful tabs, or goes back to the switcher)
+  ];
+  foot.replaceChildren(...hints.map(({ keys, label }) => {
+    const hint = makeElement('span', 'palette-foot-hint', null, 'palette-foot-hint');
+    hint.append(...keys.map((key) => makeElement('kbd', 'palette-foot-key', key, 'palette-foot-key')), makeElement('span', 'palette-foot-label', translate(label), 'palette-foot-label'));
+    return hint;
+  }));
+}
+const paletteRecordingText = (action) => translate('paletteKeyRecording', { name: paletteActionName(action), control: IS_MAC ? '⌘' : 'Ctrl', alt: IS_MAC ? '⌥' : 'Alt' });
+// How many rows there are, said once typing pauses (the list itself is not announced as it changes).
+function announcePaletteCount() {
+  clearTimeout(paletteCountTimer);
+  paletteCountTimer = setTimeout(() => {
+    if (state.palette && !state.palette.recording) elements.paletteStatus.textContent = translate('paletteCount', { count: state.palette.items.length });
+  }, 600);
+}
+// Its look (Settings -> Command palette): theme, place, width, density, icons and second lines.
+function applyPaletteLook() {
+  const palette = elements.palette;
+  palette.dataset.theme = preference('paletteTheme');
+  palette.dataset.position = preference('palettePosition');
+  palette.dataset.width = preference('paletteWidth');
+  palette.dataset.density = preference('paletteDensity');
+  palette.classList.toggle('palette-no-icons', !preference('paletteIcons'));
+  palette.classList.toggle('palette-no-subtitles', !preference('paletteSubtitles'));
+}
+
 // Move the highlight without building the list again; the box points screen readers at it.
 function paletteHighlight(scroll = true) {
   const palette = state.palette;
@@ -10432,12 +10750,15 @@ function paletteHighlight(scroll = true) {
   if (on && scroll) on.scrollIntoView({ block: 'nearest' });
 }
 function paletteMove(delta) {
+  const count = state.palette.items.length;
+  if (count) paletteMoveTo((((state.palette.highlighted + delta) % count) + count) % count);
+}
+function paletteMoveTo(index, scroll = true) {
   const palette = state.palette;
-  const count = palette.items.length;
-  if (!count) return;
-  palette.highlighted = (((palette.highlighted + delta) % count) + count) % count;
+  if (!palette.items.length) return;
+  palette.highlighted = Math.max(0, Math.min(palette.items.length - 1, index));
   palette.highlightedKey = rowKey(palette.items[palette.highlighted]);
-  paletteHighlight();
+  paletteHighlight(scroll);
 }
 
 // Open it. `from`: 'shortcut' (Alt+R: Esc then closes Windowful tabs) or 'switcher' (Esc goes back to it);
@@ -10456,20 +10777,30 @@ function openPalette({ from = 'switcher', text = '', saved = elements.search.val
   closeDrawer(false);
   if (state.modal) closeDialog();
   stopHolding();
-  state.palette = { from, saved, highlighted: 0, items: [] };
+  const scope = preference('paletteScope');
+  state.palette = { from, saved, highlighted: 0, items: [], scope: paletteScopeAvailable(scope) ? scope : 'all', historyAt: -1, draft: '', recording: null };
   state.dropdown.hidden = true;
   renderDropdown();
   document.documentElement.classList.add('palette-open'); // not 'palette': that is the panel's class, and its rule would lay out the whole page
   // From Alt+R it opens on its own: just the dimmed backdrop and the palette, the switcher isn't shown at all.
   document.documentElement.classList.toggle('palette-solo', from === 'shortcut');
+  applyPaletteLook();
+  elements.paletteScopes.dataset.scopes = ''; // (drawn anew: the language or the search's sources may have changed)
   elements.palette.hidden = false;
   elements.paletteInput.value = text;
   updateInert();
   elements.paletteInput.focus({ preventScroll: true });
   elements.paletteInput.setSelectionRange(text.length, text.length);
-  if (text.trim()) startSearch(text.trim());
+  const typed = paletteQuery(text).typed;
+  if (typed) startSearch(typed);
   renderPalette();
-  getPaletteRecent().then((recent) => { state.paletteRecent = recent; if (state.palette && !elements.paletteInput.value.trim()) renderPalette(); }).catch(() => {});
+  const opened = state.palette;
+  getPaletteRecent().then((recent) => { state.paletteRecent = recent; if (state.palette === opened && !paletteQuery().typed) renderPalette(); }).catch(() => {});
+  getPaletteQueries().then((queries) => {
+    state.paletteQueries = queries;
+    // Settings -> Command palette -> "Open with the last search": it, selected (typing replaces it).
+    if (state.palette === opened && preference('paletteRemember') && !text && !elements.paletteInput.value && queries.length) setPaletteText(queries[0], true);
+  }).catch(() => {});
   if (!sourceTab() && Number.isInteger(CONTEXT.sourceTab)) chrome.tabs.get(CONTEXT.sourceTab).then((tab) => { sourceTabInformation = tab; renderPalette(); }).catch(() => {});
 }
 // The search box with this text, and its results (a launch from Alt+Shift+F on a page: "site:" and the page's site).
@@ -10490,9 +10821,13 @@ function exitPalette() {
   state.palette = null;
   cancelAnimationFrame(paletteFrame);
   paletteFrame = 0;
+  clearTimeout(paletteCountTimer);
+  closePops();
   document.documentElement.classList.remove('palette-open', 'palette-solo');
   elements.palette.hidden = true;
   elements.paletteList.replaceChildren();
+  elements.paletteStatus.textContent = '';
+  elements.paletteFoot.classList.remove('recording');
   elements.paletteInput.value = '';
   elements.paletteInput.removeAttribute('aria-activedescendant');
   updateInert();
@@ -10504,18 +10839,33 @@ function exitPalette() {
   elements.search.focus({ preventScroll: true });
 }
 // What a row does: a quick answer (money, the weather too) is copied, an action runs, a search result opens as it would
-// from the dropdown; a money or weather question that failed is asked again.
-async function paletteRun(it, { shift = false } = {}) {
-  if (!it || state.done) return;
-  if (it.kind === 'lookup') { if (it.status === 'failed') { lookups.delete(lookupKey(it.asked)); renderPalette(); } return; }
-  if (it.kind === 'quick') return copyQuick(it.result, shift);
-  if (it.kind === 'action') return runAction(it.action, { keep: shift });
-  return dropdownActivate(it, elements.paletteInput.value.trim());
+// from the dropdown, a web keyword's search opens; a money or weather question that failed is asked again; a line of "?"
+// puts its sign or keyword in the box. What was typed is remembered (Alt+↑ brings it back).
+async function paletteRun(item, { shift = false } = {}) {
+  if (!item || state.done) return;
+  if (item.kind === 'help') { if (item.fill) setPaletteText(item.fill); return; }
+  if (item.kind === 'lookup') { if (item.status === 'failed') { lookups.delete(lookupKey(item.asked)); renderPalette(); } return; }
+  rememberPaletteQuery();
+  if (item.kind === 'web') return openPage(item.url);
+  if (item.kind === 'quick') return copyQuick(item.result, shift);
+  if (item.kind === 'action') return runAction(item.action, { keep: shift });
+  return dropdownActivate(item, paletteQuery().typed);
+}
+async function paletteCopy(text) {
+  if (!text) return;
+  toast((await copyText(text)) ? translate('paletteCopied', { text }) : translate('copyFailed'));
+}
+// What Ctrl+C copies from the highlighted row: an answer's result, an action's name, a page's link.
+function paletteCopyText(item) {
+  if (!item) return '';
+  if (item.kind === 'quick') return item.result.copy;
+  if (item.kind === 'action') return paletteActionName(item.action);
+  const page = paletteRowPage(item);
+  return page ? page.url : '';
 }
 // Enter: the result; Shift+Enter (or the row's button): the whole expression.
-async function copyQuick(result, whole = false) {
-  const text = whole ? result.expression || result.copy : result.copy;
-  toast((await copyText(text)) ? translate('paletteCopied', { text }) : translate('copyFailed'));
+function copyQuick(result, whole = false) {
+  return paletteCopy(whole ? result.expression || result.copy : result.copy);
 }
 async function runAction(action, { keep = false } = {}) {
   if (state.done) return;
@@ -10530,12 +10880,110 @@ async function runAction(action, { keep = false } = {}) {
   if (after === 'switcher') return exitPalette();
   renderPalette(); // stays: titles may have changed (Pin -> Unpin)
 }
+function rememberPaletteQuery() {
+  const text = elements.paletteInput.value.trim();
+  if (text) notePaletteQuery(text).then((queries) => { state.paletteQueries = queries; }).catch(() => {});
+}
+
+// ---- your pins and shortcuts (prefs.palettePinned, prefs.paletteKeys)
+function setPalettePreferences(patch) {
+  state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
+  return updatePreferences(patch).catch(() => {});
+}
+async function togglePalettePin(action) {
+  const pinned = preference('palettePinned');
+  const name = paletteActionName(action);
+  if (pinned.includes(action.id)) {
+    await setPalettePreferences({ palettePinned: pinned.filter((id) => id !== action.id) });
+    toast(translate('paletteUnpinned', { name }));
+  } else {
+    if (pinned.length >= LIMITS.PALETTE_PINNED) return toast(translate('palettePinsFull'));
+    await setPalettePreferences({ palettePinned: [...pinned, action.id] });
+    toast(translate('palettePinned', { name }));
+  }
+  if (state.palette) renderPalette();
+}
+async function removePaletteKey(action) {
+  const keys = { ...preference('paletteKeys') };
+  delete keys[action.id];
+  await setPalettePreferences({ paletteKeys: keys });
+  toast(translate('paletteKeyRemoved', { name: paletteActionName(action) }));
+  if (state.palette) renderPalette();
+}
+// "Set shortcut…": the next key pressed with Ctrl or Alt becomes the action's (Esc gives up). The palette's bottom line says
+// so meanwhile, and so do screen readers.
+function startPaletteRecording(action) {
+  const palette = state.palette;
+  if (!palette) return;
+  palette.recording = action;
+  elements.paletteInput.focus({ preventScroll: true });
+  renderPaletteFoot();
+  clearTimeout(paletteCountTimer);
+  elements.paletteStatus.textContent = paletteRecordingText(action);
+}
+function stopPaletteRecording() {
+  state.palette.recording = null;
+  elements.paletteStatus.textContent = '';
+  renderPaletteFoot();
+}
+async function recordPaletteKey(event) {
+  const action = state.palette.recording;
+  if (event.key === 'Escape') { stopPaletteRecording(); return toast(translate('paletteKeyCancelled')); }
+  const combo = eventCombo(event);
+  const control = IS_MAC ? '⌘' : 'Ctrl', alt = IS_MAC ? '⌥' : 'Alt';
+  if (!isPaletteCombo(combo)) return toast(translate('paletteKeyInvalid', { control, alt })); // (still waiting)
+  const key = keyHint(combo).text;
+  if (PALETTE_RESERVED.has(combo)) return toast(translate('paletteKeyReserved', { key }));
+  const owner = paletteComboOwner(combo);
+  if (owner && owner.id !== action.id) return toast(translate('paletteKeyTaken', { key, name: paletteActionName(owner) }));
+  const keys = preference('paletteKeys');
+  if (!(action.id in keys) && Object.keys(keys).length >= LIMITS.PALETTE_KEYS) { stopPaletteRecording(); return toast(translate('actionFailed')); }
+  stopPaletteRecording();
+  await setPalettePreferences({ paletteKeys: { ...keys, [action.id]: combo } });
+  toast(translate('paletteKeySet', { key, name: paletteActionName(action) }));
+  if (state.palette) renderPalette();
+}
+
+// ---- what was typed before (Alt+↑ older, Alt+↓ newer, back to what was being typed)
+function paletteHistoryStep(direction) {
+  const palette = state.palette;
+  const queries = state.paletteQueries;
+  if (!queries.length) return;
+  if (palette.historyAt === -1) palette.draft = elements.paletteInput.value;
+  const next = Math.max(-1, Math.min(queries.length - 1, palette.historyAt + direction));
+  if (next === palette.historyAt) return;
+  palette.historyAt = next;
+  setPaletteText(next === -1 ? palette.draft : queries[next]);
+}
+// Put this in the box (the cursor at its end, or all of it selected) and show what it finds now.
+function setPaletteText(text, select = false) {
+  const palette = state.palette;
+  if (!palette) return;
+  elements.paletteInput.value = text;
+  elements.paletteInput.focus({ preventScroll: true });
+  if (select) elements.paletteInput.select(); else elements.paletteInput.setSelectionRange(text.length, text.length);
+  palette.highlighted = 0;
+  palette.highlightedKey = null;
+  startSearch(paletteQuery().typed);
+  renderPalette();
+}
+
 function paletteKey(event) {
   const key = event.key;
   const palette = state.palette;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target && target.closest('.menu')) return; // a row's menu has its own keys
+  if (palette.recording) {
+    if (MODIFIERS.has(key) || key === 'Shift' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) recordPaletteKey(event);
+    return;
+  }
   if (MODIFIERS.has(key) || key === 'Shift') return;
   if (event.isComposing) return; // the input method's keys (Esc cancels it, the arrows pick), as in the search box
-  if (paletteFrame && (key === 'Enter' || key.startsWith('Arrow'))) renderPalette(); // act on what was just typed
+  const typing = key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+  if (paletteFrame && !typing) renderPalette(); // act on what was just typed
   // One layer per press: a held Esc leaves the palette and stops there.
   if (key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (event.repeat) return; return palette.from === 'shortcut' ? finish('cancel') : exitPalette(); }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyK') {
@@ -10543,21 +10991,80 @@ function paletteKey(event) {
     if (palette.from === 'shortcut') { elements.paletteInput.focus({ preventScroll: true }); elements.paletteInput.select(); } else exitPalette();
     return;
   }
-  if (key === 'ArrowDown' || key === 'ArrowUp') { event.preventDefault(); return paletteMove(key === 'ArrowDown' ? 1 : -1); }
+  // An action's shortcut (yours, or the switcher's own for it) runs it from anywhere in the palette.
+  const combo = event.ctrlKey || event.metaKey || event.altKey ? eventCombo(event) : '';
+  const owner = combo && !PALETTE_RESERVED.has(combo) ? paletteComboOwner(combo) : null;
+  if (owner) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat || !keysAllowed()) return;
+    const action = paletteActions().find((x) => x.id === owner.id);
+    if (!action) return toast(translate('paletteKeyUnavailable', { name: paletteActionName(owner) }));
+    rememberPaletteQuery();
+    return runAction(action);
+  }
+  const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+  const chip = target && target.closest('.palette-scope');
+  if (chip && plain) {
+    const chips = [...elements.paletteScopes.children];
+    const i = chips.indexOf(chip);
+    if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'Home' || key === 'End') {
+      event.preventDefault();
+      const next = key === 'Home' ? 0 : key === 'End' ? chips.length - 1 : (i + ahead(key) + chips.length) % chips.length;
+      return choosePaletteScope(chips[next].dataset.scope, true);
+    }
+    if (key === 'Enter' || key === ' ') return; // (presses the chip)
+  }
+  if ((key === 'F10' && event.shiftKey && plain) || key === 'ContextMenu') {
+    event.preventDefault();
+    const item = palette.items[palette.highlighted];
+    const row = elements.paletteList.querySelector('[aria-selected="true"]');
+    if (item && row && paletteHasMenu(item)) paletteRowMenu(item, row);
+    return;
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && /^Digit[1-9]$/.test(event.code)) {
+    event.preventDefault();
+    if (event.repeat || !keysAllowed()) return;
+    const item = palette.items[Number(event.code.slice(5)) - 1];
+    if (item) return paletteRun(item);
+    return;
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey && (key === 'ArrowUp' || key === 'ArrowDown')) { event.preventDefault(); return paletteHistoryStep(key === 'ArrowUp' ? 1 : -1); }
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    event.preventDefault();
+    if (target !== elements.paletteInput) elements.paletteInput.focus({ preventScroll: true });
+    return paletteMove(key === 'ArrowDown' ? 1 : -1);
+  }
+  if (key === 'PageDown' || key === 'PageUp') { event.preventDefault(); return paletteMoveTo(palette.highlighted + (key === 'PageDown' ? PALETTE_PAGE : -PALETTE_PAGE)); }
+  if ((event.ctrlKey || event.metaKey) && (key === 'Home' || key === 'End')) { event.preventDefault(); return paletteMoveTo(key === 'Home' ? 0 : palette.items.length - 1); }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyC' && target === elements.paletteInput && elements.paletteInput.selectionStart === elements.paletteInput.selectionEnd) {
+    const text = paletteCopyText(palette.items[palette.highlighted]);
+    if (text) { event.preventDefault(); paletteCopy(text); }
+    return;
+  }
   if (key === 'Enter') {
     event.preventDefault();
     if (event.repeat) return;
     if (!keysAllowed()) return finish('cancel');
     return paletteRun(palette.items[palette.highlighted], { shift: event.shiftKey });
   }
-  if (key === 'Backspace' && !elements.paletteInput.value && palette.from === 'switcher' && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); if (!event.repeat) exitPalette(); return; } // (a held one, emptying the box, stops there)
-  if (event.target !== elements.paletteInput && key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) elements.paletteInput.focus({ preventScroll: true });
+  if (key === 'Backspace' && !elements.paletteInput.value && plain) { // (a held one, emptying the box, stops there)
+    event.preventDefault();
+    if (event.repeat) return;
+    const first = paletteScopeAvailable(preference('paletteScope')) ? preference('paletteScope') : 'all';
+    if (palette.scope !== first) return choosePaletteScope(first); // (another place chosen: back to where it opened first)
+    if (palette.from === 'switcher') exitPalette();
+    return;
+  }
+  if (target !== elements.paletteInput && typing) elements.paletteInput.focus({ preventScroll: true });
 }
 function onPaletteInput() {
-  if (!state.palette) return;
-  state.palette.highlighted = 0;
-  state.palette.highlightedKey = null;
-  startSearch(elements.paletteInput.value.trim());
+  const palette = state.palette;
+  if (!palette) return;
+  palette.historyAt = -1;
+  palette.highlighted = 0;
+  palette.highlightedKey = null;
+  startSearch(paletteQuery().typed);
   if (!paletteFrame) paletteFrame = requestAnimationFrame(() => { paletteFrame = 0; renderPalette(); });
 }
 
@@ -11253,7 +11760,7 @@ function searchPlaceholder() {
 // to the gear. Every control saves at once (prefs); a new language redraws it open, on the same category.
 const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'look', label: 'settingsGroupLook', icon: 'brush' }, { id: 'cards', label: 'settingsGroupCards', icon: 'cards' },
-  { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
+  { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'palette', label: 'keysGroupPalette', icon: 'bolt' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
   { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
@@ -11669,8 +12176,81 @@ function settingsPanes(preferences, anchor) {
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
     workspaces: pane('workspaces', ...workspaceSettings(preferences, { select, field, check, fine, section })),
+    palette: pane('palette', ...paletteSettings(preferences, { select, field, check, fine, section })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
   };
+}
+
+// Settings -> Command palette: how it looks, what it lists, and your own pins and shortcuts (set from a row's menu).
+function paletteSettings(preferences, { select, field, check, fine, section }) {
+  const choice = (key, testid, label, choices, text) => {
+    const control = select(testid, label, choices.map((value) => [value, text(value)]), preferences[key]);
+    control.addEventListener('change', () => setPalettePreferences({ [key]: control.value }));
+    return field(label, 'settings-' + testid + '-label', control);
+  };
+  const look = section('settings-palette-look', translate('settingsPaletteLook'),
+    choice('paletteTheme', 'palette-theme', translate('settingsPaletteTheme'), PALETTE_THEME_CHOICES, (theme) => translate('settingsPaletteThemeName', { theme })),
+    choice('palettePosition', 'palette-position', translate('settingsPalettePosition'), PALETTE_POSITION_CHOICES, (position) => translate('settingsPalettePositionName', { position })),
+    choice('paletteWidth', 'palette-width', translate('settingsPaletteWidth'), PALETTE_WIDTH_CHOICES, (width) => translate('settingsPaletteWidthName', { width })),
+    choice('paletteDensity', 'palette-density', translate('settingsPaletteDensity'), PALETTE_DENSITY_CHOICES, (density) => translate('settingsPaletteDensityName', { density })),
+    check('paletteIcons', translate('settingsPaletteIcons'), 'palette-icons'),
+    check('paletteSubtitles', translate('settingsPaletteSubtitles'), 'palette-subtitles'),
+    check('paletteFooter', translate('settingsPaletteFooter'), 'palette-footer'));
+  const results = section('settings-palette-results', translate('settingsPaletteResults'),
+    choice('paletteScope', 'palette-scope', translate('settingsPaletteScope'), PALETTE_SCOPE_CHOICES, (scope) => translate('paletteScopeName', { scope })),
+    fine(translate('settingsPaletteScopeNote'), 'settings-palette-scope-note'),
+    check('paletteGrouping', translate('settingsPaletteGrouping'), 'palette-grouping'),
+    check('paletteShowRecent', translate('settingsPaletteShowRecent'), 'palette-show-recent'),
+    check('paletteNumbers', translate('settingsPaletteNumbers', { alt: IS_MAC ? '⌥' : 'Alt' }), 'palette-numbers'),
+    check('paletteHints', translate('settingsPaletteHints'), 'palette-hints'),
+    check('paletteRemember', translate('settingsPaletteRemember'), 'palette-remember'),
+    check('paletteWebKeywords', translate('settingsPaletteWebKeywords'), 'palette-web-keywords'),
+    fine(translate('settingsPaletteWebKeywordsNote', { list: WEB_KEYWORDS.map((site) => site.keyword + ' ' + site.engine).join(' · ') }), 'settings-palette-web-keywords-note'));
+  // Your shortcuts, each with × to take it away, and how many actions are pinned; drawn again as they change.
+  const mine = makeElement('div', 'palette-mine', null, 'settings-palette-mine-body');
+  const drawMine = () => {
+    const actions = paletteAllActions();
+    const entries = Object.entries(preference('paletteKeys'));
+    const list = makeElement('ul', 'palette-key-list', null, 'settings-palette-keys');
+    list.setAttribute('aria-labelledby', 'settings-palette-mine');
+    for (const [id, combo] of entries) {
+      const action = actions.find((x) => x.id === id);
+      const name = action ? paletteActionName(action) : id;
+      const item = makeElement('li', 'palette-key-item', null, 'settings-palette-key');
+      const remove = makeElement('button', 'palette-key-remove', null, 'settings-palette-key-remove');
+      remove.type = 'button';
+      remove.title = translate('settingsPaletteRemoveKey', { name });
+      remove.setAttribute('aria-label', remove.title);
+      remove.append(svgOf(ICON.close));
+      remove.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        if (!pointerAllowed() && event.detail !== 0) return;
+        const keys = { ...preference('paletteKeys') };
+        delete keys[id];
+        await setPalettePreferences({ paletteKeys: keys });
+        drawMine();
+        (mine.querySelector('.palette-key-remove') || clearKeys).focus({ preventScroll: true }); // (its button is gone)
+        toast(translate('paletteKeyRemoved', { name }));
+      });
+      item.append(makeElement('kbd', 'palette-key-combo', keyHint(combo).text, 'settings-palette-key-combo'), makeElement('span', 'palette-key-name', name, 'settings-palette-key-name'), remove);
+      list.append(item);
+    }
+    mine.replaceChildren(entries.length ? list : fine(translate('settingsPaletteNoKeys'), 'settings-palette-no-keys'),
+      fine(translate('settingsPalettePinnedCount', { count: preference('palettePinned').length }), 'settings-palette-pinned-count'));
+  };
+  const clearPins = button('settings-palette-clear-pins', translate('settingsPaletteClearPins'), 'settings-button', async () => { await setPalettePreferences({ palettePinned: [] }); drawMine(); toast(translate('settingsPalettePinsCleared')); });
+  const clearKeys = button('settings-palette-clear-keys', translate('settingsPaletteClearKeys'), 'settings-button', async () => { await setPalettePreferences({ paletteKeys: {} }); drawMine(); toast(translate('settingsPaletteKeysCleared')); });
+  const forget = button('settings-palette-forget', translate('settingsPaletteForget'), 'settings-button', async () => {
+    await forgetPaletteHistory().catch(() => {});
+    state.paletteRecent = [];
+    state.paletteQueries = [];
+    toast(translate('settingsPaletteForgot'));
+  });
+  const open = button('settings-palette-open', translate('settingsPaletteOpen'), 'settings-button', () => openPalette());
+  const buttons = makeElement('div', 'palette-mine-buttons', null, 'settings-palette-buttons');
+  buttons.append(clearPins, clearKeys, forget, open);
+  drawMine();
+  return [look, results, section('settings-palette-mine', translate('settingsPaletteMine'), fine(translate('settingsPaletteMineNote'), 'settings-palette-mine-note'), mine, buttons)];
 }
 
 // Settings -> Workspaces: how they behave (the settings), then each one as a card that opens to change it (its name, icon,
@@ -11974,6 +12554,17 @@ function commandRow(command, shortcut) {
 // ---- the shortcuts card (ⓘ in the header): every key and mouse action, in groups (Settings -> Shortcuts lists
 // them too). It takes the focus, keeps Tab inside, and closes with Esc, a press outside, its × or ⓘ again; the
 // focus goes back to ⓘ.
+// The palette's keys, for the keyboard shortcuts' list and the palette's own "?".
+function paletteShortcutRows() {
+  const altPrefix = IS_MAC ? '⌥' : 'Alt+', ctrlPrefix = IS_MAC ? '⌘' : 'Ctrl+';
+  return [
+    [[PALETTE_KEY], translate('keyPalette')], [['>', ctrlPrefix + 'K'], translate('keyPaletteIn')], [['Shift+Enter'], translate('keyPaletteStay')],
+    [Object.keys(PALETTE_PREFIXES), translate('keyPalettePrefixes')], [['Tab', '←', '→'], translate('keyPaletteScopes')],
+    [[altPrefix + '1', '…', altPrefix + '9'], translate('keyPaletteNumbers')], [[altPrefix + '↑', altPrefix + '↓'], translate('keyPaletteHistory')],
+    [['PgUp', 'PgDn', ctrlPrefix + 'Home', ctrlPrefix + 'End'], translate('keyPaletteJump')], [['Shift+F10', translate('keyboardMenuKey')], translate('keyPaletteMenu')],
+    [[ctrlPrefix + 'C'], translate('keyPaletteCopy')],
+  ];
+}
 function shortcutGroups() {
   const altPrefix = IS_MAC ? '⌥' : 'Alt+', ctrlPrefix = IS_MAC ? '⌘' : 'Ctrl+', ALT_KEY = IS_MAC ? '⌥' : 'Alt', CTRL_KEY = IS_MAC ? '⌘' : 'Ctrl';
   return [
@@ -11997,7 +12588,7 @@ function shortcutGroups() {
     ]],
     ['search', translate('keysGroupSearch'), [[[ctrlPrefix + 'F'], translate('keySearch')], [[translate('keyboardType')], translate('keyType')], [['↑', '↓'], translate('keyResults')],
       [[altPrefix + '↓', altPrefix + '↑'], translate('keySearchSource')], [['in:', 'site:'], translate('keySearchOperators')]]],
-    ['palette', translate('keysGroupPalette'), [[[PALETTE_KEY], translate('keyPalette')], [['>', ctrlPrefix + 'K'], translate('keyPaletteIn')], [['Shift+Enter'], translate('keyPaletteStay')]]],
+    ['palette', translate('keysGroupPalette'), paletteShortcutRows()],
     ['views', translate('keysGroupViews'), [
       [[IS_MAC ? '⌘Y' : 'Ctrl+H'], translate('keyHistory')], [[IS_MAC ? '⌘⌥B' : 'Ctrl+Shift+O'], translate('keyBookmarks')],
       [['Enter'], translate('keyViewOpen')], [[ctrlPrefix + 'Enter', translate('keyboardMiddle')], translate('keyViewBehind')], [['Space', translate('keyboardClick', { key: 'Shift' })], translate('keyPreview')],
@@ -12593,7 +13184,7 @@ function listen() {
   // header's controls. Only the palette leaves on a click beside it, as a dialog does: with it up everything
   // else is inert (or, opened with Alt+R, not shown at all).
   elements.app.addEventListener('click', (event) => {
-    if (state.palette && !elements.palette.contains(event.target) && pointerAllowed()) { if (state.palette.from === 'shortcut') finish('cancel'); else exitPalette(); }
+    if (state.palette && !elements.palette.contains(event.target) && !event.target.closest('.menu, .toast') && pointerAllowed()) { if (state.palette.from === 'shortcut') finish('cancel'); else exitPalette(); }
   });
   window.addEventListener('mousemove', (event) => {
     if (!event.altKey && !event.ctrlKey && !event.metaKey) stopHolding();
@@ -13115,6 +13706,9 @@ export {
   PALETTE_ACTIONS, PALETTE_BY_ID, paletteActions, inEnglish, actionFields, paletteItems, PALETTE_ICON, paletteActionRow, paletteQuickRow,
   lookups, lookupItem, paletteLookupRow, paletteFrame, renderPalette, paletteHighlight, paletteMove, openPalette, exitPalette, paletteRun, copyQuick, runAction,
   paletteKey, onPaletteInput, nextZoom, zoomTab, toggleFullscreen, PALETTE_KEY, dropFrom,
+  PALETTE_PREFIXES, WEB_KEYWORDS, PALETTE_RESERVED, paletteQuery, paletteWebItem, paletteAllActions, paletteActionName, eventCombo, paletteCombos, paletteComboOwner,
+  paletteStartItems, paletteHelpItems, paletteShortcutRows, paletteRowPage, paletteMenuItems, paletteRowMenu, renderPaletteScopes, choosePaletteScope, renderPaletteFoot,
+  applyPaletteLook, paletteMoveTo, paletteCopyText, togglePalettePin, removePaletteKey, startPaletteRecording, recordPaletteKey, paletteHistoryStep, setPaletteText,
   siteField, siteTag, searchPages, sourceOn, renderSources, setSearchSource, cycleSearchSource, tabScore, pageMatches, searchWords, ROW_SOURCES, PAGE_ROWS,
   rowSources,
   currentWorkspace, pageInWorkspace, shiftAltKey, renderWorkspaces, switchWorkspace, workspaceKey, changeWorkspaces, editWorkspace, deleteWorkspace, workspaceMenu, workspaceActions, workspaceEditor, fillSearch,

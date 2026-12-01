@@ -2,6 +2,55 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.28.0",
+    "date": "2026-12-01",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          "**Choose where the command palette looks.** Chips under its box pick **All**, **Actions**, **Tabs**, **Bookmarks**, **History** or the **Calculator**; or type a sign first: `>` actions, `@` your open tabs, `*` bookmarks, `^` history, `=` the calculator. `?` lists everything the palette understands, and Enter on a sign puts it in the box.",
+          "**Search the web from the palette** with a keyword, as browsers do: `yt cats` searches YouTube. Also `g` Google, `ddg` DuckDuckGo, `w` Wikipedia, `gh` GitHub, `maps` Google Maps, `so` Stack Overflow and `r` Reddit.",
+          "**Pin actions** to the top of the palette, and **give any action a shortcut of your own** (Ctrl or Alt with a letter, a digit or F1–F12) that runs it from anywhere in the palette. Both are in each row’s menu: its **⋯** button, **Shift+F10** or a right-click.",
+          {
+            "text": "**More keys in the palette:**",
+            "items": [
+              "**Alt+1** to **Alt+9** run the numbered rows at once.",
+              "**Alt+↑** and **Alt+↓** bring back what you typed before.",
+              "**Ctrl+C** copies the highlighted row: an action’s name, a page’s link, an answer.",
+              "Each action’s shortcut shows beside it."
+            ]
+          },
+          "**Open the media downloader** from the palette.",
+          {
+            "text": "**A Command palette category in Settings**:",
+            "items": [
+              "Five themes (Glass, Nord, Solarized, Dracula, Terminal) besides Windowful tabs’ own.",
+              "Its place on the screen (top, middle or bottom), its width and its row height.",
+              "Whether rows show their icons, their second lines, numbers and shortcuts, and whether the keys show at the bottom.",
+              "Where it looks when it opens, headings for the actions, the recent ones, opening with the last search, and the web keywords.",
+              "Your shortcuts, each with × to remove it, and buttons to unpin everything, remove every shortcut or forget what you ran and typed."
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "With nothing typed, the palette lists its actions under headings: Pinned, Suggested, Recent, then this tab’s, the browser’s and Windowful tabs’ own.",
+          "Screen readers hear how many results the palette has once you stop typing, and each row’s keys."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "The media downloader’s checkboxes were stretched sideways instead of square.",
+          "The Markdown icon in the menus looked squashed.",
+          "On small cards without a preview, the Capture preview button was squeezed smaller than the other buttons."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.27.1",
     "date": "2026-12-01",
     "sections": [
@@ -530,18 +579,6 @@ export const RELEASES = [
         "kind": "fixed",
         "items": [
           "Alt+Q / Alt+W / Alt+E / Alt+R could do nothing at all once Chrome had put Tabazing's background to sleep (after half a minute without use): it failed to start again, over and over, because it loaded the translations in a way Chrome can't restart. It now starts again at once, and loads only the few texts it shows itself."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.2",
-    "date": "2026-10-22",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Opening over a page no longer blurs the whole page behind Tabazing: it is dimmed with a plain shade instead (the switcher covers it almost completely anyway). Lighter on the graphics card at every open, most on large and high-resolution screens."
         ]
       }
     ]

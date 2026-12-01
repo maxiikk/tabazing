@@ -160,8 +160,12 @@
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4.5 7.5 8 4 11.5M9 11.5h3.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <input id="palette-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="palette-list" autocomplete="off" spellcheck="false" data-i18n-placeholder="palettePlaceholder" data-i18n-aria="paletteInputAria" data-testid="palette-input">
       </div>
+      <!-- Where it searches (switcher.js renderPaletteScopes): one Tab stop, ← → choose. -->
+      <div id="palette-scopes" class="palette-scopes" role="radiogroup" data-i18n-aria="paletteScopes" data-testid="palette-scopes"></div>
       <div id="palette-list" class="palette-list" role="listbox" data-i18n-aria="paletteResults" data-testid="palette-list"></div>
       <div id="palette-foot" class="palette-foot" data-testid="palette-foot"></div>
+      <!-- How many results there are, said a moment after the typing stops; what recording a shortcut asks for. -->
+      <div id="palette-status" class="screen-reader-only" role="status" aria-live="polite" data-testid="palette-status"></div>
     </div>
     <div id="modal" class="modal-back" hidden data-testid="modal">
       <div id="dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" data-testid="dialog"></div>

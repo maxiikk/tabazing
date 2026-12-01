@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.28.0] - 2026-12-01
+
+### Added
+
+- **Choose where the command palette looks.** Chips under its box pick **All**, **Actions**, **Tabs**, **Bookmarks**, **History** or the **Calculator**; or type a sign first: `>` actions, `@` your open tabs, `*` bookmarks, `^` history, `=` the calculator. `?` lists everything the palette understands, and Enter on a sign puts it in the box.
+- **Search the web from the palette** with a keyword, as browsers do: `yt cats` searches YouTube. Also `g` Google, `ddg` DuckDuckGo, `w` Wikipedia, `gh` GitHub, `maps` Google Maps, `so` Stack Overflow and `r` Reddit.
+- **Pin actions** to the top of the palette, and **give any action a shortcut of your own** (Ctrl or Alt with a letter, a digit or F1–F12) that runs it from anywhere in the palette. Both are in each row’s menu: its **⋯** button, **Shift+F10** or a right-click.
+- **More keys in the palette:**
+  - **Alt+1** to **Alt+9** run the numbered rows at once.
+  - **Alt+↑** and **Alt+↓** bring back what you typed before.
+  - **Ctrl+C** copies the highlighted row: an action’s name, a page’s link, an answer.
+  - Each action’s shortcut shows beside it.
+- **Open the media downloader** from the palette.
+- **A Command palette category in Settings**:
+  - Five themes (Glass, Nord, Solarized, Dracula, Terminal) besides Windowful tabs’ own.
+  - Its place on the screen (top, middle or bottom), its width and its row height.
+  - Whether rows show their icons, their second lines, numbers and shortcuts, and whether the keys show at the bottom.
+  - Where it looks when it opens, headings for the actions, the recent ones, opening with the last search, and the web keywords.
+  - Your shortcuts, each with × to remove it, and buttons to unpin everything, remove every shortcut or forget what you ran and typed.
+
+### Changed
+
+- With nothing typed, the palette lists its actions under headings: Pinned, Suggested, Recent, then this tab’s, the browser’s and Windowful tabs’ own.
+- Screen readers hear how many results the palette has once you stop typing, and each row’s keys.
+
+### Fixed
+
+- The media downloader’s checkboxes were stretched sideways instead of square.
+- The Markdown icon in the menus looked squashed.
+- On small cards without a preview, the Capture preview button was squeezed smaller than the other buttons.
+
 ## [6.27.1] - 2026-12-01
 
 ### Changed
@@ -1041,7 +1072,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.27.1]: https://github.com/maxiikk/tabazing/compare/5de2341...HEAD
+[6.28.0]: https://github.com/maxiikk/tabazing/compare/8c92492...HEAD
+[6.27.1]: https://github.com/maxiikk/tabazing/compare/5de2341...8c92492
 [6.27.0]: https://github.com/maxiikk/tabazing/compare/929944c...5de2341
 [6.26.0]: https://github.com/maxiikk/tabazing/compare/f5cd03b...929944c
 [6.25.0]: https://github.com/maxiikk/tabazing/compare/88bba05...f5cd03b

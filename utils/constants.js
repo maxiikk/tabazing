@@ -81,6 +81,7 @@ export const KEY = Object.freeze({
   MENUS: 'menus',             // storage.session: { signature, states } the browser's right-click menus as last made (utils/context-menus.js); background only
   STANDBY: 'standby',         // storage.session: { [token]: { tabId, windowId, t } } what lets a prepared frame read and draw the tabs ahead (one per tab)
   PALETTE_RECENT: 'palRecent', // storage.local: string[] ids of the command palette's actions, most recently run first
+  PALETTE_QUERIES: 'palQueries', // storage.local: string[] what was typed in the command palette before running something, newest first
   WINDOW_NAMES: 'windowNames', // storage.local: { [windowId]: { name, urls, t, pending? } } the names given to windows (utils/window-names.js)
   GROUP: 'group',             // storage.session: { id, t } the tab group the switcher is inside of (group ids last one browser session)
   CLOSED_HIDDEN: 'closedHidden', // storage.local: { [key]: t } "Recently closed" entries removed from the list (key: normalized URL, 'w:' + it for a window)
@@ -194,6 +195,10 @@ export const LIMITS = Object.freeze({
   MEDIA_TEXT_MAX: 300,          // ...and in its title or artist
   MEDIA_FRAMES_MAX: 8,          // frames remembered per tab (the most recent reports)
   PALETTE_RECENT: 6,           // recently run palette actions remembered (shown when nothing is typed)
+  PALETTE_QUERIES: 20,         // ...searches typed in it remembered (Alt+↑ / Alt+↓)
+  PALETTE_QUERY_LENGTH: 200,   // ...characters of one
+  PALETTE_PINNED: 20,          // actions pinned to its top
+  PALETTE_KEYS: 30,            // shortcuts given to its actions
   MEDIA_PAUSED_MILLISECONDS: 60 * 60 * 1000, // media paused this long leaves the player's list (as in Chrome's own media controls)
   PAGE_TEXT_MAX: 15000,         // characters of a page's text kept for searching inside pages (its start: what it shows first)
   PAGE_TEXT_TOTAL_BYTES: 6000000, // ...and of all pages together, in bytes, well inside storage.session's 10 MB (the pages read longest ago go first)

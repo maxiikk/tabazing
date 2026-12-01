@@ -870,7 +870,7 @@ function changeStar(url, title, wanted) {
 
 // ---------- switcher layout (storage.local) ----------
 export const SORTS = Object.freeze(['recent', 'order', 'name', 'site']);
-export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'behave', 'workspaces', 'keys']); // Settings' categories
+export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'keys']); // Settings' categories
 // Names the view's fields had before 6.16.6; read once more so the history's look and range and the open folders
 // survive the update (the next updateView() writes the new names only).
 const OLD_VIEW_NAMES = { histLayout: 'historyLayout', histRange: 'historyRange', bmvOpen: 'bookmarksViewOpen', bmvSel: 'bookmarksViewSelected' };
@@ -952,6 +952,29 @@ export const PICTURE_HEIGHT_CHOICES = Object.freeze(['tall', 'short']);
 export const CARD_SPACING_CHOICES = Object.freeze(['comfortable', 'compact']);
 export const TEXT_SIZE_CHOICES = Object.freeze(['normal', 'small', 'large']);
 export const SHOW_HOST_CHOICES = Object.freeze(['auto', 'always', 'never']);
+// Settings -> Command palette, the first of each the default: its colours (match: Windowful tabs' theme), where it sits, how
+// wide it is, how tall its rows are, and where it searches when it opens.
+export const PALETTE_THEME_CHOICES = Object.freeze(['match', 'glass', 'nord', 'solarized', 'dracula', 'terminal']);
+export const PALETTE_POSITION_CHOICES = Object.freeze(['top', 'center', 'bottom']);
+export const PALETTE_WIDTH_CHOICES = Object.freeze(['normal', 'compact', 'wide']);
+export const PALETTE_DENSITY_CHOICES = Object.freeze(['comfortable', 'compact']);
+export const PALETTE_SCOPE_CHOICES = Object.freeze(['all', 'actions', 'tabs', 'bookmarks', 'history', 'calculator']);
+// A shortcut given to a palette action, as aria-keyshortcuts writes it: Control and / or Alt (Shift may come too), then a
+// letter, a digit or F1-F12 ('Control+Shift+D', 'Alt+F2'). Control is ⌘ on a Mac.
+export const isPaletteCombo = (value) => typeof value === 'string' && /^(?=(Control|Alt)\+)(Control\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F[1-9]|F1[0-2])$/.test(value);
+const isActionId = (value) => typeof value === 'string' && /^[a-z][a-z0-9-]{0,40}$/.test(value);
+const palettePins = (value) => (Array.isArray(value) ? [...new Set(value.filter(isActionId))].slice(0, LIMITS.PALETTE_PINNED) : []);
+// { actionId: combo }, one action per combo (the first one kept).
+function paletteKeys(value) {
+  const out = {}, taken = new Set();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [id, combo] of Object.entries(value)) {
+    if (!isActionId(id) || !isPaletteCombo(combo) || taken.has(combo) || taken.size >= LIMITS.PALETTE_KEYS) continue;
+    taken.add(combo);
+    out[id] = combo;
+  }
+  return out;
+}
 export async function getPreferences() {
   return cleanPreferences((await localArea.get(KEY.PREFERENCES))[KEY.PREFERENCES] || {});
 }
@@ -1008,6 +1031,25 @@ function cleanPreferences(raw) {
     showUsedTime: raw.showUsedTime === true, // "5m ago", "2h ago" on every card (instead of "days ago")
     showGroupEdge: on(raw.showGroupEdge), // a grouped tab's card edged in its group's colour
     dimAsleep: on(raw.dimAsleep), // sleeping tabs' cards greyed (off: only "Asleep" on them)
+    // the command palette: its look and layout...
+    paletteTheme: PALETTE_THEME_CHOICES.includes(raw.paletteTheme) ? raw.paletteTheme : 'match',
+    palettePosition: PALETTE_POSITION_CHOICES.includes(raw.palettePosition) ? raw.palettePosition : 'top',
+    paletteWidth: PALETTE_WIDTH_CHOICES.includes(raw.paletteWidth) ? raw.paletteWidth : 'normal',
+    paletteDensity: PALETTE_DENSITY_CHOICES.includes(raw.paletteDensity) ? raw.paletteDensity : 'comfortable',
+    paletteIcons: on(raw.paletteIcons), // each row's icon
+    paletteSubtitles: on(raw.paletteSubtitles), // each row's second line (which tab, which page)
+    paletteFooter: on(raw.paletteFooter), // the keys at its bottom
+    // ...what it lists...
+    paletteGrouping: on(raw.paletteGrouping), // with nothing typed, the actions under headings (Pinned, Suggested, Recent, This tab...)
+    paletteNumbers: on(raw.paletteNumbers), // the first nine rows numbered (Alt+1-9 run them either way)
+    paletteHints: on(raw.paletteHints), // the actions' shortcuts beside them
+    paletteShowRecent: on(raw.paletteShowRecent), // the recently run actions, with nothing typed
+    paletteRemember: raw.paletteRemember === true, // it opens with the last search, selected
+    paletteScope: PALETTE_SCOPE_CHOICES.includes(raw.paletteScope) ? raw.paletteScope : 'all', // where it searches when it opens
+    paletteWebKeywords: on(raw.paletteWebKeywords), // "yt cats" searches YouTube
+    // ...and what you made of it: actions pinned first, and shortcuts given to actions (used inside the palette)
+    palettePinned: palettePins(raw.palettePinned),
+    paletteKeys: paletteKeys(raw.paletteKeys),
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
   };
@@ -1020,8 +1062,7 @@ export function updatePreferences(patch) {
   });
 }
 
-// ---------- the command palette's recently run actions (storage.local) ----------
-const isActionId = (value) => typeof value === 'string' && /^[a-z][a-z0-9-]{0,40}$/.test(value);
+// ---------- the command palette's recently run actions and searches (storage.local) ----------
 export async function getPaletteRecent() {
   const stored = (await localArea.get(KEY.PALETTE_RECENT))[KEY.PALETTE_RECENT];
   return Array.isArray(stored) ? [...new Set(stored.filter(isActionId))].slice(0, LIMITS.PALETTE_RECENT) : [];
@@ -1035,6 +1076,23 @@ export function notePaletteRecent(id) {
     return next;
   });
 }
+// What was typed in the palette before running something from it (Alt+↑ / Alt+↓ go through them), newest first.
+const isPaletteQuery = (value) => typeof value === 'string' && !!value.trim() && value.length <= LIMITS.PALETTE_QUERY_LENGTH;
+export async function getPaletteQueries() {
+  const stored = (await localArea.get(KEY.PALETTE_QUERIES))[KEY.PALETTE_QUERIES];
+  return Array.isArray(stored) ? [...new Set(stored.filter(isPaletteQuery))].slice(0, LIMITS.PALETTE_QUERIES) : [];
+}
+export function notePaletteQuery(text) {
+  const query = typeof text === 'string' ? text.trim() : '';
+  if (!isPaletteQuery(query)) return getPaletteQueries();
+  return withLock('paletteQueries', async () => {
+    const next = [query, ...(await getPaletteQueries()).filter((x) => x !== query)].slice(0, LIMITS.PALETTE_QUERIES);
+    await localArea.set({ [KEY.PALETTE_QUERIES]: next });
+    return next;
+  });
+}
+// Settings -> Command palette -> Forget recent actions and searches.
+export const forgetPaletteHistory = () => localArea.remove([KEY.PALETTE_RECENT, KEY.PALETTE_QUERIES]);
 
 // ---------- the "use Alt+Q" nudge (storage.local, this device only) ----------
 export async function getNudge() {
