@@ -1,0 +1,46 @@
+{
+ "album_id": 4127177325,
+ "album_title": "\"Entropy\" EP",
+ "album_art_id": 2171072477,
+ "artist": "Big Brother 84 x Mind Disorder",
+ "publish_date": "11 Jul 2016 15:43:44 GMT",
+ "linkback": "https://jstrecords.bandcamp.com/album/entropy-ep",
+ "tracks": [
+  {
+   "id": 1317106790,
+   "title": "Entropy",
+   "artist": "Big Brother 84 x Mind Disorder",
+   "duration": 175.165,
+   "tracknum": 0,
+   "file": {
+    "mp3-128": "https://t4.bcbits.com/stream/b71fe1b0328c66f51ff6b7f87ab4b0d5/mp3-128/1317106790?p=0&ts=1796209122&t=e397af45b2508c42d47f295866a3d24e6033424e&token=1796209122_7b851b9353a6b5b1acaab3e6875e121a9800058d"
+   },
+   "art_id": 1909796671,
+   "title_link": "https://jstrecords.bandcamp.com/track/entropy"
+  },
+  {
+   "id": 507884965,
+   "title": "Entropy (RoughMath Remix)",
+   "artist": "Big Brother 84 x Mind Disorder",
+   "duration": 330.601,
+   "tracknum": 1,
+   "file": {
+    "mp3-128": "https://t4.bcbits.com/stream/890bb54a8f6ccc2e60a82a3149f322d4/mp3-128/507884965?p=0&ts=1796209122&t=4492e211020656fffea08ac93024998d8a4e6aaf&token=1796209122_18fe50e2eb652f298fccc2536083f71e6ad26c38"
+   },
+   "art_id": 3704042762,
+   "title_link": "https://jstrecords.bandcamp.com/track/entropy-roughmath-remix"
+  },
+  {
+   "id": 2350421365,
+   "title": "Entropy (Aaronic Remix)",
+   "artist": "Big Brother 84 x Mind Disorder",
+   "duration": 306.963,
+   "tracknum": 2,
+   "file": {
+    "mp3-128": "https://t4.bcbits.com/stream/89ac37d8ab6f82fab712549b7c7054fc/mp3-128/2350421365?p=0&ts=1796209122&t=45877b93dd31c733fe930a02d8b4b429c06c4651&token=1796209122_c7c9d534bcae6ac3a3ef802822dcaf248b9ec151"
+   },
+   "art_id": 3068143570,
+   "title_link": "https://jstrecords.bandcamp.com/track/entropy-aaronic-remix"
+  }
+ ]
+}

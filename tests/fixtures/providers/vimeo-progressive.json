@@ -1,0 +1,34 @@
+{
+  "request": {
+    "files": {
+      "hls": {
+        "default_cdn": "akfire_interconnect_quic",
+        "cdns": {
+          "akfire_interconnect_quic": {
+            "url": "https://vod-adaptive-ak.vimeocdn.com/1234abcd/v2/playlist/av/primary/playlist.m3u8?token=x",
+            "avc_url": "https://vod-adaptive-ak.vimeocdn.com/1234abcd/v2/playlist/av/primary/avc/playlist.m3u8?token=x"
+          }
+        }
+      },
+      "progressive": [
+        { "url": "https://vod-progressive.akamaized.net/1234abcd/360p.mp4?token=x", "quality": "360p", "width": 640, "height": 360, "fps": 25 },
+        { "url": "https://vod-progressive.akamaized.net/1234abcd/1080p.mp4?token=x", "quality": "1080p", "width": 1920, "height": 1080, "fps": 25 },
+        { "url": "https://vod-progressive.akamaized.net/1234abcd/720p.mp4?token=x", "quality": "720p", "width": 1280, "height": 720, "fps": 25 }
+      ]
+    },
+    "text_tracks": [
+      { "id": 140662, "lang": "en", "url": "/texttrack/140662.vtt?token=x", "kind": "captions", "label": "English" }
+    ]
+  },
+  "video": {
+    "id": 76979871,
+    "title": "The New Vimeo Player (You Know, For Videos)",
+    "width": 1920,
+    "height": 1080,
+    "duration": 62,
+    "thumbnail_url": "https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d",
+    "thumbs": { "640": "https://i.vimeocdn.com/video/452001751-d_640", "1280": "https://i.vimeocdn.com/video/452001751-d_1280" },
+    "live_event": null
+  },
+  "view": 1
+}

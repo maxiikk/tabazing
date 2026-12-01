@@ -1,0 +1,110 @@
+[
+  {
+    "partnerId": 1770401,
+    "ks": "fixture",
+    "objectType": "KalturaStartWidgetSessionResponse"
+  },
+  {
+    "totalCount": 1,
+    "objects": [
+      {
+        "id": "0_58u8kme7",
+        "name": "NUT10: 2017-02-07 10:30",
+        "duration": 5394,
+        "thumbnailUrl": "https://cdnsecakmi.kaltura.com/p/1770401/sp/177040100/thumbnail/entry_id/0_58u8kme7/version/100002",
+        "dataUrl": "https://cdnapisec.kaltura.com/p/1770401/sp/177040100/playManifest/entryId/0_58u8kme7/format/url/protocol/https",
+        "objectType": "KalturaMediaEntry"
+      }
+    ],
+    "objectType": "KalturaBaseEntryListResponse"
+  },
+  [
+    {
+      "id": "0_fdronbng",
+      "fileExt": "m4v",
+      "status": 2,
+      "width": 1280,
+      "height": 720,
+      "bitrate": 1904,
+      "size": 1258291,
+      "isOriginal": true,
+      "videoCodecId": "avc1",
+      "containerFormat": "isom",
+      "frameRate": 29.97,
+      "objectType": "KalturaFlavorAsset"
+    },
+    {
+      "id": "0_jw8ob9d2",
+      "fileExt": "mp4",
+      "status": 2,
+      "width": 640,
+      "height": 360,
+      "bitrate": 467,
+      "size": 307200,
+      "isOriginal": false,
+      "videoCodecId": "avc1",
+      "containerFormat": "isom",
+      "frameRate": 29.97,
+      "objectType": "KalturaFlavorAsset"
+    },
+    {
+      "id": "0_bulli3b4",
+      "fileExt": "mp4",
+      "status": 2,
+      "width": 1280,
+      "height": 720,
+      "bitrate": 1436,
+      "size": 945152,
+      "isOriginal": false,
+      "videoCodecId": "avc1",
+      "containerFormat": "isom",
+      "frameRate": 29.97,
+      "objectType": "KalturaFlavorAsset"
+    },
+    {
+      "id": "0_3bvxwmc9",
+      "fileExt": "3gp",
+      "status": 2,
+      "width": 320,
+      "height": 176,
+      "bitrate": 167,
+      "size": 109568,
+      "isOriginal": false,
+      "videoCodecId": "mpeg-4 visual",
+      "containerFormat": "3gp4",
+      "frameRate": 29.97,
+      "objectType": "KalturaFlavorAsset"
+    },
+    {
+      "id": "0_ie8ksx7a",
+      "fileExt": "mp4",
+      "status": 2,
+      "width": 640,
+      "height": 360,
+      "bitrate": 761,
+      "size": 500736,
+      "isOriginal": false,
+      "videoCodecId": "avc1",
+      "containerFormat": "isom",
+      "frameRate": 29.97,
+      "objectType": "KalturaFlavorAsset"
+    },
+    {
+      "id": "0_vnsop7ye",
+      "fileExt": "mp4",
+      "status": 4,
+      "width": 0,
+      "height": 0,
+      "bitrate": 0,
+      "size": 0,
+      "isOriginal": false,
+      "frameRate": 0,
+      "objectType": "KalturaFlavorAsset"
+    }
+  ],
+  {
+    "totalCount": 0,
+    "objects": [],
+    "objectType": "KalturaCaptionAssetListResponse"
+  }
+]

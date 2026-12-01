@@ -9,6 +9,9 @@ if (!window.matchMedia) {
 }
 globalThis.matchMedia = window.matchMedia;
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = function () {};
+// jsdom's players only log that they can't play; stopping one is all the pages ask of them here.
+HTMLMediaElement.prototype.pause = function () {};
+HTMLMediaElement.prototype.load = function () {};
 if (!window.IntersectionObserver) {
   window.IntersectionObserver = class { constructor(callback) { this.callback = callback; } observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } };
   globalThis.IntersectionObserver = window.IntersectionObserver;

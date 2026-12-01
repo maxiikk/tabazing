@@ -1,0 +1,105 @@
+{
+ "serverData": {
+  "data": [
+   {
+    "data": {
+     "sections": [
+      {
+       "id": "album-detail-header-section - 697194953",
+       "itemKind": "containerDetailHeaderLockup",
+       "items": [
+        {
+         "id": "album-detail-header - 697194953",
+         "title": "Discovery",
+         "contentDescriptor": {
+          "kind": "album",
+          "identifiers": {
+           "storeAdamID": "697194953"
+          },
+          "url": "https://music.apple.com/us/album/discovery/697194953"
+         },
+         "subtitleLinks": [
+          {
+           "title": "Daft Punk"
+          }
+         ],
+         "artwork": {
+          "dictionary": {
+           "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/4a/77/fd4a77db-0ebc-d043-41a2-f32fa1bb0fb4/dj.qrikkdwj.jpg/{w}x{h}bb.{f}"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": "track-list - 697194953",
+       "itemKind": "trackLockup",
+       "items": [
+        {
+         "id": "track-lockup - 697194953 - 697195462",
+         "title": "One More Time",
+         "trackNumber": 1,
+         "duration": 320357,
+         "artistName": "Daft Punk",
+         "contentDescriptor": {
+          "kind": "song",
+          "identifiers": {
+           "storeAdamID": "697195462"
+          },
+          "url": "https://music.apple.com/us/album/one-more-time/697194953?i=697195462"
+         },
+         "subtitleLinks": null
+        },
+        {
+         "id": "track-lockup - 697194953 - 697195570",
+         "title": "Aerodynamic",
+         "trackNumber": 2,
+         "duration": 212547,
+         "artistName": "Daft Punk",
+         "contentDescriptor": {
+          "kind": "song",
+          "identifiers": {
+           "storeAdamID": "697195570"
+          },
+          "url": "https://music.apple.com/us/album/aerodynamic/697194953?i=697195570"
+         },
+         "subtitleLinks": null
+        },
+        {
+         "id": "track-lockup - 697194953 - 697195633",
+         "title": "Digital Love",
+         "trackNumber": 3,
+         "duration": 301373,
+         "artistName": "Daft Punk",
+         "contentDescriptor": {
+          "kind": "song",
+          "identifiers": {
+           "storeAdamID": "697195633"
+          },
+          "url": "https://music.apple.com/us/album/digital-love/697194953?i=697195633"
+         },
+         "subtitleLinks": null
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "linkedData": {
+  "@context": "http://schema.org",
+  "@type": "MusicAlbum",
+  "name": "Discovery",
+  "url": "https://music.apple.com/us/album/discovery/697194953",
+  "datePublished": "2001-03-12",
+  "image": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/4a/77/fd4a77db-0ebc-d043-41a2-f32fa1bb0fb4/dj.qrikkdwj.jpg/1200x630bb.jpg",
+  "byArtist": [
+   {
+    "@type": "MusicGroup",
+    "url": "https://music.apple.com/us/artist/daft-punk/5468295",
+    "name": "Daft Punk"
+   }
+  ]
+ }
+}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   classify, sizeFromHeaders, dispositionName, wholeFileUrl, googleVideo, mediaUrlsIn, safeFileName, safeFolder, mediaName, extensionFor,
-  fillPattern, mergeMedia, filterMedia, sortMedia, countKinds, mediaKey, qualityOf,
+  fillPattern, mergeMedia, filterMedia, sortMedia, countKinds, mediaKey, qualityOf, canConvert,
 } from '../../utils/media-files.js';
 
 describe('classify', () => {
@@ -148,5 +148,39 @@ describe('the list', () => {
 
   it('counts each kind', () => {
     expect(countKinds(items)).toEqual({ video: 3, audio: 1, image: 0, subtitle: 0 });
+  });
+});
+
+describe('canConvert', () => {
+  it('offers another container for a video, and its sound in audio formats', () => {
+    expect(canConvert('mov', 'mp4', 'video')).toBe(true);
+    expect(canConvert('mp4', 'mkv', 'video')).toBe(true);
+    expect(canConvert('webm', 'mp3', 'video')).toBe(true);
+    expect(canConvert('MP4', 'mov')).toBe(true);
+  });
+
+  it('takes HLS (.ts or fMP4) and DASH downloads', () => {
+    for (const from of ['ts', 'hls', 'dash']) {
+      expect(canConvert(from, 'mp4', 'video')).toBe(true);
+      expect(canConvert(from, 'm4a', 'video')).toBe(true);
+    }
+  });
+
+  it('no video format for a file without a picture', () => {
+    expect(canConvert('mp3', 'mp4')).toBe(false);
+    expect(canConvert('m4a', 'webm')).toBe(false);
+    expect(canConvert('mp4', 'mov', 'audio')).toBe(false);
+    expect(canConvert('hls', 'mp4', 'audio')).toBe(false);
+    expect(canConvert('mp3', 'm4a')).toBe(true);
+    expect(canConvert('hls', 'mp3', 'audio')).toBe(true);
+  });
+
+  it('not to its own format, to one it doesn’t write, or from one it doesn’t know', () => {
+    expect(canConvert('mp4', 'mp4', 'video')).toBe(false);
+    expect(canConvert('mp3', 'mp3')).toBe(false);
+    expect(canConvert('mp4', 'avi', 'video')).toBe(false);
+    expect(canConvert('wav', 'flac')).toBe(false);
+    expect(canConvert('exe', 'mp4')).toBe(false);
+    expect(canConvert(undefined, 'mp3')).toBe(false);
   });
 });

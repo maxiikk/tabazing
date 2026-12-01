@@ -1,0 +1,28 @@
+{
+  "status": 2,
+  "title": "",
+  "duration": 61.516,
+  "thumbnail_url": "//cdn-cf-west.streamable.com/image/dnd1.jpg?token=x",
+  "files": {
+    "mp4": {
+      "url": "//cdn-cf-west.streamable.com/video/mp4/dnd1.mp4?token=x",
+      "width": 1280,
+      "height": 720,
+      "size": 19286494,
+      "bitrate": 2374146,
+      "input_metadata": {
+        "video_codec_name": "h264"
+      }
+    },
+    "mp4-mobile": {
+      "url": "//cdn-cf-west.streamable.com/video/mp4-mobile/dnd1.mp4?token=x",
+      "width": 640,
+      "height": 360,
+      "size": 12171177,
+      "bitrate": 1512284,
+      "input_metadata": {
+        "video_codec_name": "h264"
+      }
+    }
+  }
+}

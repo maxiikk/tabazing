@@ -240,9 +240,9 @@ kbd + kbd { margin-inline-start: 2px; }
   transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s;
 }
 .chip:hover { background: var(--fill); color: var(--md-on-surface); border-color: var(--md-outline); }
-.chip[aria-pressed="true"] { background: var(--md-secondary-container); color: var(--md-on-surface); border-color: color-mix(in srgb, var(--md-primary) 50%, transparent); }
+.chip[aria-pressed="true"], .chip.active { background: var(--md-secondary-container); color: var(--md-on-surface); border-color: color-mix(in srgb, var(--md-primary) 50%, transparent); }
 .chip .count-badge { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: var(--radius-full); background: var(--fill-2); line-height: 18px; }
-.chip[aria-pressed="true"] .count-badge { background: color-mix(in srgb, var(--md-primary) 26%, transparent); }
+.chip[aria-pressed="true"] .count-badge, .chip.active .count-badge { background: color-mix(in srgb, var(--md-primary) 26%, transparent); }
 .chip svg { flex: none; width: 15px; height: 15px; }
 
 /* ---------- content ---------- */
@@ -1772,6 +1772,22 @@ html.theme-contrast .grid .card:not([aria-selected="true"]):not(.dragging) .thum
 .downloads-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .downloads-toggles { display: grid; gap: 0; }
 .popover .check.downloads-toggle { min-height: 32px; margin: 0; font-size: 13.5px; cursor: pointer; }
+.downloads-notice-text.wide { flex-basis: 100%; }
+.downloads-badge.done { background: color-mix(in srgb, var(--md-primary) 18%, transparent); color: var(--md-primary); }
+.downloads-section { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: var(--radius-small); }
+.downloads-legend { padding-inline: 4px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--md-on-surface-variant); }
+.downloads-trim { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.popover .downloads-trim input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.popover .downloads-field input[aria-invalid="true"] { border-color: var(--md-error); }
+.downloads-option-error { margin: -4px 0 0; font-size: 12.5px; color: var(--md-error); }
+.downloads-option-error[hidden] { display: none; }
+.downloads-preview-stage { flex: 1 1 auto; min-height: 0; display: grid; place-items: center; gap: 8px; padding-block: 4px 12px; padding-inline: 12px; }
+.downloads-preview-media { display: block; max-width: 100%; max-height: min(52vh, 420px); border-radius: var(--radius-small); background: #000; }
+audio.downloads-preview-media { width: 100%; background: none; }
+img.downloads-preview-media { object-fit: contain; background: var(--fill); }
+.downloads-preview-stage > audio:not(.downloads-preview-media) { display: none; }
+.downloads-preview-error { margin: 0; font-size: 13px; color: var(--md-error); text-align: center; }
+.downloads-preview-error[hidden] { display: none; }
 @media (max-width: 520px) {
   .downloads-tools { flex-wrap: wrap; }
   .downloads-search { flex-basis: 100%; }
@@ -1780,6 +1796,9 @@ html.theme-contrast .grid .card:not([aria-selected="true"]):not(.dragging) .thum
 @media (forced-colors: active) {
   .downloads-row:has(.downloads-check:checked) { outline: 2px solid Highlight; outline-offset: -2px; }
   .downloads-count { border: 1px solid CanvasText; }
+  .downloads-badge { border: 1px solid CanvasText; }
+  .downloads-section { border-color: CanvasText; }
+  .popover .downloads-field input[aria-invalid="true"] { border: 2px solid Mark; }
 }
 
 /* ---------- Settings -> Lite mode (html.lite): nothing animates, and only the rings mark hover and selection ---------- */

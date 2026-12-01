@@ -100,7 +100,9 @@ export const KEY = Object.freeze({
   MEDIA: 'media',             // storage.session: { [tabId]: { [frameId]: { media, playing, kind, title, artist, canPrevious, canNext, muted, t } } } what each frame plays (media-hook.js)
   MEDIA_SEARCH: 'mediaSearch', // storage.session: { [tabId]: { origin, record } } tabs whose deep search (or recording) is on (utils/media-downloads.js); background only
   DOWNLOAD_SHOW: 'downloadShow', // storage.session: number[] downloads to show in their folder when they finish; background only
-  DOWNLOAD_SETTINGS: 'downloadSettings', // storage.local: { folder, conflict, saveAs, connections, speedLimit, retries, showWhenDone, audio, pattern, sort } the media downloader's advanced options and order as last used
+  DOWNLOAD_SETTINGS: 'downloadSettings', // storage.local: { folder, conflict, saveAs, connections, speedLimit, retries, showWhenDone, audio, pattern, sort, convert, tags, subtitles, zip } the media downloader's advanced options and order as last used
+  DOWNLOADED: 'downloaded',   // storage.local: string[] the media downloader's rows downloaded (their keys), newest last (LIMITS.DOWNLOADED_MAX)
+  DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -204,10 +206,13 @@ export const LIMITS = Object.freeze({
   TIDY_EVERY_MINUTES: 15,       // how often the automatic tidying looks (Settings -> Put tabs to sleep / Archive tabs)
   DUPLICATE_NEW_TAB_MILLISECONDS: 10000, // a tab this new whose first page is open already is the duplicate (Settings -> Switch to the open tab)
   SEARCH_FILTERED: 60,          // most results the search's list shows for one kind (its filter: In pages, Bookmarks...)
-  FOUND_MEDIA_MAX: 300,         // media files remembered per tab from its requests (pictures go first)
+  FOUND_MEDIA_MAX: 600,         // media files remembered per tab from its requests and the sites' APIs (pictures go first)
   FOUND_IMAGE_MIN_BYTES: 8192,  // ...pictures smaller than this aren't (icons, tracking pixels)
   MEDIA_SCAN_MILLISECONDS: 4000, // a page's scan for media is given up after this long
   MEDIA_PROBE_MILLISECONDS: 6000, // ...and asking a server a file's size
+  SITE_WAIT_MILLISECONDS: 6000, // the list waits this long for the sites' APIs (what comes later is added as it comes)
+  SITE_FETCH_MILLISECONDS: 15000, // one request to a site's API is given up after this long
+  DOWNLOADED_MAX: 3000,         // rows remembered as downloaded
   MEDIA_PROBE_MAX: 40,          // files asked about at once
   MEDIA_DOWNLOAD_MAX: 500,      // files one download takes
   MEDIA_REPORT_MAX: 300000,     // characters in one deep search report (JSON text from an untrusted page)

@@ -1,0 +1,64 @@
+{
+ "id": 908622995,
+ "title": "En mode 60",
+ "picture_xl": "https://cdn-images.dzcdn.net/images/playlist/4fd375a41c7779ed7deab64fb1194099/1000x1000-000000-80-0-0.jpg",
+ "type": "playlist",
+ "tracks": {
+  "data": [
+   {
+    "id": 116348632,
+    "readable": true,
+    "title": "Hey Jude (Remastered 2015)",
+    "title_short": "Hey Jude",
+    "title_version": "(Remastered 2015)",
+    "duration": 429,
+    "artist": {
+     "id": 1,
+     "name": "The Beatles"
+    },
+    "album": {
+     "id": 12047956,
+     "title": "1 (Remastered 2015)",
+     "cover_xl": "https://cdn-images.dzcdn.net/images/cover/c65b3bd84e81056e060be144381c06c8/1000x1000-000000-80-0-0.jpg"
+    },
+    "type": "track"
+   },
+   {
+    "id": 92551068,
+    "readable": true,
+    "title": "What a Wonderful World (Remastered)",
+    "title_short": "What a Wonderful World",
+    "title_version": "(Remastered)",
+    "duration": 140,
+    "artist": {
+     "id": 2337,
+     "name": "Louis Armstrong"
+    },
+    "album": {
+     "id": 9392704,
+     "title": "Georgia on My Mind (Remastered)",
+     "cover_xl": "https://cdn-images.dzcdn.net/images/cover/9e92eafc4763ff46daa2e17b6df33717/1000x1000-000000-80-0-0.jpg"
+    },
+    "type": "track"
+   },
+   {
+    "id": 366450991,
+    "readable": true,
+    "title": "Nights In White Satin",
+    "title_short": "Nights In White Satin",
+    "title_version": "",
+    "duration": 265,
+    "artist": {
+     "id": 4212,
+     "name": "The Moody Blues"
+    },
+    "album": {
+     "id": 42219371,
+     "title": "Nights In White Satin",
+     "cover_xl": "https://cdn-images.dzcdn.net/images/cover/ab19dfe1340d810a1146a16f5230b3c6/1000x1000-000000-80-0-0.jpg"
+    },
+    "type": "track"
+   }
+  ]
+ }
+}

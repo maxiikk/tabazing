@@ -14,7 +14,19 @@ const attributeList = (text) => {
   return attributes;
 };
 
-const resolve = (url, base) => { try { return new URL(url, base).href; } catch { return url; } };
+// A child of a playlist signed for CloudFront (Loom...) needs the same signature, which its address doesn't repeat.
+const SIGNED = ['Signature', 'Key-Pair-Id'];
+const resolve = (url, base) => {
+  let child;
+  try { child = new URL(url, base); } catch { return url; }
+  try {
+    const parent = new URL(base);
+    if (SIGNED.every((name) => parent.searchParams.has(name)) && !child.searchParams.has('Signature') && child.origin === parent.origin) {
+      for (const [name, value] of parent.searchParams) if (!child.searchParams.has(name)) child.searchParams.append(name, value);
+    }
+  } catch {}
+  return child.href;
+};
 
 /** An "<length>@<offset>" byte range: { offset, length }; `next` is where the previous range ended. */
 function byteRange(text, next) {

@@ -1,0 +1,20 @@
+{
+  "graphql": {
+    "data": {
+      "getVideo": {
+        "__typename": "RegularUserVideo",
+        "id": "43d05f362f734614a2e81b4694a3a523",
+        "name": "A Ruler for Windows - 28 March 2022",
+        "video_properties": {
+          "duration": 27,
+          "height": 720,
+          "width": 1280,
+          "__typename": "VideoProperties"
+        }
+      }
+    }
+  },
+  "raw-url": {
+    "url": "https://luna.loom.com/id/43d05f362f734614a2e81b4694a3a523/rev/8edb6ff5103625e5f83b27b550c50199bcd4dca18d82b72e43dab38c84c70e793/resource/hls/playlist-split.m3u8?Policy=x&Signature=x&Key-Pair-Id=x"
+  }
+}

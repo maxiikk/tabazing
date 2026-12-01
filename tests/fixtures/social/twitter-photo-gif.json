@@ -1,0 +1,42 @@
+{
+ "__typename": "Tweet",
+ "id_str": "440322224407314432",
+ "text": "If only Bradley's arm was longer. Best photo ever. #oscars http://t.co/C9U5NOtGap",
+ "created_at": "2014-03-03T03:06:13.000Z",
+ "user": {
+  "id_str": "15846407",
+  "name": "The Ellen Show",
+  "screen_name": "TheEllenShow"
+ },
+ "mediaDetails": [
+  {
+   "type": "photo",
+   "media_url_https": "https://pbs.twimg.com/media/BhxWutnCEAAtEQ6.jpg",
+   "original_info": {
+    "width": 1920,
+    "height": 1080
+   }
+  },
+  {
+   "type": "animated_gif",
+   "media_url_https": "https://pbs.twimg.com/tweet_video_thumb/GifThumb01.jpg",
+   "original_info": {
+    "width": 480,
+    "height": 270
+   },
+   "video_info": {
+    "aspect_ratio": [
+     16,
+     9
+    ],
+    "variants": [
+     {
+      "bitrate": 0,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/tweet_video/GifThumb01.mp4"
+     }
+    ]
+   }
+  }
+ ]
+}

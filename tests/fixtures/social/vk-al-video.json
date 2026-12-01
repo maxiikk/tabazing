@@ -1,0 +1,47 @@
+{
+ "payload": [
+  0,
+  [
+   "Noize MC - Video",
+   "<div></div>",
+   "",
+   "",
+   {
+    "mvData": {
+     "title": "Noize MC - Video",
+     "duration": 195,
+     "oid": -77521,
+     "vid": 162222515
+    },
+    "player": {
+     "type": "vk",
+     "params": [
+      {
+       "vid": 162222515,
+       "oid": -77521,
+       "md_title": "Noize MC - Video",
+       "md_author": "Noize MC",
+       "duration": 195,
+       "aspect_ratio": 1.333333,
+       "url144": "https://vkvd431.okcdn.ru/?expires=1796381795415&type=4&ct=0&id=696286055140",
+       "url240": "https://vkvd431.okcdn.ru/?expires=1796381795415&type=0&ct=0&id=696286055140",
+       "dash_sep": "https://vkvd431.okcdn.ru/?expires=1796381795415&type=1&ct=6&id=696286055140",
+       "hls": "https://vkvd431.okcdn.ru/video.m3u8?cmd=videoPlayerCdn&expires=1796381795415&type=2&ct=8&id=696286055140",
+       "hls_fmp4": "https://vkvd431.okcdn.ru/video.m3u8?cmd=videoPlayerCdn&expires=1796381795415&type=4&ct=8&id=696286055140",
+       "jpg": "https://sun9-55.userapi.com/c840729/v840729660/45fcc/VCSnkc3l4C4.jpg",
+       "first_frame_800": "https://iv.okcdn.ru/getVideoPreview?id=696286055140&idx=0&type=39&tkn=ESC0ubFVBwnbQaX65KjXyCfIOUM&fn=vid_f",
+       "subs": [
+        {
+         "lang": "en",
+         "title": "English",
+         "url": "https://vk.com/subs/-77521_162222515_en.vtt",
+         "is_auto": false
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ ]
+}

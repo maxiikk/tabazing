@@ -53,6 +53,14 @@ describe('parseM3u8', () => {
     expect(parseM3u8('#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"\n#EXTINF:2,\na.ts\n#EXT-X-ENDLIST', 'https://a.com/').protected).toBe(true);
   });
 
+  it('a playlist signed for CloudFront passes its signature on to its parts on the same host', () => {
+    const signed = 'https://cdn.loom.com/s/v.m3u8?Policy=p&Signature=s&Key-Pair-Id=k';
+    const playlist = parseM3u8('#EXTM3U\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts?Signature=own&Key-Pair-Id=o\n#EXTINF:2,\nhttps://other.example/c.ts\n#EXT-X-ENDLIST', signed);
+    expect(playlist.segments.map((segment) => segment.url)).toEqual([
+      'https://cdn.loom.com/s/a.ts?Policy=p&Signature=s&Key-Pair-Id=k', 'https://cdn.loom.com/s/b.ts?Signature=own&Key-Pair-Id=o', 'https://other.example/c.ts',
+    ]);
+  });
+
   it('refuses what isn\'t a playlist', () => {
     expect(() => parseM3u8('<html>', 'https://a.com/')).toThrow();
   });

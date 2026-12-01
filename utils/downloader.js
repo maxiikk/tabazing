@@ -38,15 +38,17 @@ export function createLimiter(bytesPerSecond = 0, now = () => Date.now()) {
 /**
  * One download: transfer.file(url) or transfer.segments(list) or transfer.live(url) gives a Blob.
  * pause() / resume() / cancel() / stop() (a live recording ends with what it has). `onProgress({ loaded, total, done, count })`.
+ * `maxPart`: the largest byte range asked at once (YouTube's servers slow down larger ones to the video's own speed).
  */
 export class Transfer {
-  constructor({ fetch: fetchImplementation, connections = 4, retries = 3, limiter = createLimiter(0), onProgress = () => {}, mime = '' }) {
+  constructor({ fetch: fetchImplementation, connections = 4, retries = 3, limiter = createLimiter(0), onProgress = () => {}, mime = '', maxPart = MAX_PART_BYTES }) {
     this.fetchImplementation = fetchImplementation;
     this.connections = Math.max(1, Math.min(16, Math.round(connections) || 1));
     this.retries = Math.max(0, Math.min(20, Math.round(retries)));
     this.limiter = limiter;
     this.onProgress = onProgress;
     this.mime = mime;
+    this.maxPart = Math.max(MIN_PART_BYTES, Math.min(MAX_PART_BYTES, maxPart));
     this.loaded = 0;
     this.total = 0;
     this.done = 0;
@@ -174,7 +176,7 @@ export class Transfer {
       throw error;
     }
     if (whole) return new Blob(whole.parts, { type: this.mime });
-    const size = Math.min(MAX_PART_BYTES, Math.max(MIN_PART_BYTES, Math.ceil((this.total - first.end - 1) / (this.connections * 4))));
+    const size = Math.min(this.maxPart, Math.max(MIN_PART_BYTES, Math.ceil((this.total - first.end - 1) / (this.connections * 4))));
     const parts = [first];
     for (let start = first.end + 1; start < this.total; start += size) parts.push({ start, end: Math.min(this.total, start + size) - 1, parts: [], received: 0 });
     let next = 1;

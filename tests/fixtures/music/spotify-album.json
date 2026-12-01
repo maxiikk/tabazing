@@ -1,0 +1,59 @@
+{
+ "type": "album",
+ "name": "Whenever You Need Somebody",
+ "uri": "spotify:album:6N9PS4QXF1D0OWPk0Sxtb4",
+ "id": "6N9PS4QXF1D0OWPk0Sxtb4",
+ "title": "Whenever You Need Somebody",
+ "subtitle": "Rick Astley",
+ "releaseDate": null,
+ "duration": 0,
+ "isPlayable": true,
+ "visualIdentity": {
+  "image": [
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02255e131abc1410833be95673",
+    "maxHeight": 300,
+    "maxWidth": 300
+   },
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d00004851255e131abc1410833be95673",
+    "maxHeight": 64,
+    "maxWidth": 64
+   },
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616d0000b273255e131abc1410833be95673",
+    "maxHeight": 640,
+    "maxWidth": 640
+   }
+  ]
+ },
+ "trackList": [
+  {
+   "uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC",
+   "uid": "f3bafad587013869f01c",
+   "title": "Never Gonna Give You Up",
+   "subtitle": "Rick Astley",
+   "duration": 213573,
+   "isPlayable": true,
+   "entityType": "track"
+  },
+  {
+   "uri": "spotify:track:6aiKIFjPwa3UvDCD5ecoJj",
+   "uid": "a3277ee905c005211464",
+   "title": "Whenever You Need Somebody",
+   "subtitle": "Rick Astley",
+   "duration": 233666,
+   "isPlayable": true,
+   "entityType": "track"
+  },
+  {
+   "uri": "spotify:track:76QJgXPE3oc1cnkE4PFHEn",
+   "uid": "279cfecf76b55c3bf1a9",
+   "title": "Together Forever",
+   "subtitle": "Rick Astley",
+   "duration": 205533,
+   "isPlayable": true,
+   "entityType": "track"
+  }
+ ]
+}

@@ -1,16 +1,18 @@
 // The media downloader's background half: what each tab's requests were seen to load, the page scans, the sizes asked of
 // servers, the downloads, and the deep search and recording put in pages (utils/media-scan.js).
 //
-// Found three ways, as the open-source downloaders do:
+// Found four ways, as the open-source downloaders do:
 //   1. every response a tab gets (webRequest.onResponseStarted), sorted out by its headers (utils/media-files.js): what plays
 //      from hidden players, CSS, workers and service workers too; kept per tab in storage.session until the tab goes to
 //      another page;
 //   2. a scan of the page and its frames when the list opens (scanPageMedia);
 //   3. on demand, a deep search: the tab is reloaded with mediaSearchHook put in at the start, which reads every answer the
 //      page gets for media URLs (players that hide theirs in JSON, base64...), or records what a player feeds MediaSource.
-// A plain download goes to the browser's downloads; one with several connections, a speed limit, or of a stream goes to the
-// download manager page (download.js). Servers that want to see the page as Referer get it (a declarativeNetRequest session
-// rule for the extension's own requests only).
+//   4. the sites' own APIs (utils/media-sites.js): every quality YouTube, Vimeo, VK, SoundCloud... have for what the page
+//      shows, as yt-dlp's extractors read them.
+// A plain download goes to the browser's downloads; one with several connections, a speed limit, of a stream, of separate
+// picture and sound, converted, cut or zipped goes to the download manager page (download.js). Servers that want to see the
+// page as Referer (or an Origin) get it (a declarativeNetRequest session rule for the extension's own requests only).
 
 import { LIMITS, KEY, foundMediaKey, downloadJobKey, DOWNLOAD_PAGE } from './constants.js';
 import {
@@ -19,14 +21,20 @@ import {
 } from './media-files.js';
 import { parseM3u8, parseMpd, isM3u8, isMpd, estimatedSize } from './streams.js';
 import { scanPageMedia, mediaSearchHook, mediaRecorderAction } from './media-scan.js';
+import { SITES, MUSIC_PAGE, siteTargets, resolveSite, pickSiteItem } from './media-sites.js';
+import { resolveMatch } from './music.js';
 import { EXTENSION_ORIGIN } from './browser.js';
 
 const found = new Map();     // tabId -> { page, items: Map(key -> item) }
 const loading = new Map();   // tabId -> the promise of its found media read from storage.session
 const probed = new Map();    // tabId -> Map(key -> what a server said of the file)
 const recordings = new Map(); // tabId -> { tracks, bytes, seconds }
+const protectedSites = new Map(); // tabId -> Set of the providers whose media on the page is DRM-only
+const asking = new Map();    // tabId -> how many sites are still being asked about its page
 let searches = null;         // tabId -> { origin, record }: deep search on (KEY.MEDIA_SEARCH)
+let downloaded = null;       // the keys of the rows downloaded (KEY.DOWNLOADED)
 const saveTimers = new Map();
+const hostTurns = new Map(); // host -> the promise of the last request to it that needed headers (one rule a host at a time)
 const NAVIGATION_GRACE_MILLISECONDS = 3000;
 const CONFLICTS = ['uniquify', 'overwrite'];
 
@@ -62,11 +70,11 @@ function saveSoon(tabId) {
   }, 1000));
 }
 
-/** Items added to a tab's list (merged with what it has), the oldest pictures leaving first when it is full. */
+/** Items added to a tab's list (merged with what it has; a site's row replaces its older self), the oldest pictures leaving first when it is full. */
 async function addFound(tabId, items) {
   if (!items.length) return;
   const entry = await tabMedia(tabId);
-  for (const item of items) entry.items.set(item.key, mergeMedia(entry.items.get(item.key), item));
+  for (const item of items) entry.items.set(item.key, isSiteRow(item) ? item : mergeMedia(entry.items.get(item.key), item));
   while (entry.items.size > LIMITS.FOUND_MEDIA_MAX) {
     const oldest = [...entry.items.values()].find((item) => item.kind === 'image') || entry.items.values().next().value;
     entry.items.delete(oldest.key);
@@ -107,6 +115,7 @@ export function noteMediaResponse(details) {
     if (entry) { entry.items.clear(); entry.page = pageOf(details.url); }
     probed.delete(details.tabId);
     recordings.delete(details.tabId);
+    protectedSites.delete(details.tabId);
     tabMedia(details.tabId).then((loaded) => { loaded.page = pageOf(details.url); loaded.items.clear(); saveSoon(details.tabId); }).catch(() => {});
   }
   const item = responseItem(details);
@@ -121,6 +130,7 @@ export async function mediaPageChanged(tabId, url) {
   for (const [key, item] of entry.items) if (!(item.found >= since)) entry.items.delete(key);
   entry.page = pageOf(url);
   probed.delete(tabId);
+  protectedSites.delete(tabId);
   saveSoon(tabId);
 }
 
@@ -128,6 +138,7 @@ export function forgetTabMedia(tabId) {
   found.delete(tabId);
   probed.delete(tabId);
   recordings.delete(tabId);
+  protectedSites.delete(tabId);
   clearTimeout(saveTimers.get(tabId));
   saveTimers.delete(tabId);
   chrome.storage.session.remove(foundMediaKey(tabId)).catch(() => {});
@@ -165,49 +176,255 @@ function pageItem(raw, frameId, pageTitle) {
 }
 
 /**
- * What the Downloads list shows for a tab: { ok, items, title, url, blocked, search: { deep, record }, recording }. `scan`: the page is
- * scanned too (else only what its requests loaded: the header's count).
+ * What the Downloads list shows for a tab: { ok, items, title, url, blocked, music, pending, protected, search: { deep, record },
+ * recording }. `scan`: the page is scanned and the sites' APIs asked too (else only what was found already: the header's
+ * count). `pending`: the sites still being asked after SITE_WAIT_MILLISECONDS (ask again for what they add).
  */
 export async function findMedia(tabId, { scan = true } = {}) {
   const tab = await chrome.tabs.get(tabId);
   const entry = await tabMedia(tabId);
   if (entry.page !== pageOf(tab.url) && entry.items.size && !entry.page) entry.page = pageOf(tab.url);
-  const items = new Map();
-  for (const item of entry.items.values()) items.set(item.key, { ...item });
+  const scanned = new Map();
   let blocked = false, image = '';
   if (scan) {
-    try {
-      const results = await withTimeout(chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: scanPageMedia, args: [MEDIA_URL_PATTERN] }), LIMITS.MEDIA_SCAN_MILLISECONDS);
-      for (const result of results || []) {
-        const frame = result && result.result;
-        if (!frame || !Array.isArray(frame.items)) continue;
-        if (result.frameId === 0 && typeof frame.image === 'string' && isWebUrl(frame.image)) image = frame.image;
-        for (const raw of frame.items.slice(0, 600)) {
-          const item = pageItem(raw, Number.isInteger(result.frameId) ? result.frameId : 0, tab.title || '');
-          if (item) items.set(item.key, mergeMedia(items.get(item.key), item));
-        }
+    const [results, hints] = await Promise.all([
+      withTimeout(chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: scanPageMedia, args: [MEDIA_URL_PATTERN] }), LIMITS.MEDIA_SCAN_MILLISECONDS)
+        .catch(() => { blocked = true; return []; }),
+      pageHints(tabId),
+    ]);
+    const frames = [];
+    for (const result of results || []) {
+      const frame = result && result.result;
+      if (!frame || !Array.isArray(frame.items)) continue;
+      const frameId = Number.isInteger(result.frameId) ? result.frameId : 0;
+      if (isWebUrl(frame.url)) frames.push({ frameId, url: frame.url });
+      if (frameId === 0 && typeof frame.image === 'string' && isWebUrl(frame.image)) image = frame.image;
+      for (const raw of frame.items.slice(0, 600)) {
+        const item = pageItem(raw, frameId, tab.title || '');
+        if (item) scanned.set(item.key, mergeMedia(scanned.get(item.key), item));
       }
-    } catch { blocked = true; }
+    }
+    await askSites(tab, frames, hints.map((hint) => ({ ...hint, frameUrl: (frames.find((frame) => frame.frameId === hint.frameId) || {}).url || '' })));
   }
+  const items = new Map();
+  for (const item of entry.items.values()) items.set(item.key, { ...item });
+  for (const item of scanned.values()) items.set(item.key, mergeMedia(items.get(item.key), item));
   const known = probed.get(tabId) || new Map();
-  const list = [...items.values()].slice(0, 800).map((item) => {
+  await readDownloaded();
+  const list = withoutSiteDuplicates([...items.values()]).slice(0, 800).map((item) => {
     const merged = known.has(item.key) ? { ...item, ...known.get(item.key) } : item;
     if (!merged.thumbnail && image && (merged.kind === 'video' || merged.kind === 'audio') && (isStream(merged.format) || merged.sources.includes('network'))) merged.thumbnail = image;
-    if (merged.format !== 'mse') merged.name = mediaName({ url: merged.url, disposition: merged.disposition, title: merged.title || merged.label || tab.title || '' });
-    if (!merged.quality) merged.quality = qualityOf(merged);
-    return merged;
+    return listed(merged, tab.title || '');
   });
   await readSearches();
   const search = searches.get(tabId);
   return {
-    ok: true, items: list, title: tab.title || '', url: tab.url || '', blocked,
-    search: { deep: !!search, record: !!(search && search.record) }, recording: recordings.get(tabId) || null,
+    ok: true, items: list, title: tab.title || '', url: tab.url || '', blocked, music: MUSIC_PAGE.test(tab.url || ''), pending: asking.get(tabId) || 0,
+    protected: [...(protectedSites.get(tabId) || [])], search: { deep: !!search, record: !!(search && search.record) }, recording: recordings.get(tabId) || null,
   };
+}
+
+/** An item as the list shows it: its name, its quality, whether it was downloaded before. */
+function listed(item, pageTitle) {
+  const shown = { ...item };
+  if (isSiteRow(shown)) shown.name = safeFileName(shown.title) || mediaName({ url: shown.url, title: pageTitle });
+  else if (shown.format !== 'mse') shown.name = mediaName({ url: shown.url, disposition: shown.disposition, title: shown.title || shown.label || pageTitle });
+  if (!shown.quality) shown.quality = qualityOf(shown);
+  if (downloaded.has(shown.key)) shown.downloaded = true;
+  return shown;
+}
+
+const isSiteRow = (item) => (item.sources || []).some((source) => source === 'site' || source === 'playlist' || source === 'link');
+
+/** What the sites' rows make needless: the player's own pieces of a YouTube video (one row a quality instead) and the files a site row is. */
+function withoutSiteDuplicates(items) {
+  const siteRows = items.filter(isSiteRow);
+  if (!siteRows.length) return items;
+  const urls = new Set(siteRows.map((item) => wholeFileUrl(item.url)));
+  const youtube = siteRows.some((item) => item.provider === 'youtube' && !item.resolve);
+  return items.filter((item) => isSiteRow(item) || !(urls.has(item.url) || (youtube && googleVideo(item.url))));
+}
+
+/** Every site module's pageHints() run in every frame: [{ provider, ..., frameId }] (checked: the page can answer anything). */
+async function pageHints(tabId) {
+  const hints = [];
+  await Promise.all(SITES.filter((site) => typeof site.pageHints === 'function').map(async (site) => {
+    const results = await withTimeout(chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: 'MAIN', func: site.pageHints }), LIMITS.MEDIA_SCAN_MILLISECONDS).catch(() => []);
+    for (const result of results || []) {
+      const answer = result && result.result;
+      if (!Array.isArray(answer)) continue;
+      let size = 0;
+      try { size = JSON.stringify(answer).length; } catch { continue; }
+      if (size > 100_000) continue;
+      for (const hint of answer.slice(0, 50)) {
+        if (hint && typeof hint === 'object' && !Array.isArray(hint) && typeof hint.provider === 'string') hints.push({ ...hint, frameId: Number.isInteger(result.frameId) ? result.frameId : 0 });
+      }
+    }
+  }));
+  return hints.slice(0, 200);
+}
+
+/**
+ * Asks the sites about the page (their rows go in the tab's list as they come), waiting SITE_WAIT_MILLISECONDS at most; the
+ * ones still being asked then are counted in `asking` (findMedia's `pending`) until they answer.
+ */
+async function askSites(tab, frames, hints) {
+  const targets = siteTargets({ pageUrl: tab.url || '', frameUrls: frames.filter((frame) => frame.frameId !== 0).map((frame) => frame.url), hints });
+  if (!targets.length) return;
+  const page = pageOf(tab.url);
+  const context = { fetch: siteFetch, pageFetch: (url, init) => pageFetch(tab.id, frames, url, init), pageUrl: tab.url };
+  asking.set(tab.id, (asking.get(tab.id) || 0) + targets.length);
+  const answered = () => {
+    const left = (asking.get(tab.id) || 0) - 1;
+    if (left > 0) asking.set(tab.id, left); else asking.delete(tab.id);
+  };
+  const work = targets.map((target) => resolveSite(target, context).then(async (answer) => {
+    const entry = await tabMedia(tab.id);
+    if (entry.page && entry.page !== page) return;
+    if (answer.protected) {
+      if (!protectedSites.has(tab.id)) protectedSites.set(tab.id, new Set());
+      protectedSites.get(tab.id).add(target.target.provider || target.site.provider || 'site');
+    }
+    const now = Date.now();
+    await addFound(tab.id, answer.items.map((item) => ({ ...item, found: now })));
+  }).catch(() => {}).finally(answered));
+  await Promise.race([Promise.all(work), new Promise((resolve) => { setTimeout(resolve, LIMITS.SITE_WAIT_MILLISECONDS); })]);
 }
 
 function withTimeout(promise, milliseconds) {
   let timer;
   return Promise.race([promise, new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error('timed out')), milliseconds); })]).finally(() => clearTimeout(timer));
+}
+
+// --------------------------------------------------------------------------------------------- asking the sites' APIs
+/**
+ * The worker's fetch for the site modules: their Referer and Origin headers (which fetch can't set) sent through a session
+ * rule for the host, one request at a time to a host that needs them; no cookies unless asked.
+ */
+export async function siteFetch(url, init = {}) {
+  if (!isWebUrl(url)) throw new Error('not a web address');
+  const { headers = {}, ...rest } = init;
+  delete rest.frameUrl;
+  delete rest.signal;
+  const plain = {};
+  let referer = '', origin = '';
+  for (const [name, value] of Object.entries(headers instanceof Headers ? Object.fromEntries(headers) : headers)) {
+    const lower = name.toLowerCase();
+    if (lower === 'referer') referer = String(value);
+    else if (lower === 'origin') origin = String(value);
+    else plain[name] = value;
+  }
+  const request = () => timedFetch(url, { credentials: 'omit', ...rest, headers: plain }, LIMITS.SITE_FETCH_MILLISECONDS);
+  if (!referer && !origin) return request();
+  const host = hostOf(url);
+  const previous = hostTurns.get(host) || Promise.resolve();
+  let release;
+  const turn = previous.then(() => new Promise((resolve) => { release = resolve; }));
+  hostTurns.set(host, turn);
+  await previous;
+  try {
+    await useReferer([url], referer, origin);
+    return await request();
+  } finally {
+    release();
+    if (hostTurns.get(host) === turn) hostTurns.delete(host);
+  }
+}
+
+// Runs in the page (a content script's world): the request made with its cookies and as its origin.
+function pageRequest(url, init) {
+  const pageContent = globalThis.content;
+  const request = typeof pageContent === 'object' && pageContent && typeof pageContent.fetch === 'function' ? pageContent.fetch : fetch; // (Firefox: as the page)
+  return request(url, { credentials: 'include', ...init }).then(async (response) => {
+    const headers = {};
+    response.headers.forEach((value, name) => { headers[name.toLowerCase()] = value; });
+    return { ok: response.ok, status: response.status, url: response.url, headers, text: (await response.text()).slice(0, 8_000_000) };
+  }, () => ({ ok: false, status: 0, url, headers: {}, text: '' }));
+}
+
+/** A site module's request made from inside the tab's page (the frame whose address starts with init.frameUrl, else the top one). */
+async function pageFetch(tabId, frames, url, init = {}) {
+  if (!isWebUrl(url)) throw new Error('not a web address');
+  const { frameUrl = '', body, headers = {}, ...rest } = init;
+  delete rest.signal;
+  const frame = frameUrl ? frames.find((entry) => entry.url === frameUrl) || frames.find((entry) => entry.url.startsWith(frameUrl)) : null;
+  const plainHeaders = headers instanceof Headers ? Object.fromEntries(headers) : { ...headers };
+  let text = body;
+  if (body instanceof URLSearchParams) {
+    text = body.toString();
+    if (!Object.keys(plainHeaders).some((name) => name.toLowerCase() === 'content-type')) plainHeaders['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
+  } else if (body != null && typeof body !== 'string') throw new Error('body');
+  const results = await withTimeout(chrome.scripting.executeScript({
+    target: { tabId, frameIds: [frame ? frame.frameId : 0] }, func: pageRequest, args: [url, { ...rest, headers: plainHeaders, ...(text != null ? { body: text } : {}) }],
+  }), LIMITS.SITE_FETCH_MILLISECONDS);
+  const answer = results && results[0] && results[0].result;
+  if (!answer || typeof answer !== 'object') throw new Error('no answer');
+  return { ok: answer.ok === true, status: Number(answer.status) || 0, url: String(answer.url || url), headers: answer.headers && typeof answer.headers === 'object' ? answer.headers : {}, text: String(answer.text || '') };
+}
+
+/** A link pasted in the list's search: what a site has there, or the file itself. Its rows join the tab's list. */
+export async function lookupMedia(tabId, url) {
+  if (!isWebUrl(url)) return { ok: false, items: [] };
+  const tab = await chrome.tabs.get(tabId);
+  const targets = siteTargets({ pageUrl: url, frameUrls: [], hints: [] });
+  const context = { fetch: siteFetch, pageFetch: () => Promise.reject(new Error('no page')), pageUrl: url };
+  let items = [];
+  let isProtected = false;
+  if (targets.length) {
+    const answers = await Promise.all(targets.map((target) => resolveSite(target, context)));
+    items = answers.flatMap((answer) => answer.items);
+    isProtected = answers.some((answer) => answer.protected);
+  } else {
+    const type = classify({ url });
+    const result = type && isStream(type.format) ? await probeStream(url).catch(() => null) : await probeFile(url).catch(() => null);
+    const kind = (result && result.kind) || (type && type.kind);
+    const format = (result && result.format) || (type && type.format);
+    if (kind && format) items = [{ ...(result || {}), key: mediaKey(url), url: wholeFileUrl(url), kind, format }];
+  }
+  const now = Date.now();
+  items = items.map((item) => ({ ...item, sources: item.sources && item.sources.includes('playlist') ? item.sources : ['link'], found: now }));
+  await addFound(tabId, items);
+  await readDownloaded();
+  return { ok: true, items: items.map((item) => listed(item, tab.title || '')), protected: isProtected };
+}
+
+/**
+ * The download manager's question about a row resolved when it is downloaded (a playlist's video, a track found on YouTube
+ * Music): the file of the quality wanted ({ height, audio }), or null.
+ */
+export async function resolveDownload({ resolve, match, prefer }) {
+  if (!resolve && match) {
+    const found = await resolveMatch(match, { fetch: siteFetch }).catch(() => null);
+    if (!found || !isWebUrl(found.url)) return { ok: false };
+    return { ok: true, item: { url: found.url, format: found.format, kind: 'audio', size: Number(found.size) > 0 ? Number(found.size) : 0 } };
+  }
+  const site = resolve && SITES.find((entry) => entry.provider === resolve.provider);
+  if (!site) return { ok: false };
+  const answer = await resolveSite({ site, target: { ...resolve } }, { fetch: siteFetch, pageFetch: () => Promise.reject(new Error('no page')), pageUrl: '' });
+  const item = pickSiteItem(answer.items, prefer || {});
+  if (!item) return { ok: false, protected: answer.protected };
+  await useHeaders([item.url, item.audio && item.audio.url], item.headers);
+  return { ok: true, item };
+}
+
+// ------------------------------------------------------------------------------------------------- downloaded before
+async function readDownloaded() {
+  if (downloaded) return downloaded;
+  const stored = await chrome.storage.local.get(KEY.DOWNLOADED).catch(() => ({}));
+  if (!downloaded) downloaded = new Set(Array.isArray(stored[KEY.DOWNLOADED]) ? stored[KEY.DOWNLOADED].filter((key) => typeof key === 'string') : []);
+  return downloaded;
+}
+async function noteDownloaded(keys) {
+  await readDownloaded();
+  for (const key of keys) if (typeof key === 'string' && key) { downloaded.delete(key); downloaded.add(key.slice(0, 1000)); }
+  while (downloaded.size > LIMITS.DOWNLOADED_MAX) downloaded.delete(downloaded.values().next().value);
+  await chrome.storage.local.set({ [KEY.DOWNLOADED]: [...downloaded] }).catch(() => {});
+}
+/** The download history forgotten (the list's "Forget what I downloaded"). */
+export async function forgetDownloaded() {
+  downloaded = new Set();
+  await chrome.storage.local.remove(KEY.DOWNLOADED).catch(() => {});
+  return { ok: true };
 }
 
 // ------------------------------------------------------------------------------------------- asking servers about files
@@ -241,9 +458,9 @@ export async function probeMedia(tabId, requests) {
 }
 const withoutKey = ({ key, ...rest }) => rest;
 
-async function timedFetch(url, init = {}) {
+async function timedFetch(url, init = {}, milliseconds = LIMITS.MEDIA_PROBE_MILLISECONDS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LIMITS.MEDIA_PROBE_MILLISECONDS);
+  const timer = setTimeout(() => controller.abort(), milliseconds);
   try { return await fetch(url, { credentials: 'include', cache: 'no-store', ...init, signal: controller.signal }); }
   finally { clearTimeout(timer); }
 }
@@ -307,12 +524,19 @@ const ruleIdOf = (host) => {
   return 1_000_000 + (hash % 400_000) * 2; // (two rules a host: the extension's pages, and its worker and downloads)
 };
 
-/** The page as Referer for the extension's own requests to these files' servers (many refuse files to other sites). */
-export async function useReferer(urls, referer) {
-  if (!chrome.declarativeNetRequest || !isWebUrl(referer)) return;
+/**
+ * The page as Referer (and an Origin, when a site's API wants one) for the extension's own requests to these files' servers
+ * (many refuse files to other sites).
+ */
+export async function useReferer(urls, referer, origin = '') {
+  if (!chrome.declarativeNetRequest) return;
+  const requestHeaders = [
+    ...(isWebUrl(referer) ? [{ header: 'referer', operation: 'set', value: referer }] : []),
+    ...(isWebUrl(origin) ? [{ header: 'origin', operation: 'set', value: originOf(origin) }] : []),
+  ];
   const hosts = [...new Set(urls.map(hostOf).filter(Boolean))].slice(0, 50);
-  if (!hosts.length) return;
-  const action = { type: 'modifyHeaders', requestHeaders: [{ header: 'referer', operation: 'set', value: referer }] };
+  if (!hosts.length || !requestHeaders.length) return;
+  const action = { type: 'modifyHeaders', requestHeaders };
   const resourceTypes = ['xmlhttprequest', 'media', 'other', 'image'];
   const extensionHost = EXTENSION_ORIGIN.replace(/^[a-z-]+:\/\//, '');
   const rules = hosts.flatMap((host) => [
@@ -322,10 +546,20 @@ export async function useReferer(urls, referer) {
   try { await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: rules.map((rule) => rule.id), addRules: rules }); } catch {}
 }
 
+/** A row's own headers (its site's servers want them), else the page as Referer, for its files' servers. */
+async function useHeaders(urls, headers, referer = '') {
+  const list = urls.filter(isWebUrl);
+  if (list.length) await useReferer(list, (headers && headers.Referer) || referer, (headers && headers.Origin) || '');
+}
+
 // ---------------------------------------------------------------------------------------------------------- downloads
+const QUALITIES = ['best', 'audio', '2160', '1440', '1080', '720', '480', '360'];
+const CONVERT_FORMAT = /^[a-z0-9]{2,5}$/;
+
 /** The advanced options, checked (anything wrong is its default). */
 export function downloadOptions(options = {}) {
   const number = (value, min, max, fallback) => (Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.round(Number(value)))) : fallback);
+  const trim = options.trim && typeof options.trim === 'object' ? { start: number(options.trim.start, 0, 1e7, 0), end: number(options.trim.end, 0, 1e7, 0) } : null;
   return {
     folder: safeFolder(options.folder),
     conflict: CONFLICTS.includes(options.conflict) ? options.conflict : 'uniquify',
@@ -336,28 +570,60 @@ export function downloadOptions(options = {}) {
     showWhenDone: options.showWhenDone === true,
     audio: options.audio !== false,
     referer: isWebUrl(options.referer) ? options.referer : '',
+    quality: QUALITIES.includes(String(options.quality)) ? String(options.quality) : 'best',
+    convert: CONVERT_FORMAT.test(options.convert || '') ? options.convert : '',
+    trim: trim && (trim.start > 0 || trim.end > trim.start) ? trim : null,
+    tags: options.tags === true,
+    zip: options.zip === true,
   };
 }
 
+const soundOf = (audio) => (audio && typeof audio === 'object' && isWebUrl(audio.url) && CONVERT_FORMAT.test(audio.format || '') ? { url: audio.url, format: audio.format, size: Number(audio.size) > 0 ? Number(audio.size) : 0 } : null);
+const headersOf = (headers) => {
+  if (!headers || typeof headers !== 'object') return null;
+  const checked = {};
+  for (const name of ['Referer', 'Origin']) if (isWebUrl(headers[name])) checked[name] = headers[name];
+  return Object.keys(checked).length ? checked : null;
+};
+const tagsOf = (tags) => {
+  if (!tags || typeof tags !== 'object') return null;
+  const checked = {};
+  for (const name of ['title', 'artist', 'album', 'date']) if (typeof tags[name] === 'string' && tags[name]) checked[name] = tags[name].slice(0, 200);
+  if (isWebUrl(tags.cover)) checked.cover = tags.cover;
+  return Object.keys(checked).length ? checked : null;
+};
+const resolveOf = (resolve) => (resolve && typeof resolve === 'object' && typeof resolve.provider === 'string' && typeof resolve.id === 'string'
+  ? { provider: resolve.provider.slice(0, 30), id: resolve.id.slice(0, 100), ...(resolve.music === true ? { music: true } : {}) } : null);
+const matchOf = (match) => (match && typeof match === 'object' && typeof match.title === 'string' && match.title
+  ? { title: match.title.slice(0, 200), artists: (Array.isArray(match.artists) ? match.artists : []).filter((artist) => typeof artist === 'string').slice(0, 10).map((artist) => artist.slice(0, 200)),
+    album: typeof match.album === 'string' ? match.album.slice(0, 200) : '', duration: Number(match.duration) > 0 ? Number(match.duration) : 0 } : null);
+
 /**
- * Downloads files: [{ url, name, extension, format, kind, variant? }] with the advanced options. Plain ones go to the browser's
- * downloads at once; with several connections or a speed limit, and streams, to the download manager page. Answers
- * { ok, direct, managed, failed }.
+ * Downloads files: [{ key, url, name, extension, format, kind, size, variant?, audio?, headers?, tags?, resolve?, match? }] with
+ * the advanced options. Plain ones go to the browser's downloads at once; the rest (several connections, a speed limit,
+ * streams, separate picture and sound, rows resolved when downloaded, converted, cut, tagged or zipped, YouTube's files,
+ * which it slows down when read whole) to the download manager page. Answers { ok, direct, managed, failed }.
  */
 export async function downloadMedia(tabId, files, rawOptions) {
   const tab = await chrome.tabs.get(tabId);
   const options = downloadOptions(rawOptions);
   const referer = options.referer || (isWebUrl(tab.url) ? tab.url : '');
   const list = (Array.isArray(files) ? files : []).filter((file) => file && isDownloadable(file.url) && typeof file.name === 'string').slice(0, LIMITS.MEDIA_DOWNLOAD_MAX);
-  const plain = (file) => !isStream(file.format) && options.connections <= 1 && !options.speedLimit;
-  await useReferer(list.map((file) => file.url), referer);
+  const zip = options.zip && list.length > 1 ? { id: `${Date.now().toString(36)}zip`, name: safeFileName(tab.title) || 'media', size: list.length } : null;
+  // A file's own `convert` ('' for one that can't be: a picture, subtitles) stands for the options' one.
+  const convertOf = (file) => (typeof file.convert === 'string' ? (CONVERT_FORMAT.test(file.convert) ? file.convert : '') : options.convert);
+  const plain = (file) => !zip && !isStream(file.format) && options.connections <= 1 && !options.speedLimit && !convertOf(file) && !options.trim && !(options.tags && file.tags)
+    && !soundOf(file.audio) && !resolveOf(file.resolve) && !matchOf(file.match) && !googleVideo(file.url);
+  for (const file of list) await useHeaders([file.url, soundOf(file.audio) && file.audio.url].filter(Boolean), headersOf(file.headers), referer);
   let direct = 0, managed = 0, failed = 0;
   const shown = [];
   const jobs = {};
-  for (const file of list) {
+  const keys = [];
+  for (const [index, file] of list.entries()) {
     const name = safeFileName(file.name) || 'media';
     const extension = String(file.extension || '').replace(/[^a-z0-9]/gi, '').slice(0, 5).toLowerCase();
     const fileName = extension ? `${name}.${extension}` : name;
+    if (typeof file.key === 'string') keys.push(file.key);
     if (plain(file)) {
       try {
         const id = await chrome.downloads.download({ url: file.url, filename: options.folder ? `${options.folder}/${fileName}` : fileName, conflictAction: options.conflict, saveAs: options.saveAs });
@@ -367,13 +633,17 @@ export async function downloadMedia(tabId, files, rawOptions) {
     } else {
       const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       const variant = file.variant && typeof file.variant === 'object' ? { height: Number(file.variant.height) || 0, bandwidth: Number(file.variant.bandwidth) || 0 } : null;
+      const sound = soundOf(file.audio), headers = headersOf(file.headers), tags = options.tags ? tagsOf(file.tags) : null, resolve = resolveOf(file.resolve), match = matchOf(file.match);
       jobs[downloadJobKey(id)] = {
         id, url: file.url, name, extension: extension || 'mp4', format: String(file.format || '').slice(0, 8), kind: kindOfFormat(file.format) || (MEDIA_KINDS.includes(file.kind) ? file.kind : 'video'),
-        size: Number(file.size) > 0 ? Number(file.size) : 0, variant, ...options, referer, created: Date.now(),
+        size: Number(file.size) > 0 ? Number(file.size) : 0, variant, ...options, convert: convertOf(file), referer, created: Date.now() + index,
+        ...(sound ? { sound } : {}), ...(headers ? { headers } : {}), ...(tags ? { tags } : {}), ...(resolve ? { resolve } : {}), ...(match ? { match } : {}),
+        ...(zip ? { zip } : {}),
       };
       managed++;
     }
   }
+  if (keys.length && (direct || managed)) await noteDownloaded(keys);
   if (shown.length) {
     const stored = await chrome.storage.session.get(KEY.DOWNLOAD_SHOW).catch(() => ({}));
     await chrome.storage.session.set({ [KEY.DOWNLOAD_SHOW]: [...(stored[KEY.DOWNLOAD_SHOW] || []), ...shown].slice(-200) }).catch(() => {});
@@ -385,12 +655,16 @@ export async function downloadMedia(tabId, files, rawOptions) {
   return { ok: !failed, direct, managed, failed };
 }
 
-/** The download manager page: the one open already, else a new tab next to the page, in the background. */
-async function openDownloadPage(tab) {
+/** The download manager page: the one open already, else a new tab next to the page, in the background (`show`: brought to the front). */
+async function openDownloadPage(tab, show = false) {
   const url = chrome.runtime.getURL(DOWNLOAD_PAGE);
   const open = await chrome.tabs.query({ url }).catch(() => []);
-  if (open.length) return open[0];
-  return chrome.tabs.create({ url, windowId: tab.windowId, index: tab.index + 1, active: false, openerTabId: tab.id });
+  if (!open.length) return chrome.tabs.create({ url, windowId: tab.windowId, index: tab.index + 1, active: show, openerTabId: tab.id });
+  if (show) {
+    await chrome.tabs.update(open[0].id, { active: true });
+    await chrome.windows.update(open[0].windowId, { focused: true }).catch(() => {});
+  }
+  return open[0];
 }
 
 /** downloads.onChanged: a finished download that was asked to be shown in its folder is. */
@@ -499,12 +773,21 @@ export async function recorderAction(tabId, action, value) {
   return { ok: true };
 }
 
+/** The download manager page's MESSAGE.MEDIA_FILES ('resolve' only, about no tab) -> its answer. */
+export function downloadPageAction(message) {
+  if (message.action !== 'resolve') return Promise.resolve({ ok: false });
+  return resolveDownload({ resolve: resolveOf(message.resolve), match: matchOf(message.match), prefer: message.prefer && typeof message.prefer === 'object' ? message.prefer : {} });
+}
+
 /** The switcher's MESSAGE.MEDIA_FILES: { action, tabId, ... } -> its answer. */
 export function mediaFilesAction(message) {
   const tabId = message.tabId;
+  if (message.action === 'forget-downloaded') return forgetDownloaded();
   if (!Number.isInteger(tabId) || tabId < 0) return Promise.resolve({ ok: false });
   switch (message.action) {
     case 'find': return findMedia(tabId, { scan: message.scan !== false });
+    case 'lookup': return lookupMedia(tabId, message.url);
+    case 'manager': return chrome.tabs.get(tabId).then((tab) => openDownloadPage(tab, true)).then(() => ({ ok: true }), () => ({ ok: false }));
     case 'probe': return probeMedia(tabId, message.items).then((results) => ({ ok: true, results }));
     case 'download': return downloadMedia(tabId, message.items, message.options);
     case 'search': return setMediaSearch(tabId, message.mode);
@@ -514,7 +797,7 @@ export function mediaFilesAction(message) {
 }
 /** For the tests: everything kept in memory forgotten (a worker starting again). */
 export function forgetAllMedia() {
-  found.clear(); loading.clear(); probed.clear(); recordings.clear(); searches = null;
+  found.clear(); loading.clear(); probed.clear(); recordings.clear(); protectedSites.clear(); asking.clear(); hostTurns.clear(); searches = null; downloaded = null;
   for (const timer of saveTimers.values()) clearTimeout(timer);
   saveTimers.clear();
 }

@@ -1,0 +1,59 @@
+{
+ "type": "artist",
+ "name": "Rick Astley",
+ "uri": "spotify:artist:0gxyHStUsqpMadRV0Di1Qt",
+ "id": "0gxyHStUsqpMadRV0Di1Qt",
+ "title": "Rick Astley",
+ "subtitle": "Top tracks",
+ "releaseDate": null,
+ "duration": 0,
+ "isPlayable": true,
+ "visualIdentity": {
+  "image": [
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab67616100005174854861dff9a24a1ed3dfdc7d",
+    "maxHeight": 320,
+    "maxWidth": 320
+   },
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab6761610000e5eb854861dff9a24a1ed3dfdc7d",
+    "maxHeight": 640,
+    "maxWidth": 640
+   },
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab6761610000f178854861dff9a24a1ed3dfdc7d",
+    "maxHeight": 160,
+    "maxWidth": 160
+   }
+  ]
+ },
+ "trackList": [
+  {
+   "uri": "spotify:track:0yNttAVwMr39qyODHNIkrY",
+   "uid": "79af528f2397d5bdb023",
+   "title": "Never Gonna Give You Up - 2022 Remaster",
+   "subtitle": "Rick Astley",
+   "duration": 213560,
+   "isPlayable": true,
+   "entityType": "track"
+  },
+  {
+   "uri": "spotify:track:0txA8cFKpWRm9qjuetgH3O",
+   "uid": "14354210bc158b7eecd9",
+   "title": "Together Forever - 2022 Remaster",
+   "subtitle": "Rick Astley",
+   "duration": 205573,
+   "isPlayable": true,
+   "entityType": "track"
+  },
+  {
+   "uri": "spotify:track:10Erj6FHQ5uhAcbxg3gFiO",
+   "uid": "d7d51549fb8af3931cbb",
+   "title": "Cry for Help - 2024 Remaster",
+   "subtitle": "Rick Astley",
+   "duration": 293560,
+   "isPlayable": true,
+   "entityType": "track"
+  }
+ ]
+}

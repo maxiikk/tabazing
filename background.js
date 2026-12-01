@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, VERSION, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, VERSION, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -55,7 +55,7 @@ import { isVersion } from './utils/releases.js';
 import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus } from './utils/context-menus.js';
-import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction } from './utils/media-downloads.js';
+import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction } from './utils/media-downloads.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -1774,8 +1774,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       workspaceFromSwitcher(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
       return true;
     case MESSAGE.MEDIA_FILES:
-      // The switcher's media downloader: find, size up, download, deep search, record (utils/media-downloads.js).
-      if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
+      // The switcher's media downloader: find, size up, download, deep search, record (utils/media-downloads.js); the download
+      // manager page's question about a row resolved when it is downloaded.
+      if (typeof message.action !== 'string') return;
+      if (isOwnUrl(sender.url, DOWNLOAD_PAGE)) {
+        downloadPageAction(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
+        return true;
+      }
+      if (!fromSwitcher(sender)) return;
       mediaFilesAction(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
       return true;
     case MESSAGE.MEDIA_FOUND:

@@ -1,0 +1,71 @@
+[
+ {
+  "id": 47127631,
+  "kind": "track",
+  "title": "Knocked Up",
+  "duration": 221872,
+  "full_duration": 222046,
+  "artwork_url": "https://i1.sndcdn.com/artworks-000043574646-iq6flj-large.jpg",
+  "created_at": "2012-05-21T21:20:07Z",
+  "release_date": null,
+  "display_date": "2012-05-21T21:20:07Z",
+  "downloadable": true,
+  "has_downloads_left": false,
+  "secret_token": null,
+  "policy": "ALLOW",
+  "permalink_url": "https://soundcloud.com/the-concept-band/knocked-up-mastered",
+  "publisher_metadata": {
+   "id": 47127631,
+   "urn": "soundcloud:tracks:47127631",
+   "contains_music": true,
+   "isrc": "USUM71206204"
+  },
+  "media": {
+   "transcodings": [
+    {
+     "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:47127631/61a54b63-4aa3-4bbe-975a-881f17b1b8ce/stream/hls",
+     "preset": "aac_160k",
+     "duration": 221872,
+     "snipped": false,
+     "format": {
+      "protocol": "hls",
+      "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+     },
+     "quality": "sq",
+     "is_legacy_transcoding": false
+    },
+    {
+     "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:47127631/11eaba9a-9780-4c9f-a810-a97d1549e3e7/stream/hls",
+     "preset": "aac_96k",
+     "duration": 221872,
+     "snipped": false,
+     "format": {
+      "protocol": "hls",
+      "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+     },
+     "quality": "lq",
+     "is_legacy_transcoding": false
+    },
+    {
+     "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:47127631/2dadb836-7331-4f7b-ad95-2f690b6cc27d/stream/hls",
+     "preset": "abr_sq",
+     "duration": 221872,
+     "snipped": false,
+     "format": {
+      "protocol": "hls",
+      "mime_type": "audio/mpegurl"
+     },
+     "quality": "sq",
+     "is_legacy_transcoding": false
+    }
+   ]
+  },
+  "user": {
+   "id": 9615865,
+   "kind": "user",
+   "username": "The Royal Concept",
+   "permalink": "the-concept-band",
+   "avatar_url": "https://i1.sndcdn.com/avatars-000473822721-ujh21l-large.jpg"
+  }
+ }
+]

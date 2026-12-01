@@ -1,0 +1,24 @@
+{
+  "id": "x89eyek",
+  "title": "En quête d'esprit du 27/03/2022",
+  "duration": 2756,
+  "qualities": {
+    "auto": [
+      {
+        "type": "application/x-mpegURL",
+        "url": "https://cdndirector.dailymotion.com/cdn/manifest/video/x89eyek.m3u8?token=x"
+      }
+    ]
+  },
+  "thumbnails": {
+    "240": "https://s2.dmcdn.net/v/Tncwi1g3fkWy4OXGA/x240",
+    "720": "https://s1.dmcdn.net/v/Tncwi1g3fkWehV3JQ/x720",
+    "1080": "https://s2.dmcdn.net/v/Tncwi1g3fkW3ysbHi/x1080"
+  },
+  "subtitles": {
+    "enable": false,
+    "data": []
+  },
+  "protected_delivery": false,
+  "is_password_protected": false
+}

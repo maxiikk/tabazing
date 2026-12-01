@@ -320,3 +320,28 @@ export function formatDuration(seconds) {
   const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), rest = String(total % 60).padStart(2, '0');
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
+
+// ---------------------------------------------------------------------------------------------------------- conversion
+// (Here, not in utils/convert.js, so the switcher can offer the choices without loading Mediabunny.)
+/**
+ * The formats a file can be converted to (utils/convert.js), as file extensions: video ones for videos, audio ones for
+ * both. (No FLAC: browsers don't encode it. A FLAC file is still kept as FLAC when cut or tagged.)
+ */
+export const CONVERT_FORMATS = Object.freeze({ video: ['mp4', 'mov', 'mkv', 'webm'], audio: ['m4a', 'mp3', 'opus', 'wav'] });
+
+// What the downloader's files are called (extensions, and its stream formats: HLS saves .ts or fMP4, DASH fMP4).
+const VIDEO_SOURCES = ['mp4', 'm4v', 'mov', 'mkv', 'webm', 'ts', 'm2ts', 'mts', 'hls', 'dash'];
+const AUDIO_SOURCES = ['m4a', 'mp3', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'weba'];
+
+/**
+ * Whether converting a file of format `from` (its extension, or the downloader's 'hls' / 'dash') to `to` makes sense:
+ * `to` is one of CONVERT_FORMATS, not the file's own format, and no video format for a file that has no picture
+ * (an audio format, or `kind` 'audio').
+ */
+export function canConvert(from, to, kind) {
+  const source = String(from || '').toLowerCase();
+  if (!VIDEO_SOURCES.includes(source) && !AUDIO_SOURCES.includes(source)) return false;
+  if (source === to) return false;
+  if (CONVERT_FORMATS.audio.includes(to)) return true;
+  return CONVERT_FORMATS.video.includes(to) && kind !== 'audio' && !AUDIO_SOURCES.includes(source);
+}

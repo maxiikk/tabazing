@@ -1,0 +1,38 @@
+{
+ "linkedData": {
+  "@context": "http://schema.org",
+  "@type": "MusicComposition",
+  "name": "Harder Better Faster Stronger",
+  "url": "https://music.apple.com/us/song/harder-better-faster-stronger/697195787",
+  "datePublished": "2001-02-26",
+  "image": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/4a/77/fd4a77db-0ebc-d043-41a2-f32fa1bb0fb4/dj.qrikkdwj.jpg/1200x630bb.jpg",
+  "audio": {
+   "@type": "MusicRecording",
+   "name": "Harder Better Faster Stronger",
+   "url": "https://music.apple.com/us/song/harder-better-faster-stronger/697195787",
+   "datePublished": "2001-02-26",
+   "duration": "PT3M44S",
+   "image": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/4a/77/fd4a77db-0ebc-d043-41a2-f32fa1bb0fb4/dj.qrikkdwj.jpg/1200x630bb.jpg",
+   "byArtist": [
+    {
+     "@type": "MusicGroup",
+     "name": "Daft Punk",
+     "url": "https://music.apple.com/us/artist/daft-punk/5468295"
+    }
+   ],
+   "inAlbum": {
+    "@type": "MusicAlbum",
+    "image": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/fd/4a/77/fd4a77db-0ebc-d043-41a2-f32fa1bb0fb4/dj.qrikkdwj.jpg/486x486bb.png",
+    "url": "https://music.apple.com/us/album/discovery/697194953",
+    "name": "Discovery",
+    "byArtist": [
+     {
+      "@type": "MusicGroup",
+      "name": "Daft Punk",
+      "url": "https://music.apple.com/us/artist/daft-punk/5468295"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "type": "dir",
+ "name": "Holiday",
+ "path": "/",
+ "public_url": "https://disk.yandex.ru/d/AbCdEfGh123",
+ "_embedded": {
+  "path": "/",
+  "limit": 100,
+  "offset": 0,
+  "total": 3,
+  "items": [
+   {
+    "type": "file",
+    "name": "Beach.mp4",
+    "path": "/Beach.mp4",
+    "size": 1048576,
+    "mime_type": "video/mp4",
+    "media_type": "video",
+    "preview": "https://downloader.disk.yandex.ru/preview/beach?size=S",
+    "file": "https://downloader.disk.yandex.ru/disk/beach?disposition=attachment"
+   },
+   {
+    "type": "file",
+    "name": "Song.mp3",
+    "path": "/Song.mp3",
+    "size": 4096000,
+    "mime_type": "audio/mpeg",
+    "media_type": "audio",
+    "file": "https://downloader.disk.yandex.ru/disk/song?disposition=attachment"
+   },
+   {
+    "type": "file",
+    "name": "notes.txt",
+    "path": "/notes.txt",
+    "size": 100,
+    "mime_type": "text/plain",
+    "media_type": "document",
+    "file": "https://downloader.disk.yandex.ru/disk/notes"
+   },
+   {
+    "type": "dir",
+    "name": "More",
+    "path": "/More"
+   }
+  ]
+ }
+}

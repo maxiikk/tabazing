@@ -1,0 +1,49 @@
+{
+  "request": {
+    "files": {
+      "dash": {
+        "default_cdn": "akfire_interconnect_quic",
+        "cdns": {
+          "akfire_interconnect_quic": {
+            "url": "https://vod-adaptive-ak.vimeocdn.com/ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1/psid=d7e913a18bdf67ece90712bf3b643aa1541826301796122591/v2/playlist/drm/cenc,derivedv2,ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1,ed7ebc7c3bb14eeb8770374ffbd7512b/av/primary/sub/170-de,171-es,140662-en,4678937-fr/playlist.mpd?token=x",
+            "avc_url": "https://vod-adaptive-ak.vimeocdn.com/ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1/psid=d7e913a18bdf67ece90712bf3b643aa1541826301796122591/v2/playlist/drm/cenc,derivedv2,ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1,ed7ebc7c3bb14eeb8770374ffbd7512b/av/primary/sub/170-de,171-es,140662-en,4678937-fr/playlist.mpd?token=x"
+          }
+        }
+      },
+      "hls": {
+        "default_cdn": "akfire_interconnect_quic",
+        "cdns": {
+          "akfire_interconnect_quic": {
+            "url": "https://vod-adaptive-ak.vimeocdn.com/ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1/psid=d7e913a18bdf67ece90712bf3b643aa1541826301796122591/v2/playlist/drm/cbcs,derivedv2,ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1,ed7ebc7c3bb14eeb8770374ffbd7512b/av/primary/sub/170-de,171-es,140662-en,4678937-fr/playlist.m3u8?token=x",
+            "avc_url": "https://vod-adaptive-ak.vimeocdn.com/ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1/psid=d7e913a18bdf67ece90712bf3b643aa1541826301796122591/v2/playlist/drm/cbcs,derivedv2,ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1,ed7ebc7c3bb14eeb8770374ffbd7512b/av/primary/sub/170-de,171-es,140662-en,4678937-fr/playlist.m3u8?token=x"
+          }
+        }
+      },
+      "progressive": []
+    },
+    "text_tracks": [
+      {
+        "id": 170,
+        "lang": "de",
+        "url": "https://captions.vimeo.com/captions/170.vtt?token=x",
+        "kind": "subtitles",
+        "label": "Deutsch",
+        "provenance": "user_uploaded",
+        "default": true
+      }
+    ],
+    "drm": {
+      "asset": "ccfaa6de-0af0-44cb-a61a-8ecebadb6ad1"
+    }
+  },
+  "video": {
+    "id": 76979871,
+    "title": "The New Vimeo Player (You Know, For Videos)",
+    "width": 1280,
+    "height": 720,
+    "duration": 62,
+    "thumbnail_url": "https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d",
+    "live_event": null
+  },
+  "view": 1
+}

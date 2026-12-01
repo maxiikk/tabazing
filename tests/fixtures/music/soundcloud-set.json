@@ -1,0 +1,165 @@
+{
+ "id": 2284613,
+ "kind": "playlist",
+ "title": "The Royal Concept EP",
+ "artwork_url": "https://i1.sndcdn.com/artworks-000030896212-o16m9v-large.jpg",
+ "created_at": "2012-07-28T17:51:00Z",
+ "release_date": null,
+ "published_at": null,
+ "display_date": "2012-07-28T17:51:00Z",
+ "set_type": "ep",
+ "is_album": true,
+ "permalink_url": "https://soundcloud.com/the-concept-band/sets/the-royal-concept-ep",
+ "secret_token": null,
+ "track_count": 6,
+ "user": {
+  "id": 9615865,
+  "kind": "user",
+  "username": "The Royal Concept",
+  "permalink": "the-concept-band",
+  "avatar_url": "https://i1.sndcdn.com/avatars-000473822721-ujh21l-large.jpg"
+ },
+ "tracks": [
+  {
+   "id": 75206121,
+   "kind": "track",
+   "title": "World On Fire (Re-Mastered)",
+   "duration": 30000,
+   "full_duration": 199959,
+   "artwork_url": "https://i1.sndcdn.com/artworks-acRKqXJcJGVN-0-large.jpg",
+   "created_at": "2013-01-16T19:50:33Z",
+   "release_date": "2013-09-24T00:00:00Z",
+   "display_date": "2013-09-24T00:00:00Z",
+   "downloadable": false,
+   "has_downloads_left": false,
+   "secret_token": null,
+   "policy": "SNIP",
+   "permalink_url": "https://soundcloud.com/the-concept-band/world-on-fire-1",
+   "publisher_metadata": {
+    "id": 75206121,
+    "urn": "soundcloud:tracks:75206121",
+    "artist": "The Royal Concept",
+    "album_title": "Royal",
+    "contains_music": true,
+    "upc_or_ean": "00602537571253",
+    "isrc": "USUM71312279",
+    "explicit": true,
+    "p_line": "℗ 2013 Universal Republic Records",
+    "p_line_for_display": "℗ 2013 Universal Republic Records",
+    "c_line": "© 2013 Universal Republic Records a division of UMG Recordings Inc & Lava Music LLC",
+    "c_line_for_display": "© 2013 Universal Republic Records a division of UMG Recordings Inc & Lava Music LLC",
+    "release_title": "World On Fire (Re-Mastered)"
+   },
+   "media": {
+    "transcodings": [
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:75206121/08de820f-47f0-4237-868f-9e13cd0320a2/preview/hls",
+      "preset": "mp3_0_0",
+      "duration": 30000,
+      "snipped": true,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mpeg"
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": true
+     },
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:75206121/08de820f-47f0-4237-868f-9e13cd0320a2/preview/progressive",
+      "preset": "mp3_0_0",
+      "duration": 30000,
+      "snipped": true,
+      "format": {
+       "protocol": "progressive",
+       "mime_type": "audio/mpeg"
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": true
+     }
+    ]
+   },
+   "user": {
+    "id": 9615865,
+    "kind": "user",
+    "username": "The Royal Concept",
+    "permalink": "the-concept-band",
+    "avatar_url": "https://i1.sndcdn.com/avatars-000473822721-ujh21l-large.jpg"
+   }
+  },
+  {
+   "id": 47127625,
+   "kind": "track",
+   "title": "The Royal Concept - Gimme Twice",
+   "duration": 205193,
+   "full_duration": 205348,
+   "artwork_url": "https://i1.sndcdn.com/artworks-000043574502-266jbv-large.jpg",
+   "created_at": "2012-05-21T21:20:07Z",
+   "release_date": null,
+   "display_date": "2012-05-21T21:20:07Z",
+   "downloadable": true,
+   "has_downloads_left": false,
+   "secret_token": null,
+   "policy": "ALLOW",
+   "permalink_url": "https://soundcloud.com/the-concept-band/gimme-twice-mastered",
+   "publisher_metadata": {
+    "id": 47127625,
+    "urn": "soundcloud:tracks:47127625",
+    "contains_music": true,
+    "isrc": "USUM71206202"
+   },
+   "media": {
+    "transcodings": [
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:47127625/19837246-8b46-4eea-a8d5-d672ba97410f/stream/hls",
+      "preset": "aac_160k",
+      "duration": 205193,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": false
+     },
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:47127625/8c7e66df-755d-4d85-9338-02f5375dca65/stream/hls",
+      "preset": "aac_96k",
+      "duration": 205193,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+      },
+      "quality": "lq",
+      "is_legacy_transcoding": false
+     },
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:47127625/f2f647e3-e012-4432-860c-0436028b81bb/stream/hls",
+      "preset": "abr_sq",
+      "duration": 205193,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mpegurl"
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": false
+     }
+    ]
+   },
+   "user": {
+    "id": 9615865,
+    "kind": "user",
+    "username": "The Royal Concept",
+    "permalink": "the-concept-band",
+    "avatar_url": "https://i1.sndcdn.com/avatars-000473822721-ujh21l-large.jpg"
+   }
+  },
+  {
+   "id": 47127631,
+   "kind": "track",
+   "monetization_model": "NOT_APPLICABLE",
+   "policy": "ALLOW"
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 // The media downloader: the button beside the search box and its card (what the page has, kinds, search, orders, filters,
 // ticking rows, Options, the keys). The background is faked: each MEDIA_FILES message gets the answer it would give.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { tick, waitFor, key } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, toastText } from '../helpers/quiet-boot.js';
 import { translate } from '../../utils/translations.js';
@@ -254,6 +254,161 @@ describe('downloading', () => {
     view.requestSubmit(byTestId('downloads-option-download'));
     await waitFor(() => sentOf('download').length);
     expect(sentOf('download')[0].items[0]).toMatchObject({ name: 'My clip', extension: 'webm' }); // what Windows forbids in a name goes
+  });
+});
+
+describe('a site’s rows, the preview, commands and links', () => {
+  const ID = 'abcdefghijk';
+  const sound = { url: 'https://media.example/sound.m4a', format: 'm4a', size: 2e6 };
+  const SITE = [
+    {
+      key: `youtube:${ID}:1080p`, provider: 'youtube', url: 'https://media.example/1080.mp4', name: 'Cats 1080p', title: 'Cats', kind: 'video', format: 'mp4', size: 80e6, height: 1080,
+      duration: 120, quality: '1080p', codec: 'H.264', videoOnly: true, audio: sound, thumbnail: 'https://media.example/cats.jpg', tags: { title: 'Cats', artist: 'Cat channel' }, downloaded: true,
+      variants: [
+        { url: 'https://media.example/1080.mp4', format: 'mp4', codec: 'H.264', height: 1080, size: 80e6, audio: sound, videoOnly: true },
+        { url: 'https://media.example/1080.webm', format: 'webm', codec: 'VP9', height: 1080, size: 60e6, audio: { url: 'https://media.example/sound.webm', format: 'webm', size: 2e6 }, videoOnly: true },
+      ],
+      sources: ['site'],
+    },
+    { key: `youtube:${ID}:subtitle:en`, provider: 'youtube', url: 'https://media.example/en.vtt', name: 'Cats (English)', kind: 'subtitle', format: 'vtt', quality: 'en', sources: ['site'] },
+    { key: `youtube:${ID}:subtitle:de:auto`, provider: 'youtube', url: 'https://media.example/de.vtt', name: 'Cats (German)', kind: 'subtitle', format: 'vtt', quality: 'de', automatic: true, sources: ['site'] },
+    {
+      key: 'youtube:zyxwvutsrqp:playlist', provider: 'youtube', url: 'https://www.youtube.com/watch?v=zyxwvutsrqp', name: 'Next one', kind: 'video', format: 'mp4', duration: 60,
+      resolve: { provider: 'youtube', id: 'zyxwvutsrqp' }, playlist: { title: 'Mix', index: 2 }, sources: ['playlist'],
+    },
+  ];
+  const badges = (name) => allByTestId('downloads-row-badge', row(name)).map((badge) => badge.textContent);
+  const menuItem = (label) => allByTestId('menu-item').find((entry) => entry.textContent.includes(label));
+  const rowMenu = async (name, label) => {
+    byTestId('downloads-row-more', row(name)).click();
+    (await waitFor(() => menuItem(label))).click();
+  };
+
+  it('marks what was downloaded, a playlist’s place, a video without its sound; another codec is a file of its own', async () => {
+    await openWith(SITE);
+    expect(badges('Cats 1080p')).toEqual([translate('downloadsBadgeDownloaded'), translate('downloadsBadgeNoSound')]);
+    expect(badges('Next one')).toEqual([translate('downloadsBadgePlaylist', { index: 2 })]);
+    await rowMenu('Cats 1080p', translate('downloadsQuality'));
+    (await waitFor(() => menuItem('VP9'))).click();
+    await waitFor(() => row('Cats 1080p') && byTestId('downloads-row-name', row('Cats 1080p')).textContent === 'Cats 1080p.webm');
+    byTestId('downloads-row-download', row('Cats 1080p')).click();
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].items[0]).toMatchObject({ url: 'https://media.example/1080.webm', format: 'webm', extension: 'webm', audio: { url: 'https://media.example/sound.webm' }, tags: { artist: 'Cat channel' } });
+  });
+
+  it('Options: sections, a conversion, the video’s subtitles beside it, a part of it, its tags', async () => {
+    await openWith(SITE);
+    await rowMenu('Cats 1080p', translate('downloadsWithOptions'));
+    const view = await waitFor(() => byTestId('downloads-options-view'));
+    expect(allByTestId('downloads-section-save-legend').map((legend) => legend.textContent)).toEqual([translate('downloadsSectionSave')]);
+    expect(byTestId('downloads-section-format')).not.toBe(null);
+    expect(byTestId('downloads-section-transfer')).not.toBe(null);
+    const subtitles = byTestId('downloads-option-subtitles');
+    expect([...subtitles.options].map((option) => option.value)).toEqual(['', 'en', 'de:auto']);
+    expect([...subtitles.options].map((option) => option.textContent)).toContain(translate('downloadsSubtitleAutomatic', { language: 'German' }));
+    change(subtitles, 'en');
+    const convert = byTestId('downloads-option-convert');
+    expect([...convert.options].map((option) => option.value)).toEqual(['', 'mov', 'mkv', 'webm', 'm4a', 'mp3', 'opus', 'wav']);
+    change(convert, 'mov');
+    expect(byTestId('downloads-option-extension').textContent).toBe('.mov');
+    // A wrong part is said, on its box, and nothing is sent.
+    const from = byTestId('downloads-option-trim-from'), to = byTestId('downloads-option-trim-to');
+    typeIn(from, '1:30');
+    typeIn(to, '0:10');
+    view.requestSubmit(byTestId('downloads-option-download'));
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    expect(to.getAttribute('aria-describedby')).toBe('downloads-option-trim-error');
+    expect(byTestId('downloads-option-trim-error').hidden).toBe(false);
+    expect(document.activeElement).toBe(to);
+    expect(sentOf('download')).toEqual([]);
+    typeIn(to, '1:45');
+    expect(to.hasAttribute('aria-invalid')).toBe(false);
+    byTestId('downloads-option-tags').click(); // (off)
+    view.requestSubmit(byTestId('downloads-option-download'));
+    await waitFor(() => sentOf('download').length);
+    const [message] = sentOf('download');
+    expect(message.items).toEqual([
+      expect.objectContaining({ key: `youtube:${ID}:1080p`, convert: 'mov', audio: sound }),
+      expect.objectContaining({ url: 'https://media.example/en.vtt', name: 'Cats 1080p.en', extension: 'vtt', kind: 'subtitle', convert: '' }),
+    ]);
+    expect(message.options).toMatchObject({ convert: 'mov', trim: { start: 90, end: 105 }, tags: false });
+    expect(message.options.subtitles).toBeUndefined();
+    const kept = (await chrome.storage.local.get(KEY.DOWNLOAD_SETTINGS))[KEY.DOWNLOAD_SETTINGS];
+    expect(kept).toMatchObject({ convert: 'mov', subtitles: 'en', tags: false });
+  });
+
+  it('a playlist’s video found only when downloaded: any height or its sound; several go into one ZIP', async () => {
+    await openWith(SITE);
+    byTestId('downloads-row-check', row('Cats 1080p')).click();
+    byTestId('downloads-row-check', row('Next one')).click();
+    byTestId('downloads-options').click();
+    const view = await waitFor(() => byTestId('downloads-options-view'));
+    const quality = byTestId('downloads-option-quality');
+    expect([...quality.options].map((option) => option.value)).toEqual(['best', '2160', '1440', '1080', '720', '480', '360', 'audio']);
+    change(quality, '720');
+    byTestId('downloads-option-zip').click();
+    expect(byTestId('downloads-option-path').textContent).toBe(translate('downloadsWhere', { path: 'Downloads/Cats.zip' }));
+    expect(byTestId('downloads-option-trim')).toBe(null); // (one file only)
+    view.requestSubmit(byTestId('downloads-option-download'));
+    await waitFor(() => sentOf('download').length);
+    const [message] = sentOf('download');
+    expect(message.options).toMatchObject({ quality: '720', zip: true });
+    expect(message.items[1]).toMatchObject({ resolve: { provider: 'youtube', id: 'zyxwvutsrqp' } });
+  });
+
+  it('Preview plays the file in the card, its separate sound with it; Esc stops it and goes back to the row’s ⋯', async () => {
+    await openWith(SITE);
+    await rowMenu('Cats 1080p', translate('downloadsPreview'));
+    const view = await waitFor(() => byTestId('downloads-preview-view'));
+    expect(byTestId('downloads-popover').getAttribute('aria-labelledby')).toBe('downloads-preview-heading');
+    expect(byTestId('downloads-list-view').hidden).toBe(true);
+    const media = byTestId('downloads-preview-media', view), soundTrack = byTestId('downloads-preview-sound', view);
+    expect(media.tagName).toBe('VIDEO');
+    expect(media.getAttribute('src')).toBe('https://media.example/1080.mp4');
+    expect(soundTrack.getAttribute('src')).toBe(sound.url);
+    expect(document.activeElement).toBe(media);
+    media.dispatchEvent(new Event('error'));
+    expect(byTestId('downloads-preview-error').hidden).toBe(false);
+    key('Escape');
+    expect(byTestId('downloads-preview-view')).toBe(null);
+    expect(media.hasAttribute('src')).toBe(false);
+    expect(byTestId('downloads-popover')).not.toBe(null);
+    expect(document.activeElement).toBe(byTestId('downloads-row-more', row('Cats 1080p')));
+  });
+
+  it('copies a command for yt-dlp, ffmpeg or curl, quoted for a shell', async () => {
+    const clipboard = { writeText: vi.fn(async () => {}) };
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+    await openWith([...SITE, item('it’s', { kind: 'video', format: 'mp4', size: 1e6 })]);
+    await rowMenu('Cats 1080p', translate('downloadsCopyCommand'));
+    (await waitFor(() => menuItem(translate('downloadsCommandFor', { tool: 'yt-dlp' })))).click();
+    await waitFor(() => clipboard.writeText.mock.calls.length === 1);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith(`yt-dlp -f 'bv*[height<=1080]+ba/b[height<=1080]' -o 'Cats 1080p.%(ext)s' 'https://www.youtube.com/watch?v=${ID}'`);
+    await waitFor(() => toastText() === translate('downloadsCommandCopied', { tool: 'yt-dlp' }));
+    await rowMenu('Cats 1080p', translate('downloadsCopyCommand'));
+    (await waitFor(() => menuItem(translate('downloadsCommandFor', { tool: 'ffmpeg' })))).click();
+    await waitFor(() => clipboard.writeText.mock.calls.length === 2);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith(`ffmpeg -headers 'Referer: ${PAGE.url}\r\n' -i 'https://media.example/1080.mp4' -headers 'Referer: ${PAGE.url}\r\n' -i '${sound.url}' -c copy 'Cats 1080p.mp4'`);
+    await rowMenu('it’s', translate('downloadsCopyCommand'));
+    (await waitFor(() => menuItem(translate('downloadsCommandFor', { tool: 'curl' })))).click();
+    await waitFor(() => clipboard.writeText.mock.calls.length === 3);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith(`curl -L -e '${PAGE.url}' -o 'it’s.mp4' 'https://cdn.example/it’s'`);
+  });
+
+  it('a link pasted in the search is looked up with Enter, its files listed first', async () => {
+    await openWith();
+    const found = { ...item('linked', { kind: 'video', format: 'mp4', size: 3e6 }), sources: ['link'] };
+    const answer = chrome.runtime.sendMessage.getMockImplementation();
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message && message.action === 'lookup' ? (sent.push(message), { ok: true, items: [found] }) : answer(message)));
+    const search = byTestId('downloads-search');
+    typeIn(search, 'https://other.example/clip');
+    search.focus();
+    key('Enter');
+    await waitFor(() => names().includes('linked.mp4'));
+    expect(sentOf('lookup')[0]).toMatchObject({ url: 'https://other.example/clip' });
+    expect(names()).toEqual(['linked.mp4']); // (only what the link has: the filter shows its source)
+    expect(search.value).toBe('');
+    await waitFor(() => toastText() === translate('downloadsLinkFound', { count: 1 }));
   });
 });
 

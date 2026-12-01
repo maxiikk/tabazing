@@ -1,0 +1,118 @@
+{
+  "media": {
+    "name": "Embed Your Media",
+    "duration": 139.181,
+    "hashedId": "2t267lavm8",
+    "assets": [
+      {
+        "type": "original",
+        "display_name": "Original File",
+        "width": 1920,
+        "height": 1080,
+        "size": 14620390,
+        "bitrate": 820,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/53c95d832ac720c38b506b73e81254dd.bin"
+      },
+      {
+        "type": "iphone_video",
+        "display_name": "360p",
+        "ext": "mp4",
+        "container": "mp4",
+        "codec": "h264",
+        "width": 640,
+        "height": 360,
+        "size": 4687333,
+        "bitrate": 263,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/20db85fc1c8efa45034e9cd2f0e9085de3391e36.bin"
+      },
+      {
+        "type": "mp4_video",
+        "display_name": "224p",
+        "ext": "mp4",
+        "container": "mp4",
+        "codec": "h264",
+        "width": 400,
+        "height": 224,
+        "size": 3495370,
+        "bitrate": 196,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/fdb2715f3e01a06a127cf89ca96f1d26f4d1397a.bin"
+      },
+      {
+        "type": "md_mp4_video",
+        "display_name": "540p",
+        "ext": "mp4",
+        "container": "mp4",
+        "codec": "h264",
+        "width": 960,
+        "height": 540,
+        "size": 6462968,
+        "bitrate": 362,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/c83309a49c3a5d3d91cff424f0f44afde7f8751c.bin"
+      },
+      {
+        "type": "hd_mp4_video",
+        "display_name": "720p",
+        "ext": "mp4",
+        "container": "mp4",
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "size": 8705066,
+        "bitrate": 488,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/512f53082019e96e667d9d9f2b13ebc710ca121c.bin"
+      },
+      {
+        "type": "hd_mp4_video",
+        "display_name": "1080p",
+        "ext": "mp4",
+        "container": "mp4",
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "size": 13708440,
+        "bitrate": 769,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/b1210a6a9b424a31f8e2329e012645a6c8411e4e.bin"
+      },
+      {
+        "type": "storyboard",
+        "display_name": "Storyboard",
+        "ext": "jpg",
+        "width": 2000,
+        "height": 2240,
+        "size": 735845,
+        "bitrate": 0,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/fa9de0732c8d6daa5bab75f0edfc367c8995b31d.bin"
+      },
+      {
+        "type": "still_image",
+        "display_name": "Thumbnail Image",
+        "width": 1920,
+        "height": 1080,
+        "size": 1068738,
+        "bitrate": 0,
+        "status": 2,
+        "url": "https://embed-ssl.wistia.com/deliveries/5013b165894aa1e88456e24fbdc882db.bin"
+      }
+    ],
+    "captions": [
+      {
+        "language": "eng",
+        "text": "Hey there. My name is Caroline, and I'm "
+      }
+    ],
+    "embed_options": {
+      "plugin": {
+        "captions": {
+          "on": "true"
+        }
+      }
+    }
+  }
+}

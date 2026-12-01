@@ -1,0 +1,139 @@
+{
+ "serverData": {
+  "data": [
+   {
+    "data": {
+     "sections": [
+      {
+       "id": "playlist-detail-header-section - pl.f4d106fed2bd41149aaacabb233eb5eb",
+       "itemKind": "containerDetailHeaderLockup",
+       "items": [
+        {
+         "id": "playlist-detail-header - pl.f4d106fed2bd41149aaacabb233eb5eb",
+         "title": "Today’s Hits",
+         "contentDescriptor": {
+          "kind": "playlist",
+          "identifiers": {
+           "storeAdamID": "pl.f4d106fed2bd41149aaacabb233eb5eb"
+          },
+          "url": "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb"
+         },
+         "subtitleLinks": [
+          {
+           "title": "Apple Music Hits"
+          }
+         ],
+         "artwork": {
+          "dictionary": {
+           "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/a8/50/34/a8503421-cb08-38e0-b2a7-5d12a1b9dee5/4ca32be7-6ce6-41a8-b08b-1ffcdb3d5cec.png/{w}x{h}bb.{f}"
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": "track-list - pl.f4d106fed2bd41149aaacabb233eb5eb",
+       "itemKind": "trackLockup",
+       "items": [
+        {
+         "id": "track-lockup - pl.f4d106fed2bd41149aaacabb233eb5eb - 6792676860",
+         "title": "Been By Now",
+         "trackNumber": null,
+         "duration": 213806,
+         "artistName": "Morgan Wallen",
+         "contentDescriptor": {
+          "kind": "song",
+          "identifiers": {
+           "storeAdamID": "6792676860"
+          },
+          "url": "https://music.apple.com/us/album/been-by-now/6792676858?i=6792676860"
+         },
+         "subtitleLinks": [
+          {
+           "title": "Morgan Wallen"
+          }
+         ],
+         "artwork": {
+          "dictionary": {
+           "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/9f/8d/52/9f8d52a0-b6d9-d038-327b-4fe58bedce67/26UMGIM94572.rgb.jpg/{w}x{h}bb.{f}"
+          }
+         },
+         "tertiaryLinks": [
+          {
+           "title": "Been By Now - Single"
+          }
+         ]
+        },
+        {
+         "id": "track-lockup - pl.f4d106fed2bd41149aaacabb233eb5eb - 1889992115",
+         "title": "stupid song",
+         "trackNumber": null,
+         "duration": 209680,
+         "artistName": "Olivia Rodrigo",
+         "contentDescriptor": {
+          "kind": "song",
+          "identifiers": {
+           "storeAdamID": "1889992115"
+          },
+          "url": "https://music.apple.com/us/album/stupid-song/1889992111?i=1889992115"
+         },
+         "subtitleLinks": [
+          {
+           "title": "Olivia Rodrigo"
+          }
+         ],
+         "artwork": {
+          "dictionary": {
+           "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/1d/1b/f9/1d1bf9b1-44c6-9a6c-6ffb-c158488c06ce/26UMGIM39303.rgb.jpg/{w}x{h}bb.{f}"
+          }
+         },
+         "tertiaryLinks": [
+          {
+           "title": "you seem pretty sad for a girl so in love"
+          }
+         ]
+        },
+        {
+         "id": "track-lockup - pl.f4d106fed2bd41149aaacabb233eb5eb - 6822497774",
+         "title": "Housewife",
+         "trackNumber": null,
+         "duration": 208810,
+         "artistName": "Tate McRae",
+         "contentDescriptor": {
+          "kind": "song",
+          "identifiers": {
+           "storeAdamID": "6822497774"
+          },
+          "url": "https://music.apple.com/us/album/housewife/6822497770?i=6822497774"
+         },
+         "subtitleLinks": [
+          {
+           "title": "Tate McRae"
+          }
+         ],
+         "artwork": {
+          "dictionary": {
+           "url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/69/64/e4/6964e483-c02c-e389-14f4-c426e8c65f2c/196874840146.jpg/{w}x{h}bb.{f}"
+          }
+         },
+         "tertiaryLinks": [
+          {
+           "title": "Housewife - Single"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "linkedData": {
+  "@context": "http://schema.org",
+  "@type": "MusicPlaylist",
+  "name": "Today’s Hits",
+  "url": "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb",
+  "datePublished": "2026-11-30T14:17:20Z"
+ }
+}

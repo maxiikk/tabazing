@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.27.0] - 2026-12-01
+
+### Added
+
+- **Every quality of a YouTube video.** The media downloader now asks YouTube for the video itself, as yt-dlp does, instead of taking the one small file the page plays:
+  - **Every height the video has**, from 144p up to 4K and 8K, 60 fps and HDR, each in its codecs (H.264, VP9, AV1) as a row of its own. Picture and sound come apart above 360p: they are downloaded together and joined into one MP4 or WebM.
+  - **Its sound alone**, in each bitrate and, for a dubbed video, each language.
+  - **Its captions**, the automatic ones marked, as subtitle rows and to save beside the video.
+  - **A playlist’s videos**, each marked with its place (**#3 in the playlist**); Download picks the quality and fetches it then.
+- **Music from streaming services.** YouTube Music, SoundCloud, Bandcamp and Yandex Music give the track itself. Spotify, Deezer, Apple Music and Qobuz lock theirs (DRM), so each song of the page (a track, an album, a playlist) is found by its title, artist and length on YouTube Music and saved from there, as spotDL does, marked **Found on YouTube Music**. On Tidal, Amazon Music and other music sites, the song playing is found the same way.
+- **More video sites and players**: Vimeo, Dailymotion, Twitch clips, Rutube, Streamable, Loom, and the players other sites embed (JW Player, Brightcove, Wistia, Kaltura, Vidyard and others), with every quality they offer.
+- **Social and Russian sites**: VK Video, OK.ru, Dzen, Yandex Video, Yandex Disk, Facebook, Instagram, X, TikTok, Reddit and Bilibili, with each quality, the sound and the subtitles. Some need you to be signed in to the site, as watching would.
+- **Convert while downloading**, on your computer: a video to MP4, MOV, MKV or WebM (MOV to MP4, MP4 to MOV…), or just its sound to M4A, MP3, Opus or WAV. If a file can’t be converted, the original is saved and the download says so.
+- **More download options**, now in three sections (**Saving**, **Format**, **Connection**):
+  - **Save a part**: from one time to another (`1:30`, `90`), checked as you type.
+  - **Subtitles**: pick a language to save beside the video.
+  - **Tags**: write the title, artist and cover into the file.
+  - **One ZIP**: save the ticked files together in one ZIP.
+- **Preview** a file in the list before downloading it (its separate sound plays with it); Esc goes back to the row.
+- **Copy as a command** for yt-dlp, ffmpeg or curl, ready to paste in a terminal, with the referrer the server wants.
+- **Paste a link** into the downloader’s search box and press Enter to list the media at that address.
+- **Downloaded** marks the files you already saved; **Forget what I downloaded** clears them. Rows also say **Automatic** (generated captions) and **No sound**.
+- **Download the picture** of a video (its cover) from its ⋯ menu.
+- **The download manager**: shows joining, converting and zipping as they go, sets how many downloads run at once, and opens from the downloader (**Open the download manager**).
+- When a site’s streams are protected by DRM, the list says which site, instead of showing nothing.
+
+### Changed
+
+- A row’s ⋯ menu is in two groups: what to save (options, preview, quality, the picture) and its link (copy it, copy as a command, open it). Its Quality submenu lists each height with its codecs, and the sound only.
+- The search box’s hint says it also takes a link.
+
+### Fixed
+
+- A YouTube video playing in 1080p offered only its 360p file.
+- Screen readers heard the Filters button as both a toggle and a menu button.
+
 ## [6.26.0] - 2026-12-01
 
 ### Added
@@ -995,7 +1031,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.26.0]: https://github.com/maxiikk/tabazing/compare/f5cd03b...HEAD
+[6.27.0]: https://github.com/maxiikk/tabazing/compare/929944c...HEAD
+[6.26.0]: https://github.com/maxiikk/tabazing/compare/f5cd03b...929944c
 [6.25.0]: https://github.com/maxiikk/tabazing/compare/88bba05...f5cd03b
 [6.24.1]: https://github.com/maxiikk/tabazing/compare/3ecda64...88bba05
 [6.24.0]: https://github.com/maxiikk/tabazing/compare/167c68b...3ecda64

@@ -1,0 +1,23 @@
+{
+ "content": {
+  "content_id": "4dbb36ec4e0526d58f9f2dc8f0ecf374",
+  "title": "Русский Вудсток - главный рок-фест в истории СССР / вДудь",
+  "thumbnail": "//avatars.mds.yandex.net/get-vh/1585540/2a0000016ee1bf6df8e5f6ba4c2b6af60a96/orig",
+  "duration": 5575,
+  "release_date_ut": 1549972939,
+  "streams": [
+   {
+    "url": "https://strm.yandex.ru/vh-ott-converted/ott-content/4dbb36ec4e0526d58f9f2dc8f0ecf374/ysign1=abc/hls/master.m3u8?vsid=x",
+    "stream_type": "HLS"
+   },
+   {
+    "url": "https://strm.yandex.ru/vh-ott-converted/ott-content/4dbb36ec4e0526d58f9f2dc8f0ecf374/ysign1=abc/dash/manifest.mpd?vsid=x",
+    "stream_type": "DASH"
+   },
+   {
+    "url": "https://strm.yandex.ru/vh-ott-converted/ott-content/4dbb36ec4e0526d58f9f2dc8f0ecf374/ysign1=abc/ism/manifest.ismc",
+    "stream_type": "MSS"
+   }
+  ]
+ }
+}

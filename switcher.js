@@ -34,7 +34,7 @@ const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink',
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
 import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName } from './utils/backup.js';
 import { loadMedia, mediaAction } from './utils/media.js';
-import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, isStream, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration } from './utils/media-files.js';
+import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert } from './utils/media-files.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
 import { compareVersions, releasesToShow, inlineMarkdown } from './utils/releases.js';
@@ -6176,29 +6176,63 @@ const DOWNLOAD_SORT_LABELS = {
   'size-desc': 'downloadsSortSizeDescending', 'size-asc': 'downloadsSortSizeAscending', 'name-asc': 'downloadsSortNameAscending',
   'name-desc': 'downloadsSortNameDescending', 'duration-desc': 'downloadsSortDurationDescending', 'duration-asc': 'downloadsSortDurationAscending',
 };
-const DOWNLOAD_SOURCE_LABELS = { network: 'downloadsSourceNetwork', page: 'downloadsSourcePage', deep: 'downloadsSourceDeep' };
+const DOWNLOAD_SOURCE_LABELS = {
+  network: 'downloadsSourceNetwork', page: 'downloadsSourcePage', deep: 'downloadsSourceDeep', site: 'downloadsSourceSite', playlist: 'downloadsSourcePlaylist', link: 'downloadsSourceLink',
+};
 const DOWNLOAD_MINIMUM_SIZES = [0, 100e3, 1e6, 10e6, 100e6];
 const DOWNLOAD_MINIMUM_HEIGHTS = [0, 360, 480, 720, 1080, 2160];
+const DOWNLOAD_HEIGHTS = [2160, 1440, 1080, 720, 480, 360]; // what a row found only when downloaded (a playlist's video) can ask for
 const DOWNLOAD_SPEEDS = [0, 256e3, 512e3, 1e6, 2e6, 5e6, 10e6, 20e6];
 const DOWNLOAD_CONNECTIONS = [1, 2, 4, 8, 16];
 const DOWNLOAD_RETRIES = [0, 1, 3, 5, 10];
+const DOWNLOAD_COMMANDS = ['yt-dlp', 'ffmpeg', 'curl'];
 const RECORD_SPEEDS = [1, 2, 4, 8, 16];
 const DOWNLOAD_PROBE_MAX = 200; // files asked about per open (LIMITS.MEDIA_PROBE_MAX at a time)
 const RECORDING_POLL_MILLISECONDS = 1500;
+const SITES_POLL_MILLISECONDS = 1500; // while the sites' APIs are still answering, the list is asked for again this often
+const SITES_POLL_MAX = 12;
+// The sites the downloader asks, as their names are written (a provider not here: its id, capitalised).
+const SITE_NAMES = {
+  youtube: 'YouTube', soundcloud: 'SoundCloud', spotify: 'Spotify', deezer: 'Deezer', bandcamp: 'Bandcamp', 'apple-music': 'Apple Music', qobuz: 'Qobuz', 'yandex-music': 'Yandex Music',
+  vimeo: 'Vimeo', dailymotion: 'Dailymotion', twitch: 'Twitch', rutube: 'Rutube', wistia: 'Wistia', brightcove: 'Brightcove', jwplayer: 'JW Player', kaltura: 'Kaltura',
+  vidyard: 'Vidyard', streamable: 'Streamable', loom: 'Loom', vk: 'VK Video', ok: 'OK.ru', dzen: 'Dzen', yandexvideo: 'Yandex Video', yandexdisk: 'Yandex Disk',
+  facebook: 'Facebook', instagram: 'Instagram', twitter: 'X', tiktok: 'TikTok', reddit: 'Reddit', bilibili: 'Bilibili',
+};
 // What a download is without Options (a row's own button), and what Options starts from until changed there.
-const DOWNLOAD_DEFAULTS = Object.freeze({ folder: '', pattern: '{name}', conflict: 'uniquify', saveAs: false, connections: 1, speedLimit: 0, retries: 3, showWhenDone: false, audio: true });
+const DOWNLOAD_DEFAULTS = Object.freeze({
+  folder: '', pattern: '{name}', conflict: 'uniquify', saveAs: false, connections: 1, speedLimit: 0, retries: 3, showWhenDone: false, audio: true, convert: '', tags: true, subtitles: '', zip: false,
+});
+const emptyDownloadFilters = () => ({ format: '', minSize: 0, minHeight: 0, source: '' });
 const downloader = {
-  items: [], answer: null, loading: false, kind: 'video', query: '', sort: 'size-desc', filters: { format: '', minSize: 0, minHeight: 0, source: '' },
+  items: [], answer: null, loading: false, kind: 'video', kindChosen: false, query: '', sort: 'size-desc', filters: emptyDownloadFilters(),
   filtersOpen: false, selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), parts: null,
-  settings: { ...DOWNLOAD_DEFAULTS }, poll: 0,
+  settings: { ...DOWNLOAD_DEFAULTS }, poll: 0, sitesPoll: 0, sitesPolls: 0, lookingUp: false,
 };
 const mediaFiles = (message) => chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_FILES, tabId: CONTEXT.sourceTab, ...message });
 const downloadsOpen = () => !!(downloader.parts && downloader.parts.popover.isConnected);
 const isPlayerStream = (item) => item.format === 'mse';
+const isSiteRow = (item) => (item.sources || []).some((source) => source === 'site' || source === 'playlist' || source === 'link');
+const isResolved = (item) => !!(item.resolve || item.match); // (its file is found when it is downloaded)
 const shownVariant = (item) => downloader.variants.get(item.key) || null;
 const shownSize = (item) => { const variant = shownVariant(item); return variant && variant.size ? variant.size : item.size || 0; };
 const sizeText = (item) => (downloader.probing.has(item.key) ? translate('downloadsSizeChecking') : shownSize(item) > 0 ? (item.estimated ? '≈ ' : '') + formatBytes(shownSize(item), uiLang()) : '');
-const variantLabel = (variant) => [variant.height ? `${variant.height}p` : `${Math.round((variant.bandwidth || 0) / 1000)} kbps`, variant.size ? '≈ ' + formatBytes(variant.size, uiLang()) : ''].filter(Boolean).join(' · ');
+// A version: "1080p · VP9 · 54 MB" (a stream's sizes are guessed from its bit rate; a site's other codecs are files of their own).
+const variantLabel = (variant) => [
+  variant.height ? `${variant.height}p` : `${Math.round((variant.bandwidth || 0) / 1000)} kbps`, variant.codec || '', variant.size ? (variant.url ? '' : '≈ ') + formatBytes(variant.size, uiLang()) : '',
+].filter(Boolean).join(' · ');
+const siteName = (provider) => SITE_NAMES[provider] || String(provider || '').replace(/^./, (letter) => letter.toUpperCase());
+const linkIn = (text) => { const url = asUrl(String(text || '').trim()); return url && /^https?:\/\//i.test(url) ? url : ''; };
+
+/** What a row downloads: the version picked in its ⋯ menu when that is a file of its own (a site's other codec), else the row. */
+function chosenFile(item) {
+  const variant = shownVariant(item);
+  if (!variant || !variant.url) return item;
+  const { audio, videoOnly, ...rest } = item;
+  return {
+    ...rest, url: variant.url, format: variant.format || item.format, size: variant.size || 0, codec: variant.codec || item.codec,
+    ...(variant.audio ? { audio: variant.audio } : {}), ...(variant.videoOnly ? { videoOnly: true } : {}),
+  };
+}
 
 async function readDownloadSettings() {
   const stored = (await chrome.storage.local.get(KEY.DOWNLOAD_SETTINGS).catch(() => ({})))[KEY.DOWNLOAD_SETTINGS];
@@ -6231,8 +6265,8 @@ function openDownloads() {
   closePops();
   if (open) return;
   Object.assign(downloader, {
-    items: [], answer: null, kind: 'video', query: '', filters: { format: '', minSize: 0, minHeight: 0, source: '' }, filtersOpen: false,
-    selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(),
+    items: [], answer: null, kind: 'video', kindChosen: false, query: '', filters: emptyDownloadFilters(), filtersOpen: false,
+    selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), sitesPolls: 0, lookingUp: false,
   });
   const popover = makeElement('div', 'popover downloads-popover', null, 'downloads-popover');
   popover.id = 'downloads-popover';
@@ -6249,9 +6283,11 @@ function openDownloads() {
   popover.close = () => {
     if (!popover.isConnected) return;
     document.querySelectorAll('.menu').forEach((x) => x.close());
+    stopPreview();
     popover.remove();
     clearTimeout(downloader.poll);
-    downloader.poll = 0;
+    clearTimeout(downloader.sitesPoll);
+    downloader.poll = downloader.sitesPoll = 0;
     document.removeEventListener('mousedown', outside, true);
     anchor.setAttribute('aria-expanded', 'false');
     paintDownloadsButton(countKinds(downloader.items).video);
@@ -6311,9 +6347,12 @@ function buildDownloads(popover) {
   deep.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) deepSearchMenu(deep); });
   const refresh = downloadsIconButton('reload', translate('downloadsRefresh'), 'downloads-refresh');
   refresh.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) loadDownloads(); });
+  const more = downloadsIconButton('more', translate('downloadsMore'), 'downloads-more');
+  more.setAttribute('aria-haspopup', 'menu');
+  more.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) downloadsMenu(more); });
   const close = downloadsIconButton('close', translate('downloadsClose'), 'downloads-close');
   close.addEventListener('click', (event) => { event.stopPropagation(); popover.close(); });
-  head.append(titles, deep, refresh, close);
+  head.append(titles, deep, refresh, more, close);
 
   const tools = makeElement('div', 'downloads-tools', null, 'downloads-tools');
   const searchBox = makeElement('label', 'downloads-search', null, 'downloads-search-box');
@@ -6326,6 +6365,14 @@ function buildDownloads(popover) {
   search.setAttribute('aria-label', translate('downloadsSearch'));
   search.setAttribute('aria-controls', 'downloads-list');
   search.addEventListener('input', () => { downloader.query = search.value; renderDownloads(); });
+  // A link pasted in the search: Enter looks for the media at it (a video's page, a playlist, a file).
+  search.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    const url = linkIn(search.value);
+    if (!url) return;
+    event.preventDefault();
+    lookupLink(url);
+  });
   searchBox.append(search);
   const sort = makeElement('select', 'downloads-select', null, 'downloads-sort');
   sort.setAttribute('aria-label', translate('downloadsSort'));
@@ -6395,28 +6442,93 @@ function buildDownloads(popover) {
   listView.append(head, tools, kinds, filters, notice, list, empty, foot);
   popover.append(listView);
   fancySelect(sort, { inPop: true });
-  return { popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, empty, all, selection, copy, options, download, optionsView: null };
+  return { popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, empty, all, selection, copy, options, download, optionsView: null, previewView: null };
 }
 
 async function loadDownloads() {
   if (!downloadsOpen()) return;
   downloader.loading = true;
+  clearTimeout(downloader.sitesPoll);
+  downloader.sitesPolls = 0;
   renderDownloads();
   const answer = await mediaFiles({ action: 'find', scan: true }).catch(() => null);
   if (!downloadsOpen()) return;
   downloader.loading = false;
   downloader.answer = answer && answer.ok ? answer : { ok: false, items: [], blocked: true, search: {}, recording: null };
   downloader.items = downloader.answer.items;
+  if (downloader.answer.music && !downloader.kindChosen) downloader.kind = 'audio'; // (a music site's page opens on its songs)
   renderDownloads();
   probeDownloads();
   pollRecording();
+  pollSites();
+}
+
+// While sites are still being asked about the page (a slow API), the list is asked for again: their rows join it as they come.
+// The rows the page scan found stay (the background keeps only the ones it heard or was told of), unless a site's row is them.
+function pollSites() {
+  clearTimeout(downloader.sitesPoll);
+  if (!downloadsOpen() || !downloader.answer || !downloader.answer.pending || downloader.sitesPolls >= SITES_POLL_MAX) return;
+  downloader.sitesPoll = setTimeout(async () => {
+    downloader.sitesPolls++;
+    const fresh = await mediaFiles({ action: 'find', scan: false }).catch(() => null);
+    if (!downloadsOpen() || !fresh || !fresh.ok || downloader.loading) return;
+    const keys = new Set(fresh.items.map((item) => item.key));
+    const siteUrls = new Set(fresh.items.filter(isSiteRow).map((item) => item.url));
+    const scanned = downloader.items.filter((item) => !keys.has(item.key) && (item.sources || []).every((source) => source === 'page') && !siteUrls.has(item.url));
+    downloader.items = [...fresh.items, ...scanned];
+    downloader.answer = { ...downloader.answer, pending: fresh.pending, protected: fresh.protected };
+    if (downloader.answer.music && !downloader.kindChosen) downloader.kind = 'audio';
+    renderDownloads();
+    probeDownloads();
+    pollSites();
+  }, SITES_POLL_MILLISECONDS);
+}
+
+// A link pasted in the search: what is at it joins the list (shown on its own, under "Found by: a link" when they all are).
+async function lookupLink(url) {
+  if (downloader.lookingUp || !downloadsOpen()) return;
+  downloader.lookingUp = true;
+  renderDownloads();
+  const answer = await mediaFiles({ action: 'lookup', url }).catch(() => null);
+  downloader.lookingUp = false;
+  if (!downloadsOpen()) return;
+  const items = (answer && answer.ok && answer.items) || [];
+  if (!items.length) {
+    renderDownloads();
+    return toast(translate(answer && answer.protected ? 'downloadsLinkProtected' : 'downloadsLinkNothing'));
+  }
+  const keys = new Set(items.map((item) => item.key));
+  downloader.items = [...items, ...downloader.items.filter((item) => !keys.has(item.key))];
+  downloader.query = downloader.parts.search.value = '';
+  downloader.filters = { ...emptyDownloadFilters(), source: items.every((item) => item.sources.includes('link')) ? 'link' : '' };
+  if (!items.some((item) => item.kind === downloader.kind) && downloader.kind !== 'all') downloader.kind = items[0].kind;
+  renderDownloads();
+  probeDownloads();
+  toast(translate('downloadsLinkFound', { count: items.length }));
+}
+
+// The header's ⋯: the download manager page, and forgetting which files were downloaded (their "Downloaded" marks).
+function downloadsMenu(anchor) {
+  menu(anchor, [
+    { label: translate('downloadsManager'), icon: 'download', run: async () => {
+      const answer = await mediaFiles({ action: 'manager' }).catch(() => null);
+      if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
+    } },
+    { label: translate('downloadsForget'), icon: 'eraser', run: async () => {
+      const answer = await mediaFiles({ action: 'forget-downloaded' }).catch(() => null);
+      if (!answer || !answer.ok) return toast(translate('actionFailed'));
+      for (const item of downloader.items) delete item.downloaded;
+      renderDownloads();
+      toast(translate('downloadsForgotten'));
+    } },
+  ], { keepPops: true });
 }
 
 // The sizes, lengths and qualities the list doesn't know yet, asked of the servers: what is shown first, first.
 async function probeDownloads() {
   const order = (item) => (item.kind === downloader.kind ? 0 : 1 + MEDIA_KINDS.indexOf(item.kind));
   const wanted = downloader.items
-    .filter((item) => !downloader.probed.has(item.key) && !isPlayerStream(item) && /^https?:/i.test(item.url) && (isStream(item.format) ? !item.variants : !(item.size > 0)))
+    .filter((item) => !downloader.probed.has(item.key) && !isPlayerStream(item) && !isResolved(item) && /^https?:/i.test(item.url) && (isStream(item.format) ? !item.variants : !(item.size > 0)))
     .sort((first, second) => order(first) - order(second)).slice(0, DOWNLOAD_PROBE_MAX);
   for (let start = 0; start < wanted.length; start += LIMITS.MEDIA_PROBE_MAX) {
     const batch = wanted.slice(start, start + LIMITS.MEDIA_PROBE_MAX);
@@ -6458,7 +6570,7 @@ function visibleDownloads() {
 const selectedDownloads = () => visibleDownloads().filter((item) => downloader.selected.has(item.key));
 const activeFilters = () => ['format', 'minSize', 'minHeight', 'source'].filter((name) => downloader.filters[name]).length;
 function clearDownloadFilters() {
-  downloader.filters = { format: '', minSize: 0, minHeight: 0, source: '' };
+  downloader.filters = emptyDownloadFilters();
   downloader.query = downloader.parts.search.value = '';
   renderDownloads();
 }
@@ -6478,7 +6590,7 @@ function renderDownloads() {
     if (kind !== 'all') chip.append(svgOf(ICON[DOWNLOAD_KIND_ICONS[kind]]));
     chip.append(makeElement('span', '', translate(DOWNLOAD_KIND_LABELS[kind]), 'downloads-kind-label'), makeElement('span', 'count-badge', String(count), 'downloads-kind-count'));
     chip.disabled = !count && downloader.kind !== kind && !downloader.loading;
-    chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.kind = kind; renderDownloads(); } });
+    chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.kind = kind; downloader.kindChosen = true; renderDownloads(); } });
     return chip;
   }));
   if (focusedKind) { const chip = parts.kinds.querySelector(`[data-kind="${focusedKind}"]`); if (chip) chip.focus({ preventScroll: true }); }
@@ -6498,9 +6610,12 @@ function renderDownloads() {
     const control = row && (row.querySelector(`[data-testid="${focused.testid}"]`) || row.querySelector('input'));
     (control || parts.search).focus({ preventScroll: true });
   }
-  parts.list.setAttribute('aria-busy', String(downloader.loading));
-  // The count, said as it changes.
-  const status = downloader.loading ? translate('downloadsLooking') : translate('downloadsShown', { shown: shown.length, total: items.length });
+  const busy = downloader.loading || downloader.lookingUp;
+  parts.list.setAttribute('aria-busy', String(busy));
+  // The count, said as it changes (and that more may come while sites or a link are still being asked).
+  const status = downloader.loading ? translate('downloadsLooking') : downloader.lookingUp ? translate('downloadsLookingLink')
+    : downloader.answer && downloader.answer.pending ? translate('downloadsShownLooking', { shown: shown.length, total: items.length })
+      : translate('downloadsShown', { shown: shown.length, total: items.length });
   if (parts.status.textContent !== status) parts.status.textContent = status;
   renderDownloadsEmpty(shown);
   renderDownloadsFoot(shown);
@@ -6510,7 +6625,7 @@ function renderDownloadFilters() {
   const parts = downloader.parts, filters = downloader.filters;
   const count = activeFilters();
   parts.filtersToggle.setAttribute('aria-expanded', String(downloader.filtersOpen));
-  parts.filtersToggle.setAttribute('aria-pressed', String(count > 0));
+  parts.filtersToggle.classList.toggle('active', count > 0);
   parts.filtersToggle.setAttribute('aria-label', count ? translate('chipAria', { name: translate('downloadsFilters'), count }) : translate('downloadsFilters'));
   const badge = parts.filtersToggle.querySelector('.count-badge');
   badge.textContent = String(count);
@@ -6530,7 +6645,7 @@ function renderDownloadFilters() {
   const clear = makeElement('button', 'button quiet small', translate('downloadsClearFilters'), 'downloads-filters-clear');
   clear.type = 'button';
   clear.disabled = !count;
-  clear.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.filters = { format: '', minSize: 0, minHeight: 0, source: '' }; renderDownloads(); } });
+  clear.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.filters = emptyDownloadFilters(); renderDownloads(); } });
   parts.filters.replaceChildren(...fields.map((entry) => entry.field), clear);
   for (const entry of fields) fancySelect(entry.select, { inPop: true });
   if (focused) { const control = parts.filters.querySelector(`[data-testid="${focused}"]`); if (control) control.focus({ preventScroll: true }); }
@@ -6569,6 +6684,13 @@ function renderDownloadsNotice() {
   } else if (answer && answer.blocked && answer.items.length) {
     notice.replaceChildren(makeElement('span', 'downloads-notice-text', translate('downloadsPartlyBlocked'), 'downloads-blocked'));
   } else notice.replaceChildren();
+  // Sites whose media is DRM-only (Spotify, Deezer, a streaming service): said, with where its songs were found instead.
+  const providers = (answer && answer.protected) || [];
+  if (providers.length) {
+    const sites = new Intl.ListFormat(uiLang(), { type: 'conjunction' }).format(providers.map(siteName));
+    const matched = downloader.items.some((item) => item.match);
+    notice.prepend(makeElement('span', 'downloads-notice-text wide', translate(matched ? 'downloadsProtectedMatched' : 'downloadsProtectedSites', { sites }), 'downloads-protected'));
+  }
   notice.hidden = !notice.children.length;
   if (focused) { const control = notice.querySelector(`[data-testid="${focused}"]`); (control || parts.search).focus({ preventScroll: true }); }
 }
@@ -6585,15 +6707,19 @@ function renderDownloadsEmpty(shown) {
     button.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) run(); });
     return button;
   };
+  const link = linkIn(downloader.query);
   if (downloader.loading) children.push(makeElement('p', '', translate('downloadsLooking'), 'downloads-empty-text'));
-  else if (!downloader.items.length) {
+  else if (downloader.lookingUp) children.push(makeElement('p', '', translate('downloadsLookingLink'), 'downloads-empty-text'));
+  else if (link) {
+    children.push(makeElement('p', '', translate('downloadsLinkPrompt'), 'downloads-empty-text'), action(translate('downloadsLinkFind'), 'downloads-empty-link', () => lookupLink(link)));
+  } else if (!downloader.items.length) {
     children.push(makeElement('p', '', translate(answer && answer.blocked ? 'downloadsBlocked' : 'downloadsNone'), 'downloads-empty-text'));
     if (answer && !answer.blocked && !(answer.search && answer.search.deep)) children.push(action(translate('downloadsDeepTry'), 'downloads-empty-deep', () => deepSearch('deep')));
   } else {
     const filtered = activeFilters() || downloader.query.trim();
     children.push(makeElement('p', '', filtered ? translate('downloadsNoMatch') : translate('downloadsNoKind'), 'downloads-empty-text'));
     const buttons = makeElement('div', 'downloads-empty-buttons', null, 'downloads-empty-buttons');
-    if (downloader.kind !== 'all') buttons.append(action(translate('downloadsShowAllKinds'), 'downloads-empty-all', () => { downloader.kind = 'all'; renderDownloads(); }));
+    if (downloader.kind !== 'all') buttons.append(action(translate('downloadsShowAllKinds'), 'downloads-empty-all', () => { downloader.kind = 'all'; downloader.kindChosen = true; renderDownloads(); }));
     if (filtered) buttons.append(action(translate('downloadsClearFilters'), 'downloads-empty-clear', clearDownloadFilters));
     children.push(buttons);
   }
@@ -6619,7 +6745,9 @@ function renderDownloadsFoot(shown) {
 // live stream, DRM, no sound); its Download button (Record, for a player's stream) and its ⋯ menu. A press on the row ticks it.
 function downloadRow(item, index) {
   const variant = shownVariant(item);
-  const signature = JSON.stringify([item.name, item.format, item.quality, item.duration, sizeText(item), item.thumbnail, item.live, item.protected, item.videoOnly, variant && variant.height, (item.variants || []).length]);
+  const file = chosenFile(item);
+  const signature = JSON.stringify([item.name, file.format, file.url, item.quality, file.codec, item.duration, sizeText(item), item.thumbnail, item.live, item.protected, file.videoOnly,
+    variant && variant.height, (item.variants || []).length, item.downloaded, item.automatic, !!item.match, item.playlist && item.playlist.index]);
   const kept = downloader.rows.get(item.key);
   if (kept && kept.signature === signature) {
     kept.row.querySelector('input').checked = downloader.selected.has(item.key);
@@ -6652,15 +6780,19 @@ function downloadRow(item, index) {
     picture.append(image);
   }
   const text = makeElement('span', 'downloads-text', null, 'downloads-row-text');
-  const name = makeElement('span', 'downloads-name', item.name + (isPlayerStream(item) ? '' : '.' + extensionFor(item)), 'downloads-row-name');
+  const name = makeElement('span', 'downloads-name', item.name + (isPlayerStream(item) ? '' : '.' + extensionFor(file)), 'downloads-row-name');
   name.id = id + '-name';
   name.title = name.textContent;
   const meta = makeElement('span', 'downloads-meta', null, 'downloads-row-meta');
   meta.id = id + '-meta';
-  const format = isPlayerStream(item) ? translate('downloadsFormatPlayer') : String(item.format || '').toUpperCase();
-  const quality = variant ? variantLabel({ ...variant, size: 0 }) : item.quality;
+  const format = isPlayerStream(item) ? translate('downloadsFormatPlayer') : String(file.format || '').toUpperCase();
+  const quality = variant ? variantLabel({ ...variant, size: 0 }) : [item.quality, item.codec].filter(Boolean).join(' · ');
   meta.append(makeElement('span', '', [format, quality, item.duration > 0 ? formatDuration(item.duration) : '', sizeText(item)].filter(Boolean).join(' · '), 'downloads-row-details'));
-  const badges = [[item.live, translate('downloadsBadgeLive')], [item.protected, translate('downloadsBadgeProtected'), ' warning'], [item.videoOnly, translate('downloadsBadgeNoSound')], [isPlayerStream(item), translate('downloadsBadgeRecord')]];
+  const badges = [
+    [item.downloaded, translate('downloadsBadgeDownloaded'), ' done'], [item.playlist, item.playlist && translate('downloadsBadgePlaylist', { index: item.playlist.index })],
+    [item.match, translate('downloadsBadgeMatched')], [item.automatic, translate('downloadsBadgeAutomatic')], [item.live, translate('downloadsBadgeLive')],
+    [item.protected, translate('downloadsBadgeProtected'), ' warning'], [file.videoOnly, translate('downloadsBadgeNoSound')], [isPlayerStream(item), translate('downloadsBadgeRecord')],
+  ];
   for (const [shown, label, warning = ''] of badges) if (shown) meta.append(makeElement('span', 'downloads-badge' + warning, label, 'downloads-row-badge'));
   text.append(name, meta);
   pick.append(tick, picture, text);
@@ -6694,25 +6826,181 @@ function tickDownloads(item, on, range) {
 function downloadRowMenu(anchor, item) {
   const variants = Array.isArray(item.variants) ? item.variants : [];
   const chosen = shownVariant(item);
-  const web = /^https?:/i.test(item.url);
-  menu(anchor, [
-    ...(isPlayerStream(item)
-      ? [{ label: translate('downloadsRecord'), icon: 'record', run: () => deepSearch('record') }]
-      : [{ label: translate('downloadsWithOptions'), icon: 'gear', run: () => openDownloadOptions([item]) }]),
-    ...(variants.length > 1 ? [{
+  const file = chosenFile(item);
+  const web = /^https?:/i.test(file.url);
+  const picture = item.kind !== 'image' && /^https?:/i.test(item.thumbnail || '');
+  const commands = isPlayerStream(item) ? [] : DOWNLOAD_COMMANDS.filter((tool) => commandFor(file, tool));
+  menu(anchor, menuGroups([
+    isPlayerStream(item)
+      ? { label: translate('downloadsRecord'), icon: 'record', run: () => deepSearch('record') }
+      : { label: translate('downloadsWithOptions'), icon: 'gear', run: () => openDownloadOptions([item], anchor) },
+    canPreview(file) && { label: translate('downloadsPreview'), icon: 'play', run: () => openDownloadPreview(item, anchor) },
+    variants.length > 1 && {
       label: translate('downloadsQuality'), icon: 'sort',
       submenu: () => variants.map((variant, index) => ({ label: variantLabel(variant), on: chosen ? chosen === variant : index === 0, run: () => { downloader.variants.set(item.key, variant); renderDownloads(); } })),
-    }] : []),
-    ...(isPlayerStream(item) ? [] : [{ label: translate('copyLink'), icon: 'link', run: () => copyDownloadLinks([item]) }]),
-    ...(web ? [{ label: translate('downloadsOpen'), icon: 'goto', run: () => openUrl(item.url) }] : []),
-  ], { keepPops: true });
+    },
+    picture && { label: translate('downloadsPicture'), icon: 'mediaImage', run: () => downloadPicture(item) },
+  ], [
+    !isPlayerStream(item) && { label: translate('copyLink'), icon: 'link', run: () => copyDownloadLinks([item]) },
+    commands.length > 0 && {
+      label: translate('downloadsCopyCommand'), icon: 'keyboard',
+      submenu: () => commands.map((tool) => ({ label: translate('downloadsCommandFor', { tool }), run: () => copyCommand(file, tool) })),
+    },
+    web && { label: translate('downloadsOpen'), icon: 'goto', run: () => openUrl(file.url) },
+  ]), { keepPops: true });
 }
 
 async function copyDownloadLinks(items) {
   if (!items.length) return;
-  const copied = await copyText(items.map((item) => item.url).join('\n'));
+  const copied = await copyText(items.map((item) => chosenFile(item).url).join('\n'));
   toast(copied ? translate('downloadsLinksCopied', { count: items.length }) : translate('actionFailed'));
   if (downloadsOpen()) downloader.parts.search.focus({ preventScroll: true }); // (copyText may have taken it)
+}
+
+// ---- a row's command for a tool run in a terminal (yt-dlp, ffmpeg, curl), as those tools' own guides write them.
+const shellQuote = (value) => `'${String(value).replace(/'/g, `'\\''`)}'`;
+// "83", "1:23", "1:02:03.5" as seconds (NaN when it is none of those).
+function parseTime(text) {
+  const value = String(text).trim().replace(',', '.');
+  if (!/^\d+(?::[0-5]?\d){0,2}(?:\.\d+)?$/.test(value)) return NaN;
+  return value.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+}
+const PREVIEW_FORMATS = new Set(['mp4', 'm4v', 'webm', 'ogv', 'mov', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'weba', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp']);
+// What the tools fetch: a site's page (yt-dlp finds the best file itself), a song by its name, else the file.
+function commandFor(file, tool) {
+  const referer = (file.headers && file.headers.Referer) || (downloader.answer && downloader.answer.url) || '';
+  const output = `${safeFileName(file.name || 'media')}.${extensionFor(file)}`;
+  const youtubeId = file.provider === 'youtube' && /^youtube:([\w-]{11}):/.exec(file.key || '');
+  if (tool === 'yt-dlp') {
+    if (file.match) return `yt-dlp -f ba -o ${shellQuote(output)} ${shellQuote(`ytsearch1:${[file.match.artists.join(', '), file.match.title].filter(Boolean).join(' - ')}`)}`;
+    if (youtubeId || file.resolve) {
+      const page = youtubeId ? `https://www.youtube.com/watch?v=${youtubeId[1]}` : file.url;
+      const format = file.kind === 'audio' ? 'ba' : file.height ? `bv*[height<=${file.height}]+ba/b[height<=${file.height}]` : 'bv*+ba/b';
+      return `yt-dlp -f ${shellQuote(format)} -o ${shellQuote(`${safeFileName(file.name || 'media')}.%(ext)s`)} ${shellQuote(page)}`;
+    }
+    if (file.audio || file.kind === 'subtitle' || file.kind === 'image') return '';
+    return ['yt-dlp', ...(referer ? ['--referer', shellQuote(referer)] : []), '-o', shellQuote(output), shellQuote(file.url)].join(' ');
+  }
+  if (file.match || file.resolve || !/^https?:/i.test(file.url)) return '';
+  if (tool === 'ffmpeg') {
+    if (file.kind !== 'video' && file.kind !== 'audio') return '';
+    const input = (url) => [...(referer ? ['-headers', shellQuote(`Referer: ${referer}\r\n`)] : []), '-i', shellQuote(url)];
+    return ['ffmpeg', ...input(file.url), ...(file.audio ? input(file.audio.url) : []), '-c', 'copy', shellQuote(output)].join(' ');
+  }
+  if (isStream(file.format) || file.audio) return ''; // (curl fetches one file)
+  return ['curl', '-L', ...(referer ? ['-e', shellQuote(referer)] : []), '-o', shellQuote(output), shellQuote(file.url)].join(' ');
+}
+async function copyCommand(file, tool) {
+  const copied = await copyText(commandFor(file, tool));
+  toast(copied ? translate('downloadsCommandCopied', { tool }) : translate('actionFailed'));
+  if (downloadsOpen()) downloader.parts.search.focus({ preventScroll: true });
+}
+
+// A video's picture (its poster), saved like a row of its own, named after the video.
+function downloadPicture(item) {
+  const format = extensionOf(item.thumbnail) || 'jpg';
+  sendDownloads([{ key: `${item.key}:picture`, url: item.thumbnail, kind: 'image', format, name: item.name }], DOWNLOAD_DEFAULTS, [item.name]);
+}
+
+// The subtitles that go with a site's video: the rows of the same video (`provider:id:subtitle:…`) in this language
+// ('en', or 'en:auto' for the ones made automatically).
+function subtitlesFor(item, language) {
+  if (!language || item.kind !== 'video' || !item.provider) return [];
+  const prefix = `${String(item.key).split(':').slice(0, 2).join(':')}:subtitle:`;
+  return downloader.items.filter((row) => row.kind === 'subtitle' && String(row.key).startsWith(prefix) && subtitleValue(row) === language).slice(0, 1);
+}
+const subtitleValue = (row) => `${row.quality || ''}${row.automatic ? ':auto' : ''}`;
+
+// ---- Preview: the file played (or shown) in the card before it is downloaded; a video whose sound is a file of its own
+// plays that alongside. Back, Esc or Close returns to the row's ⋯.
+const canPreview = (file) => /^https?:/i.test(file.url) && !file.match && !file.resolve && PREVIEW_FORMATS.has(file.format) && file.kind !== 'subtitle';
+function openDownloadPreview(item, from = document.activeElement) {
+  if (!downloadsOpen()) return;
+  closeDownloadPreview(false);
+  const parts = downloader.parts, file = chosenFile(item);
+  const view = makeElement('div', 'downloads-view downloads-preview-view', null, 'downloads-preview-view');
+  const head = makeElement('div', 'downloads-head', null, 'downloads-preview-head');
+  const back = downloadsIconButton('back', translate('back'), 'downloads-preview-back');
+  back.addEventListener('click', (event) => { event.stopPropagation(); closeDownloadPreview(); });
+  const titles = makeElement('div', 'downloads-titles', null, 'downloads-preview-titles');
+  const heading = makeElement('h4', '', item.title || item.name, 'downloads-preview-heading');
+  heading.id = 'downloads-preview-heading';
+  const facts = [file.format.toUpperCase(), file.height ? `${file.height}p` : '', item.duration ? formatDuration(item.duration) : '', shownSize(item) ? formatBytes(shownSize(item), uiLang()) : ''];
+  titles.append(heading, makeElement('span', 'downloads-status', facts.filter(Boolean).join(' · '), 'downloads-preview-facts'));
+  head.append(back, titles);
+  const stage = makeElement('div', 'downloads-preview-stage', null, 'downloads-preview-stage');
+  const failed = makeElement('p', 'downloads-preview-error', translate('downloadsPreviewFailed'), 'downloads-preview-error');
+  failed.setAttribute('role', 'alert');
+  failed.hidden = true;
+  const fail = () => { failed.hidden = false; };
+  const tag = item.kind === 'image' ? 'img' : item.kind === 'audio' ? 'audio' : 'video';
+  const media = makeElement(tag, 'downloads-preview-media', null, 'downloads-preview-media');
+  media.setAttribute('aria-labelledby', 'downloads-preview-heading');
+  media.addEventListener('error', fail);
+  if (tag === 'img') { media.alt = item.title || item.name; media.src = file.url; }
+  else {
+    Object.assign(media, { controls: true, preload: 'metadata', playsInline: true, tabIndex: 0 });
+    if (tag === 'video' && /^https?:/i.test(item.thumbnail || '')) media.poster = item.thumbnail;
+    media.src = file.url;
+  }
+  stage.append(media);
+  if (tag === 'video' && file.audio) {
+    const sound = makeElement('audio', '', null, 'downloads-preview-sound');
+    sound.preload = 'metadata';
+    sound.src = file.audio.url;
+    sound.addEventListener('error', fail);
+    const follow = () => { if (Math.abs(sound.currentTime - media.currentTime) > 0.3) sound.currentTime = media.currentTime; };
+    media.addEventListener('play', () => { follow(); sound.play().catch(() => {}); });
+    media.addEventListener('pause', () => sound.pause());
+    media.addEventListener('waiting', () => sound.pause());
+    media.addEventListener('playing', () => { follow(); sound.play().catch(() => {}); });
+    media.addEventListener('seeked', follow);
+    media.addEventListener('ratechange', () => { sound.playbackRate = media.playbackRate; });
+    media.addEventListener('volumechange', () => { sound.volume = media.volume; sound.muted = media.muted; });
+    stage.append(sound);
+  }
+  stage.append(failed);
+  const foot = makeElement('div', 'downloads-foot', null, 'downloads-preview-foot');
+  const close = makeElement('button', 'button small', translate('done'), 'downloads-preview-close');
+  close.type = 'button';
+  close.addEventListener('click', (event) => { event.stopPropagation(); closeDownloadPreview(); });
+  const download = makeElement('button', 'button primary small', translate('downloadsDownload'), 'downloads-preview-download');
+  download.type = 'button';
+  download.addEventListener('click', (event) => {
+    event.stopPropagation();
+    closeDownloadPreview();
+    sendDownloads([item], DOWNLOAD_DEFAULTS, [item.name]);
+  });
+  foot.append(makeElement('span', 'downloads-selection', null, 'downloads-preview-spacer'), close, download);
+  view.append(head, stage, foot);
+  downloader.previewFrom = from;
+  parts.listView.hidden = true;
+  parts.popover.append(view);
+  parts.popover.setAttribute('aria-labelledby', 'downloads-preview-heading');
+  parts.previewView = view;
+  (tag === 'img' ? close : media).focus({ preventScroll: true });
+}
+// The preview's players stopped and emptied (a detached player would go on playing).
+function stopPreview() {
+  const view = downloader.parts && downloader.parts.previewView;
+  if (!view) return;
+  for (const media of view.querySelectorAll('video, audio')) {
+    media.pause();
+    media.removeAttribute('src');
+    media.load();
+  }
+}
+function closeDownloadPreview(refocus = true) {
+  const parts = downloader.parts;
+  if (!parts || !parts.previewView) return;
+  stopPreview();
+  parts.previewView.remove();
+  parts.previewView = null;
+  parts.listView.hidden = false;
+  parts.popover.setAttribute('aria-labelledby', 'downloads-heading');
+  if (!refocus) return;
+  const back = downloader.previewFrom;
+  (back && back.isConnected && !back.disabled ? back : parts.search).focus({ preventScroll: true });
 }
 
 // Deep search: the page reloads with a hook in it (utils/media-scan.js) that finds what players hide; 'record' also records
@@ -6743,22 +7031,35 @@ async function recorder(mode) {
 }
 
 // The files to the background: straight to the browser's downloads, or to the download page (several connections, a speed
-// limit, a stream). `names`: each one's file name, without its extension.
-async function sendDownloads(items, options, names, quality = '') {
-  const files = items.map((item, index) => ({
-    url: item.url, name: names[index], extension: extensionFor(item), format: item.format, kind: item.kind, size: shownSize(item), variant: variantFor(item, quality),
-  }));
-  const { pattern, ...sent } = options;
-  const answer = await mediaFiles({ action: 'download', items: files, options: sent }).catch(() => null);
+// limit, a stream, a conversion…). `names`: each one's file name, without its extension; `quality`: Options' ('best', 'audio',
+// 'smallest' or a height). A video's subtitles in Options' language go with it, named after it ("Film.en.vtt": players find them).
+async function sendDownloads(items, options, names, quality = 'best') {
+  const files = [];
+  items.forEach((item, index) => {
+    const file = chosenFile(item);
+    const entry = {
+      key: item.key, url: file.url, name: names[index], extension: extensionFor(file), format: file.format, kind: item.kind, size: shownSize(item), variant: variantFor(item, quality),
+      convert: options.convert && canConvert(file.format, options.convert, item.kind) ? options.convert : '',
+    };
+    for (const field of ['audio', 'headers', 'tags', 'match', 'resolve']) if (file[field]) entry[field] = file[field];
+    files.push(entry);
+    for (const subtitle of subtitlesFor(item, options.subtitles)) {
+      files.push({ key: subtitle.key, url: subtitle.url, name: `${names[index]}.${subtitle.quality}`, extension: 'vtt', format: 'vtt', kind: 'subtitle', convert: '', ...(subtitle.headers ? { headers: subtitle.headers } : {}) });
+    }
+  });
+  const { pattern, subtitles, ...sent } = options;
+  const answer = await mediaFiles({ action: 'download', items: files, options: { ...sent, quality: String(quality) } }).catch(() => null);
   if (!answer || !(answer.direct + answer.managed)) return toast(translate('downloadsFailed'));
   const count = answer.direct + answer.managed;
   toast(answer.failed ? translate('downloadsSomeFailed', { count: answer.failed }) : translate(answer.managed ? 'downloadsManaged' : 'downloadsStarted', { count }));
+  for (const item of items) item.downloaded = true;
+  renderDownloads();
 }
 // The quality asked for a stream: the one picked in its ⋯ menu, else Options' ('best', 'smallest' or a height), else the best.
 function variantFor(item, quality) {
   if (!isStream(item.format)) return null;
   const variant = shownVariant(item);
-  if (variant) return { height: variant.height || 0, bandwidth: variant.bandwidth || 0 };
+  if (variant && !variant.url) return { height: variant.height || 0, bandwidth: variant.bandwidth || 0 };
   if (quality === 'smallest') return { height: 1, bandwidth: 1 };
   if (Number(quality) > 0) return { height: Number(quality), bandwidth: 1e12 }; // (the nearest height, the best of its kind)
   return null;
@@ -6787,18 +7088,19 @@ function downloadsListKey(event) {
     downloader.parts.all.dispatchEvent(new Event('change'));
   }
 }
-// Esc: the search emptied, else out of Options back to the list, else the card closes.
+// Esc: the search emptied, else out of the preview or Options back to the list, else the card closes.
 function downloadsKey(event) {
   if (event.key !== 'Escape') return;
   event.preventDefault();
   event.stopPropagation();
   const search = downloader.parts.search;
   if (event.target === search && search.value) { search.value = downloader.query = ''; renderDownloads(); } // first the search
+  else if (downloader.parts.previewView) closeDownloadPreview();
   else if (downloader.parts.optionsView) closeDownloadOptions(); else downloader.parts.popover.close();
 }
 
 // ---- Options: where and how the files are downloaded (one file: its name; several: a name pattern), remembered.
-function openDownloadOptions(items) {
+function openDownloadOptions(items, from = document.activeElement) {
   if (!items.length || !downloadsOpen()) return;
   const parts = downloader.parts, settings = downloader.settings, answer = downloader.answer || {};
   const single = items.length === 1 ? items[0] : null;
@@ -6832,14 +7134,33 @@ function openDownloadOptions(items) {
     field.append(box, makeElement('span', '', label, testid + '-label'));
     return { field, box };
   };
-  // Where: a folder inside Downloads (the browser saves nowhere else unless it asks).
+  const section = (legend, testid, children) => {
+    const set = makeElement('fieldset', 'downloads-section', null, testid);
+    set.append(makeElement('legend', 'downloads-legend', legend, testid + '-legend'), ...children.filter(Boolean));
+    return set;
+  };
+  const grid = (testid, entries) => {
+    const shown = entries.filter(Boolean);
+    if (!shown.length) return null;
+    const box = makeElement('div', 'downloads-grid', null, testid);
+    box.append(...shown.map((entry) => entry.field));
+    return box;
+  };
+  const toggleRow = (testid, entries) => {
+    const shown = entries.filter(Boolean);
+    if (!shown.length) return null;
+    const box = makeElement('div', 'downloads-toggles', null, testid);
+    box.append(...shown.map((entry) => entry.field));
+    return box;
+  };
+  // Saving: a folder inside Downloads (the browser saves nowhere else unless it asks), the name (one file's own, or a
+  // pattern for several, its tokens a press away), a name taken, and where it goes.
   const folder = input(translate('downloadsFolder'), 'downloads-option-folder', settings.folder, translate('downloadsFolderPlaceholder'));
-  // The name: one file's own, or a pattern for several, with its tokens a press away.
-  const extension = single ? extensionFor(single) : '';
   const name = single
     ? input(translate('downloadsName'), 'downloads-option-name', single.name)
     : input(translate('downloadsPattern'), 'downloads-option-pattern', settings.pattern || '{name}');
-  if (single) { const suffix = makeElement('span', 'downloads-suffix', '.' + extension, 'downloads-option-extension'); name.field.append(suffix); }
+  const suffix = single ? makeElement('span', 'downloads-suffix', '', 'downloads-option-extension') : null;
+  if (suffix) name.field.append(suffix);
   const tokens = makeElement('div', 'downloads-tokens', null, 'downloads-option-tokens');
   if (!single) {
     tokens.setAttribute('role', 'group');
@@ -6860,6 +7181,69 @@ function openDownloadOptions(items) {
   }
   const path = makeElement('p', 'popover-fine-print downloads-path', null, 'downloads-option-path');
   path.setAttribute('aria-live', 'polite');
+  const conflict = downloadsSelect(translate('downloadsConflict'), 'downloads-option-conflict', [['uniquify', translate('downloadsConflictNumber')], ['overwrite', translate('downloadsConflictReplace')]], settings.conflict, () => {});
+  const saveAs = checkbox(translate('downloadsSaveAs'), 'downloads-option-save-as', settings.saveAs);
+  const show = checkbox(translate('downloadsShowWhenDone'), 'downloads-option-show', settings.showWhenDone);
+  const zip = items.length > 1 ? checkbox(translate('downloadsZip'), 'downloads-option-zip', settings.zip) : null;
+
+  // Format: the quality (a stream's heights; a video found only when downloaded, any height or its sound), a conversion,
+  // the video's subtitles, a part of it only, its sound track, its tags.
+  const streams = items.filter((item) => isStream(item.format));
+  const resolvable = items.some((item) => item.resolve && item.kind === 'video');
+  const heights = [...new Set([
+    ...streams.flatMap((item) => (item.variants || []).map((variant) => variant.height)), ...(resolvable ? DOWNLOAD_HEIGHTS : []),
+  ].filter((height) => height > 0))].sort((first, second) => second - first);
+  const quality = streams.length || resolvable ? downloadsSelect(translate('downloadsQuality'), 'downloads-option-quality', [
+    ['best', translate('downloadsQualityBest')], ...heights.map((height) => [height, `${height}p`]),
+    ...(streams.length ? [['smallest', translate('downloadsQualitySmallest')]] : []), ...(resolvable ? [['audio', translate('downloadsQualityAudio')]] : []),
+  ], 'best', () => paintPath()) : null;
+  const hasVideo = items.some((item) => item.kind === 'video');
+  const targets = [...CONVERT_FORMATS.video, ...CONVERT_FORMATS.audio].filter((to) => items.some((item) => canConvert(chosenFile(item).format, to, item.kind)));
+  const convertLabel = (to) => (hasVideo && CONVERT_FORMATS.audio.includes(to) ? translate('downloadsConvertSound', { format: to.toUpperCase() }) : to.toUpperCase());
+  const convert = targets.length ? downloadsSelect(translate('downloadsConvert'), 'downloads-option-convert', [
+    ['', translate('downloadsConvertKeep')], ...targets.map((to) => [to, convertLabel(to)]),
+  ], targets.includes(settings.convert) ? settings.convert : '', () => paintPath()) : null;
+  const languages = [...new Map(items.flatMap((item) => {
+    if (item.kind !== 'video' || !item.provider) return [];
+    const prefix = `${String(item.key).split(':').slice(0, 2).join(':')}:subtitle:`;
+    return downloader.items.filter((row) => row.kind === 'subtitle' && String(row.key).startsWith(prefix)).map((row) => [subtitleValue(row), row]);
+  })).values()];
+  const languageName = (code) => { try { return new Intl.DisplayNames([uiLang()], { type: 'language' }).of(code) || code; } catch { return code; } };
+  const subtitleLabel = (row) => (row.automatic ? translate('downloadsSubtitleAutomatic', { language: languageName(row.quality) }) : languageName(row.quality));
+  const subtitles = languages.length ? downloadsSelect(translate('downloadsSubtitles'), 'downloads-option-subtitles', [
+    ['', translate('downloadsSubtitlesNone')], ...languages.map((row) => [subtitleValue(row), subtitleLabel(row)]).sort((first, second) => first[1].localeCompare(second[1], uiLang())),
+  ], languages.some((row) => subtitleValue(row) === settings.subtitles) ? settings.subtitles : '', () => {}) : null;
+  const trimmable = single && (single.kind === 'video' || single.kind === 'audio') && !single.live && !isPlayerStream(single);
+  const trimFrom = trimmable ? input(translate('downloadsTrimFrom'), 'downloads-option-trim-from', '', '0:00') : null;
+  const trimTo = trimmable ? input(translate('downloadsTrimTo'), 'downloads-option-trim-to', '', single.duration ? formatDuration(single.duration) : '') : null;
+  const trimError = makeElement('p', 'downloads-option-error', null, 'downloads-option-trim-error');
+  trimError.id = 'downloads-option-trim-error';
+  trimError.setAttribute('role', 'alert');
+  trimError.hidden = true;
+  const trimRow = trimmable ? makeElement('div', 'downloads-trim', null, 'downloads-option-trim') : null;
+  if (trimRow) {
+    for (const entry of [trimFrom, trimTo]) {
+      entry.field.classList.remove('wide');
+      entry.box.inputMode = 'decimal';
+      entry.box.addEventListener('input', () => { entry.box.removeAttribute('aria-invalid'); entry.box.removeAttribute('aria-describedby'); trimError.hidden = true; });
+    }
+    trimRow.append(trimFrom.field, trimTo.field);
+  }
+  const audio = streams.length ? checkbox(translate('downloadsAudioTrack'), 'downloads-option-audio', settings.audio) : null;
+  const tags = items.some((item) => item.tags) ? checkbox(translate('downloadsTags'), 'downloads-option-tags', settings.tags) : null;
+
+  // Connection: how many at once to the server, a speed limit, tries again, the page it is fetched for.
+  const connections = downloadsSelect(translate('downloadsConnections'), 'downloads-option-connections', DOWNLOAD_CONNECTIONS.map((count) => [count, String(count)]), settings.connections, () => {});
+  const speed = downloadsSelect(translate('downloadsSpeed'), 'downloads-option-speed', DOWNLOAD_SPEEDS.map((value) => [value, value ? formatBytes(value, uiLang(), true) : translate('downloadNoLimit')]), settings.speedLimit, () => {});
+  const retries = downloadsSelect(translate('downloadsRetries'), 'downloads-option-retries', DOWNLOAD_RETRIES.map((count) => [count, String(count)]), settings.retries, () => {});
+  const referer = input(translate('downloadsReferer'), 'downloads-option-referer', answer.url || '', 'https://');
+
+  // The name a file is saved as: its own extension, or the one it is converted to.
+  const extensionOfItem = (item) => {
+    const to = convert ? convert.select.value : '';
+    if (to && canConvert(chosenFile(item).format, to, item.kind)) return to;
+    return quality && quality.select.value === 'audio' && item.resolve ? 'm4a' : extensionFor(chosenFile(item));
+  };
   const namesFor = () => {
     if (single) return [safeFileName(name.box.value) || single.name];
     const date = new Date().toISOString().slice(0, 10), width = String(items.length).length;
@@ -6869,30 +7253,28 @@ function openDownloadOptions(items) {
   };
   const paintPath = () => {
     const where = ['Downloads', safeFolder(folder.box.value)].filter(Boolean).join('/');
-    path.textContent = translate('downloadsWhere', { path: `${where}/${namesFor()[0]}.${extensionFor(items[0])}` });
+    if (suffix) suffix.textContent = '.' + extensionOfItem(single);
+    path.textContent = zip && zip.box.checked
+      ? translate('downloadsWhere', { path: `${where}/${safeFileName(answer.title || hostOf(answer.url || '') || 'media')}.zip` })
+      : translate('downloadsWhere', { path: `${where}/${namesFor()[0]}.${extensionOfItem(items[0])}` });
   };
   folder.box.addEventListener('input', paintPath);
   name.box.addEventListener('input', paintPath);
-  // How: quality (streams), what to do with a name taken, connections, speed, retries.
-  const streams = items.filter((item) => isStream(item.format));
-  const heights = [...new Set(streams.flatMap((item) => (item.variants || []).map((variant) => variant.height)).filter((height) => height > 0))].sort((first, second) => second - first);
-  const quality = streams.length ? downloadsSelect(translate('downloadsQuality'), 'downloads-option-quality', [
-    ['', translate('downloadsQualityBest')], ...heights.map((height) => [height, `${height}p`]), ['smallest', translate('downloadsQualitySmallest')],
-  ], '', () => {}) : null;
-  const conflict = downloadsSelect(translate('downloadsConflict'), 'downloads-option-conflict', [['uniquify', translate('downloadsConflictNumber')], ['overwrite', translate('downloadsConflictReplace')]], settings.conflict, () => {});
-  const connections = downloadsSelect(translate('downloadsConnections'), 'downloads-option-connections', DOWNLOAD_CONNECTIONS.map((count) => [count, String(count)]), settings.connections, () => {});
-  const speed = downloadsSelect(translate('downloadsSpeed'), 'downloads-option-speed', DOWNLOAD_SPEEDS.map((value) => [value, value ? formatBytes(value, uiLang(), true) : translate('downloadNoLimit')]), settings.speedLimit, () => {});
-  const retries = downloadsSelect(translate('downloadsRetries'), 'downloads-option-retries', DOWNLOAD_RETRIES.map((count) => [count, String(count)]), settings.retries, () => {});
-  const grid = makeElement('div', 'downloads-grid', null, 'downloads-option-grid');
-  grid.append(...[quality, conflict, connections, speed, retries].filter(Boolean).map((entry) => entry.field));
-  const saveAs = checkbox(translate('downloadsSaveAs'), 'downloads-option-save-as', settings.saveAs);
-  const show = checkbox(translate('downloadsShowWhenDone'), 'downloads-option-show', settings.showWhenDone);
-  const audio = streams.length ? checkbox(translate('downloadsAudioTrack'), 'downloads-option-audio', settings.audio) : null;
-  const referer = input(translate('downloadsReferer'), 'downloads-option-referer', answer.url || '', 'https://');
-  const toggles = makeElement('div', 'downloads-toggles', null, 'downloads-option-toggles');
-  toggles.append(...[saveAs, show, audio].filter(Boolean).map((entry) => entry.field));
-  body.append(folder.field, name.field, ...(single ? [] : [tokens]), path, grid, toggles, referer.field,
-    makeElement('p', 'popover-fine-print', translate('downloadsOptionsNote'), 'downloads-options-note'));
+  if (zip) zip.box.addEventListener('change', paintPath);
+
+  body.append(
+    section(translate('downloadsSectionSave'), 'downloads-section-save', [
+      folder.field, name.field, single ? null : tokens, path, grid('downloads-option-save-grid', [conflict]), toggleRow('downloads-option-save-toggles', [saveAs, show, zip]),
+    ]),
+    section(translate('downloadsSectionFormat'), 'downloads-section-format', [
+      grid('downloads-option-format-grid', [quality, convert, subtitles]), trimRow, trimRow ? trimError : null, toggleRow('downloads-option-format-toggles', [audio, tags]),
+    ]),
+    section(translate('downloadsSectionTransfer'), 'downloads-section-transfer', [
+      grid('downloads-option-grid', [connections, speed, retries]), referer.field,
+    ]),
+    makeElement('p', 'popover-fine-print', translate('downloadsOptionsNote'), 'downloads-options-note'),
+  );
+  const selects = [quality, convert, subtitles, conflict, connections, speed, retries].filter(Boolean);
   const foot = makeElement('div', 'downloads-foot', null, 'downloads-options-foot');
   const reset = makeElement('button', 'button quiet small', translate('downloadsReset'), 'downloads-option-reset');
   reset.type = 'button';
@@ -6900,14 +7282,18 @@ function openDownloadOptions(items) {
     event.stopPropagation();
     folder.box.value = DOWNLOAD_DEFAULTS.folder;
     if (!single) name.box.value = DOWNLOAD_DEFAULTS.pattern;
-    for (const [entry, value] of [[conflict, DOWNLOAD_DEFAULTS.conflict], [connections, DOWNLOAD_DEFAULTS.connections], [speed, DOWNLOAD_DEFAULTS.speedLimit], [retries, DOWNLOAD_DEFAULTS.retries], [quality, '']]) {
+    const values = [
+      [quality, 'best'], [convert, DOWNLOAD_DEFAULTS.convert], [subtitles, DOWNLOAD_DEFAULTS.subtitles], [conflict, DOWNLOAD_DEFAULTS.conflict],
+      [connections, DOWNLOAD_DEFAULTS.connections], [speed, DOWNLOAD_DEFAULTS.speedLimit], [retries, DOWNLOAD_DEFAULTS.retries],
+    ];
+    for (const [entry, value] of values) {
       if (!entry) continue;
       entry.select.value = String(value);
       entry.select._fancy.sync();
     }
-    saveAs.box.checked = DOWNLOAD_DEFAULTS.saveAs;
-    show.box.checked = DOWNLOAD_DEFAULTS.showWhenDone;
-    if (audio) audio.box.checked = DOWNLOAD_DEFAULTS.audio;
+    for (const [entry, value] of [[saveAs, 'saveAs'], [show, 'showWhenDone'], [audio, 'audio'], [tags, 'tags'], [zip, 'zip']]) if (entry) entry.box.checked = DOWNLOAD_DEFAULTS[value];
+    for (const entry of [trimFrom, trimTo]) if (entry) { entry.box.value = ''; entry.box.removeAttribute('aria-invalid'); entry.box.removeAttribute('aria-describedby'); }
+    trimError.hidden = true;
     referer.box.value = answer.url || '';
     paintPath();
   });
@@ -6918,15 +7304,36 @@ function openDownloadOptions(items) {
   start.type = 'submit';
   foot.append(reset, makeElement('span', 'downloads-selection', null, 'downloads-options-spacer'), cancel, start);
   view.append(head, body, foot);
+  // A part only: from and to as seconds, m:ss or h:mm:ss; a wrong one is said and focused.
+  const readTrim = () => {
+    if (!trimmable) return { trim: null };
+    const from = trimFrom.box.value.trim() ? parseTime(trimFrom.box.value) : 0;
+    const to = trimTo.box.value.trim() ? parseTime(trimTo.box.value) : 0;
+    const longest = single.duration || Infinity;
+    const wrong = !Number.isFinite(from) || from >= longest ? trimFrom : !Number.isFinite(to) || (to && (to <= from || to > longest + 1)) ? trimTo : null;
+    if (wrong) return { wrong };
+    return { trim: from > 0 || to > 0 ? { start: from, end: to } : null };
+  };
   view.addEventListener('submit', (event) => {
     event.preventDefault();
+    const { trim, wrong } = readTrim();
+    if (wrong) {
+      trimError.textContent = translate('downloadsTrimInvalid');
+      trimError.hidden = false;
+      wrong.box.setAttribute('aria-invalid', 'true');
+      wrong.box.setAttribute('aria-describedby', trimError.id);
+      wrong.box.focus();
+      return;
+    }
     const chosen = {
       folder: safeFolder(folder.box.value), ...(single ? {} : { pattern: name.box.value.trim() || DOWNLOAD_DEFAULTS.pattern }), conflict: conflict.select.value,
       saveAs: saveAs.box.checked, connections: Number(connections.select.value), speedLimit: Number(speed.select.value), retries: Number(retries.select.value),
-      showWhenDone: show.box.checked, audio: audio ? audio.box.checked : downloader.settings.audio,
+      showWhenDone: show.box.checked, audio: audio ? audio.box.checked : settings.audio, convert: convert ? convert.select.value : settings.convert,
+      subtitles: subtitles ? subtitles.select.value : settings.subtitles, tags: tags ? tags.box.checked : settings.tags, zip: zip ? zip.box.checked : settings.zip,
     };
     saveDownloadSettings(chosen);
-    sendDownloads(items, { ...chosen, referer: referer.box.value.trim() }, namesFor(), quality ? quality.select.value : '');
+    const sent = { ...chosen, convert: convert ? chosen.convert : '', subtitles: subtitles ? chosen.subtitles : '', zip: zip ? chosen.zip : false };
+    sendDownloads(items, { ...sent, referer: referer.box.value.trim(), ...(trim ? { trim } : {}) }, namesFor(), quality ? quality.select.value : 'best');
     downloader.selected.clear();
     closeDownloadOptions();
   });
@@ -6934,8 +7341,8 @@ function openDownloadOptions(items) {
   parts.popover.append(view);
   parts.popover.setAttribute('aria-labelledby', 'downloads-options-heading');
   parts.optionsView = view;
-  downloader.optionsFrom = document.activeElement;
-  for (const entry of [quality, conflict, connections, speed, retries]) if (entry) fancySelect(entry.select, { inPop: true });
+  downloader.optionsFrom = from;
+  for (const entry of selects) fancySelect(entry.select, { inPop: true });
   paintPath();
   name.box.focus({ preventScroll: true });
   if (single) name.box.select();

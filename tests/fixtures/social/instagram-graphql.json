@@ -1,0 +1,63 @@
+{
+ "data": {
+  "xig_polaris_media": {
+   "__typename": "XIGPolarisVideoMedia",
+   "pk": "2913440072144448240",
+   "code": "Chunk8-jurw",
+   "if_not_gated_logged_out": {
+    "__typename": "XIGPolarisVideoMedia",
+    "pk": "2913440072144448240",
+    "code": "Chunk8-jurw",
+    "media_type": 2,
+    "product_type": "clips",
+    "taken_at": 1661529231,
+    "caption": {
+     "text": "“Gingerton”\n\n#WeeklyFluff"
+    },
+    "user": {
+     "username": "instagram"
+    },
+    "original_width": 720,
+    "original_height": 1280,
+    "has_audio": false,
+    "image_versions2": {
+     "candidates": [
+      {
+       "url": "https://instagram.fath2-1.fna.fbcdn.net/v/t51.71878-15/503029218_1.jpg?oe=6B1476BF",
+       "width": 1080,
+       "height": 1920
+      },
+      {
+       "url": "https://instagram.fath2-1.fna.fbcdn.net/v/t51.71878-15/503029218_2.jpg?oe=6B1476BF",
+       "width": 720,
+       "height": 1280
+      },
+      {
+       "url": "https://instagram.fath2-1.fna.fbcdn.net/v/t51.71878-15/503029218_3.jpg?oe=6B1476BF",
+       "width": 640,
+       "height": 1138
+      }
+     ]
+    },
+    "video_versions": [
+     {
+      "type": 101,
+      "url": "https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/Chunk8-jurw.mp4?oe=6B1476BF"
+     },
+     {
+      "type": 102,
+      "url": "https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/Chunk8-jurw.mp4?oe=6B1476BF"
+     },
+     {
+      "type": 103,
+      "url": "https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/Chunk8-jurw.mp4?oe=6B1476BF"
+     }
+    ],
+    "video_dash_manifest": "<?xml version=\"1.0\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" minBufferTime=\"PT1.500S\" type=\"static\" mediaPresentationDuration=\"PT0H0M4.967S\" maxSegmentDuration=\"PT0H0M2.967S\" profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011,http://dashif.org/guidelines/dash264\" FBManifestTimestamp=\"1796123044\"><Period duration=\"PT0H0M4.967S\"><AdaptationSet segmentAlignment=\"true\" maxWidth=\"720\" maxHeight=\"1280\" maxFrameRate=\"30\" par=\"472:840\" lang=\"und\" subsegmentAlignment=\"true\" subsegmentStartsWithSAP=\"1\" FBUnifiedUploadResolutionMos=\"360:78.9\" id=\"0\"><Representation id=\"841320813455671v\" mimeType=\"video/mp4\" codecs=\"avc1.64001F\" width=\"720\" height=\"1280\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"3140618\" FBEncodingTag=\"dash_high_1_v1\" FBContentLength=\"1949801\" FBQualityClass=\"hd\" FBQualityLabel=\"720p\"><BaseURL>https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/AQPWN3eX7P4.mp4?oe=6B1476BF</BaseURL></Representation><Representation id=\"5586132858113159v\" mimeType=\"video/mp4\" codecs=\"avc1.64001F\" width=\"720\" height=\"1280\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"1966337\" FBEncodingTag=\"dash_high_2_v1\" FBContentLength=\"1220768\" FBQualityClass=\"hd\" FBQualityLabel=\"640p\"><BaseURL>https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/AQMtGTTgCQ5.mp4?oe=6B1476BF</BaseURL></Representation><Representation id=\"381042170865427v\" mimeType=\"video/mp4\" codecs=\"avc1.64001F\" width=\"720\" height=\"1280\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"1036605\" FBEncodingTag=\"dash_high_3_v1\" FBContentLength=\"643559\" FBQualityClass=\"hd\" FBQualityLabel=\"540p\"><BaseURL>https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/AQPjZo8LYY6.mp4?oe=6B1476BF</BaseURL></Representation><Representation id=\"389862563296509v\" mimeType=\"video/mp4\" codecs=\"avc1.64001F\" width=\"720\" height=\"1280\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"510666\" FBEncodingTag=\"dash_high_4_v1\" FBContentLength=\"317039\" FBQualityClass=\"hd\" FBQualityLabel=\"480p\"><BaseURL>https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/AQPpe8I6S_7.mp4?oe=6B1476BF</BaseURL></Representation><Representation id=\"2162089093995799v\" mimeType=\"video/mp4\" codecs=\"avc1.64001F\" width=\"720\" height=\"1280\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"239705\" FBEncodingTag=\"dash_high_5_v1\" FBContentLength=\"148817\" FBQualityClass=\"hd\" FBQualityLabel=\"360p\"><BaseURL>https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/AQO-CVHwmO8.mp4?oe=6B1476BF</BaseURL></Representation><Representation id=\"747962539633307v\" mimeType=\"video/mp4\" codecs=\"avc1.64001F\" width=\"472\" height=\"840\" frameRate=\"30\" sar=\"1:1\" startWithSAP=\"1\" bandwidth=\"102873\" FBEncodingTag=\"dash_high_6_v1\" FBContentLength=\"63867\" FBQualityClass=\"sd\" FBQualityLabel=\"270p\"><BaseURL>https://instagram.fath2-1.fna.fbcdn.net/o1/v/t2/f2/m86/AQOCZ3qSrV9.mp4?oe=6B1476BF</BaseURL></Representation></AdaptationSet></Period></MPD>\n"
+   }
+  }
+ },
+ "extensions": {
+  "is_final": true
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "type": "playlist",
+ "name": "Today’s Top Hits",
+ "uri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",
+ "id": "37i9dQZF1DXcBWIGoYBM5M",
+ "title": "Today’s Top Hits",
+ "subtitle": "Spotify",
+ "releaseDate": null,
+ "duration": 0,
+ "isPlayable": true,
+ "coverArt": {
+  "sources": [
+   {
+    "height": null,
+    "width": null,
+    "url": "https://i.scdn.co/image/ab67706f00000002e348e0feea8739b7d101c3d2"
+   }
+  ]
+ },
+ "visualIdentity": {
+  "image": [
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab67706f00000001e348e0feea8739b7d101c3d2",
+    "maxHeight": 64,
+    "maxWidth": 64
+   },
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab67706f00000002e348e0feea8739b7d101c3d2",
+    "maxHeight": 300,
+    "maxWidth": 300
+   },
+   {
+    "url": "https://image-cdn-fa.spotifycdn.com/image/ab67706f00000003e348e0feea8739b7d101c3d2",
+    "maxHeight": 640,
+    "maxWidth": 640
+   }
+  ]
+ },
+ "trackList": [
+  {
+   "uri": "spotify:track:1o9mAOmNm3wT2NdyGV1Ard",
+   "uid": "6d39574c774c7033437373",
+   "title": "Babydoll",
+   "subtitle": "Jamie Miller",
+   "duration": 178822,
+   "isPlayable": true,
+   "entityType": "track"
+  },
+  {
+   "uri": "spotify:track:3h5T5JypYU7huFiVYhv1dr",
+   "uid": "526e6338483751544d4338",
+   "title": "BbY WOW",
+   "subtitle": "KAROL G, Judeline, rusowsky",
+   "duration": 225834,
+   "isPlayable": true,
+   "entityType": "track"
+  },
+  {
+   "uri": "spotify:track:4HCOHRCSQelz2GPX8iTamO",
+   "uid": "486d6155384a53395a2f73",
+   "title": "Flower In A Hurricane (feat. Tame Impala, SZA, King Gizzard & the Lizard Wizard) [From GTAVI: Original Score]",
+   "subtitle": "Justice, Tame Impala, SZA, Grand Theft Auto VI, King Gizzard & The Lizard Wizard",
+   "duration": 224877,
+   "isPlayable": true,
+   "entityType": "track"
+  }
+ ]
+}

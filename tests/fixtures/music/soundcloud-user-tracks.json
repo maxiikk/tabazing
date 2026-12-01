@@ -1,0 +1,147 @@
+{
+ "collection": [
+  {
+   "id": 2351501522,
+   "kind": "track",
+   "title": "deadmau5, Stevie Appleton - Science (80M Remix)",
+   "duration": 333796,
+   "full_duration": 333750,
+   "artwork_url": "https://i1.sndcdn.com/artworks-OzCSgdQ2kMtVLRhE-I5xE4Q-large.jpg",
+   "created_at": "2026-07-02T01:12:42Z",
+   "release_date": null,
+   "display_date": "2026-08-29T02:44:28Z",
+   "downloadable": false,
+   "has_downloads_left": false,
+   "secret_token": null,
+   "policy": "ALLOW",
+   "permalink_url": "https://soundcloud.com/the80m/deadmau5-stevie-appleton",
+   "publisher_metadata": {
+    "id": 2351501522,
+    "urn": "soundcloud:tracks:2351501522",
+    "artist": "80M",
+    "explicit": false
+   },
+   "media": {
+    "transcodings": [
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:2351501522/a1537450-646b-4e0c-8b82-da3acb26711a/stream/hls",
+      "preset": "aac_160k",
+      "duration": 333796,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": false
+     },
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:2351501522/f806baeb-0fa4-47c1-8187-fccd1b15c0a3/stream/hls",
+      "preset": "aac_96k",
+      "duration": 333796,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+      },
+      "quality": "lq",
+      "is_legacy_transcoding": false
+     },
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:2351501522/941edcd8-a6d0-4b7a-97dd-b6c9e31ca2cf/stream/hls",
+      "preset": "abr_sq",
+      "duration": 333796,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mpegurl"
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": false
+     }
+    ]
+   },
+   "user": {
+    "id": 312384765,
+    "kind": "user",
+    "username": "80M",
+    "permalink": "the80m",
+    "avatar_url": "https://i1.sndcdn.com/avatars-zWd4TyidS0aU1ev2-kk5INw-large.jpg"
+   }
+  },
+  {
+   "id": 2228552339,
+   "kind": "track",
+   "title": "Oasis",
+   "duration": 378902,
+   "full_duration": 378906,
+   "artwork_url": "https://i1.sndcdn.com/artworks-RtsZCbP9zfSJA77a-kADxPA-large.png",
+   "created_at": "2025-12-12T14:07:31Z",
+   "release_date": "2025-12-12T00:00:00Z",
+   "display_date": "2025-12-12T14:07:31Z",
+   "downloadable": false,
+   "has_downloads_left": false,
+   "secret_token": null,
+   "policy": "ALLOW",
+   "permalink_url": "https://soundcloud.com/the80m/oasis-1",
+   "publisher_metadata": {
+    "id": 2228552339,
+    "urn": "soundcloud:tracks:2228552339",
+    "artist": "80M",
+    "album_title": "Automated Teller Machine",
+    "contains_music": true,
+    "publisher": "",
+    "isrc": "QT6EF2566426",
+    "explicit": false
+   },
+   "media": {
+    "transcodings": [
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:2228552339/23ddc425-0a26-43b0-83a2-bfe81d343020/stream/hls",
+      "preset": "aac_160k",
+      "duration": 378902,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": false
+     },
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:2228552339/3a3034cd-b94b-4607-919b-234ea98aaf5b/stream/hls",
+      "preset": "aac_96k",
+      "duration": 378902,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mp4; codecs=\"mp4a.40.2\""
+      },
+      "quality": "lq",
+      "is_legacy_transcoding": false
+     },
+     {
+      "url": "https://api-v2.soundcloud.com/media/soundcloud:tracks:2228552339/e28e9fd5-048a-4ec1-bee2-e7558d440eb8/stream/hls",
+      "preset": "abr_sq",
+      "duration": 378902,
+      "snipped": false,
+      "format": {
+       "protocol": "hls",
+       "mime_type": "audio/mpegurl"
+      },
+      "quality": "sq",
+      "is_legacy_transcoding": false
+     }
+    ]
+   },
+   "user": {
+    "id": 312384765,
+    "kind": "user",
+    "username": "80M",
+    "permalink": "the80m",
+    "avatar_url": "https://i1.sndcdn.com/avatars-zWd4TyidS0aU1ev2-kk5INw-large.jpg"
+   }
+  }
+ ],
+ "next_href": null
+}

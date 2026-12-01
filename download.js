@@ -1,28 +1,35 @@
 // The download manager page: the media downloader's downloads that need more than the browser's own (utils/media-downloads.js
-// leaves them in storage.session as downloadJobKey(id)): several connections at once, a speed limit, retries, and streams
-// (HLS, DASH: their parts fetched and joined). Each file is saved through the browser's downloads once it is whole.
-import { downloadJobKey } from './utils/constants.js';
+// leaves them in storage.session as downloadJobKey(id)): several connections at once, a speed limit, retries, streams (HLS,
+// DASH: their parts fetched and joined), YouTube's separate picture and sound (joined: utils/mux.js), rows resolved only now
+// (a playlist's videos, tracks found on YouTube Music), converting, cutting and tagging (utils/convert.js), and many files
+// as one ZIP. Each file is saved through the browser's downloads once it is whole.
+import { MESSAGE, KEY, downloadJobKey } from './utils/constants.js';
 import { localizePage, loadLang, uiLang } from './utils/i18n.js';
 import { translate } from './utils/translations.js';
 import { applyAccent } from './utils/accent.js';
 import { getPreferences } from './utils/store.js';
 import { Transfer, createLimiter, planStream, CANCELLED } from './utils/downloader.js';
-import { formatBytes, formatDuration, isStream } from './utils/media-files.js';
+import { formatBytes, formatDuration, isStream, googleVideo, extensionFor } from './utils/media-files.js';
+import { joinTracks } from './utils/mux.js';
+import { zipBlobs } from './utils/zip.js';
 
 await loadLang();
 applyAccent((await getPreferences().catch(() => ({}))).accent);
 localizePage();
 document.title = translate('downloadPageTitle');
 
-const MAX_RUNNING = 3;
+const AT_ONCE = [1, 2, 3, 4, 5, 6, 8];
 const SPEEDS = [0, 256e3, 512e3, 1e6, 2e6, 5e6, 10e6, 20e6];
+const YOUTUBE_PART_BYTES = 10 * 1024 * 1024;
 const JOB_PREFIX = downloadJobKey('');
-const jobs = []; // newest first: { ...the job, state, error, loaded, total, done, count, speed, transfers, limiter, saved: [download ids], row }
+const ACTIVE = ['running', 'paused', 'joining', 'converting', 'saving', 'zipping'];
+const jobs = []; // newest first: { ...the job, state, error, note, loaded, total, done, count, speed, transfers, limiter, saved: [download ids], row }
 const elements = {
   list: document.getElementById('list'), empty: document.getElementById('empty'), summary: document.getElementById('summary'),
-  speed: document.getElementById('speed'), clear: document.getElementById('clear'), keepOpen: document.getElementById('keep-open'),
+  speed: document.getElementById('speed'), atOnce: document.getElementById('at-once'), clear: document.getElementById('clear'), keepOpen: document.getElementById('keep-open'),
 };
 const blobUrls = new Map(); // download id -> the object URL it was saved from (let go once saved)
+const zipped = new Set();   // the ZIP groups made already
 
 const bytes = (count) => formatBytes(count, uiLang());
 const makeElement = (tag, className, text, testid) => {
@@ -44,6 +51,24 @@ elements.speed.addEventListener('change', () => {
 });
 const currentLimit = (job) => (elements.speed.value === '' ? job.speedLimit || 0 : Number(elements.speed.value) || 0);
 
+// -------------------------------------------------------------------------------------------- how many run at once
+let atOnce = 3;
+for (const count of AT_ONCE) {
+  const option = makeElement('option', '', String(count), 'download-at-once-option');
+  option.value = String(count);
+  elements.atOnce.append(option);
+}
+chrome.storage.local.get(KEY.DOWNLOADS_AT_ONCE).then((stored) => {
+  if (AT_ONCE.includes(stored[KEY.DOWNLOADS_AT_ONCE])) atOnce = stored[KEY.DOWNLOADS_AT_ONCE];
+  elements.atOnce.value = String(atOnce);
+  startWaiting();
+}, () => { elements.atOnce.value = String(atOnce); });
+elements.atOnce.addEventListener('change', () => {
+  atOnce = Number(elements.atOnce.value) || 3;
+  chrome.storage.local.set({ [KEY.DOWNLOADS_AT_ONCE]: atOnce }).catch(() => {});
+  startWaiting();
+});
+
 // ------------------------------------------------------------------------------------------------------------ the jobs
 async function takeJobs() {
   const stored = await chrome.storage.session.get(null).catch(() => ({}));
@@ -60,9 +85,9 @@ async function takeJobs() {
 }
 
 function startWaiting() {
-  let running = jobs.filter((job) => job.state === 'running' || job.state === 'paused').length;
+  let running = jobs.filter((job) => ACTIVE.includes(job.state)).length;
   for (const job of [...jobs].reverse()) {
-    if (running >= MAX_RUNNING) break;
+    if (running >= atOnce) break;
     if (job.state !== 'waiting') continue;
     running++;
     run(job);
@@ -71,43 +96,143 @@ function startWaiting() {
 }
 
 const fetchFile = (url, init = {}) => fetch(url, { ...init });
+const converter = () => import('./utils/convert.js'); // (loaded by the first job that converts: it is large)
 
-async function run(job) {
-  Object.assign(job, { state: 'running', error: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], live: false, startedAt: Date.now() });
-  job.limiter = createLimiter(currentLimit(job));
+/** A row resolved only now (a playlist's video, a track found on YouTube Music): the background finds its file. */
+async function resolveJob(job) {
+  const toAudio = job.convert && (await converter()).CONVERT_FORMATS.audio.includes(job.convert);
+  const quality = toAudio || (job.kind === 'audio' && job.quality === 'best') ? 'audio' : job.quality;
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_FILES, action: 'resolve', resolve: job.resolve, match: job.match, prefer: { quality } });
+  if (!answer || !answer.ok || !answer.item) throw new Error(answer && answer.protected ? 'protected' : 'not found');
+  const item = answer.item;
+  Object.assign(job, { url: item.url, format: item.format, kind: item.kind, extension: extensionFor(item), size: item.size || 0, sound: item.audio || null, resolved: true });
+}
+
+/** What to fetch: a stream's tracks, or the file (and its separate sound). */
+async function tracksOf(job) {
+  if (isStream(job.format)) return planStream(job.url, { fetch: fetchFile, variant: job.variant, audio: job.audio !== false });
+  const tracks = [{ role: job.kind === 'audio' ? 'audio' : 'video', type: 'file', url: job.url, extension: job.extension, mime: '' }];
+  if (job.sound) tracks.push({ role: 'audio', type: 'file', url: job.sound.url, extension: job.sound.format === 'webm' ? 'weba' : job.sound.format, mime: '' });
+  return tracks;
+}
+
+/** Picture and sound fetched apart, as one file when they can be joined (else both, the sound named so). */
+async function joined(job, results) {
+  const video = results.find((result) => result.track.role === 'video'), audio = results.find((result) => result.track.role === 'audio');
+  if (results.length === 2 && video && audio) {
+    job.state = 'joining';
+    render();
+    try {
+      const data = await joinTracks(video.data, audio.data);
+      return [{ data, extension: data.type === 'video/webm' ? 'webm' : 'mp4', role: 'video' }];
+    } catch {}
+  }
+  return results.map(({ track, data }) => ({ data, extension: track.extension || job.extension, role: track.role }));
+}
+
+/** The tags written into the file, its cover fetched. */
+async function tagsOf(job) {
+  if (!job.tags) return undefined;
+  const { cover, ...text } = job.tags;
+  const picture = cover ? await fetch(cover).then((response) => (response.ok ? response.blob() : null), () => null) : null;
+  return { ...text, ...(picture && picture.type.startsWith('image/') ? { cover: picture } : {}) };
+}
+
+/** The file converted, cut or tagged as asked (an MPEG-TS stream made MP4); kept as it came, with a note, when that fails. */
+async function finished(job, files) {
+  if (files.length !== 1) return files;
+  const [file] = files;
+  const fromStream = file.extension === 'ts';
+  const media = job.kind === 'video' || job.kind === 'audio'; // (a picture or subtitles is saved as it came)
+  const convert = media ? job.convert : '', trim = media ? job.trim : null, tags = media ? job.tags : null;
+  if (!convert && !trim && !tags && !fromStream) return files;
+  const to = convert || (fromStream ? 'mp4' : '');
+  job.state = 'converting';
+  job.converted = 0;
   render();
   try {
-    const tracks = isStream(job.format)
-      ? await planStream(job.url, { fetch: fetchFile, variant: job.variant, audio: job.audio !== false })
-      : [{ role: job.kind === 'audio' ? 'audio' : 'video', type: 'file', url: job.url, extension: job.extension, mime: '' }];
+    const { convertMedia } = await converter();
+    const data = await convertMedia(file.data, {
+      to, trim: trim ? { start: trim.start, ...(trim.end > trim.start ? { end: trim.end } : {}) } : undefined, tags: tags ? await tagsOf(job) : undefined, signal: job.controller.signal,
+      onProgress: (fraction) => { job.converted = fraction; renderSoon(); },
+    });
+    return [{ ...file, data, extension: to || file.extension }];
+  } catch {
+    if (job.state === 'cancelled') throw new Error(CANCELLED);
+    if (convert || trim) job.note = translate('downloadConvertFailed', { format: (to || file.extension).toUpperCase() });
+    return files;
+  }
+}
+
+async function run(job) {
+  Object.assign(job, { state: 'running', error: '', note: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], live: false, startedAt: Date.now(), held: null });
+  job.limiter = createLimiter(currentLimit(job));
+  job.controller = new AbortController();
+  if (job.zip && zipped.has(job.zip.id)) job.zip = null; // (its ZIP was made without it: it is saved alone)
+  render();
+  try {
+    if ((job.resolve || job.match) && !job.resolved) await resolveJob(job);
+    const tracks = await tracksOf(job);
     job.live = tracks.some((track) => track.type === 'live');
     const results = await Promise.all(tracks.map((track) => {
-      const transfer = new Transfer({ fetch: fetchFile, connections: job.connections, retries: job.retries, limiter: job.limiter, mime: track.mime, onProgress: () => progress(job) });
+      const transfer = new Transfer({
+        fetch: fetchFile, connections: job.connections, retries: job.retries, limiter: job.limiter, mime: track.mime, onProgress: () => progress(job),
+        ...(googleVideo(track.url) ? { maxPart: YOUTUBE_PART_BYTES } : {}),
+      });
       job.transfers.push(transfer);
       const blob = track.type === 'segments' ? transfer.segments(track.segments) : track.type === 'live' ? transfer.live(track.url) : transfer.file(track.url);
       return blob.then((data) => ({ track, data }));
     }));
     if (job.state === 'cancelled') return;
-    job.state = 'saving';
-    render();
-    const separate = results.length > 1;
-    for (const { track, data } of results) {
-      const name = separate && track.role === 'audio' ? translate('downloadAudioName', { name: job.name }) : job.name;
-      await save(job, data, `${name}.${track.extension || job.extension}`);
+    job.transfers = [];
+    const files = await finished(job, await joined(job, results));
+    if (job.state === 'cancelled') return;
+    const named = files.map((file) => ({ ...file, name: `${files.length > 1 && file.role === 'audio' ? translate('downloadAudioName', { name: job.name }) : job.name}.${file.extension}` }));
+    job.size = named.reduce((sum, file) => sum + file.data.size, 0);
+    if (job.zip) {
+      job.held = named;
+      job.state = 'held';
+    } else {
+      job.state = 'saving';
+      render();
+      for (const file of named) await save(job, file.data, file.name);
+      job.state = 'done';
     }
-    job.state = 'done';
-    job.size = results.reduce((sum, result) => sum + result.data.size, 0);
   } catch (error) {
-    if (job.state === 'cancelled' || (error && error.message === CANCELLED)) job.state = 'cancelled';
+    if (job.state === 'cancelled' || (error && (error.message === CANCELLED || error.name === 'AbortError'))) job.state = 'cancelled';
     else {
       job.state = 'failed';
-      job.error = error && error.message === 'protected' ? translate('downloadProtected') : translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) });
+      job.error = error && error.message === 'protected' ? translate('downloadProtected')
+        : error && error.message === 'not found' ? translate('downloadNotFound')
+          : translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) });
     }
   } finally {
     job.transfers = [];
     job.limiter = null;
+    if (job.zip) await zipWhenReady(job.zip);
     render();
     startWaiting();
+  }
+}
+
+/** A ZIP group's file, once each of its downloads has ended: what came, in one ZIP. */
+async function zipWhenReady(group) {
+  const members = jobs.filter((job) => job.zip && job.zip.id === group.id);
+  if (zipped.has(group.id) || members.length < group.size || members.some((job) => !['held', 'failed', 'cancelled'].includes(job.state))) return;
+  const held = members.filter((job) => job.state === 'held');
+  zipped.add(group.id);
+  if (!held.length) return;
+  for (const job of held) { job.state = 'zipping'; job.converted = 0; }
+  render();
+  try {
+    const files = [...held].reverse().flatMap((job) => job.held);
+    const data = await zipBlobs(files, { onProgress: (fraction) => { for (const job of held) job.converted = fraction; renderSoon(); } });
+    await save(held[0], data, `${group.name}.zip`);
+    for (const job of held) { job.state = 'done'; job.note = translate('downloadInZip', { name: `${group.name}.zip` }); job.saved = held[0].saved; }
+  } catch (error) {
+    for (const job of held) { job.state = 'failed'; job.error = translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) }); }
+  } finally {
+    for (const job of held) job.held = null;
   }
 }
 
@@ -150,11 +275,19 @@ setInterval(() => {
 function act(job, action) {
   if (action === 'pause' && job.state === 'running') { job.transfers.forEach((transfer) => transfer.pause()); job.state = 'paused'; }
   else if (action === 'resume' && job.state === 'paused') { job.transfers.forEach((transfer) => transfer.resume()); job.state = 'running'; }
-  else if (action === 'cancel' && ['running', 'paused', 'waiting'].includes(job.state)) { job.transfers.forEach((transfer) => transfer.cancel()); job.state = 'cancelled'; startWaiting(); }
+  else if (action === 'cancel' && ['running', 'paused', 'waiting', 'joining', 'converting', 'held'].includes(job.state)) {
+    const wasHeld = job.state === 'held';
+    job.transfers.forEach((transfer) => transfer.cancel());
+    if (job.controller) job.controller.abort();
+    job.state = 'cancelled';
+    job.held = null;
+    if (wasHeld || (job.zip && !job.controller)) zipWhenReady(job.zip).then(render);
+    startWaiting();
+  }
   else if (action === 'stop' && job.live) job.transfers.forEach((transfer) => transfer.stop());
   else if (action === 'retry' && ['failed', 'cancelled'].includes(job.state)) { job.state = 'waiting'; startWaiting(); }
   else if (action === 'show' && job.saved.length) chrome.downloads.show(job.saved[job.saved.length - 1]);
-  else if (action === 'remove' && !['running', 'paused'].includes(job.state)) jobs.splice(jobs.indexOf(job), 1);
+  else if (action === 'remove' && !ACTIVE.includes(job.state) && job.state !== 'held') jobs.splice(jobs.indexOf(job), 1);
   render();
 }
 
@@ -163,7 +296,7 @@ elements.clear.addEventListener('click', () => {
   render();
 });
 window.addEventListener('beforeunload', (event) => {
-  if (jobs.some((job) => ['running', 'paused', 'waiting', 'saving'].includes(job.state))) { event.preventDefault(); event.returnValue = ''; }
+  if (jobs.some((job) => [...ACTIVE, 'waiting', 'held'].includes(job.state))) { event.preventDefault(); event.returnValue = ''; }
 });
 
 // ------------------------------------------------------------------------------------------------------------ drawing
@@ -174,7 +307,11 @@ function renderSoon() { if (!renderTimer) renderTimer = setTimeout(() => { rende
 function statusOf(job) {
   if (job.state === 'waiting') return translate('downloadWaiting');
   if (job.state === 'saving') return translate('downloadSaving');
-  if (job.state === 'done') return translate('downloadDone', { size: bytes(job.size || job.loaded) });
+  if (job.state === 'joining') return translate('downloadJoining');
+  if (job.state === 'converting') return translate('downloadConverting', { percent: Math.round((job.converted || 0) * 100) });
+  if (job.state === 'held') return translate('downloadHeld');
+  if (job.state === 'zipping') return translate('downloadZipping', { percent: Math.round((job.converted || 0) * 100) });
+  if (job.state === 'done') return [translate('downloadDone', { size: bytes(job.size || job.loaded) }), job.note].filter(Boolean).join(' · ');
   if (job.state === 'failed') return job.error;
   if (job.state === 'cancelled') return translate('downloadCancelled');
   const parts = [];
@@ -202,14 +339,16 @@ function expectedTotal(job) {
 }
 
 function fraction(job) {
-  if (job.state === 'done') return 1;
+  if (job.state === 'done' || job.state === 'held') return 1;
+  if (job.state === 'converting' || job.state === 'zipping') return job.converted || 0;
   const total = expectedTotal(job);
   if (job.count) return job.done / job.count;
   return total ? Math.min(1, job.loaded / total) : 0;
 }
 
 const BUTTONS = {
-  waiting: ['cancel'], running: ['pause', 'cancel'], paused: ['resume', 'cancel'], saving: [], done: ['show', 'remove'], failed: ['retry', 'remove'], cancelled: ['retry', 'remove'],
+  waiting: ['cancel'], running: ['pause', 'cancel'], paused: ['resume', 'cancel'], joining: ['cancel'], converting: ['cancel'], held: ['cancel'], saving: [], zipping: [],
+  done: ['show', 'remove'], failed: ['retry', 'remove'], cancelled: ['retry', 'remove'],
 };
 const BUTTON_LABELS = {
   pause: 'downloadPause', resume: 'downloadResume', cancel: 'cancel', stop: 'downloadStopSave', retry: 'downloadRetry', show: 'downloadShowFile', remove: 'downloadRemove',
@@ -241,14 +380,14 @@ function render() {
   const rows = jobs.map((job) => {
     const row = rowOf(job);
     row.dataset.state = job.state;
-    const extension = isStream(job.format) ? '' : `.${job.extension}`;
+    const extension = job.convert ? `.${job.convert}` : isStream(job.format) || job.resolve || job.match ? '' : `.${job.extension}`;
     row.querySelector('.name').textContent = `${job.name}${extension}`;
     row.querySelector('.status').textContent = statusOf(job);
     const percent = Math.round(fraction(job) * 100);
     const bar = row.querySelector('.bar');
     bar.setAttribute('aria-valuenow', String(percent));
     bar.setAttribute('aria-valuetext', statusOf(job));
-    bar.classList.toggle('busy', job.state === 'running' && !percent && !job.live);
+    bar.classList.toggle('busy', (job.state === 'running' && !percent && !job.live) || job.state === 'joining');
     bar.firstChild.style.width = `${percent}%`;
     const wanted = [...(job.live && ['running', 'paused'].includes(job.state) ? ['stop'] : []), ...BUTTONS[job.state]];
     const buttons = row.querySelector('.buttons');
@@ -272,7 +411,7 @@ function render() {
   if (current.length !== rows.length || rows.some((row, index) => current[index] !== row)) elements.list.replaceChildren(...rows);
   elements.empty.hidden = jobs.length > 0;
   elements.clear.disabled = !jobs.some((job) => ['done', 'failed', 'cancelled'].includes(job.state));
-  const active = jobs.filter((job) => ['running', 'paused', 'saving'].includes(job.state)).length, waiting = jobs.filter((job) => job.state === 'waiting').length;
+  const active = jobs.filter((job) => ACTIVE.includes(job.state)).length, waiting = jobs.filter((job) => job.state === 'waiting' || job.state === 'held').length;
   elements.keepOpen.hidden = !(active || waiting);
   const summary = jobs.length ? translate('downloadSummary', { active, waiting }) : '';
   if (elements.summary.textContent !== summary) elements.summary.textContent = summary;

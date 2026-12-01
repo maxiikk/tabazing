@@ -1,0 +1,60 @@
+{
+  "type": "pomo-player",
+  "payload": {
+    "playerUuid": "oTDMPlUv--51Th455G5u7Q",
+    "chapters": [
+      {
+        "facadeUuid": "oTDMPlUv--51Th455G5u7Q",
+        "name": "Homepage Video",
+        "seconds": 99,
+        "milliseconds": null,
+        "thumbnailUrls": {
+          "normal": "https://cdn.vidyard.com/thumbnails/50347/OUPa5LTKV46849sLYngMqQ.jpg",
+          "small": "https://cdn.vidyard.com/thumbnails/50347/OUPa5LTKV46849sLYngMqQ_small.jpg"
+        },
+        "captions": [],
+        "sources": {
+          "mp4": [
+            {
+              "profile": "720p",
+              "url": "https://cdn.vidyard.com/videos/PfmIdlPMTDoUM2twdxylFw/hd.mp4?token=x",
+              "mimeType": "video/mp4"
+            },
+            {
+              "profile": "480p",
+              "url": "https://cdn.vidyard.com/videos/PfmIdlPMTDoUM2twdxylFw/480p.mp4?token=x",
+              "mimeType": "video/mp4"
+            },
+            {
+              "profile": "360p",
+              "url": "https://cdn.vidyard.com/videos/PfmIdlPMTDoUM2twdxylFw/sd.mp4?token=x",
+              "mimeType": "video/mp4"
+            }
+          ],
+          "hls": [
+            {
+              "profile": "720p",
+              "url": "https://cdn.vidyard.com/media/hls/PfmIdlPMTDoUM2twdxylFw/hd.mp4/index.m3u8?token=x",
+              "mimeType": "application/x-mpegURL"
+            },
+            {
+              "profile": "480p",
+              "url": "https://cdn.vidyard.com/media/hls/PfmIdlPMTDoUM2twdxylFw/480p.mp4/index.m3u8?token=x",
+              "mimeType": "application/x-mpegURL"
+            },
+            {
+              "profile": "360p",
+              "url": "https://cdn.vidyard.com/media/hls/PfmIdlPMTDoUM2twdxylFw/sd.mp4/index.m3u8?token=x",
+              "mimeType": "application/x-mpegURL"
+            },
+            {
+              "profile": "auto",
+              "url": "https://cdn.vidyard.com/media/hls/PfmIdlPMTDoUM2twdxylFw/,hd,480p,sd,.mp4.urlset/master.m3u8?token=x",
+              "mimeType": "application/x-mpegURL"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

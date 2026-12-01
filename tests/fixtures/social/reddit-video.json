@@ -1,0 +1,56 @@
+[
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t3",
+     "data": {
+      "id": "6rrwyj",
+      "name": "t3_6rrwyj",
+      "subreddit": "videos",
+      "title": "That small heart attack.",
+      "url": "https://v.redd.it/zv89llsvexdz",
+      "domain": "v.redd.it",
+      "is_video": true,
+      "thumbnail": "https://b.thumbs.redditmedia.com/6rrwyj.jpg",
+      "secure_media": {
+       "reddit_video": {
+        "bitrate_kbps": 2400,
+        "fallback_url": "https://v.redd.it/zv89llsvexdz/DASH_480.mp4?source=fallback",
+        "has_audio": true,
+        "height": 480,
+        "width": 264,
+        "dash_url": "https://v.redd.it/zv89llsvexdz/DASHPlaylist.mpd?a=1798714770&v=1&f=sd",
+        "duration": 12,
+        "hls_url": "https://v.redd.it/zv89llsvexdz/HLSPlaylist.m3u8?a=1798714770&v=1&f=sd",
+        "is_gif": false,
+        "transcoding_status": "completed"
+       }
+      },
+      "media": {
+       "reddit_video": {
+        "bitrate_kbps": 2400,
+        "fallback_url": "https://v.redd.it/zv89llsvexdz/DASH_480.mp4?source=fallback",
+        "has_audio": true,
+        "height": 480,
+        "width": 264,
+        "dash_url": "https://v.redd.it/zv89llsvexdz/DASHPlaylist.mpd?a=1798714770&v=1&f=sd",
+        "duration": 12,
+        "hls_url": "https://v.redd.it/zv89llsvexdz/HLSPlaylist.m3u8?a=1798714770&v=1&f=sd",
+        "is_gif": false,
+        "transcoding_status": "completed"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "kind": "Listing",
+  "data": {
+   "children": []
+  }
+ }
+]

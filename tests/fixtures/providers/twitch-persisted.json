@@ -1,0 +1,37 @@
+[
+  {
+    "data": {
+      "clip": {
+        "id": "396245304",
+        "slug": "FaintLightGullWholeWheat",
+        "title": "EA Play 2016 Live from the Novo Theatre",
+        "durationSeconds": 32,
+        "thumbnailURL": "https://static-cdn.jtvnw.net/twitch-video-assets/twitch-vap-video-assets-prod-us-west-2/fecef0d5-0773-41f2-a44d-5522061e0a1f/landscape/thumb/thumb-0000000000-1920x1080.jpg",
+        "assets": [
+          {
+            "aspectRatio": 1.7777777777777777,
+            "thumbnailURL": "https://static-cdn.jtvnw.net/twitch-video-assets/twitch-vap-video-assets-prod-us-west-2/fecef0d5-0773-41f2-a44d-5522061e0a1f/landscape/thumb/thumb-0000000000-1920x1080.jpg",
+            "videoQualities": [
+              {
+                "height": 1080,
+                "width": 1920,
+                "quality": "1080",
+                "frameRate": 0,
+                "sourceURL": "https://d1ndex63qxojbr.cloudfront.net/nauth/fecef0d5-0773-41f2-a44d-5522061e0a1f/landscape/avc/1080/index.mp4"
+              }
+            ]
+          }
+        ],
+        "playbackAccessToken": {
+          "signature": "fixturesignature",
+          "value": "{\"clip_slug\":\"FaintLightGullWholeWheat\",\"expires\":1796194835}"
+        },
+        "videoQualities": [
+          {
+            "sourceURL": "https://d1ndex63qxojbr.cloudfront.net/nauth/fecef0d5-0773-41f2-a44d-5522061e0a1f/landscape/avc/1080/index.mp4"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,27 @@
+{
+ "id": 3135556,
+ "readable": true,
+ "title": "Harder, Better, Faster, Stronger",
+ "title_short": "Harder, Better, Faster, Stronger",
+ "title_version": "",
+ "duration": 226,
+ "release_date": "2001-03-12",
+ "artist": {
+  "id": 27,
+  "name": "Daft Punk"
+ },
+ "album": {
+  "id": 302127,
+  "title": "Discovery",
+  "cover_xl": "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/1000x1000-000000-80-0-0.jpg",
+  "release_date": "2001-03-07"
+ },
+ "contributors": [
+  {
+   "id": 27,
+   "name": "Daft Punk",
+   "role": "Main"
+  }
+ ],
+ "type": "track"
+}

@@ -1,0 +1,49 @@
+{
+ "__typename": "Tweet",
+ "id_str": "719944021058060289",
+ "text": "@King0fNerd Are you sure you made the right choice? Find out in theaters. https://t.co/GpgYi9xMJI",
+ "created_at": "2016-04-12T17:43:25.000Z",
+ "user": {
+  "id_str": "701615052",
+  "name": "Captain America",
+  "screen_name": "CaptainAmerica"
+ },
+ "mediaDetails": [
+  {
+   "type": "video",
+   "media_url_https": "https://pbs.twimg.com/ext_tw_video_thumb/717462543795523584/pu/img/UzE7ECvE6Y8tbfwd.jpg",
+   "original_info": {
+    "width": 1280,
+    "height": 720
+   },
+   "video_info": {
+    "aspect_ratio": [
+     16,
+     9
+    ],
+    "duration_millis": 3170,
+    "variants": [
+     {
+      "content_type": "application/x-mpegURL",
+      "url": "https://video.twimg.com/ext_tw_video/717462543795523584/pu/pl/S_E0ncF9WrFU1qxa.m3u8"
+     },
+     {
+      "bitrate": 320000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/ext_tw_video/717462543795523584/pu/vid/320x180/Gsrpy292sRwF1P2s.mp4"
+     },
+     {
+      "bitrate": 832000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/ext_tw_video/717462543795523584/pu/vid/640x360/Ne_T0puXKLBU411T.mp4"
+     },
+     {
+      "bitrate": 2176000,
+      "content_type": "video/mp4",
+      "url": "https://video.twimg.com/ext_tw_video/717462543795523584/pu/vid/1280x720/jkWo76O5ZLxpBTVN.mp4"
+     }
+    ]
+   }
+  }
+ ]
+}

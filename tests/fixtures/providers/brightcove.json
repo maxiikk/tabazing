@@ -1,0 +1,94 @@
+{
+  "id": "5550679964001",
+  "account_id": "1752604059001",
+  "name": "Down the River",
+  "duration": 12012,
+  "poster": "https://cf-images.eu-west-1.prod.boltdns.net/v1/static/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/40fb3b6c-0d68-4c35-bc0d-c7505283be11/1920x1080/match/image.jpg",
+  "poster_sources": [
+    {
+      "src": "https://cf-images.eu-west-1.prod.boltdns.net/v1/static/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/40fb3b6c-0d68-4c35-bc0d-c7505283be11/1920x1080/match/image.jpg"
+    }
+  ],
+  "sources": [
+    {
+      "ext_x_version": "4",
+      "src": "http://manifest.prod.boltdns.net/manifest/v1/hls/v4/clear/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/10s/master.m3u8?token=x",
+      "type": "application/x-mpegURL"
+    },
+    {
+      "ext_x_version": "4",
+      "src": "https://manifest.prod.boltdns.net/manifest/v1/hls/v4/clear/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/10s/master.m3u8?token=x",
+      "type": "application/x-mpegURL"
+    },
+    {
+      "codecs": "avc1",
+      "ext_x_version": "7",
+      "src": "http://manifest.prod.boltdns.net/manifest/v2/hls/v7/clear/avc1/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/10s/master.m3u8?token=x",
+      "type": "application/x-mpegURL"
+    },
+    {
+      "codecs": "avc1",
+      "ext_x_version": "7",
+      "src": "https://manifest.prod.boltdns.net/manifest/v2/hls/v7/clear/avc1/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/10s/master.m3u8?token=x",
+      "type": "application/x-mpegURL"
+    },
+    {
+      "profiles": "urn:mpeg:dash:profile:isoff-live:2011",
+      "src": "http://manifest.prod.boltdns.net/manifest/v1/dash/live-baseurl/clear/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/2s/manifest.mpd?token=x",
+      "type": "application/dash+xml"
+    },
+    {
+      "profiles": "urn:mpeg:dash:profile:isoff-live:2011",
+      "src": "https://manifest.prod.boltdns.net/manifest/v1/dash/live-baseurl/clear/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/2s/manifest.mpd?token=x",
+      "type": "application/dash+xml"
+    },
+    {
+      "codecs": "avc1",
+      "profiles": "urn:mpeg:dash:profile:isoff-live:2011",
+      "src": "http://manifest.prod.boltdns.net/manifest/v2/dash/live-baseurl/clear/avc1/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/2s/manifest.mpd?token=x",
+      "type": "application/dash+xml"
+    },
+    {
+      "codecs": "avc1",
+      "profiles": "urn:mpeg:dash:profile:isoff-live:2011",
+      "src": "https://manifest.prod.boltdns.net/manifest/v2/dash/live-baseurl/clear/avc1/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/2s/manifest.mpd?token=x",
+      "type": "application/dash+xml"
+    },
+    {
+      "avg_bitrate": 1981000,
+      "codec": "H264",
+      "container": "MP4",
+      "duration": 12012,
+      "height": 720,
+      "size": 2979378,
+      "src": "http://fastly-signed-eu-west-1-prod.brightcovecdn.com/media/v1/pmp4/static/clear/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/9bcc6407-7dab-41c1-86c1-506c253ccbf0/main.mp4?token=x",
+      "width": 1280
+    },
+    {
+      "avg_bitrate": 1981000,
+      "codec": "H264",
+      "container": "MP4",
+      "duration": 12012,
+      "height": 720,
+      "size": 2979378,
+      "src": "https://fastly-signed-eu-west-1-prod.brightcovecdn.com/media/v1/pmp4/static/clear/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/9bcc6407-7dab-41c1-86c1-506c253ccbf0/main.mp4?token=x",
+      "width": 1280
+    }
+  ],
+  "text_tracks": [
+    {
+      "src": "http://manifest.prod.boltdns.net/thumbnail/v1/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/b1384cc0-4151-40bc-9a9e-2f68b0cdf272/thumbnail.webvtt?token=x",
+      "srclang": null,
+      "label": "thumbnails",
+      "kind": "metadata",
+      "mime_type": "text/webvtt"
+    },
+    {
+      "src": "https://manifest.prod.boltdns.net/thumbnail/v1/1752604059001/132b15ee-f9ad-4a8e-994e-014ad50814de/b1384cc0-4151-40bc-9a9e-2f68b0cdf272/thumbnail.webvtt?token=x",
+      "srclang": null,
+      "label": "thumbnails",
+      "kind": "metadata",
+      "mime_type": "text/webvtt"
+    }
+  ]
+}

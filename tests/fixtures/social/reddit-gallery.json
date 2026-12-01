@@ -1,0 +1,64 @@
+[
+ {
+  "kind": "Listing",
+  "data": {
+   "children": [
+    {
+     "kind": "t3",
+     "data": {
+      "id": "abc123",
+      "name": "t3_abc123",
+      "subreddit": "pics",
+      "title": "Two pictures",
+      "url": "https://www.reddit.com/gallery/abc123",
+      "domain": "reddit.com",
+      "is_gallery": true,
+      "gallery_data": {
+       "items": [
+        {
+         "media_id": "second1",
+         "id": 2
+        },
+        {
+         "media_id": "first01",
+         "id": 1
+        }
+       ]
+      },
+      "media_metadata": {
+       "first01": {
+        "status": "valid",
+        "e": "Image",
+        "m": "image/jpg",
+        "s": {
+         "y": 1080,
+         "x": 1920,
+         "u": "https://preview.redd.it/first01.jpg?width=1920&format=pjpg&auto=webp&s=abc"
+        },
+        "id": "first01"
+       },
+       "second1": {
+        "status": "valid",
+        "e": "AnimatedImage",
+        "m": "image/gif",
+        "s": {
+         "y": 300,
+         "x": 400,
+         "gif": "https://i.redd.it/second1.gif",
+         "mp4": "https://preview.redd.it/second1.gif?format=mp4&s=def"
+        },
+        "id": "second1"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "kind": "Listing",
+  "data": {
+   "children": []
+  }
+ }
+]

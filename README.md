@@ -2,9 +2,9 @@
 
 **Alt+Tab for your browser tabs, in Chrome and Firefox.** Windowful tabs shows every open tab as a card with a live preview of the page, so you can see where you are going before you get there. Hold Alt and tap Q to flick between tabs, or open it and type to find any tab, a tab you closed earlier, a bookmark or a page from your history. Workspaces keep each project's tabs together, also after you close them. It also stars, notes, renames, snoozes, archives, sleeps, mutes, moves, sorts and tidies tabs, one at a time or many at once, and the browser's own right-click menus have its most used actions too.
 
-Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. The only things Windowful tabs fetches from the internet, and only when you ask the command palette for them, are today's exchange rates and the weather where you ask ([Privacy](#privacy-and-permissions)).
+Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. Windowful tabs fetches from the internet only when you ask: today's exchange rates and the weather from the command palette, and the media you download with the media downloader, read from the site it is on ([Privacy](#privacy-and-permissions)).
 
-Current version: **6.25.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.27.0** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -421,6 +421,40 @@ When a tab is playing a video or music, a small player appears in the header, ri
 - Pages that were already open when Windowful tabs was installed, updated or reloaded get the player at once, including media that played there before; their **Previous** / **Next** work after the page is reloaded (or once the site sets them up again, as YouTube does for every video).
 - If a page doesn't respond (some players ignore outside play requests), a message says so and the button goes back.
 
+### Media downloader
+
+The **download** button beside the search box (in the overlay on a page) lists every video, sound, picture and subtitle that page has, ready to save. Its badge counts the videos found. Click it to open the list as a dialog over the cards.
+
+**What it finds**
+
+- Files the page plays or loads (`<video>`, `<audio>`, sources, links to media files, posters, pictures), what it fetched over the network, HLS (`.m3u8`) and DASH (`.mpd`) streams with each of their qualities, and the subtitles beside them.
+- What sites keep behind their players, read from the site itself, as [yt-dlp](https://github.com/yt-dlp/yt-dlp) does:
+  - **YouTube**: every quality the video has (144p to 4K and 8K, 60 fps, HDR), in each codec (H.264, VP9, AV1) as a file of its own, its sound in each language and bitrate, the captions (the automatic ones marked), and every video of a playlist. Picture and sound come separately above 360p and are joined into one file as they download.
+  - **Music**: YouTube Music, SoundCloud, Bandcamp and Yandex Music save the track itself. Spotify, Deezer, Apple Music and Qobuz protect theirs (DRM), so each song (or the album's or the playlist's) is found by its title, artist and length on YouTube Music instead, as [spotDL](https://github.com/spotDL/spotify-downloader) does, marked **Found on YouTube Music**. On Tidal, Amazon Music and other music sites, the song playing is found the same way.
+  - **Video sites and players**: Vimeo, Dailymotion, Twitch clips, Rutube, Streamable, Loom, and the players sites embed (JW Player, Brightcove, Wistia, Kaltura, Vidyard, and others).
+  - **Social and Russian sites**: VK Video, OK.ru, Dzen, Yandex Video, Yandex Disk, Facebook, Instagram, X, TikTok, Reddit and Bilibili. Some need you to be signed in to the site, as watching would.
+- **Deep search** reloads the page with a finder in it that catches the streams a player hides (blobs, media source buffers). **Record it** saves what plays, for a stream no link reaches; play the video, then come back to save the recording.
+- **Paste a link** in the search box and press **Enter** to look up the media at that address.
+- What is protected by DRM (Netflix, Disney+, Spotify's own streams…) can't be saved: the list says so instead of offering a broken file.
+
+**The list**
+
+- Videos only at first, largest first. The kinds (**All**, **Videos**, **Audio**, **Images**, **Subtitles**) each show their count. **Sort** orders by size, name or length, either way, and is kept for next time.
+- Each row has a picture (or the kind's icon), the name, the length, the size (asked of the server when the page doesn't say), the quality and the format, with marks such as **Live**, **DRM**, **No sound**, **Downloaded** and **#3 in the playlist**.
+- **Search** finds by name, format or address. **Filters** narrow by format, minimum size, minimum quality and where it was found; the button shows how many are on, and **Clear filters** removes them.
+- A row's **⋯** menu: **Download with options…**, **Quality** (another height, the sound only, another codec), **Preview** (plays it in the dialog, its separate sound with it), **Download the picture**, **Copy as a command** (for yt-dlp, ffmpeg or curl), **Open in a new tab** and the link.
+
+**Downloading**
+
+- A row's button saves it to **Downloads** at once, named after the media. Tick several (Shift+click ticks a range, **Select all** what is shown) to download them together or **Copy links**.
+- **Options…** (for one file or all the ticked ones) has three sections, kept for next time (**Reset** goes back):
+  - **Saving**: a folder inside Downloads, the file name (or, for several, a pattern made of the name, title, site, quality, number, date and kind), what to do when the name is taken, asking where to save each file, and showing it when it is done.
+  - **Format**: the quality (best or smallest), converting to another format (MP4, MOV, MKV or WebM, or the sound only as M4A, MP3, Opus or WAV), the subtitles to save beside a video, a part of it (from / to), writing the title, artist and cover into the file, and one ZIP for all.
+  - **Connection**: connections per file (1 to 16, for faster downloads), a speed limit, retries, the referrer, and keeping the sound when it comes separately.
+- Streams, joined picture and sound, conversions and downloads with several connections or a speed limit run in the **download manager** page, which shows each one's progress, speed and time left, with **Pause**, **Resume**, **Stop and save** (a live stream), **Retry**, **Show in folder**, a speed limit for all and how many run at once. Keep it open until they finish. Converting happens on your computer.
+
+**Keys:** **↓ ↑ Home End** move between the rows, **Enter** downloads the row, **Space** ticks its box, **Ctrl+A** ticks every row, **Esc** empties the search, then leaves Options or Preview, then closes the list, back on its button.
+
 ### Windows
 
 - **Show tabs from all windows** (Settings) lists the tabs of every Chrome window. When it is off, Windowful tabs shows only the window you opened it in.
@@ -831,7 +865,10 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 
 ## Privacy and permissions
 
-- **Nothing about your tabs leaves your computer.** Windowful tabs' pages run under a content security policy that lets them contact three addresses only, and only the command palette's money and weather answers do, when you type such a question: `open.er-api.com` for today's exchange rates (nothing is sent but the request), and Open-Meteo's `geocoding-api.open-meteo.com` and `api.open-meteo.com` for the weather (the place you typed, and then that place's coordinates). No cookies go with them. Even the pages' font (Roboto) comes with the extension. The only web pages Windowful tabs ever opens are the ones you click, such as the review link.
+- **Nothing about your tabs leaves your computer.** Windowful tabs contacts other addresses only when you ask it to:
+  - The command palette's money and weather answers, when you type such a question: `open.er-api.com` for today's exchange rates (nothing is sent but the request), and Open-Meteo's `geocoding-api.open-meteo.com` and `api.open-meteo.com` for the weather (the place you typed, and then that place's coordinates). No cookies go with them.
+  - The **media downloader**, when you open it on a page: it asks that page's site (and the player it embeds) for its media, as the page itself would, with your cookies for that site, and downloads the files you choose from where they are. For a song found on YouTube Music, it searches YouTube Music for the song's title and artist. Converting, joining and zipping happen on your computer.
+- Even the pages' font (Roboto) comes with the extension. The only web pages Windowful tabs ever opens are the ones you click, such as the review link.
 - **What is stored, and for how long** (all in Chrome's local extension storage, on this device):
   - **Page previews** are kept by page address. A preview no open tab uses is deleted **7 days** after it was last captured or used. Storage is capped at 300 previews (plus up to 80 sharp copies for the big preview).
   - **Closed-tabs log:** address, title and icon of tabs you closed (and the name and colour of the tab group each was in), kept **7 days** (up to 200 entries), for search.
@@ -848,13 +885,14 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **What the search learned**: which result you chose for which words (a few hundred at most, each counting less over the weeks), until you forget it in Settings.
   - **Which tabs changed in the background**, and which opened behind and are **New**, kept only in memory until you look at them.
   - **Which open tab is which workspace's**, which window is a workspace's own, and what the browser's right-click menus show: kept only in memory, cleared when the browser closes.
+  - **The media downloader**: its settings (folder, name pattern, connections, speed limit, sort, conversion…) and which rows you downloaded (their addresses, the last 3000, until **Forget what I downloaded**) on this device; the media a tab was seen to load, what sites answered (for five minutes) and the downloads waiting for the download manager, only in memory.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |
 |---|---|
 | `tabs` | List your tabs and their titles and addresses, and switch, close, move, sort, pin, mute, reload, duplicate and unload them, and open a workspace's tabs. |
-| Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, and read the text a page shows for searching inside pages (kept in memory only). |
-| `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, and press play, pause, previous or next in a page from the media player. |
+| Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, read the text a page shows for searching inside pages (kept in memory only), and find and download a page's media for the media downloader. |
+| `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, press play, pause, previous or next in a page from the media player, and look for a page's media (and ask its site from inside it) for the media downloader. |
 | `storage` | Save previews, stars, notes, tab and window names, snoozed tabs, workspaces, settings and the closed-tabs log on this device. |
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |
 | `favicon` | Show each site's icon on its card and in search results. |
@@ -864,6 +902,9 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `history` | Search your browsing history from the search box, show it in the History view, and remove a page from it when you ask. |
 | `tabGroups` | Show your tab groups (their names and colours) as tiles, make the groups you ask for (a site's tabs, links opened together), and keep a tab in its group when Undo reopens it. |
 | `contextMenus` (Firefox: `menus`) | Add the Windowful tabs items to the right-click menus of pages, links and the toolbar button (and, in Firefox, of tabs). It asks for nothing more. |
+| `downloads` | Save the files you choose in the media downloader to your Downloads folder, and show one in its folder when you ask. |
+| `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide. It only watches; it changes nothing. |
+| `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. |
 
 ---
 

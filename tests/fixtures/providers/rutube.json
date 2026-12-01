@@ -1,0 +1,14 @@
+{
+  "title": "Раненный кенгуру забежал в аптеку",
+  "duration": 81000,
+  "thumbnail_url": "https://pic.rtbcdn.ru/video/d2/a0/d2a0aec998494a396deafc7ba2c82add.jpg",
+  "effective_video": "3eac3b4561676c17df9132a9a1e62e3e",
+  "video_balancer": {
+    "default": "https://bl.rutube.ru/route/3eac3b4561676c17df9132a9a1e62e3e.m3u8?token=x",
+    "m3u8": "https://bl.rutube.ru/route/3eac3b4561676c17df9132a9a1e62e3e.m3u8?token=x"
+  },
+  "captions": [],
+  "live_streams": {},
+  "drm_token": null,
+  "is_adult": false
+}
