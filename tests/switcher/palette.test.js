@@ -2,7 +2,7 @@
 // keyboard and the mouse, every action, the search results it shares with the dropdown, quick answers, and the
 // recently run actions. Against the real switcher page and the fake chrome.* API; elements by data-testid only.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { tick, waitFor, key } from '../helpers/switcher.js';
+import { tick, waitFor, key, scrollable, wheel } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, tabByTitle, toastText, closedMessage } from '../helpers/quiet-boot.js';
 import { MESSAGE, KEY } from '../../utils/constants.js';
 import { translate } from '../../utils/translations.js';
@@ -132,12 +132,12 @@ describe('opening and leaving', () => {
   it('the wheel scrolls its list (the overlay blocks the wheel everywhere else, so the page under it stays put)', async () => {
     await boot({ tabs: defaultTabs });
     key('k', { code: 'KeyK', ctrlKey: true });
-    const wheel = (target) => { const event = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); target.dispatchEvent(event); return event; };
-    expect(wheel(byTestId('palette-list')).defaultPrevented).toBe(false);
+    const list = scrollable(byTestId('palette-list'), { height: 500 });
+    expect(wheel(list, { deltaY: 100 }).defaultPrevented).toBe(false);
     const row = allByTestId('palette-row-action')[0];
     expect(row).toBeTruthy();
-    expect(wheel(row).defaultPrevented).toBe(false); // over a row inside it
-    expect(wheel(byTestId('palette-bar')).defaultPrevented).toBe(true); // the input bar doesn't scroll
+    expect(wheel(row, { deltaY: 100 }).defaultPrevented).toBe(false); // over a row inside it
+    expect(wheel(byTestId('palette-bar'), { deltaY: 100 }).defaultPrevented).toBe(true); // the input bar doesn't scroll
   });
 
   it('Backspace in the empty box goes back to the switcher; with text it only deletes', async () => {

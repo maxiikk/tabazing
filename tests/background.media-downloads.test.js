@@ -119,6 +119,19 @@ describe('probe', () => {
     expect(rules.length).toBe(2);
     expect(rules[0].action.requestHeaders[0]).toEqual({ header: 'referer', operation: 'set', value: 'https://site.test/' });
   });
+
+  it('the list found again after the sizes keeps each file’s own key (else ticking one ticks them all)', async () => {
+    const { tab } = seed('https://site.test/');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200, headers: { 'Content-Length': '5000', 'Content-Type': 'video/mp4' } })));
+    response(tab, 'https://cdn.test/one.mp4', { 'Content-Type': 'video/mp4' });
+    response(tab, 'https://cdn.test/two.mp4', { 'Content-Type': 'video/mp4' });
+    await flush();
+    const { items } = await ask({ action: 'find', tabId: tab.id, scan: false });
+    await ask({ action: 'probe', tabId: tab.id, items: items.map(({ key, url, format }) => ({ key, url, format })) }, tab);
+    const again = (await ask({ action: 'find', tabId: tab.id, scan: false })).items;
+    expect(again.map((item) => item.key)).toEqual(items.map((item) => item.key));
+    expect(new Set(again.map((item) => item.key)).size).toBe(2);
+  });
 });
 
 describe('download', () => {

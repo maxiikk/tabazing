@@ -99,6 +99,22 @@ describe('layout in Chrome', () => {
     await page.close();
   });
 
+  it('the wheel scrolls the shortcuts card’s list, not the page (once its scroll bar showed but the wheel did nothing)', async () => {
+    const { page, frame } = await openSwitcher({}, { height: 600 });
+    const open = await clickFor(() => frame.$('[data-testid="keys-button"]'), () => frame.$('[data-testid="keys-body"]'));
+    expect(open).toBeTruthy();
+    await still(frame);
+    const body = () => frame.evaluate(() => { const keysBody = document.querySelector('[data-testid="keys-body"]'); const bounds = keysBody.getBoundingClientRect(); return { top: keysBody.scrollTop, max: keysBody.scrollHeight - keysBody.clientHeight, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }; });
+    const before = await body();
+    expect(before.max).toBeGreaterThan(0); // (longer than the card: it has to scroll)
+    await page.mouse.move(before.x, before.y);
+    await page.mouse.wheel({ deltaY: 300 });
+    await sleep(400);
+    expect((await body()).top).toBeGreaterThan(before.top);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await page.close();
+  });
+
   it('a window’s ⋯ and merge buttons show on hover, side by side inside its row of the window list', async () => {
     const other = await extension.run(async (url) => (await chrome.windows.create({ url, focused: false })).id, `${servers.main}/p/Other`);
     const { page, frame } = await openSwitcher({ allWindows: true });

@@ -2,7 +2,7 @@
 // "All workspaces ▾"), the next one and the one before (Alt+Shift+] / [), looking inside a closed one without opening it,
 // and the one shown closing while the switcher is open (its view stays, a note says so).
 import { describe, it, expect } from 'vitest';
-import { key, waitFor, tick } from '../helpers/switcher.js';
+import { key, waitFor, tick, scrollable } from '../helpers/switcher.js';
 import { boot as quietBoot, closedMessage, toastText } from '../helpers/quiet-boot.js';
 import { byTestId, allByTestId, openCards, titleOf } from '../helpers/switcher-ui.js';
 import { TABS, SHOP, WRIKE, DOCS, PR, BUILD, withWorkspaces, workspaceMessages, lastWorkspaceMessage, answering, realBackground } from '../helpers/workspaces.js';
@@ -57,9 +57,10 @@ describe('every button within reach, however many there are', () => {
     expect(switcher.state.workspace).toBe(null);
   });
 
-  // The row as laid out (jsdom lays nothing out): 1000 px of buttons in 300 px.
+  // The row as laid out (jsdom lays nothing out): 1000 px of buttons in 300 px, scrolling sideways on its own.
   const laidOut = (strip, { scrollWidth = 1000, clientWidth = 300 } = {}) => {
     let left = 0;
+    strip.style.overflowX = 'auto';
     Object.defineProperty(strip, 'scrollWidth', { configurable: true, get: () => scrollWidth });
     Object.defineProperty(strip, 'clientWidth', { configurable: true, get: () => clientWidth });
     Object.defineProperty(strip, 'scrollLeft', { configurable: true, get: () => left, set: (value) => { left = Math.max(-(scrollWidth - clientWidth), Math.min(scrollWidth - clientWidth, value)); } });
@@ -71,6 +72,7 @@ describe('every button within reach, however many there are', () => {
     const switcher = await quietBoot({ tabs: TABS(), beforeImport: withWorkspaces(null, many(16)) });
     const strip = byTestId('workspace-strip');
     laidOut(strip);
+    scrollable(byTestId('scroller'), { height: 2000 }); // (the cards under it, with more below)
     switcher.fadeStrip();
     expect(faded(strip)).toEqual([false, true]);
     expect(wheel(strip, { deltaY: 100 }).defaultPrevented).toBe(true);

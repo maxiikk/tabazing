@@ -75,3 +75,23 @@ export function key(keyName, init = {}) {
   (init.target || document.activeElement || window).dispatchEvent(event);
   return event;
 }
+
+// An element laid out as the stylesheet would (jsdom lays nothing out and applies no CSS): scrolling on its own, with
+// `height` / `width` px of content in 100 px. Its scrollTop / scrollLeft stay within that.
+export function scrollable(element, { height = 0, width = 0 } = {}) {
+  const size = (name, value) => Object.defineProperty(element, name, { configurable: true, get: () => value });
+  const position = (name, room) => {
+    let at = 0;
+    Object.defineProperty(element, name, { configurable: true, get: () => at, set: (value) => { at = Math.max(Math.min(0, room), Math.min(room, value)); } });
+  };
+  if (height) { element.style.overflowY = 'auto'; size('scrollHeight', height); size('clientHeight', 100); position('scrollTop', height - 100); }
+  if (width) { element.style.overflowX = 'auto'; size('scrollWidth', width); size('clientWidth', 100); position('scrollLeft', width - 100); }
+  return element;
+}
+
+// A wheel turned over `target`: the event, to see whether the overlay kept it from the page (defaultPrevented).
+export function wheel(target, init = {}) {
+  const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+}

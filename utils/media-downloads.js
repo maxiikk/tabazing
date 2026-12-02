@@ -449,7 +449,7 @@ export async function probeMedia(tabId, requests) {
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   const known = probed.get(tabId) || new Map();
-  for (const result of results) known.set(result.key, { ...result, key: undefined });
+  for (const result of results) known.set(result.key, withoutKey(result));
   probed.set(tabId, known);
   const entry = await tabMedia(tabId);
   for (const result of results) if (entry.items.has(result.key)) entry.items.set(result.key, { ...entry.items.get(result.key), ...withoutKey(result) });

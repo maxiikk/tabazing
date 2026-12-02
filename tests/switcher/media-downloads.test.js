@@ -1,7 +1,7 @@
 // The media downloader: the button beside the search box and its card (what the page has, kinds, search, orders, filters,
 // ticking rows, Options, the keys). The background is faked: each MEDIA_FILES message gets the answer it would give.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { tick, waitFor, key } from '../helpers/switcher.js';
+import { tick, waitFor, key, scrollable, wheel } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, toastText } from '../helpers/quiet-boot.js';
 import { translate } from '../../utils/translations.js';
 import { KEY, MESSAGE } from '../../utils/constants.js';
@@ -104,12 +104,15 @@ describe('the list', () => {
 
   it('the wheel scrolls the list and Options (the overlay keeps it only from what can’t scroll)', async () => {
     await openWith();
-    const wheel = (element) => { const event = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); element.dispatchEvent(event); return event.defaultPrevented; };
-    expect(wheel(byTestId('downloads-row-name', row('big')))).toBe(false);
-    expect(wheel(byTestId('downloads-heading'))).toBe(true);
+    const list = scrollable(byTestId('downloads-list'), { height: 400 });
+    expect(wheel(byTestId('downloads-row-name', row('big')), { deltaY: 100 }).defaultPrevented).toBe(false);
+    expect(wheel(byTestId('downloads-heading'), { deltaY: 100 }).defaultPrevented).toBe(true);
+    list.scrollTop = 300; // (at its end: down goes nowhere, up still scrolls)
+    expect(wheel(byTestId('downloads-row-name', row('big')), { deltaY: 100 }).defaultPrevented).toBe(true);
+    expect(wheel(byTestId('downloads-row-name', row('big')), { deltaY: -100 }).defaultPrevented).toBe(false);
     byTestId('downloads-select-all').click();
     byTestId('downloads-options').click();
-    expect(wheel(await waitFor(() => byTestId('downloads-options-body')))).toBe(false);
+    expect(wheel(scrollable(await waitFor(() => byTestId('downloads-options-body')), { height: 300 }), { deltaY: 100 }).defaultPrevented).toBe(false);
   });
 
   it('six orders, the one chosen kept for next time', async () => {

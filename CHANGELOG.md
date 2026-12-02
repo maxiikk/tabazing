@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.29.1] - 2026-12-01
+
+### Fixed
+
+- Ticking one file in the media downloader no longer ticks every file whose size had already been looked up.
+- The mouse wheel now scrolls every list and card in Windowful tabs that has a scroll bar, such as the keyboard and mouse shortcuts card. Before, some showed a scroll bar that the wheel couldn’t move. The page under Windowful tabs still never scrolls.
+
 ## [6.29.0] - 2026-12-01
 
 ### Added
@@ -1101,7 +1108,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.29.0]: https://github.com/maxiikk/tabazing/compare/593fb8d...HEAD
+[6.29.1]: https://github.com/maxiikk/tabazing/compare/88bd8c2...HEAD
+[6.29.0]: https://github.com/maxiikk/tabazing/compare/593fb8d...88bd8c2
 [6.28.0]: https://github.com/maxiikk/tabazing/compare/8c92492...593fb8d
 [6.27.1]: https://github.com/maxiikk/tabazing/compare/5de2341...8c92492
 [6.27.0]: https://github.com/maxiikk/tabazing/compare/929944c...5de2341

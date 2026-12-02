@@ -2,6 +2,19 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.29.1",
+    "date": "2026-12-01",
+    "sections": [
+      {
+        "kind": "fixed",
+        "items": [
+          "Ticking one file in the media downloader no longer ticks every file whose size had already been looked up.",
+          "The mouse wheel now scrolls every list and card in Windowful tabs that has a scroll bar, such as the keyboard and mouse shortcuts card. Before, some showed a scroll bar that the wheel couldn’t move. The page under Windowful tabs still never scrolls."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.29.0",
     "date": "2026-12-01",
     "sections": [
@@ -596,18 +609,6 @@ export const RELEASES = [
         "kind": "fixed",
         "items": [
           "Alt+Q / Alt+W went to the wrong tab most of the time (since 6.17.4): Tabazing started from the order your tabs were in when it drew them ahead, not from the order they are in now. Alt+W goes to the tab you used just before again, and Alt+Q to the one used longest ago, however quickly you switch."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.4",
-    "date": "2026-10-22",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Opening over a page is much faster, most of all on a busy computer: Tabazing now reads and draws your tabs ahead, invisibly, while you browse, so a shortcut only has to show it (then it checks for anything that changed meanwhile). In tests with 60 tabs it appeared in about 50 ms instead of 200–400 ms, and in about a quarter of a second on a heavily loaded machine instead of up to a second and a half."
         ]
       }
     ]

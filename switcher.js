@@ -3069,6 +3069,26 @@ function stripWheel(event) {
   event.preventDefault();
   strip.scrollLeft += (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? strip.clientWidth : 1) * event.deltaY * (isRtl() ? -1 : 1);
 }
+// Whether a wheel scrolls something under the pointer: an element that scrolls on its own (overflow auto or scroll) with room
+// left in the wheel's direction (sideways for a sideways wheel or Shift). Text boxes, lists, dialogs and popovers alike.
+function wheelScrolls(event) {
+  const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY) || (event.shiftKey && !event.deltaX);
+  const delta = sideways ? event.deltaX || event.deltaY : event.deltaY;
+  if (!delta) return false;
+  for (let node = event.target instanceof Element ? event.target : null; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (!/^(auto|scroll|overlay)$/.test(sideways ? style.overflowX : style.overflowY)) continue;
+    if (sideways) {
+      const room = node.scrollWidth - node.clientWidth;
+      const [start, end] = style.direction === 'rtl' ? [-room, 0] : [0, room]; // (right to left, scrollLeft runs from 0 down)
+      if (room > 1 && (delta > 0 ? node.scrollLeft < end - 1 : node.scrollLeft > start + 1)) return true;
+    } else {
+      const room = node.scrollHeight - node.clientHeight;
+      if (room > 1 && (delta > 0 ? node.scrollTop < room - 1 : node.scrollTop > 1)) return true;
+    }
+  }
+  return false;
+}
 // "All workspaces ▾": all tabs, then every workspace (the one shown ticked, its shortcut at its end), to switch to.
 function workspaceListMenu(anchor) {
   menu(anchor, [
@@ -13391,9 +13411,9 @@ function listen() {
       while (Math.abs(wheelSum) >= WHEEL_STEP) { const direction = Math.sign(wheelSum); wheelSum -= direction * WHEEL_STEP; cyclePress(direction); }
       return;
     }
-    // In the overlay, a wheel over anything that can't scroll would scroll the web page underneath.
-    // Every area that scrolls on its own must be listed here, or the wheel does nothing over it (the palette's list was missing once).
-    if (!(event.target instanceof Element) || !event.target.closest('#scroller, .windows, .modal-back, .dropdown, .menu, .archive-body, .media-list, .settings-body, .settings-tabs, .palette-list, .big-grid, .downloads-list, .downloads-options-body')) event.preventDefault();
+    // In the overlay, a wheel over anything that can't scroll would scroll the web page underneath: it is kept from the page
+    // unless it scrolls something here (whatever scrolls on its own, found by its layout rather than listed).
+    if (!wheelScrolls(event)) event.preventDefault();
   }, { passive: false });
 
   // Only the background service worker may move the selection (content
@@ -13884,7 +13904,7 @@ export {
   openEditors, openRules, workspaceSettings, editorSignature, workspaceEditorBody, memberRow, redrawWorkspaceEditor, refreshWorkspaceEditors,
   memberRemoveHeld, MEMBER_PAUSE_MILLISECONDS, MEMBER_AGAIN_MILLISECONDS, putMembersBack, rowAddables, freeColor, closeWorkspaceHere, closePopsFirst, MENU_KEYS,
   focusWorkspaceEditor, focusFirstWorkspaceEditor, settingsFocusMark, settingsFocusFind,
-  elsewhereTabs, elsewherePreviews, elsewherePreviewsLater, windowTagLabel, lookIntoWorkspace, drawWorkspace, renderWorkspaceNote, stepWorkspace, WORKSPACE_LIST_FROM, workspaceBarParts, placeWorkspaces, showShownWorkspace, fadeStrip, stripWheel, workspaceListMenu, askDeleteWorkspace, deleteAnchor, endClosedLook, saveEditorsNow, restoreWorkspace, moveBackToWorkspace, menuPrompt, workspaceMoveItems,
+  elsewhereTabs, elsewherePreviews, elsewherePreviewsLater, windowTagLabel, lookIntoWorkspace, drawWorkspace, renderWorkspaceNote, stepWorkspace, WORKSPACE_LIST_FROM, workspaceBarParts, placeWorkspaces, showShownWorkspace, fadeStrip, stripWheel, wheelScrolls, workspaceListMenu, askDeleteWorkspace, deleteAnchor, endClosedLook, saveEditorsNow, restoreWorkspace, moveBackToWorkspace, menuPrompt, workspaceMoveItems,
   forgetTabs, dropTab, isUpdated, localRelated, showRelated, leaveRelated, relatedTag, renderRelatedBar, selectOpener, keyedEntry, siteTabs, groupTabs, groupSite, oldTabs, LEARNED_MIN, frecency, announceTidied,
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,

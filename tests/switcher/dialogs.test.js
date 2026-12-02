@@ -1,6 +1,6 @@
 // Dialogs (the first-run tour, the review prompt), the alert bar and its health checks, Settings and the ⓘ card.
 import { describe, it, expect, vi } from 'vitest';
-import { waitFor, tick, key } from '../helpers/switcher.js';
+import { waitFor, tick, key, scrollable, wheel } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, cardOf, toastText, closedMessage } from '../helpers/quiet-boot.js';
 import { translate } from '../../utils/translations.js';
 import { REVIEW_URL } from '../../utils/constants.js';
@@ -881,6 +881,20 @@ describe('the shortcuts card (ⓘ)', () => {
     byTestId('scroller').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     expect(byTestId('keys-popover')).toBe(null);
     expect(document.activeElement).toBe(byTestId('keys-button'));
+  });
+
+  it('the wheel scrolls its list (whatever scrolls takes the wheel: nothing to list by hand), and only there', async () => {
+    await boot({ tabs: defaultTabs });
+    await openKeys();
+    const body = scrollable(byTestId('keys-body'), { height: 600 });
+    const action = allByTestId('keys-action')[0];
+    expect(wheel(action, { deltaY: 100 }).defaultPrevented).toBe(false);
+    expect(wheel(byTestId('keys-close'), { deltaY: 100 }).defaultPrevented).toBe(true); // (its head doesn’t scroll)
+    expect(wheel(action, { deltaY: -100 }).defaultPrevented).toBe(true); // (at its top: up would scroll the page)
+    body.scrollTop = 500;
+    expect(wheel(action, { deltaY: 100 }).defaultPrevented).toBe(true); // (at its end)
+    expect(wheel(action, { deltaY: 100, shiftKey: true }).defaultPrevented).toBe(true); // (Shift: sideways, and it doesn’t scroll sideways)
+    expect(wheel(action, { deltaY: -100 }).defaultPrevented).toBe(false);
   });
 
   it('names the keys as on this keyboard (not a Mac here: Alt, Ctrl)', async () => {

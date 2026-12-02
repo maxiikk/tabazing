@@ -114,7 +114,7 @@
     "declarativeNetRequestWithHostAccess"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.29.0",
+  "version": "6.29.1",
   "web_accessible_resources": [
     {
       "matches": [
