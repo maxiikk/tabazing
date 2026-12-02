@@ -11,7 +11,7 @@ const TEXTS = {
   archive: 'Archive this tab', copy: 'Copy title and link (Markdown)', site: 'Show this site’s tabs', addLink: 'Add link to workspace', openLink: 'Open link in workspace',
   workspaces: 'Workspaces', saveWindow: 'Save this window as a workspace', duplicates: 'Close duplicate tabs', settings: 'Settings', whatsNew: 'What’s new',
   media: 'Media downloader', mediaItems: { show: 'Show this page’s media…', video: 'Download the best video', audio: 'Download the best audio', image: 'Download all pictures (ZIP)' },
-  mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link', network: 'Inspect network',
+  mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link', network: 'Inspect network', preview: 'Preview link',
   highlight: 'Highlight', highlightNote: 'Highlight with note', highlightsPanel: 'Page highlights',
   pageTools: 'Page tools', pageToolItems: { qr: 'QR code', scan: 'Scan QR codes', color: 'Pick a colour', inspect: 'Inspect fonts & styles', measure: 'Measure' },
   qrImage: 'Scan QR code', qrLink: 'QR code for this link', qrText: 'QR code for this text',
@@ -32,7 +32,7 @@ describe('menuItems', () => {
     const items = menuItems({ list: [] }, TEXTS);
     expect(ids(items)).toEqual([
       'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'watch-page', 'watch-part', 'copy-separator', 'copy', 'site', 'network',
-      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
+      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-preview', 'link-media',
       'page-tools-separator', 'page-tools', ...MENU_PAGE_TOOLS.map((tool) => 'page-tools:' + tool), 'qr-image', 'qr-link', 'qr-text',
       'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel', 'snippet-save',
       'save-window', 'duplicates', 'downloads', 'downloader', 'download-manager', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'watched', 'more', 'toolbar-network', 'snippets', 'settings', 'whats-new',
@@ -40,7 +40,7 @@ describe('menuItems', () => {
     expect(items.map((item) => item.title).filter(Boolean)).toEqual([
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
       'Archive this tab', 'Watch this page for changes…', 'Watch a part of this page…', 'Copy title and link (Markdown)', 'Show this site’s tabs', 'Inspect network',
-      'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Find media at this link',
+      'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Preview link', 'Find media at this link',
       'Page tools', 'QR code', 'Scan QR codes', 'Pick a colour', 'Inspect fonts && styles', 'Measure', 'Scan QR code', 'QR code for this link', 'QR code for this text',
       'Highlight', 'Highlight with note', 'Page highlights', 'Save selection as a snippet',
       'Save this window as a workspace', 'Close duplicate tabs', 'Downloads', 'Media downloader', 'Download manager', 'Time on sites', 'Show time on sites', 'Start focus', 'End focus', 'Watched pages', 'More', 'Inspect network', 'Snippets', 'Settings', 'What’s new',
@@ -60,7 +60,7 @@ describe('menuItems', () => {
     expect(ids(items)).toEqual([
       'add', 'add:shop', 'add:docs', 'add-separator', 'add-new', 'switch', 'switch:all', 'switch:shop', 'switch:docs',
       'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'watch-page', 'watch-part', 'copy-separator', 'copy', 'site', 'network',
-      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
+      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-preview', 'link-media',
       'page-tools-separator', 'page-tools', ...MENU_PAGE_TOOLS.map((tool) => 'page-tools:' + tool), 'qr-image', 'qr-link', 'qr-text',
       'link-add', 'link-add:shop', 'link-add:docs', 'link-open', 'link-open:shop', 'link-open:docs',
       'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel', 'snippet-save',
@@ -90,6 +90,7 @@ describe('menuItems', () => {
     }
     expect(item.get('link-add:shop')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES });
     expect(item.get('link-media')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES });
+    expect(item.get('link-preview')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: ['http://*/*', 'https://*/*'] }); // (not file: links)
     expect(item.get('media-video')).toMatchObject({ contexts: ['video'], documentUrlPatterns: MENU_PAGES });
     expect(item.get('media-audio')).toMatchObject({ contexts: ['audio'], documentUrlPatterns: MENU_PAGES });
     for (const id of ['media', 'media:show', 'media:image']) expect(item.get(id).contexts, id).toEqual(['page', 'frame']);

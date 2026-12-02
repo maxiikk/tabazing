@@ -57,6 +57,12 @@ export const MESSAGE = Object.freeze({
   // content scripts (snippets.js, snippet-insert.js) and the switcher -> background: text snippets (utils/snippets.js):
   // { action: 'expand' | 'picker' | 'insert' | 'target' | 'insert-later', ... }
   SNIPPET: 'tabazing:snippet',
+  // The link preview (link-preview.js, markup/peek.html, background: utils/link-preview-tabs.js). A page's frame:
+  // { action: 'warm' | 'open' | 'close' }; the frame shown in a preview, to its peek page: { action: 'page' | 'navigate' | 'key',
+  // nonce }; the peek page: { action: 'claim' | 'tab' | 'background' | 'window' | 'off', token }; the switcher: { action: 'open', url, tabId }
+  LINK_PREVIEW: 'tabazing:link-preview',
+  // background -> a page's top frame (link-preview.js): show this link's preview ({ url, token, page }), or close it ({ close: true })
+  LINK_PREVIEW_SHOW: 'tabazing:link-preview-show',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -140,6 +146,8 @@ export const KEY = Object.freeze({
   DOWNLOAD_SOURCES: 'downloadSources', // storage.local: { [download id]: { job, at } } the media downloader's job each of its saved files came from (download again); download.js writes it
   SNIPPETS: 'snippets',       // storage.local: { list: [{ id, name, abbreviation, body, folder, uses, used, t }], seeded, settings: { expand, trigger, sitesOff } } the text snippets and how they expand (utils/snippets.js)
   SNIPPET_KEYS: 'snippetKeys', // storage.local: { abbreviations: string[], trigger, sitesOff } what snippets.js on web pages needs to expand abbreviations; written with the snippets
+  LINK_PREVIEW_PLACES: 'linkPreviewPlaces', // storage.local: { all: { x, y, width, height }, sites: { [host]: { x, y, width, height, t } } } where the link preview was last moved or resized to (link-preview.js)
+  LINK_PREVIEWS: 'linkPreviews', // storage.session: { [tabId]: { token, url, claimed, frameId, ruleIds } } the link previews open (background only: utils/link-preview-tabs.js)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -328,3 +336,4 @@ export const DOWNLOAD_PAGE = 'markup/download.html';
 export const LIMIT_PAGE = 'markup/limit.html'; // "Time’s up": a site's daily limit reached, or blocked while focusing
 export const NETWORK_PAGE = 'markup/network.html';
 export const OFFSCREEN_PAGE = 'markup/offscreen.html'; // Chrome only: where the background reads watched pages' HTML and plays the download chime (utils/offscreen.js)
+export const PEEK_PAGE = 'markup/peek.html';

@@ -404,8 +404,8 @@ describe('Settings', () => {
     const list = byTestId('settings-tabs');
     expect(list.getAttribute('role')).toBe('tablist');
     expect(list.getAttribute('aria-orientation')).toBe('vertical');
-    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('keysGroupPalette'), translate('settingsGroupBehave'), translate('settingsGroupWorkspaces'), translate('usageTitle'), translate('settingsGroupDownloads'), translate('settingsGroupKeys')]);
-    expect(allByTestId('settings-tab-icon')).toHaveLength(9);
+    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('keysGroupPalette'), translate('settingsGroupBehave'), translate('settingsGroupWorkspaces'), translate('usageTitle'), translate('settingsGroupDownloads'), translate('settingsGroupPreview'), translate('settingsGroupKeys')]);
+    expect(allByTestId('settings-tab-icon')).toHaveLength(10);
     for (const id of SETTINGS_TABS) {
       expect(tab(id).getAttribute('role')).toBe('tab');
       expect(document.getElementById(tab(id).getAttribute('aria-controls'))).toBe(panel(id));

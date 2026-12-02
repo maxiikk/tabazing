@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="peekPageTitle">Windowful tabs: link preview</title>
+  <link rel="stylesheet" href="../styles/peek.css">
+</head>
+<body data-testid="peek-body">
+  <header id="header" class="header" data-testid="peek-header">
+    <div class="navigation" data-testid="peek-navigation">
+      <button id="back" class="icon-button" type="button" data-action="back" data-i18n-aria="peekBack" disabled data-testid="peek-back"><svg class="mirror" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="forward" class="icon-button" type="button" data-action="forward" data-i18n-aria="peekForward" disabled data-testid="peek-forward"><svg class="mirror" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h9.5M8.5 3.5 13 8l-4.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="reload" class="icon-button" type="button" data-action="reload" data-i18n-aria="peekReload" data-testid="peek-reload"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.2 8.2A5.2 5.2 0 1 1 11.6 4.4M13.2 2.4v3.2H10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div id="identity" class="identity" data-testid="peek-identity">
+      <span class="favicon" data-testid="peek-favicon-box"><img id="favicon" alt="" hidden data-testid="peek-favicon"><svg id="globe" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" data-testid="peek-globe"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M2.2 8h11.6M8 2.2c1.7 1.6 2.5 3.5 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.3 5.5 8S6.3 3.8 8 2.2Z" stroke="currentColor" stroke-width="1.2" fill="none"/></svg></span>
+      <span class="names" data-testid="peek-names">
+        <span id="title" class="title" data-testid="peek-title"></span>
+        <span class="address" data-testid="peek-address"><svg id="lock" class="lock" viewBox="0 0 16 16" width="10" height="10" aria-hidden="true" hidden data-testid="peek-lock"><rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="currentColor"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" stroke="currentColor" stroke-width="1.4" fill="none"/></svg><span id="host" class="host" data-testid="peek-host"></span><span id="path" class="path" data-testid="peek-path"></span></span>
+      </span>
+    </div>
+    <div class="actions" data-testid="peek-actions">
+      <button id="open-tab" class="icon-button" type="button" data-action="tab" data-i18n-aria="peekOpenTab" data-testid="peek-open-tab"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="pin" class="icon-button" type="button" data-action="pin" aria-pressed="false" data-i18n-aria="peekPin" data-testid="peek-pin"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6 2.5h4l-.6 4 2.6 2.5H4l2.6-2.5zM8 9v4.5" stroke="currentColor" stroke-width="1.3" fill="var(--pin-fill, none)" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+      <button id="more" class="icon-button" type="button" data-action="more" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" data-i18n-aria="peekMore" data-testid="peek-more"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></svg></button>
+      <button id="maximize" class="icon-button" type="button" data-action="maximize" aria-pressed="false" data-i18n-aria="peekMaximize" data-testid="peek-maximize"><svg class="grow" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="shrink" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13.5 6.5h-4v-4M2.5 9.5h4v4M9.5 6.5l4-4M6.5 9.5l-4 4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="close" class="icon-button close" type="button" data-action="close" data-i18n-aria="peekClose" data-testid="peek-close"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    </div>
+    <div id="menu" class="menu" role="menu" aria-labelledby="more" hidden data-testid="peek-menu">
+      <button class="menu-item" type="button" role="menuitem" data-action="background" tabindex="-1" data-testid="peek-menu-background"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5" y="2.5" width="8.5" height="7.5" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M11 12.5v.2a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h.2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span data-i18n="peekOpenBackground" data-testid="peek-menu-text">Open in a background tab</span><kbd data-shortcut="background" data-testid="peek-menu-shortcut"></kbd></button>
+      <button class="menu-item" type="button" role="menuitem" data-action="window" tabindex="-1" data-testid="peek-menu-window"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M2 6h12" stroke="currentColor" stroke-width="1.3"/></svg><span data-i18n="peekOpenWindow" data-testid="peek-menu-text">Open in a new window</span><kbd data-shortcut="window" data-testid="peek-menu-shortcut"></kbd></button>
+      <button class="menu-item" type="button" role="menuitem" data-action="copy" tabindex="-1" data-testid="peek-menu-copy"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9.2 6.8a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg><span data-i18n="peekCopyLink" data-testid="peek-menu-text">Copy link</span><kbd data-shortcut="copy" data-testid="peek-menu-shortcut"></kbd></button>
+      <button id="backdrop" class="menu-item" type="button" role="menuitemcheckbox" aria-checked="true" data-action="backdrop" tabindex="-1" data-testid="peek-menu-backdrop"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/></svg><span data-i18n="peekDimPage" data-testid="peek-menu-text">Dim the page behind</span><kbd data-shortcut="backdrop" data-testid="peek-menu-shortcut"></kbd></button>
+      <div class="menu-separator" role="separator" data-testid="peek-menu-separator"></div>
+      <button id="turn-off" class="menu-item" type="button" role="menuitem" data-action="off" tabindex="-1" data-testid="peek-menu-off"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M4 12 12 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span id="turn-off-text" data-testid="peek-menu-text"></span></button>
+    </div>
+  </header>
+  <div id="progress" class="progress" role="progressbar" data-i18n-aria="peekLoading" hidden data-testid="peek-progress"><i data-testid="peek-progress-bar"></i></div>
+  <main id="content" class="content" data-testid="peek-content"></main>
+  <div id="notice" class="notice" role="status" aria-live="polite" data-testid="peek-notice"></div>
+  <div id="tooltip" class="tooltip" aria-hidden="true" data-testid="peek-tooltip"><span id="tooltip-text" data-testid="peek-tooltip-text"></span><kbd id="tooltip-shortcut" data-testid="peek-tooltip-shortcut"></kbd></div>
+  <script type="module" src="../peek.js"></script>
+</body>
+</html>

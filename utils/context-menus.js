@@ -3,7 +3,7 @@
 // one, switch workspaces, star it, snooze it, archive it, watch it (or a part of it) for changes, copy its title and link as Markdown, show its site's tabs, inspect its
 // network, its media
 // (the downloader's list, or its best video, its sound, its pictures at once), its page tools. On a video: picture in picture (Chrome). On a video
-// or a sound: download it. On a picture: the QR code in it. On a link: the media at it; a QR code of it; add it to a workspace, or open it in one.
+// or a sound: download it. On a picture: the QR code in it. On a link: preview it, the media at it; a QR code of it; add it to a workspace, or open it in one.
 // On a selected text: highlight it (with a note), a QR code of it, or save it as a snippet; in a field: insert a snippet; on a page, its highlights in a panel beside it. On the toolbar button: the workspaces, saving the window
 // as a workspace, closing duplicate tabs, the media downloader, Time on sites, the watched pages, the network inspector, the snippets (and starting or ending a focus
 // session), Settings, What's new (the last ones under "More" past the browser's limit). In Firefox, on a tab of its tab strip
@@ -77,7 +77,9 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
     if (pictureInPicture) add('picture-in-picture', texts.pictureInPicture, { contexts: ['video'], documentUrlPatterns: MENU_PAGES });
     add('media-video', texts.mediaVideo, { contexts: ['video'], documentUrlPatterns: MENU_PAGES });
     add('media-audio', texts.mediaAudio, { contexts: ['audio'], documentUrlPatterns: MENU_PAGES });
-    // On a link: the media at it (a video's page, a playlist, a file), in the downloader.
+    // On a link: its preview (http and https links only: link-preview.js), the media at it (a video's page, a playlist, a
+    // file), in the downloader.
+    add('link-preview', texts.preview, { ...link, targetUrlPatterns: ['http://*/*', 'https://*/*'] });
     add('link-media', texts.linkMedia, link);
     // Its page tools (a QR code of it, the codes on it, a colour, its fonts and styles, measuring); on a picture, the QR code
     // in it; on a link or a selected text, a QR code of it.

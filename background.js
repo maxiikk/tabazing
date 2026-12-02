@@ -75,6 +75,7 @@ import { watchDownloads, activeDownloads, downloadWatchChanged, downloadPreferen
 import { downloadName } from './utils/download-manager.js';
 import { isSnippetId, getSnippets, updateSnippets, syncSnippetKeys, recordSnippetUse, topSnippets, expandSnippet, isSiteOff, newSnippetId, SNIPPET_LIMITS } from './utils/snippets.js';
 import { DEFAULT_ACCENT, isAccent, isLightAccent } from './utils/accent.js';
+import { PEEK_PORT, linkPreviewMessage, linkPreviewPort, linkPreviewTabRemoved, clearLinkPreviews, showInTab } from './utils/link-preview-tabs.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -298,6 +299,7 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
   forgetUnseen(tabId).catch(() => {});
   forgetPageText(tabId);
   forgetTabMedia(tabId);
+  linkPreviewTabRemoved(tabId);
   loadedAt.delete(tabId);
   createdAt.delete(tabId);
   firstPageSeen.delete(tabId);
@@ -547,6 +549,7 @@ async function setup({ fresh = false } = {}) {
 
 chrome.runtime.onStartup.addListener(async () => {
   await markBoot().catch(() => {}); // start of a browser session: tab ids and the "slept" list are new
+  clearLinkPreviews().catch(() => {}); // (no link preview is open, and none of its rules stays)
   await setup();
   // Settings → "Open Windowful tabs when Chrome starts": once Chrome has put the tabs back, show them all.
   const preferences = await getPreferences().catch(() => ({ startup: false }));
@@ -557,6 +560,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   // thing, before a switcher opened right after the update looks. A fresh install has nothing new (seen: below).
   if (details.reason === 'update' && isVersion(details.previousVersion)) updateOnboard((onboard) => (onboard.seen ? {} : { seen: details.previousVersion })).catch(() => {});
   await setup({ fresh: true });
+  clearLinkPreviews().catch(() => {}); // (the previews open were the old version's: their pages close with its scripts)
   chrome.storage.local.remove('ntpHidden').catch(() => {}); // left by the New Tab page (removed in 6.0.0)
   writeWorkspaceKeys().catch(() => {}); // (what the shortcuts on web pages read of the workspaces: kept apart since 6.25)
   syncSnippetKeys().catch(() => {}); // (and of the snippets: their abbreviations)
@@ -617,6 +621,7 @@ function injectPageScripts(tabs) {
   return Promise.allSettled(tabs.map(async (tab) => {
     const target = { tabId: tab.id, allFrames: true };
     await chrome.scripting.executeScript({ target, files: ['hotkey.js'] }).catch(() => {});
+    await chrome.scripting.executeScript({ target, files: ['utils/link-preview.js', 'link-preview.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-relay.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-hook.js'], world: 'MAIN' }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['snippets.js'] }).catch(() => {});
@@ -1565,7 +1570,7 @@ async function menuTexts() {
     snoozes: { hour: translate('snoozeOneHour'), evening: translate('snoozeEvening'), tomorrow: translate('snoozeTomorrow'), 'tomorrow-evening': translate('snoozeTomorrowEvening'), week: translate('snoozeWeek') },
     addLink: translate('menuAddLink'), openLink: translate('menuOpenLink'),
     downloads: translate('downloadHeading'), downloadManager: translate('menuDownloadManager'), media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
-    mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'), pictureInPicture: translate('pictureInPicture'),
+    mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'), pictureInPicture: translate('pictureInPicture'), preview: translate('menuPreviewLink'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
     highlight: translate('menuHighlight'), highlightNote: translate('menuHighlightNote'), highlightsPanel: translate('menuHighlightsPanel'),
     pageTools: translate('pageToolsTitle'),
@@ -1678,6 +1683,7 @@ async function menuClicked(info, clicked) {
     case 'snippet': return detail === 'more' ? snippetPickerFromMenu(tab, info.frameId) : isSnippetId(detail) ? snippetFromMenu(tab, info.frameId, detail) : null;
     case 'snippet-save': return saveSnippetFromPage(tab, info, shown);
     case 'snippets': trigger(0, tab, 'icon', false, false, '', 'snippets'); return null;
+    case 'link-preview': return previewFromMenu(tab, info.linkUrl);
     default: return null;
   }
 }
@@ -1685,6 +1691,13 @@ async function menuClicked(info, clicked) {
 async function networkFromPage(tab, say) {
   if (!isInspectableUrl(tab.url)) { say(translate('networkCannotInspect')); return null; }
   await openNetworkInspector(tab).catch(() => say(translate('actionFailed')));
+  return null;
+}
+// "Preview link": in a preview on the page it is on; where the page can't show one (the browser lets no extension in, or
+// its scripts aren't there yet), in a new tab next to it.
+async function previewFromMenu(tab, url) {
+  if (!isWebLink(url) || await showInTab(tab.id, url)) return null;
+  await chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id, windowId: tab.windowId }).catch(() => {});
   return null;
 }
 // "Add to workspace" ▸ a workspace: the tab into it when its checkmark is ticked, out of it when not (`ticked` null: the
@@ -2529,6 +2542,7 @@ async function callBridged(path, args) {
   return namespace[method](...args);
 }
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === PEEK_PORT) return linkPreviewPort(port); // (the link preview's page: utils/link-preview-tabs.js)
   if (port.name !== BRIDGE_PORT || !port.sender || !fromSwitcher(port.sender)) return port.disconnect();
   bridgePorts.add(port);
   port.onMessage.addListener((message) => {
@@ -2710,6 +2724,15 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return;
     case MESSAGE.USAGE:
       return usageMessage(message, sender, respond) || undefined;
+    case MESSAGE.LINK_PREVIEW: {
+      // The link preview (utils/link-preview-tabs.js): a page's frame opens one, its page shows it, the palette asks for one.
+      // (What the page in a preview tells it, 'page', 'navigate', 'key', is for the preview's page alone.)
+      if (typeof message.action !== 'string' || ['page', 'navigate', 'key'].includes(message.action)) return;
+      const say = async (tabId, what, params) => { await loadLang(); if (what === 'off') pageToast(tabId, translate('pageToastPreviewOff', params)); };
+      const answer = linkPreviewMessage(message, sender, say);
+      answer.then((value) => respond(value === undefined ? { ok: false } : value), (error) => respond({ ok: false, error: String((error && error.message) || error) }));
+      return true;
+    }
     case MESSAGE.FLYOUT_DONE:
       if (fromContentScript(sender)) updateOnboard({ flyout: true }).catch(() => {});
       return;
@@ -2986,7 +3009,7 @@ export {
   menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
   PAGE_TOOLS_DELAY_MILLISECONDS, pageToolTexts, startPageTools, runPageTools, captureTab, pageTool, scanForCodes, pageToolsMessage,
-  goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS, BADGE_DOWNLOAD_COLORS, downloadsOnBadge, downloadFinished,
+  goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS, BADGE_DOWNLOAD_COLORS, downloadsOnBadge, downloadFinished, previewFromMenu,
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,

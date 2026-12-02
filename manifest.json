@@ -68,6 +68,18 @@
     {
       "all_frames": true,
       "js": [
+        "utils/link-preview.js",
+        "link-preview.js"
+      ],
+      "match_about_blank": true,
+      "matches": [
+        "<all_urls>"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "all_frames": true,
+      "js": [
         "media-hook.js"
       ],
       "match_about_blank": true,
@@ -114,7 +126,7 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: https: http:; media-src 'self' blob: data: https: http:; connect-src https: http:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: https: http:; media-src 'self' blob: data: https: http:; frame-src 'self' https: http:; connect-src https: http:; object-src 'none'; base-uri 'none'; form-action 'none'"
   },
   "default_locale": "en",
   "description": "__MSG_extensionDescription__",
@@ -164,6 +176,15 @@
       ],
       "resources": [
         "markup/switcher.html"
+      ],
+      "use_dynamic_url": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "resources": [
+        "markup/peek.html"
       ],
       "use_dynamic_url": true
     }
