@@ -154,4 +154,30 @@ describe('from page-tools.js', () => {
     expect(await ask({ action: 'capture' }, { ...fromPage(tab), frameId: 2 })).toEqual({});
     expect(chrome.tabs.captureVisibleTab).toHaveBeenCalledTimes(1);
   });
+
+  it('save: a screenshot downloaded into the downloads folder, named after the site and the time; nothing but a PNG taken', async () => {
+    const { tab } = seed('https://www.site.test/page');
+    expect(await ask({ action: 'save', image: 'data:image/png;base64,iVBORw0KGgo=' }, fromPage(tab))).toEqual({ ok: true });
+    const [options] = chrome.downloads.download.mock.calls[0];
+    expect(options).toMatchObject({ url: 'data:image/png;base64,iVBORw0KGgo=', conflictAction: 'uniquify' });
+    expect(options.filename).toMatch(/^screenshot-site\.test-\d{4}-\d{2}-\d{2}-\d{6}\.png$/);
+    expect(await ask({ action: 'save', image: 'data:text/html;base64,PHNjcmlwdD4=' }, fromPage(tab))).toEqual({ ok: false });
+    expect(await ask({ action: 'save', image: 'https://evil.test/a.png' }, fromPage(tab))).toEqual({ ok: false });
+    expect(chrome.downloads.download).toHaveBeenCalledTimes(1);
+  });
+
+  it('screenshotName: the local date and time; a page with no host just the time', () => {
+    const date = new Date(2026, 11, 2, 9, 5, 7);
+    expect(background().screenshotName('https://www.example.com/a', date)).toBe('screenshot-example.com-2026-12-02-090507.png');
+    expect(background().screenshotName('file:///C:/notes.html', date)).toBe('screenshot-2026-12-02-090507.png');
+  });
+});
+
+describe('the new tools from the right-click menu', () => {
+  it('Page tools ▸ Screenshot, Hide elements, Edit page text, Page outline start in the page', async () => {
+    const { tab } = seed('https://site.test/');
+    for (const tool of ['screenshot', 'hide', 'edit', 'outline']) await click('page-tools:' + tool, tab);
+    expect(started().map((options) => options.tool)).toEqual(['screenshot', 'hide', 'edit', 'outline']);
+    expect(started()[0].texts).toEqual(expect.objectContaining({ screenshot: 'Screenshot', download: 'Download PNG', headings: 'Headings' }));
+  });
 });

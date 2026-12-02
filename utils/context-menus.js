@@ -20,8 +20,8 @@ export const MENU_PAGES = Object.freeze(['http://*/*', 'https://*/*', 'file:///*
 export const MENU_SNOOZES = Object.freeze(['hour', 'evening', 'tomorrow', 'tomorrow-evening', 'week']);
 /** The page's media items that download at once, by the end of their ids: its best video, its sound, all its pictures. */
 export const MENU_MEDIA = Object.freeze(['video', 'audio', 'image']);
-/** The page tools' items, by the end of their ids: as the switcher's Page tools (QR code, Scan QR codes, Pick a colour, Inspect, Measure). */
-export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure']);
+/** The page tools' items, by the end of their ids: as the switcher's Page tools (QR code, Scan QR codes, Pick a colour, Inspect, Measure, Screenshot, Hide elements, Edit page text, Page outline). */
+export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
 
 // A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".
 const plain = (title) => String(title).replace(/&/g, '&&');

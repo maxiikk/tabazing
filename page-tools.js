@@ -1,9 +1,11 @@
 // The page tools in a page: the colour picker (a magnifier over a screenshot of the page, pixel by pixel), the inspector (an
-// element's fonts and styles, its box), measuring (a ruler, the distances between two elements) and the QR codes found on
-// it. Not a content script of every page: the background runs it in a page only when one of them is asked for
+// element's fonts and styles, its box), measuring (a ruler, the distances between two elements), screenshots (an area, an
+// element or the visible page, copied or downloaded), hiding elements (uBlock's element zapper's way: until the page
+// reloads), editing the page's text (designMode), the page's outline (its headings, words, links and images) and the QR
+// codes found on it. Not a content script of every page: the background runs it in a page only when one of them is asked for
 // (chrome.scripting.executeScript), then starts the tool (start({ tool, texts, ... })). Everything it shows is in a closed
 // shadow root (the page's styles don't reach it, the page's scripts can't read it), above everything else; the page itself is
-// left as it is. Esc closes it.
+// left as it is (but for what is hidden or edited). Esc closes it.
 // Only the background can translate: it passes the texts in (background.js pageToolTexts). The screenshot comes from it too
 // (tabs.captureVisibleTab, which a page can't take): the page's own pixels, read exactly, devicePixelRatio and all.
 (() => {
@@ -98,6 +100,32 @@
     ].filter(([, value]) => value !== undefined && value !== '');
     return (selector || '*') + ' {\n' + lines.map(([name, value]) => '  ' + name + ': ' + value + ';\n').join('') + '}';
   }
+  /**
+   * The part of a screenshot (`width` × `height` pixels, `scale` of them per CSS pixel) a box of the page ({ left, top,
+   * width, height }) is: { x, y, width, height } in its pixels, kept inside it; null when none of the box is on screen.
+   */
+  function cropBox(box, scale, width, height) {
+    const left = Math.max(0, Math.floor(box.left * scale)), top = Math.max(0, Math.floor(box.top * scale));
+    const right = Math.min(width, Math.ceil((box.left + box.width) * scale)), bottom = Math.min(height, Math.ceil((box.top + box.height) * scale));
+    return right - left >= 1 && bottom - top >= 1 ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+  }
+  /** How many words a text has, in any script (a word of Chinese or Thai too: the browser's own word breaking). */
+  function countWords(text, lang) {
+    const value = String(text || '');
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      let count = 0;
+      try { for (const part of new Intl.Segmenter(lang || undefined, { granularity: 'word' }).segment(value)) if (part.isWordLike) count++; return count; } catch {}
+    }
+    return (value.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
+  }
+  /** Headings ({ level, text }) in order, each with `skipped`: it goes down more than one level from the one before (an h4 after an h2, a page starting at h2). */
+  const markSkippedLevels = (headings) => headings.map((heading, i) => ({ ...heading, skipped: heading.level > (i ? headings[i - 1].level : 0) + 1 }));
+  /** The headings as a Markdown list, nested as they are (the highest level at the left). */
+  function outlineMarkdown(headings) {
+    if (!headings.length) return '';
+    const top = Math.min(...headings.map((heading) => heading.level));
+    return headings.map((heading) => '  '.repeat(heading.level - top) + '- ' + heading.text).join('\n');
+  }
 
   // ---------------------------------------------------------------- reading the page
   let colorCanvas = null;
@@ -148,6 +176,7 @@
   const STYLE = `
     :host { all: initial; }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     .root { --surface: rgba(255, 255, 255, .97); --text: #1b2230; --muted: #5d6779; --line: rgba(20, 30, 50, .14); --accent: #2f6fed; --accent-text: #fff; --shadow: 0 12px 32px rgba(15, 23, 42, .22), 0 2px 6px rgba(15, 23, 42, .12);
       position: fixed; inset: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); pointer-events: none; }
     @media (prefers-color-scheme: dark) { .root { --surface: rgba(24, 29, 39, .97); --text: #eef1f6; --muted: #9aa5b8; --line: rgba(255, 255, 255, .14); --accent: #6b9bff; --accent-text: #0d1320; --shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35); } }
@@ -218,6 +247,49 @@
     .close { all: unset; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; color: var(--muted); }
     .close:hover { background: var(--line); color: var(--text); }
     .close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+    .glass.off { pointer-events: none; }
+    .glass.zapping { cursor: pointer; }
+    .glass.dim { background: rgba(15, 23, 42, .45); cursor: default; }
+    @media (max-width: 860px) { .tools .tool > span { display: none; } }
+    .selection { position: fixed; outline: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 0 100vmax rgba(15, 23, 42, .42); }
+    .outline.shoot { outline: 2px solid var(--accent); background: rgba(47, 111, 237, .08); }
+    .outline.zap { outline: 2px solid #e5484d; background: rgba(229, 72, 77, .16); }
+    .outline.flash { outline: 3px solid var(--accent); background: rgba(47, 111, 237, .14); animation: flash 1.6s ease forwards; }
+    @keyframes flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+    .size.accent { background: var(--accent); color: var(--accent-text); }
+    .label-tag { position: fixed; padding: 2px 7px; border-radius: 6px; background: #e5484d; color: #fff; font: 600 11px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; max-width: min(420px, 80vw); overflow: hidden; text-overflow: ellipsis; }
+    .panel { display: flex; align-items: center; gap: 6px; padding-block: 4px; padding-inline: 12px 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); }
+    .count { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+    .badge { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #e5484d; color: #fff; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+    .badge.none { background: var(--line); color: var(--muted); }
+    .action { display: inline-flex; align-items: center; gap: 6px; }
+    .action:disabled { opacity: .45; cursor: default; filter: none; background-color: transparent; }
+    .action svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .panel .action { padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+    .card.center { inset-block-start: 50%; inset-inline-end: auto; left: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
+    .card.center .card-heading { margin: 0; }
+    .meta { color: var(--muted); font-weight: 500; font-size: 12px; font-variant-numeric: tabular-nums; margin-inline-start: auto; }
+    .preview { display: grid; place-items: center; min-height: 80px; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: repeating-conic-gradient(#e7e9ee 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+    .preview canvas { display: block; max-width: 100%; max-height: min(56vh, 520px); width: auto; height: auto; }
+    .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-block-end: 12px; }
+    .stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+    .stat-value { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .stat-label { color: var(--muted); font-size: 11px; line-height: 1.25; }
+    .stat.warn .stat-value { color: #d64545; }
+    .section-title { margin: 0 0 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .headings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+    .heading-link { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding-block: 5px; padding-inline-end: 8px; border-radius: 8px; cursor: pointer; }
+    .heading-link:hover { background: var(--line); }
+    .heading-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .level { flex: none; min-width: 24px; padding: 1px 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font: 700 10px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; }
+    .heading-link.skipped .level { background: rgba(214, 69, 69, .16); color: #d64545; }
+    .heading-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .skip { flex: none; color: #d64545; font-weight: 700; }
+    .empty { color: var(--muted); padding: 4px 0; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .card-footer { display: flex; justify-content: flex-end; gap: 6px; margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+    @media (prefers-reduced-motion: reduce) { .outline.flash { animation: none; } }
     @media (prefers-reduced-motion: reduce) { .toolbar { transition: none; } }
   `;
   const ICONS = {
@@ -225,6 +297,14 @@
     measure: 'M3 17l14-14 4 4-14 14zM7 13l2 2M10 10l2 2M13 7l2 2',
     color: 'M15 4l5 5-2 2-1-1-8 8H6v-3l8-8-1-1zM4 20l2-2',
     eyedropper: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8v8M8 12h8',
+    screenshot: 'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M9 12h6M12 9v6',
+    hide: 'M3 3l18 18M10.6 6.1A9.6 9.6 0 0112 6c5 0 8.5 4.2 9.5 6-.5.9-1.5 2.3-2.9 3.5M6.6 7.6C4.6 8.9 3.2 10.8 2.5 12c1 1.8 4.5 6 9.5 6 1.6 0 3-.4 4.3-1.1M9.9 10a3 3 0 004.1 4.1',
+    edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+    copy: 'M9 9h10v10H9zM5 15V5h10',
+    download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+    undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',
+    restore: 'M2.5 12c1-1.8 4.5-6 9.5-6s8.5 4.2 9.5 6c-1 1.8-4.5 6-9.5 6s-8.5-4.2-9.5-6zM12 9a3 3 0 100 6 3 3 0 000-6z',
+    markdown: 'M3 6h18v12H3zM6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2',
     close: 'M6 6l12 12M18 6L6 18',
   };
   const SVG = 'http://www.w3.org/2000/svg';
@@ -285,11 +365,14 @@
       const button = makeElement('button', 'tool', null, 'page-tools-mode');
       button.type = 'button';
       button.dataset.mode = mode;
+      button.title = label;
+      button.setAttribute('aria-label', label); // (its words are left out in a narrow window)
       button.append(icon(mode), makeElement('span', '', label));
       button.addEventListener('click', (event) => { event.stopPropagation(); setMode(mode); });
       return button;
     };
-    tools.append(modeButton('inspect', texts.inspect), modeButton('measure', texts.measure), modeButton('color', texts.color));
+    tools.append(modeButton('inspect', texts.inspect), modeButton('measure', texts.measure), modeButton('color', texts.color),
+      modeButton('screenshot', texts.screenshot), modeButton('hide', texts.hide), modeButton('edit', texts.edit));
     if (typeof window.EyeDropper === 'function') {
       const native = makeElement('button', 'tool', null, 'page-tools-eyedropper');
       native.type = 'button';
@@ -308,10 +391,36 @@
     close.addEventListener('click', (event) => { event.stopPropagation(); stop(); });
     tools.append(close);
     const hint = makeElement('div', 'hint', '', 'page-tools-hint');
-    toolbar.append(tools, hint);
+    hint.setAttribute('aria-live', 'polite');
+    toolbar.append(tools, hint, buildHiddenPanel());
     state.toolbar = toolbar;
     state.hint = hint;
     state.root.append(toolbar);
+  }
+  // Hiding: how many are hidden, Undo, Show all again (under the hint, while hiding).
+  function buildHiddenPanel() {
+    const { texts } = state;
+    const panel = makeElement('div', 'panel', null, 'page-tools-hidden-panel');
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', texts.hide);
+    panel.hidden = true;
+    const count = makeElement('span', 'count', null, 'page-tools-hidden-count');
+    count.setAttribute('role', 'status');
+    const badge = makeElement('span', 'badge none', '0', 'page-tools-hidden-number');
+    count.append(makeElement('span', '', texts.hiddenLabel, 'page-tools-hidden-label'), badge);
+    const panelButton = (name, label, run, testid, keys) => {
+      const button = makeElement('button', 'action', null, testid);
+      button.type = 'button';
+      button.append(icon(name), makeElement('span', '', label));
+      if (keys) button.setAttribute('aria-keyshortcuts', keys);
+      button.addEventListener('click', (event) => { event.stopPropagation(); run(); });
+      return button;
+    };
+    const undo = panelButton('undo', texts.undo, undoHide, 'page-tools-undo', 'Control+Z');
+    const restore = panelButton('restore', texts.showAll, restoreHidden, 'page-tools-show-all');
+    panel.append(count, undo, restore);
+    state.hiddenPanel = { panel, badge, undo, restore };
+    return panel;
   }
   // Out of the way: at the bottom while the pointer is near it at the top (and back).
   function dodgeToolbar(x, y) {
@@ -323,16 +432,26 @@
   // ---------------------------------------------------------------- the modes
   function setMode(mode) {
     if (!state) return;
+    if (state.mode === 'edit' && mode !== 'edit') stopEditing();
     state.mode = mode;
     state.pinned = null;
     state.hovered = null;
     state.ruler = null;
     state.anchor = null;
+    state.drag = null;
+    state.widen = 0;
     clearLayer();
+    closeShot();
     for (const button of state.toolbar.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-    state.hint.textContent = { inspect: state.texts.inspectHint, measure: state.texts.measureHint, color: state.texts.colorHint }[mode] || '';
+    const { texts } = state;
+    state.hint.textContent = { inspect: texts.inspectHint, measure: texts.measureHint, color: texts.colorHint, screenshot: texts.screenshotHint, hide: texts.hideHint, edit: texts.editHint }[mode] || '';
     state.glass.classList.toggle('picking', mode === 'color');
+    state.glass.classList.toggle('zapping', mode === 'hide');
+    state.glass.classList.toggle('off', mode === 'edit');
+    state.hiddenPanel.panel.hidden = mode !== 'hide';
+    showHiddenCount();
     if (mode === 'color') startPicking();
+    else if (mode === 'edit') startEditing();
     else if (state.last) hover(state.last.x, state.last.y, false);
   }
   function clearLayer() {
@@ -409,11 +528,14 @@
   }
   // The pointer is at (x, y): what is under it is shown, as the mode wants.
   function hover(x, y, altKey) {
-    if (!state || state.mode === 'color' || state.mode === 'scan') return;
+    if (!state || !['inspect', 'measure', 'screenshot', 'hide'].includes(state.mode) || state.shotCard) return;
     state.last = { x, y, altKey };
     const element = elementAt(x, y);
+    if (element !== state.hovered) state.widen = 0;
     state.hovered = element;
     clearLayer();
+    if (state.mode === 'screenshot') return drawShotTarget(element);
+    if (state.mode === 'hide') return drawHideTarget();
     if (state.mode === 'measure') {
       if (state.ruler) drawRuler();
       else if (element) drawOutline(element);
@@ -447,8 +569,9 @@
   }
 
   // ---------------------------------------------------------------- the colour picker
-  // The page as it is on screen (the tools hidden), its pixels read: { bitmap, data, width, height, scale: screen pixels per CSS pixel }.
-  async function capture() {
+  // The page as it is on screen (the tools hidden), its pixels read: { bitmap, data, width, height, scale: screen pixels per
+  // CSS pixel } (`pixels: false`: the picture alone, no data).
+  async function capture({ pixels = true } = {}) {
     state.host.style.visibility = 'hidden';
     await nextFrame();
     await nextFrame();
@@ -460,6 +583,7 @@
     const binary = atob(answer.image.slice(answer.image.indexOf(',') + 1)), bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    if (!pixels) return { bitmap, data: null, width: bitmap.width, height: bitmap.height, scale: bitmap.width / innerWidth };
     const canvas = document.createElement('canvas');
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
@@ -552,6 +676,295 @@
     state.recaptureTimer = setTimeout(() => { if (state && state.mode === 'color') startPicking(); }, RECAPTURE_MILLISECONDS);
   }
 
+  // ---------------------------------------------------------------- what the cards share
+  function closeButton() {
+    const close = makeElement('button', 'close', null, 'page-tools-card-close');
+    close.type = 'button';
+    close.title = state.texts.close;
+    close.setAttribute('aria-label', state.texts.close);
+    close.append(icon('close'));
+    close.addEventListener('click', (event) => { event.stopPropagation(); stop(); });
+    return close;
+  }
+  // A card's title row (`extra`: shown between the title and ×); the card is named by its title.
+  function cardHeading(card, title, extra) {
+    const heading = makeElement('div', 'card-heading', null, 'page-tools-card-heading'), text = makeElement('span', '', title, 'page-tools-card-title');
+    text.id = 'page-tools-card-title';
+    heading.append(text, ...(extra ? [extra] : []), closeButton());
+    card.setAttribute('aria-labelledby', text.id);
+    return heading;
+  }
+  function actionButton(name, label, run, testid, { primary = false, keys = '' } = {}) {
+    const button = makeElement('button', 'action' + (primary ? ' primary' : ''), null, testid);
+    button.type = 'button';
+    button.append(icon(name), makeElement('span', '', label));
+    if (keys) button.setAttribute('aria-keyshortcuts', keys);
+    button.addEventListener('click', (event) => { event.stopPropagation(); run(); });
+    return button;
+  }
+  // Tab and Shift+Tab go round a card's buttons (a card that has the page dimmed under it).
+  function keepFocusIn(card, event) {
+    const buttons = [...card.querySelectorAll('button:not(:disabled)')];
+    if (!buttons.length) return;
+    const at = buttons.indexOf(state.shadow.activeElement);
+    const next = at < 0 ? (event.shiftKey ? buttons.length - 1 : 0) : (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
+    buttons[next].focus();
+  }
+  const numberText = (value) => { try { return new Intl.NumberFormat(state.lang || undefined).format(value); } catch { return String(value); } };
+
+  // ---------------------------------------------------------------- screenshots
+  // Pointing: the element a click captures, outlined, with its size; dragging: the area, the rest of the page dimmed.
+  function drawShotTarget(element) {
+    const sizeLabel = (box, testid) => {
+      const label = makeElement('div', 'size accent', Math.round(box.width) + ' × ' + Math.round(box.height), testid);
+      const bottom = box.top + box.height;
+      place(label, { left: Math.min(Math.max(box.left + box.width / 2, 48), innerWidth - 48), top: bottom + 18 > innerHeight - 8 ? Math.max(16, bottom - 18) : bottom + 16 });
+      return label;
+    };
+    if (state.drag && state.selection) {
+      const { x, y, width, height } = state.selection, area = makeElement('div', 'selection', null, 'page-tools-selection');
+      place(area, { left: x, top: y, width, height });
+      state.layer.append(area, sizeLabel({ left: x, top: y, width, height }, 'page-tools-selection-size'));
+      return;
+    }
+    if (!element) return;
+    const box = element.getBoundingClientRect(), outline = makeElement('div', 'outline shoot', null, 'page-tools-outline');
+    place(outline, box);
+    state.layer.append(outline, sizeLabel(box, 'page-tools-target-size'));
+  }
+  // A box of the page (an area, an element's; none: all that is on screen) pictured and shown, to copy or download.
+  async function shoot(box) {
+    if (!state || state.busy) return;
+    state.busy = true;
+    state.drag = null;
+    state.selection = null;
+    clearLayer();
+    const shot = await capture({ pixels: false });
+    if (!state) { shot?.bitmap.close?.(); return; }
+    state.busy = false;
+    if (!shot) return;
+    const area = cropBox(box || { left: 0, top: 0, width: innerWidth, height: innerHeight }, shot.scale, shot.width, shot.height);
+    if (!area) { shot.bitmap.close?.(); return; }
+    const canvas = makeElement('canvas', '', null, 'page-tools-shot-image');
+    canvas.width = area.width;
+    canvas.height = area.height;
+    canvas.getContext('2d')?.drawImage(shot.bitmap, area.x, area.y, area.width, area.height, 0, 0, area.width, area.height);
+    shot.bitmap.close?.();
+    showShot(canvas);
+  }
+  function showShot(canvas) {
+    const { texts } = state;
+    state.toolbar.hidden = true;
+    state.glass.classList.add('dim');
+    clearLayer();
+    const card = makeElement('div', 'card center', null, 'page-tools-shot');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    const size = makeElement('span', 'meta', numberText(canvas.width) + ' × ' + numberText(canvas.height) + ' px', 'page-tools-shot-size');
+    const preview = makeElement('div', 'preview', null, 'page-tools-shot-preview');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', texts.screenshot);
+    preview.append(canvas);
+    // (a page's rules on pictures can't stop a canvas, nor its copy)
+    const copyImage = async () => {
+      let copied = false;
+      try {
+        const blob = new Promise((resolve, reject) => canvas.toBlob((value) => (value ? resolve(value) : reject(new Error('no image'))), 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        copied = true;
+      } catch {}
+      if (state) toast(copied ? texts.imageCopied : texts.copyFailed);
+    };
+    const download = async () => {
+      let answer = null;
+      try { answer = await send({ action: 'save', image: canvas.toDataURL('image/png') }); } catch {}
+      if (state) toast(answer && answer.ok ? texts.screenshotSaved : texts.saveFailed);
+    };
+    const again = () => { closeShot(); if (state.last) hover(state.last.x, state.last.y, false); };
+    const buttons = makeElement('div', 'buttons', null, 'page-tools-shot-actions');
+    const save = actionButton('download', texts.download, download, 'page-tools-shot-download', { primary: true, keys: 'Control+S' });
+    buttons.append(actionButton('screenshot', texts.retake, again, 'page-tools-shot-again'), actionButton('copy', texts.copyImage, copyImage, 'page-tools-shot-copy', { keys: 'Control+C' }), save);
+    card.append(cardHeading(card, texts.screenshot, size), preview, buttons);
+    state.root.append(card);
+    state.shotCard = { card, copyImage, download };
+    save.focus();
+  }
+  function closeShot() {
+    if (!state || !state.shotCard) return;
+    state.shotCard.card.remove();
+    state.shotCard = null;
+    state.toolbar.hidden = false;
+    state.glass.classList.remove('dim');
+  }
+
+  // ---------------------------------------------------------------- hiding elements
+  // Hidden until the page reloads (kept here, not in the tools' state: closed and opened again, they can still come back).
+  const hiddenElements = [];
+  // What a click hides: the element pointed at, or (↑ / ↓) one around it; never the page's <html> or <body>.
+  function hideTarget() {
+    let element = state.hovered;
+    if (!element || element.localName === 'html' || element.localName === 'body') return null;
+    for (let i = 0; i < state.widen; i++) {
+      const parent = element.parentElement;
+      if (!parent || parent.localName === 'body' || parent.localName === 'html') { state.widen = i; break; }
+      element = parent;
+    }
+    return element;
+  }
+  const describeElement = (element) => element.localName + (element.id ? '#' + element.id : '') + [...element.classList].slice(0, 2).map((className) => '.' + className).join('');
+  function drawHideTarget() {
+    const element = hideTarget();
+    if (!element) return;
+    const box = element.getBoundingClientRect(), outline = makeElement('div', 'outline zap', null, 'page-tools-outline');
+    place(outline, box);
+    const label = makeElement('div', 'label-tag', describeElement(element) + '  ' + Math.round(box.width) + ' × ' + Math.round(box.height), 'page-tools-hide-target');
+    place(label, { left: Math.min(Math.max(4, box.left), Math.max(4, innerWidth - 240)), top: box.top >= 26 ? box.top - 24 : Math.max(4, Math.min(innerHeight - 26, box.top + 4)) });
+    state.layer.append(outline, label);
+  }
+  function hideElement(element) {
+    if (!state || !element) return;
+    hiddenElements.push({ element, value: element.style.getPropertyValue('display'), priority: element.style.getPropertyPriority('display') });
+    element.style.setProperty('display', 'none', 'important');
+    state.widen = 0;
+    showHiddenCount();
+    if (state.last) hover(state.last.x, state.last.y, false);
+  }
+  const bringBack = ({ element, value, priority }) => { if (value) element.style.setProperty('display', value, priority); else element.style.removeProperty('display'); };
+  function undoHide() {
+    const last = hiddenElements.pop();
+    if (last) bringBack(last);
+    showHiddenCount();
+    if (state && state.last) hover(state.last.x, state.last.y, false);
+  }
+  function restoreHidden() {
+    while (hiddenElements.length) bringBack(hiddenElements.pop());
+    showHiddenCount();
+    if (state && state.last) hover(state.last.x, state.last.y, false);
+  }
+  function showHiddenCount() {
+    if (!state || !state.hiddenPanel) return;
+    const { badge, undo, restore } = state.hiddenPanel;
+    badge.textContent = numberText(hiddenElements.length);
+    badge.classList.toggle('none', !hiddenElements.length);
+    undo.disabled = restore.disabled = !hiddenElements.length;
+  }
+
+  // ---------------------------------------------------------------- editing the page's text
+  // The whole page editable (the browser's designMode) while the mode is on; the toolbar at the bottom, out of the way.
+  function startEditing() {
+    if (state.editing) return;
+    state.editing = { designMode: document.designMode };
+    document.designMode = 'on';
+    state.toolbar.classList.add('away');
+  }
+  function stopEditing() {
+    if (!state || !state.editing) return;
+    document.designMode = state.editing.designMode === 'on' ? 'on' : 'off';
+    state.editing = null;
+  }
+  // (the glass lets the page have the pointer while editing: the toolbar keeps out of its way by the page's own moves)
+  function dodgeWhileEditing(event) {
+    if (state && state.mode === 'edit') dodgeToolbar(event.clientX, event.clientY);
+  }
+
+  // ---------------------------------------------------------------- the page's outline
+  const WORDS_PER_MINUTE = 230;
+  /**
+   * The page's shown headings in order ({ level, text, element, skipped }) and what it has: words, links, images, and the
+   * images with no text for who can't see them.
+   */
+  function readOutline() {
+    const shown = (element) => (typeof element.checkVisibility === 'function' ? element.checkVisibility() : !element.closest('[hidden]'));
+    const textOf = (element) => (typeof element.innerText === 'string' ? element.innerText : element.textContent || '');
+    const headings = [];
+    for (const element of document.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]')) {
+      if (headings.length >= 500) break;
+      const level = Math.min(6, Math.max(1, Number(element.getAttribute('aria-level')) || Number(element.localName.slice(1)) || 2));
+      const text = textOf(element).replace(/\s+/g, ' ').trim();
+      if (text && shown(element)) headings.push({ level, text: text.slice(0, 200), element });
+    }
+    const images = [...document.images];
+    return {
+      headings: markSkippedLevels(headings),
+      words: countWords(document.body ? textOf(document.body) : '', document.documentElement.lang),
+      links: document.querySelectorAll('a[href]').length,
+      images: images.length,
+      unlabelled: images.filter((image) => !image.hasAttribute('alt') && !image.getAttribute('aria-label') && !image.getAttribute('aria-labelledby') && !['presentation', 'none'].includes(image.getAttribute('role'))).length,
+    };
+  }
+  function showOutline() {
+    const { texts } = state, outline = readOutline();
+    let readingTime = '';
+    try { readingTime = new Intl.NumberFormat(state.lang || undefined, { style: 'unit', unit: 'minute', unitDisplay: 'long' }).format(Math.ceil(outline.words / WORDS_PER_MINUTE)); } catch { readingTime = numberText(Math.ceil(outline.words / WORDS_PER_MINUTE)); }
+    const card = makeElement('div', 'card', null, 'page-tools-outline-card');
+    card.setAttribute('role', 'dialog');
+    const stats = makeElement('div', 'stats', null, 'page-tools-stats');
+    const stat = (value, label, testid, warn = false) => {
+      const tile = makeElement('div', 'stat' + (warn ? ' warn' : ''), null, testid);
+      tile.append(makeElement('span', 'stat-value', value, 'page-tools-stat-value'), makeElement('span', 'stat-label', label, 'page-tools-stat-label'));
+      stats.append(tile);
+    };
+    stat(numberText(outline.words), texts.words, 'page-tools-stat-words');
+    stat(readingTime, texts.readingTime, 'page-tools-stat-reading');
+    stat(numberText(outline.headings.length), texts.headings, 'page-tools-stat-headings');
+    stat(numberText(outline.links), texts.links, 'page-tools-stat-links');
+    stat(numberText(outline.images), texts.images, 'page-tools-stat-images');
+    stat(numberText(outline.unlabelled), texts.missingAlt, 'page-tools-stat-alt', outline.unlabelled > 0);
+    const title = makeElement('h2', 'section-title', texts.headings, 'page-tools-headings-title');
+    title.id = 'page-tools-headings-title';
+    card.append(cardHeading(card, texts.outline), stats, title);
+    if (!outline.headings.length) card.append(makeElement('p', 'empty', texts.noHeadings, 'page-tools-no-headings'));
+    else {
+      const list = makeElement('ol', 'headings', null, 'page-tools-headings');
+      list.setAttribute('aria-labelledby', title.id);
+      for (const heading of outline.headings) {
+        const item = makeElement('li', '', null, 'page-tools-heading-item'), link = makeElement('button', 'heading-link' + (heading.skipped ? ' skipped' : ''), null, 'page-tools-heading');
+        link.type = 'button';
+        link.style.paddingInlineStart = 8 + (heading.level - 1) * 14 + 'px';
+        link.append(makeElement('span', 'level', 'H' + heading.level, 'page-tools-heading-level'), makeElement('span', 'heading-text', heading.text, 'page-tools-heading-text'));
+        if (heading.skipped) {
+          link.title = texts.skippedLevel;
+          const mark = makeElement('span', 'skip', '!', 'page-tools-heading-skip');
+          mark.setAttribute('aria-hidden', 'true');
+          link.append(mark, makeElement('span', 'sr-only', texts.skippedLevel, 'page-tools-heading-skip-text'));
+        }
+        link.addEventListener('click', () => jumpTo(heading.element));
+        item.append(link);
+        list.append(item);
+      }
+      // ↑ / ↓ / Home / End go through the headings.
+      list.addEventListener('keydown', (event) => {
+        const links = [...list.querySelectorAll('.heading-link')], at = links.indexOf(state.shadow.activeElement);
+        const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: links.length - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        links[Math.max(0, Math.min(links.length - 1, to))].focus();
+      });
+      card.append(list);
+    }
+    const footer = makeElement('div', 'card-footer', null, 'page-tools-outline-footer');
+    const copy = actionButton('markdown', texts.copyMarkdown, async () => toast((await copyText(outlineMarkdown(outline.headings))) ? texts.outlineCopied : texts.copyFailed), 'page-tools-outline-copy', { primary: true });
+    copy.disabled = !outline.headings.length;
+    footer.append(copy);
+    card.append(footer);
+    state.root.append(card);
+    (card.querySelector('.heading-link') || card.querySelector('.close')).focus();
+  }
+  // A heading chosen: scrolled to the middle of the screen, and outlined for a moment.
+  function jumpTo(element) {
+    if (!state || !element.isConnected) return;
+    const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    element.scrollIntoView?.({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    clearTimeout(state.flashTimer);
+    state.flashTimer = setTimeout(() => {
+      if (!state) return;
+      clearLayer();
+      const flash = makeElement('div', 'outline flash', null, 'page-tools-flash');
+      place(flash, element.getBoundingClientRect());
+      state.layer.append(flash);
+    }, still ? 0 : 450);
+  }
+
   // ---------------------------------------------------------------- the QR codes found
   // The text of a code: a web link with its site in bold (what it really opens, shown in full before it is opened), or as it is.
   function codeText(text) {
@@ -620,16 +1033,19 @@
       }
       if (state.drag) {
         const { x, y } = state.drag;
-        state.ruler = { x: Math.min(x, event.clientX), y: Math.min(y, event.clientY), width: Math.abs(event.clientX - x), height: Math.abs(event.clientY - y) };
+        const area = { x: Math.min(x, event.clientX), y: Math.min(y, event.clientY), width: Math.abs(event.clientX - x), height: Math.abs(event.clientY - y) };
+        if (state.mode === 'screenshot') state.selection = area;
+        else state.ruler = area;
       }
       hover(event.clientX, event.clientY, event.altKey);
     },
     pointerdown(event) {
       if (!state || event.button !== 0) return;
       event.preventDefault();
-      if (state.mode === 'measure') {
+      if (state.mode === 'measure' || (state.mode === 'screenshot' && !state.shotCard && !state.busy)) {
         state.drag = { x: event.clientX, y: event.clientY };
         state.ruler = null;
+        state.selection = null;
         state.glass.setPointerCapture?.(event.pointerId);
       }
     },
@@ -639,6 +1055,16 @@
         if (state.ruler && state.ruler.width < 2 && state.ruler.height < 2) state.ruler = null;
         state.drag = null;
         hover(event.clientX, event.clientY, event.altKey);
+      } else if (state.mode === 'screenshot') {
+        if (!state.drag || state.shotCard) return;
+        const area = state.selection, element = elementAt(event.clientX, event.clientY);
+        state.drag = null;
+        // (a drag: that area; a click: the element's box)
+        if (area && area.width >= 4 && area.height >= 4) shoot({ left: area.x, top: area.y, width: area.width, height: area.height });
+        else if (element) shoot(element.getBoundingClientRect());
+      } else if (state.mode === 'hide') {
+        if (elementAt(event.clientX, event.clientY) !== state.hovered) hover(event.clientX, event.clientY, false);
+        hideElement(hideTarget());
       } else if (state.mode === 'inspect') {
         const element = elementAt(event.clientX, event.clientY);
         state.pinned = state.pinned === element ? null : element;
@@ -652,7 +1078,26 @@
       if (!state) return;
       const done = () => { event.preventDefault(); event.stopPropagation(); };
       if (event.key === 'Escape') { done(); stop(); return; }
-      if (state.mode === 'scan') return;
+      if (state.mode === 'scan' || state.mode === 'outline' || state.mode === 'edit') return;
+      const command = event.ctrlKey || event.metaKey, ours = event.target === state.host; // (a key on one of the tools' own buttons)
+      if (state.shotCard) {
+        if (event.key === 'Tab') { done(); keepFocusIn(state.shotCard.card, event); }
+        else if (command && !event.altKey && (event.key === 'c' || event.key === 'C')) { done(); state.shotCard.copyImage(); }
+        else if (command && !event.altKey && (event.key === 's' || event.key === 'S')) { done(); state.shotCard.download(); }
+        return;
+      }
+      if (state.mode === 'screenshot' && event.key === 'Enter' && !ours) { done(); shoot(null); return; }
+      if (state.mode === 'hide') {
+        if (command && (event.key === 'z' || event.key === 'Z')) { done(); undoHide(); return; }
+        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          done();
+          state.widen = Math.max(0, state.widen + (event.key === 'ArrowUp' ? 1 : -1));
+          clearLayer();
+          drawHideTarget();
+          return;
+        }
+        if ((event.key === 'Enter' && !ours) || event.key === 'Delete') { done(); hideElement(hideTarget()); return; }
+      }
       if (event.key === 'Alt') {
         done();
         if (!state.anchor) state.anchor = state.hovered;
@@ -673,7 +1118,7 @@
       }
     },
     keyup(event) {
-      if (!state || event.key !== 'Alt') return;
+      if (!state || event.key !== 'Alt' || state.mode === 'edit') return;
       event.preventDefault(); // (and the browser's menu bar doesn't take the focus)
       state.anchor = null;
       if (state.last) hover(state.last.x, state.last.y, false);
@@ -684,15 +1129,17 @@
   const PAGE_EVENTS = ['keydown', 'keyup', 'scroll', 'resize'];
 
   /**
-   * Show a tool: 'inspect', 'measure', 'color' (with the toolbar to change between them) or 'scan' (the QR codes found:
-   * `results` [{ text, corners: [{ x, y }] × 4 in the screenshot's pixels, or none }], `width` the screenshot's). `texts`:
-   * what it says, from the background; `dir`, `lang`: of its language.
+   * Show a tool: 'inspect', 'measure', 'color', 'screenshot', 'hide', 'edit' (with the toolbar to change between them),
+   * 'outline' (the page's headings and counts) or 'scan' (the QR codes found: `results` [{ text, corners: [{ x, y }] × 4 in
+   * the screenshot's pixels, or none }], `width` the screenshot's). `texts`: what it says, from the background; `dir`,
+   * `lang`: of its language.
    */
   function start({ tool = 'inspect', texts = {}, dir = 'ltr', lang = '', results = [], width = 0 } = {}) {
     stop();
     const host = document.createElement('div');
     host.dataset.testid = 'page-tools-host';
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;display:block';
+    host.setAttribute('contenteditable', 'false'); // (editing the page's text leaves the tools be)
     const shadow = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
     style.textContent = STYLE;
@@ -701,11 +1148,15 @@
     if (lang) root.lang = lang;
     const layer = makeElement('div', 'layer', null, 'page-tools-layer');
     shadow.append(style, root);
-    state = { host, shadow, root, layer, texts, mode: tool, glass: null, toolbar: null, hint: null, last: null, hovered: null, pinned: null, anchor: null, drag: null, ruler: null, shot: null, pixel: null, loupe: null, toast: null, recaptureTimer: 0 };
-    if (tool === 'scan') {
+    state = {
+      host, shadow, root, layer, texts, lang, mode: tool, glass: null, toolbar: null, hint: null, hiddenPanel: null, last: null, hovered: null, pinned: null, anchor: null,
+      drag: null, ruler: null, selection: null, widen: 0, busy: false, shot: null, shotCard: null, editing: null, pixel: null, loupe: null, toast: null, recaptureTimer: 0, flashTimer: 0,
+    };
+    if (tool === 'scan' || tool === 'outline') {
       root.append(layer);
       (document.body || document.documentElement).append(host);
-      showCodes(Array.isArray(results) ? results : [], width);
+      if (tool === 'scan') showCodes(Array.isArray(results) ? results : [], width);
+      else showOutline();
     } else {
       const glass = makeElement('div', 'glass', null, 'page-tools-glass');
       for (const name of ['pointermove', 'pointerdown', 'pointerup']) glass.addEventListener(name, handlers[name]);
@@ -718,15 +1169,22 @@
       setMode(tool);
     }
     for (const name of PAGE_EVENTS) window.addEventListener(name, handlers[name], true);
+    window.addEventListener('pointermove', dodgeWhileEditing, true);
   }
   function stop() {
     if (!state) return;
+    stopEditing();
     for (const name of PAGE_EVENTS) window.removeEventListener(name, handlers[name], true);
+    window.removeEventListener('pointermove', dodgeWhileEditing, true);
     clearTimeout(state.recaptureTimer);
+    clearTimeout(state.flashTimer);
     state.shot?.bitmap.close?.();
     state.host.remove();
     state = null;
   }
 
-  window.__tabazingPageTools = { start, stop, running: () => !!state, parseFontStack, renderedFont, cssSelector, distancesBetween, stylesText, contrastOf, hexOf };
+  window.__tabazingPageTools = {
+    start, stop, running: () => !!state, parseFontStack, renderedFont, cssSelector, distancesBetween, stylesText, contrastOf, hexOf,
+    cropBox, countWords, markSkippedLevels, outlineMarkdown,
+  };
 })();

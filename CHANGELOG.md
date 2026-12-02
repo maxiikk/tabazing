@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.31.0] - 2026-12-02
+
+### Added
+
+- **Four new page tools**, in the wrench button’s grid (**7**, **8**, **9** and **0**), the command palette and the right-click menu’s **Page tools ▸**:
+  - **Screenshot:** drag over an area, click an element or press **Enter** for the whole visible page. The preview offers **Download PNG** (**Ctrl+S**, into your downloads folder, named after the site and the time), **Copy image** (**Ctrl+C**) and **New screenshot**.
+  - **Hide elements:** click away ads, cookie banners, pop-ups or anything else in the way. **↑** and **↓** pick the element around or inside the one you point at; **Undo** (**Ctrl+Z**) and **Show all again** bring them back. They stay hidden until the page reloads.
+  - **Edit page text:** change any text on the page, to try out wording or tidy it before printing or a screenshot. **Esc** stops editing; a reload puts it back.
+  - **Page outline:** the page’s word count, reading time, headings, links and images (and those without alt text), with its headings as a nested list that marks skipped levels. Click a heading to jump to it, or **Copy as Markdown**.
+
+### Fixed
+
+- Downloads from the media downloader and the download manager are saved under the name and in the folder you chose again: Chrome used its own name while download rules were watching.
 ## [6.30.0] - 2026-12-02
 
 ### Added
@@ -1141,7 +1154,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.30.0]: https://github.com/maxiikk/tabazing/compare/8d3baed...HEAD
+[6.31.0]: https://github.com/maxiikk/tabazing/compare/5447799...HEAD
+[6.30.0]: https://github.com/maxiikk/tabazing/compare/8d3baed...5447799
 [6.29.2]: https://github.com/maxiikk/tabazing/compare/1d10f9a...8d3baed
 [6.29.1]: https://github.com/maxiikk/tabazing/compare/88bd8c2...1d10f9a
 [6.29.0]: https://github.com/maxiikk/tabazing/compare/593fb8d...88bd8c2

@@ -3,8 +3,8 @@
    itself (page-tools.js) draw their own look inside their closed shadow root. */
 
 /* ---- the card: a grid of tiles, two a row, each with its icon, name, what it does and its digit */
-.popover.page-tools-popover { width: 420px; max-width: calc(100vw - 24px); padding: 12px; gap: 10px; }
-.page-tools-head { display: flex; align-items: center; gap: 12px; padding-inline: 4px; min-width: 0; }
+.popover.page-tools-popover { width: 420px; max-width: calc(100vw - 24px); padding: 12px; gap: 10px; grid-template-rows: auto minmax(0, 1fr); }
+.page-tools-head { flex: none; display: flex; align-items: center; gap: 12px; padding-inline: 4px; min-width: 0; }
 .page-tools-head h4 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
 .page-tools-site {
   flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px;
@@ -12,7 +12,11 @@
 }
 .page-tools-site.off { color: var(--md-error); }
 .page-tools-favicon { flex: none; width: 14px; height: 14px; border-radius: 3px; }
-.page-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+/* (in a short window the card is cut to fit and its tiles scroll) */
+.page-tools-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 2px; margin: -2px;
+}
 .page-tool {
   --tint: var(--md-primary);
   position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding-block: 10px; padding-inline: 10px 30px;
@@ -30,6 +34,10 @@
 .page-tool[data-tool="colors"] { --tint: #f59e0b; }
 .page-tool[data-tool="inspect"] { --tint: #10b981; }
 .page-tool[data-tool="measure"] { --tint: #f97316; }
+.page-tool[data-tool="screenshot"] { --tint: #8b5cf6; }
+.page-tool[data-tool="hide"] { --tint: #ef4444; }
+.page-tool[data-tool="edit"] { --tint: #14b8a6; }
+.page-tool[data-tool="outline"] { --tint: #3b82f6; }
 .page-tool-icon {
   flex: none; width: 38px; height: 38px; border-radius: var(--radius-small); display: grid; place-items: center;
   background: color-mix(in srgb, var(--tint) 18%, transparent); color: color-mix(in srgb, var(--tint) 75%, var(--md-on-surface));

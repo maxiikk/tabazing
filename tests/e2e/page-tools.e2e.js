@@ -83,4 +83,54 @@ describe('the page tools', () => {
     expect(switcherFrame(page)).toBeTruthy(); // (the prepared switcher, still waiting in the page)
     await page.close();
   });
+
+  it('Hide elements: a click hides what is under it until the page reloads; Ctrl+Z brings it back', async () => {
+    const page = await openToolsPage();
+    await startTool(page, 'hide');
+    const swatchShown = () => page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="swatch"]')).display !== 'none');
+    await page.mouse.move(300, 270);
+    await page.mouse.move(301, 271);
+    await sleep(100);
+    await page.mouse.click(301, 271);
+    expect(await waitFor(async () => !(await swatchShown()))).toBe(true);
+    await page.keyboard.down('Control');
+    await page.keyboard.press('z');
+    await page.keyboard.up('Control');
+    expect(await waitFor(swatchShown)).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    await page.close();
+  });
+
+  it('Edit page text: the page takes typing while it runs, and is a page again after Esc', async () => {
+    const page = await openToolsPage();
+    await startTool(page, 'edit');
+    expect(await page.evaluate(() => document.designMode)).toBe('on');
+    await page.mouse.click(60, 40); // in the heading
+    await page.keyboard.press('End');
+    await page.keyboard.type(' changed');
+    expect(await page.evaluate(() => document.querySelector('h1').textContent)).toBe('Heading changed');
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    expect(await page.evaluate(() => document.designMode)).toBe('off');
+    await page.close();
+  });
+
+  it('Screenshot: Enter takes the visible page, Ctrl+S downloads it as a PNG named after the site', async () => {
+    const page = await openToolsPage();
+    const before = await extension.run(() => chrome.downloads.search({}).then((items) => items.length));
+    await startTool(page, 'screenshot');
+    await sleep(300);
+    await page.keyboard.press('Enter');
+    await sleep(800); // (the screenshot, then its card)
+    await page.keyboard.down('Control');
+    await page.keyboard.press('s');
+    await page.keyboard.up('Control');
+    const item = await waitFor(() => extension.run((count) => chrome.downloads.search({ orderBy: ['-startTime'] }).then((items) => items.length > count && items[0].filename ? items[0] : null), before), { timeout: 10_000 });
+    expect(item.filename).toMatch(/screenshot-[^\\/]+-\d{4}-\d{2}-\d{2}-\d{6}( \(\d+\))?\.png$/);
+    expect(item.mime).toBe('image/png');
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    await page.close();
+  });
 });

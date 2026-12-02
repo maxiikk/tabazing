@@ -315,6 +315,10 @@ const ICON = {
   swatches: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2a6 6 0 1 0 0 12c.9 0 1.4-.6 1.4-1.3 0-.8-.6-1-.6-1.7 0-.6.5-1.1 1.1-1.1h1.2A2.9 2.9 0 0 0 14 7C14 4.2 11.3 2 8 2Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="4.9" cy="7.4" r=".95" fill="currentColor"/><circle cx="7.2" cy="4.8" r=".95" fill="currentColor"/><circle cx="10.5" cy="5.4" r=".95" fill="currentColor"/></svg>',
   inspect: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.5 6.5V3.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-dasharray="2.2 1.6" stroke-linecap="round"/><path d="M8.2 8.2l5.6 2.1-2.5 1-1 2.5z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>',
   ruler: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g transform="rotate(-45 8 8)"><rect x="1.2" y="5.4" width="13.6" height="5.2" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M4 5.6v2.1M6.6 5.6v1.4M9.2 5.6v2.1M11.8 5.6v1.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></g></svg>',
+  screenshot: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 5.2V3a1 1 0 0 1 1-1h2.2M10.8 2H13a1 1 0 0 1 1 1v2.2M14 10.8V13a1 1 0 0 1-1 1h-2.2M5.2 14H3a1 1 0 0 1-1-1v-2.2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.3" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  eyeOff: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.2 4C3.4 4.8 1.5 8 1.5 8S3.9 12.5 8 12.5c1.2 0 2.3-.4 3.2-.9M9.6 3.7C13 4.4 14.5 8 14.5 8s-.5 1-1.5 2.1M6.6 6.6a2 2 0 0 0 2.8 2.8M2.5 2.5l11 11" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  textEdit: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4V2.5h8V4M6 2.5v9M4.5 11.5h3M11.4 7.4l2 2-3.9 3.9H7.5v-2z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  outline: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5 3.5h9M7.5 8h6.5M7.5 12.5h6.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M2.5 3.5h.01M5 8h.01M5 12.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   swap: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   upload: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 13V5.4M4.8 8.4 8 5.2l3.2 3.2M3 2.8h10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   wifi: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.8 6.3a8.8 8.8 0 0 1 12.4 0M4 8.7a5.6 5.6 0 0 1 8 0M6.2 11a2.5 2.5 0 0 1 3.6 0" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1" fill="currentColor"/></svg>',
@@ -13121,9 +13125,10 @@ function fancySelect(select, { inPop = false } = {}) {
 // The header's Page tools (its button, the palette, the page's right-click menu "Page tools ▸"): the QR code dialog (a code
 // for the page, a text, a Wi-Fi network or a contact; and reading codes from a picture), the colour dialog (formats,
 // contrast, the colours picked last, the page's palette) and the tools that run in the page itself, page-tools.js, started
-// by the background (the colour picker, the inspector, measuring, the QR codes on screen). One row per tool: another tool is
-// one row more. `inPage`: it runs in the page (only a web page), and Windowful tabs gives the page back for it; `group`: the
-// palette's (about the page, or Windowful tabs' own).
+// by the background (the colour picker, the inspector, measuring, screenshots, hiding elements, editing the page's text, the
+// page's outline, the QR codes on screen). One row per tool: another tool is one row more. `inPage`: it runs in the page
+// (only a web page), and Windowful tabs gives the page back for it; `group`: the palette's (about the page, or Windowful
+// tabs' own).
 const PAGE_TOOLS = [
   { id: 'qr', icon: 'qr', label: 'pageToolQr', group: 'tab', run: () => openQrDialog() },
   { id: 'scan', icon: 'qrScan', label: 'pageToolScan', group: 'tab', inPage: true },
@@ -13131,9 +13136,16 @@ const PAGE_TOOLS = [
   { id: 'colors', icon: 'swatches', label: 'pageToolColors', group: 'tabazing', run: () => openColorDialog() },
   { id: 'inspect', icon: 'inspect', label: 'pageToolInspect', group: 'tab', inPage: true },
   { id: 'measure', icon: 'ruler', label: 'pageToolMeasure', group: 'tab', inPage: true },
+  { id: 'screenshot', icon: 'screenshot', label: 'pageToolScreenshot', group: 'tab', inPage: true },
+  { id: 'hide', icon: 'eyeOff', label: 'pageToolHide', group: 'tab', inPage: true },
+  { id: 'edit', icon: 'textEdit', label: 'pageToolEdit', group: 'tab', inPage: true },
+  { id: 'outline', icon: 'outline', label: 'pageToolOutline', group: 'tab', inPage: true },
 ];
 // Each tool's second line, under its name.
-const PAGE_TOOL_HINT_LABELS = { qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure' };
+const PAGE_TOOL_HINT_LABELS = {
+  qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure',
+  screenshot: 'pageToolHintScreenshot', hide: 'pageToolHintHide', edit: 'pageToolHintEdit', outline: 'pageToolHintOutline',
+};
 // The in-page tools need a web page (not the browser's own pages, nor another extension's).
 const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };
 // Ask the background to start one on the page Windowful tabs was opened over; it throws when the page won't have it.
@@ -13159,7 +13171,7 @@ async function copyValue(text, note) {
   return copied;
 }
 
-// ---- the popover: a grid of tiles (icon, name, what it does, its digit), ←/→/↑/↓ move, 1–9 run, Esc closes.
+// ---- the popover: a grid of tiles (icon, name, what it does, its digit), ←/→/↑/↓ move, 1–9 and 0 run, Esc closes.
 function openPageTools() {
   const anchor = elements.pageToolsButton;
   const open = document.querySelector('.popover.page-tools-popover');
@@ -13192,11 +13204,12 @@ function openPageTools() {
     const text = makeElement('span', 'page-tool-text', null, 'page-tool-text');
     text.append(makeElement('span', 'page-tool-label', translate(tool.label), 'page-tool-label'), makeElement('span', 'page-tool-hint', translate(PAGE_TOOL_HINT_LABELS[tool.id]), 'page-tool-hint'));
     tile.append(icon, text);
-    if (i < 9) {
-      const key = makeElement('kbd', 'page-tool-key', String(i + 1), 'page-tool-key');
+    if (i < 10) {
+      const digit = String((i + 1) % 10); // (the tenth: 0)
+      const key = makeElement('kbd', 'page-tool-key', digit, 'page-tool-key');
       key.setAttribute('aria-hidden', 'true');
       tile.append(key);
-      tile.setAttribute('aria-keyshortcuts', String(i + 1));
+      tile.setAttribute('aria-keyshortcuts', digit);
     }
     if (tool.inPage && !allowed) { tile.setAttribute('aria-disabled', 'true'); tile.classList.add('disabled'); }
     tile.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) runPageTool(tool); });
@@ -13208,9 +13221,9 @@ function openPageTools() {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); return popover.close(); }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const tiles = [...grid.children], at = tiles.indexOf(document.activeElement);
-    if (/^[1-9]$/.test(event.key) && tiles[Number(event.key) - 1]) {
+    if (/^[0-9]$/.test(event.key) && tiles[(Number(event.key) + 9) % 10]) {
       event.preventDefault();
-      if (keysAllowed()) runPageTool(PAGE_TOOLS[Number(event.key) - 1]);
+      if (keysAllowed()) runPageTool(PAGE_TOOLS[(Number(event.key) + 9) % 10]);
       return;
     }
     const columns = 2;

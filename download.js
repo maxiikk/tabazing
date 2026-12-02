@@ -13,6 +13,7 @@ import { formatBytes, formatDuration, isStream, googleVideo, extensionFor } from
 import { joinTracks } from './utils/mux.js';
 import { zipBlobs } from './utils/zip.js';
 import { IS_FIREFOX } from './utils/browser.js';
+import { downloadNamed } from './utils/download-names.js';
 
 await loadLang();
 applyAccent((await getPreferences().catch(() => ({}))).accent);
@@ -264,7 +265,7 @@ async function zipWhenReady(group) {
 async function save(job, data, fileName) {
   const url = URL.createObjectURL(data);
   try {
-    const id = await chrome.downloads.download({ url, filename: job.folder ? `${job.folder}/${fileName}` : fileName, conflictAction: job.conflict || 'uniquify', saveAs: job.saveAs === true,
+    const id = await downloadNamed({ url, filename: job.folder ? `${job.folder}/${fileName}` : fileName, conflictAction: job.conflict || 'uniquify', saveAs: job.saveAs === true,
       ...(IS_FIREFOX && job.private ? { incognito: true } : {}) }); // (Firefox keeps one from a private window with its downloads)
     job.saved.push(id);
     blobUrls.set(id, url);

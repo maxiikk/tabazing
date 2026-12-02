@@ -24,6 +24,7 @@ import { scanPageMedia, mediaSearchHook, mediaRecorderAction } from './media-sca
 import { SITES, MUSIC_PAGE, siteTargets, resolveSite, pickSiteItem } from './media-sites.js';
 import { resolveMatch } from './music.js';
 import { EXTENSION_ORIGIN, IS_FIREFOX, opensOutsidePrivate } from './browser.js';
+import { downloadNamed } from './download-names.js';
 
 const found = new Map();     // tabId -> { page, items: Map(key -> item) }
 const loading = new Map();   // tabId -> the promise of its found media read from storage.session
@@ -642,7 +643,7 @@ export async function downloadMedia(tabId, files, rawOptions) {
     if (typeof file.key === 'string') keys.push(file.key);
     if (plain(file)) {
       try {
-        const id = await chrome.downloads.download({ url: file.url, filename: options.folder ? `${options.folder}/${fileName}` : fileName, conflictAction: options.conflict, saveAs: options.saveAs, ...privateDownload(tab) });
+        const id = await downloadNamed({ url: file.url, filename: options.folder ? `${options.folder}/${fileName}` : fileName, conflictAction: options.conflict, saveAs: options.saveAs, ...privateDownload(tab) });
         direct++;
         if (options.showWhenDone && Number.isInteger(id)) shown.push(id);
         if (Number.isInteger(id) && isWebUrl(file.url) && !tab.incognito) {

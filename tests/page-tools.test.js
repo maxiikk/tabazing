@@ -95,7 +95,48 @@ describe('stylesText, hexOf, contrastOf', () => {
   });
 });
 
+describe('cropBox, countWords, markSkippedLevels, outlineMarkdown', () => {
+  it('a box on screen in the screenshot’s pixels, kept inside it; one off screen is nothing', () => {
+    expect(tools.cropBox({ left: 10.4, top: 20, width: 100, height: 50 }, 2, 1000, 800)).toEqual({ x: 20, y: 40, width: 201, height: 100 });
+    expect(tools.cropBox({ left: -50, top: 700, width: 200, height: 300 }, 1, 1000, 800)).toEqual({ x: 0, y: 700, width: 150, height: 100 });
+    expect(tools.cropBox({ left: 1200, top: 0, width: 50, height: 50 }, 1, 1000, 800)).toBeNull();
+  });
+  it('words in any script, not the punctuation between them', () => {
+    expect(tools.countWords('Hello, world — it’s 2026!', 'en')).toBe(4);
+    expect(tools.countWords('Γεια σου κόσμε', 'el')).toBe(3);
+    expect(tools.countWords('', 'en')).toBe(0);
+  });
+  it('a heading more than one level down from the one before is marked, as is a page that starts below h1', () => {
+    const levels = (list) => tools.markSkippedLevels(list.map((level) => ({ level, text: 'h' + level }))).map((heading) => heading.skipped);
+    expect(levels([1, 2, 3, 2, 3, 1])).toEqual([false, false, false, false, false, false]);
+    expect(levels([1, 3, 4, 2, 4])).toEqual([false, true, false, false, true]);
+    expect(levels([2, 3])).toEqual([true, false]);
+  });
+  it('the outline as a nested Markdown list, the highest level at the left', () => {
+    expect(tools.outlineMarkdown([{ level: 2, text: 'Intro' }, { level: 3, text: 'Why' }, { level: 4, text: 'Deep' }, { level: 2, text: 'End' }]))
+      .toBe('- Intro\n  - Why\n    - Deep\n- End');
+    expect(tools.outlineMarkdown([])).toBe('');
+  });
+});
+
 describe('on a page', () => {
+  it('Edit page text: the whole page editable while it runs, as it was after', () => {
+    document.designMode = 'off';
+    tools.start({ tool: 'edit', texts: {} });
+    expect(document.designMode).toBe('on');
+    expect(host().getAttribute('contenteditable')).toBe('false');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.designMode).toBe('off');
+    expect(host()).toBeNull();
+  });
+  it('Page outline: shown over the page; Esc takes it off', () => {
+    document.body.innerHTML = '<h1>Title</h1><p>Some words here</p><h3>Deep</h3><img src="a.png">';
+    tools.start({ tool: 'outline', texts: {} });
+    expect(host()).not.toBeNull();
+    expect(tools.running()).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(host()).toBeNull();
+  });
   it('in a closed shadow root, over everything; Esc takes it off', () => {
     tools.start({ tool: 'inspect', texts: { inspect: 'Inspect', close: 'Close (Esc)' } });
     expect(host()).not.toBeNull();

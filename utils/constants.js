@@ -39,9 +39,10 @@ export const MESSAGE = Object.freeze({
   // page highlights (utils/highlights.js): highlight-hook.js and highlighter.js -> background ({ action: 'load' | 'state' | 'add' | 'update' | 'remove' | 'restore' | 'note', ... }),
   // the switcher -> background ({ action: 'open', url, id }), and background -> highlighter.js ({ action: 'focus' | 'panel' | 'highlight', ... })
   HIGHLIGHT: 'tabazing:highlight',
-  // The page tools (page-tools.js, run in a page on demand): switcher -> background { action: 'start', tool: 'inspect' | 'measure' | 'color' | 'scan', tabId }
+  // The page tools (page-tools.js, run in a page on demand): switcher -> background { action: 'start', tool: one of MENU_PAGE_TOOLS, tabId }
   // or { action: 'palette', tabId } (the colours the page uses, answered { colors }); page -> background { action: 'capture' } (the visible part of
-  // the page, answered { image: PNG data: URL }), { action: 'picked', color: '#RRGGBB' } (the switcher opens on it), { action: 'open', url }
+  // the page, answered { image: PNG data: URL }), { action: 'picked', color: '#RRGGBB' } (the switcher opens on it), { action: 'open', url },
+  // { action: 'save', image: PNG data: URL } (a screenshot downloaded, answered { ok })
   PAGE_TOOLS: 'tabazing:page-tools',
   // Time on sites (utils/usage.js): the switcher -> background { action: 'flush' | 'focus-start' (minutes) | 'focus-end' | 'delete-site' (site) |
   // 'delete-all' }; the "Time’s up" page (limit.js) -> background { action: 'limit-state' | 'limit-more' | 'limit-ignore' | 'focus-end', site }

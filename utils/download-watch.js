@@ -9,6 +9,7 @@ import { stateOf, ACTIVE_STATES, cleanRules, routeDownload, drawProgressRing, fi
 import { playChime } from './chime.js';
 import { withOffscreen } from './offscreen.js';
 import { useReferer } from './media-downloads.js';
+import { askedName } from './download-names.js';
 
 const POLL_MILLISECONDS = 1000; // (the browser says nothing as bytes come in: the running ones are read again this often)
 const FORGET_EVERY_MINUTES = 360;
@@ -109,9 +110,14 @@ async function readRules() {
 }
 // downloads.onDeterminingFilename (Chrome): the first rule that takes the download saves it in its folder under its name.
 // The browser waits for an answer for every download: one is always given (none: as the browser chose). Not this
-// extension's own (the media downloader names them itself), unless retried here.
+// extension's own, unless retried here: those get back the name they asked for (utils/download-names.js).
 function determineFilename(item, suggest) {
-  if (item.byExtensionId === chrome.runtime.id && !routedUrls.delete(item.url)) return undefined;
+  if (item.byExtensionId === chrome.runtime.id && !routedUrls.delete(item.url)) {
+    askedName(item.url).then((asked) => {
+      try { if (asked) suggest({ filename: asked.filename, conflictAction: asked.conflictAction }); else suggest(); } catch {}
+    });
+    return true;
+  }
   const answer = (list) => {
     const route = routeDownload(list, item);
     try { if (route) suggest({ filename: route.filename, conflictAction: route.conflictAction }); else suggest(); } catch {}

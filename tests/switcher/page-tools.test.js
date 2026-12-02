@@ -51,8 +51,8 @@ describe('the button and its tools', () => {
     const popover = await waitFor(() => byTestId('page-tools-popover'));
     expect(popover.getAttribute('role')).toBe('dialog');
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(tiles().map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure']);
-    expect(allByTestId('page-tool-key').map((element) => element.textContent)).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(tiles().map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
+    expect(allByTestId('page-tool-key').map((element) => element.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
     expect(byTestId('page-tool-label', tile('color')).textContent).toBe(translate('pageToolColor'));
     expect(byTestId('page-tools-site').textContent).toBe('shop.example');
     expect(document.activeElement).toBe(tile('qr'));
@@ -74,6 +74,15 @@ describe('the button and its tools', () => {
     expect(closedMessage().reason).toBe('cancel');
   });
 
+  it('the tenth tool’s digit is 0', async () => {
+    await openOn();
+    byTestId('page-tools-button').click();
+    await waitFor(() => byTestId('page-tools-popover'));
+    key('0');
+    await waitFor(() => closedMessage());
+    expect(sent).toEqual([expect.objectContaining({ action: 'start', tool: 'outline' })]);
+  });
+
   it('a page that won’t have it: the switcher stays and says so', async () => {
     await openOn(PAGE, { answers: { start: { ok: false } } });
     byTestId('page-tools-button').click();
@@ -87,7 +96,7 @@ describe('the button and its tools', () => {
     await openOn({ title: 'Settings', url: 'chrome://settings/' });
     byTestId('page-tools-button').click();
     expect(byTestId('page-tools-site').textContent).toBe(translate('pageToolsCantRun'));
-    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure']);
+    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
     expect(document.activeElement).toBe(tile('qr'));
     tile('color').click();
     await tick(5);
@@ -103,7 +112,7 @@ describe('the button and its tools', () => {
   it('every tool is an action of the command palette', async () => {
     const switcher = await openOn();
     const ids = switcher.PALETTE_ACTIONS.map((action) => action.id).filter((id) => id.startsWith('page-tool-'));
-    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure']);
+    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline']);
   });
 });
 

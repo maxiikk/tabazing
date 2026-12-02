@@ -72,6 +72,7 @@ import { getWatches, markWatchesSeen, unseenCount, watchName } from './utils/wat
 import { normalizeText, changeSummary, samePage as samePageWatched } from './utils/page-watch.js';
 import { readWatched, readTab, checkWatches, checkDueWatches, scheduleWatches } from './utils/watch-checks.js';
 import { watchDownloads, activeDownloads, downloadWatchChanged, downloadPreferencesChanged, downloadsAction } from './utils/download-watch.js';
+import { downloadNamed } from './utils/download-names.js';
 import { downloadName } from './utils/download-manager.js';
 import { isSnippetId, getSnippets, updateSnippets, syncSnippetKeys, recordSnippetUse, topSnippets, expandSnippet, isSiteOff, newSnippetId, SNIPPET_LIMITS } from './utils/snippets.js';
 import { DEFAULT_ACCENT, isAccent, isLightAccent } from './utils/accent.js';
@@ -1574,7 +1575,8 @@ async function menuTexts() {
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
     highlight: translate('menuHighlight'), highlightNote: translate('menuHighlightNote'), highlightsPanel: translate('menuHighlightsPanel'),
     pageTools: translate('pageToolsTitle'),
-    pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure') },
+    pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure'),
+      screenshot: translate('pageToolScreenshot'), hide: translate('pageToolHide'), edit: translate('pageToolEdit'), outline: translate('pageToolOutline') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
@@ -1815,6 +1817,14 @@ async function pageToolTexts(count = 0) {
     textColor: translate('pageToolsTextColor'), background: translate('pageToolsBackground'), contrast: translate('pageToolsContrast'),
     stylesCopied: translate('pageToolsStylesCopied'), copied: translate('pageToolsCopied'), copiedColor: translate('pageToolsCopiedValue', { value: '$VALUE$' }), copyFailed: translate('pageToolsCopyFailed'), captureFailed: translate('pageToolsCaptureFailed'),
     codesFound: translate('pageToolsCodesFound', { count }), openLink: translate('pageToolsOpenLink'), copy: translate('pageToolsCopy'),
+    screenshot: translate('pageToolbarScreenshot'), hide: translate('pageToolbarHide'), edit: translate('pageToolbarEdit'),
+    screenshotHint: translate('pageToolsScreenshotHint'), hideHint: translate('pageToolsHideHint'), editHint: translate('pageToolsEditHint'),
+    retake: translate('pageToolsRetake'), copyImage: translate('pageToolsCopyImage'), download: translate('pageToolsDownloadImage'),
+    imageCopied: translate('pageToolsImageCopied'), screenshotSaved: translate('pageToolsScreenshotSaved'), saveFailed: translate('pageToolsSaveFailed'),
+    hiddenLabel: translate('pageToolsHiddenLabel'), undo: translate('pageToolsUndo'), showAll: translate('pageToolsShowAll'),
+    outline: translate('pageToolOutline'), words: translate('pageToolsWords'), readingTime: translate('pageToolsReadingTime'), headings: translate('pageToolsHeadings'),
+    links: translate('pageToolsLinks'), images: translate('pageToolsImages'), missingAlt: translate('pageToolsMissingAlt'), noHeadings: translate('pageToolsNoHeadings'),
+    skippedLevel: translate('pageToolsSkippedLevel'), copyMarkdown: translate('pageToolsCopyMarkdown'), outlineCopied: translate('pageToolsOutlineCopied'),
   };
 }
 // Started in the page's top frame: page-tools.js (once), then the tool.
@@ -1829,7 +1839,8 @@ async function runPageTools(tabId, options) {
 const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
 /**
  * A page tool on `tab` (the one on screen): 'qr' opens the switcher's QR code dialog; 'scan' looks for QR codes; 'color',
- * 'inspect', 'measure' start in the page. `say`: a note on the page when it can't be done.
+ * 'inspect', 'measure', 'screenshot', 'hide', 'edit' and 'outline' start in the page. `say`: a note on the page when it
+ * can't be done.
  */
 async function pageTool(tab, tool, say) {
   if (tool === 'qr') { trigger(0, tab, 'icon', false, false, '', 'qr'); return null; }
@@ -1864,7 +1875,8 @@ async function scanForCodes(tab, say, imageUrl = '') {
 }
 // What the page tools ask for. From the switcher: start one on a tab ({ action: 'start', tool, tabId }), the colours a page
 // uses ({ action: 'palette', tabId }). From page-tools.js, about its own tab only: its screenshot ('capture'), the colour
-// picked ('picked': kept with the recent ones, the switcher opens on it), a link found to open ('open': web links only).
+// picked ('picked': kept with the recent ones, the switcher opens on it), a link found to open ('open': web links only), a
+// screenshot to download ('save': a PNG, named after the site and the time).
 async function pageToolsMessage(message, sender) {
   if (fromSwitcher(sender)) {
     const tab = Number.isInteger(message.tabId) ? await chrome.tabs.get(message.tabId).catch(() => null) : null;
@@ -1900,8 +1912,31 @@ async function pageToolsMessage(message, sender) {
       if (!isWebLink(message.url)) return null;
       await chrome.tabs.create({ url: message.url, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id, active: true });
       return { ok: true };
+    case 'save': return { ok: await saveScreenshot(tab, message.image) };
     default: return null;
   }
+}
+const SCREENSHOT_MAX_LENGTH = 48 * 1024 * 1024; // a data: URL's characters (an 8K screen's PNG is well under)
+/** A screenshot's file name: screenshot-site.test-2026-12-02-153045.png (the time where you are). */
+function screenshotName(url, date = new Date()) {
+  let site = '';
+  try { site = new URL(url).hostname.replace(/^www\./, '').replace(/[^a-z0-9.-]/gi, ''); } catch {}
+  const two = (value) => String(value).padStart(2, '0');
+  const time = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}-${two(date.getHours())}${two(date.getMinutes())}${two(date.getSeconds())}`;
+  return ['screenshot', site, time].filter(Boolean).join('-') + '.png';
+}
+// A page tool's screenshot (a PNG data: URL), downloaded as the browser downloads (Firefox takes it as a file of its own).
+async function saveScreenshot(tab, image) {
+  if (typeof image !== 'string' || image.length > SCREENSHOT_MAX_LENGTH || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image)) return false;
+  let url = image;
+  if (IS_FIREFOX && typeof URL.createObjectURL === 'function') {
+    try { url = URL.createObjectURL(await (await fetch(image)).blob()); } catch { return false; }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  try {
+    await downloadNamed({ url, filename: screenshotName(tab.url), conflictAction: 'uniquify', ...(IS_FIREFOX && tab.incognito ? { incognito: true } : {}) });
+    return true;
+  } catch { return false; }
 }
 const isWebLink = (url) => typeof url === 'string' && /^https?:\/\//i.test(url) && url.length <= LAUNCH_LINK_MAX;
 // "Copy title and link (Markdown)": copied in the page, by hotkey.js, as Alt+Shift+C does (only the page has the clipboard):
@@ -3012,7 +3047,7 @@ export {
   noteUnseen,
   menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
-  PAGE_TOOLS_DELAY_MILLISECONDS, pageToolTexts, startPageTools, runPageTools, captureTab, pageTool, scanForCodes, pageToolsMessage,
+  PAGE_TOOLS_DELAY_MILLISECONDS, pageToolTexts, startPageTools, runPageTools, captureTab, pageTool, scanForCodes, pageToolsMessage, screenshotName, saveScreenshot,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS, BADGE_DOWNLOAD_COLORS, downloadsOnBadge, downloadFinished, previewFromMenu,
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,

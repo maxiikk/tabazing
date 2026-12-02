@@ -2,6 +2,32 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.31.0",
+    "date": "2026-12-02",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Four new page tools**, in the wrench button’s grid (**7**, **8**, **9** and **0**), the command palette and the right-click menu’s **Page tools ▸**:",
+            "items": [
+              "**Screenshot:** drag over an area, click an element or press **Enter** for the whole visible page. The preview offers **Download PNG** (**Ctrl+S**, into your downloads folder, named after the site and the time), **Copy image** (**Ctrl+C**) and **New screenshot**.",
+              "**Hide elements:** click away ads, cookie banners, pop-ups or anything else in the way. **↑** and **↓** pick the element around or inside the one you point at; **Undo** (**Ctrl+Z**) and **Show all again** bring them back. They stay hidden until the page reloads.",
+              "**Edit page text:** change any text on the page, to try out wording or tidy it before printing or a screenshot. **Esc** stops editing; a reload puts it back.",
+              "**Page outline:** the page’s word count, reading time, headings, links and images (and those without alt text), with its headings as a nested list that marks skipped levels. Click a heading to jump to it, or **Copy as Markdown**."
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "Downloads from the media downloader and the download manager are saved under the name and in the folder you chose again: Chrome used its own name while download rules were watching."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.30.0",
     "date": "2026-12-02",
     "sections": [
@@ -616,26 +642,6 @@ export const RELEASES = [
           "In a group view the quick filters count only the group’s tabs, and a filter none of them match is no longer offered.",
           "Entering a group under a filter (or Starred only) that none of its tabs pass now shows its tabs instead of an empty group.",
           "Ctrl+← / → inside a group view no longer change the window scope out of sight."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.7",
-    "date": "2026-10-23",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "Snoozing a tab with a very long address closed it for good while saying it was snoozed: such a tab now stays open, with “can’t snooze”.",
-          "Undo of a close over a page (the overlay) closed Tabazing: the tab comes back and Tabazing stays open.",
-          "Ctrl+Z now does what the note’s Undo does (a snooze, an archive, a page taken off Recently closed), instead of reopening an older close; with text in the search box it still undoes a close or snooze while its note shows.",
-          "Undo of a snooze or an archive puts the tabs back in their place (not at the end of the window), keeps an unnamed group together, and brings them back with their history.",
-          "Archiving, snoozing or closing one card, or putting one to sleep from its menu, no longer unticks the other ticked cards (or leaves them looking ticked while the actions did nothing).",
-          "Duplicating the last tab of a group keeps the copy in the group, as Chrome’s own Duplicate does.",
-          "Waking a snoozed tab from its card brings it back pinned or in its group, as when its time comes.",
-          "Cancelling a snooze (×, Del, middle-click) now offers Undo.",
-          "Shift+click and Shift+arrows tick the group tiles between the two cards too."
         ]
       }
     ]

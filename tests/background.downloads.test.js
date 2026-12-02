@@ -2,6 +2,7 @@
 // rules, what a finished one does, the list forgetting old ones, retry and download again).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MESSAGE, KEY, DOWNLOADS_ALARM } from '../utils/constants.js';
+import { downloadNamed } from '../utils/download-names.js';
 import { flush, freshWorker, seed, fromSwitcherPage, fromPage, send } from './helpers/background.js';
 
 freshWorker();
@@ -141,12 +142,19 @@ describe('rules', () => {
     expect(suggest).toHaveBeenCalledWith({ filename: 'Pictures/cdn.test/cat.png', conflictAction: 'overwrite' });
   });
 
-  it('leave this extension’s own downloads (the media downloader names them) as they are', async () => {
+  it('give this extension’s own downloads back the name and folder they asked for (Chrome drops it while this listens), else leave them be', async () => {
     await chrome.storage.local.set({ [KEY.DOWNLOAD_RULES]: RULES });
     await flush();
-    const { result, suggest } = determine({ filename: 'cat.png', byExtensionId: chrome.runtime.id });
-    expect(result).toBeUndefined();
-    expect(suggest).not.toHaveBeenCalled();
+    const plain = determine({ filename: 'cat.png', byExtensionId: chrome.runtime.id });
+    expect(plain.result).toBe(true);
+    await flush();
+    expect(plain.suggest).toHaveBeenCalledWith();
+    const image = 'data:image/png;base64,' + 'A'.repeat(5000);
+    await downloadNamed({ url: image, filename: 'Shots/screenshot-site.test.png', conflictAction: 'uniquify' });
+    const named = determine({ filename: 'download.png', url: image, byExtensionId: chrome.runtime.id });
+    await flush();
+    expect(named.suggest).toHaveBeenCalledWith({ filename: 'Shots/screenshot-site.test.png', conflictAction: 'uniquify' });
+    expect(Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith('dn:'))).toEqual([]); // (once)
   });
 });
 
