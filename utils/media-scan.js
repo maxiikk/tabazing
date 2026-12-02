@@ -17,9 +17,11 @@ export function scanPageMedia(urlPattern) {
   const found = new Map();
   const pattern = new RegExp(urlPattern, 'gi');
   const absolute = (value) => { try { return new URL(String(value).trim(), document.baseURI).href; } catch { return ''; } };
+  // (an empty src="" reads as the page's own address: a web page is never its own media, a video opened in a tab is)
+  const ownPage = /html|xml/.test(document.contentType || 'text/html') ? location.href.split('#')[0] : '';
   const add = (value, extra = {}) => {
     const url = absolute(value);
-    if (!/^(https?:|data:|blob:)/.test(url) || (url.startsWith('data:') && url.length > DATA_LIMIT)) return;
+    if (!/^(https?:|data:|blob:)/.test(url) || (url.startsWith('data:') && url.length > DATA_LIMIT) || url.split('#')[0] === ownPage) return;
     if (!found.has(url) && found.size >= LIMIT) return;
     const known = found.get(url) || { url };
     for (const [name, field] of Object.entries(extra)) if (field !== undefined && field !== null && field !== '' && field !== 0 && !known[name]) known[name] = field;

@@ -2,6 +2,22 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.29.2",
+    "date": "2026-12-02",
+    "sections": [
+      {
+        "kind": "fixed",
+        "items": [
+          "**Pornhub and other Aylo sites:** downloads no longer fail with ?File wasn?t available on site?. Their servers only hand a video to a request that names the page it plays on, which the browser?s own downloads can?t do, so these files are now fetched by the extension?s download manager, which does.",
+          "A direct download a site?s server refuses is taken over by the download manager automatically, with the page as its referrer, instead of being left failed in the browser?s list.",
+          "The media list no longer shows advertisements? videos, player streams that only play inside the site?s own player, or the page itself listed as a video.",
+          "An expired or refused link now says so (?HTTP 410?, with a hint to reload the page and try again), and a web page sent in place of the file fails clearly instead of being saved or converted as if it were media.",
+          "Converting to MP3, M4A and the like no longer fails over the title, artist and cover tags: when those can?t be written, the file is converted without them."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.29.1",
     "date": "2026-12-01",
     "sections": [
@@ -597,18 +613,6 @@ export const RELEASES = [
         "items": [
           "Opening a tab group with Alt+Q / Alt+W (letting go of Alt on its tile) selected its second tab instead of its first when you were on one of its tabs, or when the cards were not sorted by recent use. It now always selects the first.",
           "Pressing Alt+W twice very quickly and letting go could switch to the first tab instead of the second: a press made while Tabazing was still opening now always counts before letting go of Alt."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.5",
-    "date": "2026-10-23",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "Alt+Q / Alt+W went to the wrong tab most of the time (since 6.17.4): Tabazing started from the order your tabs were in when it drew them ahead, not from the order they are in now. Alt+W goes to the tab you used just before again, and Alt+Q to the one used longest ago, however quickly you switch."
         ]
       }
     ]

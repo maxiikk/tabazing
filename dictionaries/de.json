@@ -1355,6 +1355,8 @@
   "downloadsReset": "Zurücksetzen",
   "downloadAtOnce": "Gleichzeitige Downloads",
   "downloadNotFound": "Die Datei wurde nicht gefunden: Die Website hat sie vielleicht geändert oder entfernt",
+  "downloadNotMedia": "Der Server hat statt der Datei eine Webseite gesendet: Ihr Link ist vielleicht abgelaufen. Laden Sie die Seite neu und laden Sie die Datei erneut herunter",
+  "downloadRefused": "Der Server hat die Datei verweigert (HTTP {status}): Ihr Link ist vielleicht abgelaufen. Laden Sie die Seite neu und laden Sie die Datei erneut herunter",
   "downloadConvertFailed": "Umwandeln in {format} fehlgeschlagen, daher wurde die Originaldatei gespeichert",
   "downloadInZip": "In {name} gespeichert",
   "downloadJoining": "Bild und Ton werden zusammengefügt…",

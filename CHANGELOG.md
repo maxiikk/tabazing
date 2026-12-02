@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.29.2] - 2026-12-02
+
+### Fixed
+
+- **Pornhub and other Aylo sites:** downloads no longer fail with ?File wasn?t available on site?. Their servers only hand a video to a request that names the page it plays on, which the browser?s own downloads can?t do, so these files are now fetched by the extension?s download manager, which does.
+- A direct download a site?s server refuses is taken over by the download manager automatically, with the page as its referrer, instead of being left failed in the browser?s list.
+- The media list no longer shows advertisements? videos, player streams that only play inside the site?s own player, or the page itself listed as a video.
+- An expired or refused link now says so (?HTTP 410?, with a hint to reload the page and try again), and a web page sent in place of the file fails clearly instead of being saved or converted as if it were media.
+- Converting to MP3, M4A and the like no longer fails over the title, artist and cover tags: when those can?t be written, the file is converted without them.
 ## [6.29.1] - 2026-12-01
 
 ### Fixed
@@ -1108,7 +1117,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.29.1]: https://github.com/maxiikk/tabazing/compare/88bd8c2...HEAD
+[6.29.2]: https://github.com/maxiikk/tabazing/compare/1d10f9a...HEAD
+[6.29.1]: https://github.com/maxiikk/tabazing/compare/88bd8c2...1d10f9a
 [6.29.0]: https://github.com/maxiikk/tabazing/compare/593fb8d...88bd8c2
 [6.28.0]: https://github.com/maxiikk/tabazing/compare/8c92492...593fb8d
 [6.27.1]: https://github.com/maxiikk/tabazing/compare/5de2341...8c92492

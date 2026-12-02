@@ -140,13 +140,16 @@ const loadMp3Encoder = () => (mp3EncoderLoaded ??= import('./vendor/mp3-encoder.
  *               file's own where the container has tags (not MPEG-TS);
  *   onProgress  called with 0…1 as it goes;
  *   signal      an AbortSignal: aborting stops it, rejecting with the signal's reason.
- * Rejects with 'cannot convert' for a file it can't read or a codec this browser can't encode for that container.
+ * Rejects with 'cannot convert' for a file it can't read (`unreadable` set on the error) or a codec this browser can't encode
+ * for that container.
  */
 export async function convertMedia(blob, { to = '', trim, tags, onProgress = () => {}, signal } = {}) {
   if (to && !Object.hasOwn(OUTPUTS, to)) throw new TypeError(`Unknown format: ${to}`);
   signal?.throwIfAborted();
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
   try {
+    const format = await input.getFormat().catch(() => null);
+    if (!format) throw Object.assign(cannotConvert(), { unreadable: true });
     const extension = to || await keptExtension(input);
     const output = OUTPUTS[extension];
     if (output.audioCodecs?.includes('mp3')) await loadMp3Encoder();

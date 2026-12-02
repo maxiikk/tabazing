@@ -101,6 +101,7 @@ export const KEY = Object.freeze({
   MEDIA: 'media',             // storage.session: { [tabId]: { [frameId]: { media, playing, kind, title, artist, canPrevious, canNext, muted, t } } } what each frame plays (media-hook.js)
   MEDIA_SEARCH: 'mediaSearch', // storage.session: { [tabId]: { origin, record } } tabs whose deep search (or recording) is on (utils/media-downloads.js); background only
   DOWNLOAD_SHOW: 'downloadShow', // storage.session: number[] downloads to show in their folder when they finish; background only
+  DOWNLOAD_DIRECT: 'downloadDirect', // storage.session: { [downloadId]: { tabId, file, options } } the media downloader's direct downloads, taken again by the download manager page when the server refuses them; background only
   DOWNLOAD_SETTINGS: 'downloadSettings', // storage.local: { folder, conflict, saveAs, connections, speedLimit, retries, showWhenDone, audio, pattern, sort, convert, tags, subtitles, zip } the media downloader's advanced options and order as last used
   DOWNLOADED: 'downloaded',   // storage.local: string[] the media downloader's rows downloaded (their keys), newest last (LIMITS.DOWNLOADED_MAX)
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once

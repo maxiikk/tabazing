@@ -112,7 +112,7 @@ export class Transfer {
       } catch (error) {
         if (this.cancelled) throw new Error(CANCELLED);
         if (this.paused || (error && error.again)) continue;
-        if (error && error.status === 416) throw error;
+        if (error && (error.status === 416 || error.notMedia)) throw error;
         if (attempt++ >= this.retries) throw error;
         await sleep(Math.min(MAX_WAIT_MILLISECONDS, 500 * 2 ** (attempt - 1)));
       }
@@ -156,6 +156,8 @@ export class Transfer {
     try {
       await this.request(url, { range: rangeOf(first) }, async (response) => {
         if (ranged === null) {
+          // (an expired or refused link often answers 200 with a web page: never saved as the file)
+          if (/^text\/html\b/i.test(response.headers.get('content-type') || '')) throw Object.assign(new Error('not media'), { notMedia: true });
           const total = Number((/\/(\d+)\s*$/.exec(response.headers.get('content-range') || '') || [])[1]);
           ranged = response.status === 206 && total > 0;
           if (ranged) { this.total = total; first.end = Math.min(first.end, total - 1); }
@@ -313,7 +315,7 @@ export function pickVariant(variants, wanted) {
 export async function planStream(url, { fetch: fetchImplementation, variant = null, audio = true }) {
   const read = async (address) => {
     const response = await fetchImplementation(address, { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
     return response.text();
   };
   const text = await read(url);

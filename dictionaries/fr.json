@@ -1355,6 +1355,8 @@
   "downloadsReset": "Réinitialiser",
   "downloadAtOnce": "Téléchargements simultanés",
   "downloadNotFound": "Fichier introuvable : le site l’a peut-être modifié ou supprimé",
+  "downloadNotMedia": "Le serveur a envoy? une page web au lieu du fichier : son lien a peut-?tre expir?. Rechargez la page et t?l?chargez-le ? nouveau",
+  "downloadRefused": "Le serveur a refus? le fichier (HTTP {status}) : son lien a peut-?tre expir?. Rechargez la page et t?l?chargez-le ? nouveau",
   "downloadConvertFailed": "Échec de la conversion en {format} : le fichier d’origine a été enregistré",
   "downloadInZip": "Enregistré dans {name}",
   "downloadJoining": "Assemblage de l’image et du son…",

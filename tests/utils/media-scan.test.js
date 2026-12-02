@@ -34,6 +34,11 @@ describe('scanPageMedia', () => {
     expect(found['https://cdn.test/live/index.m3u8?token=1']).toBeDefined();
   });
 
+  it('an empty source (src="", which reads as the page’s own address) is not the page as a video', () => {
+    document.body.innerHTML = '<video><source src="" type="video/mp4"></video><video src=""></video>';
+    expect(scanPageMedia(MEDIA_URL_PATTERN).items.map((item) => item.url)).not.toContain(location.href.split('#')[0]);
+  });
+
   it('reads YouTube\'s player response for the formats with an address, and its stream manifests', () => {
     window.ytInitialPlayerResponse = {
       videoDetails: { videoId: 'abcdefghijk', title: 'Clip', lengthSeconds: '61', thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/1.jpg' }] } },

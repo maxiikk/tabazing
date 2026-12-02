@@ -96,6 +96,30 @@ describe('download page', () => {
     expect(chrome.downloads.download).toHaveBeenCalledTimes(1);
   });
 
+  it('a refused or expired link says so: the reason, and what to do', async () => {
+    fetch.mockImplementation(async () => new Response('', { status: 410 }));
+    await open(job());
+    await waitFor(() => rowState() === 'failed');
+    expect(byTestId('download-job-status').textContent).toContain('HTTP 410');
+    expect(byTestId('download-job-status').textContent).toContain('Reload the page');
+  });
+
+  it('a web page sent in the file’s place fails, instead of being saved (or "converted") as the file', async () => {
+    fetch.mockImplementation(async () => new Response('<!doctype html><p>Gone</p>', { status: 200, headers: { 'content-type': 'text/html' } }));
+    await open(job({ convert: 'mp3' }));
+    await waitFor(() => rowState() === 'failed');
+    expect(byTestId('download-job-status').textContent).toContain('web page');
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+  });
+
+  it('...and so does one sent under a file’s type, found when it can’t be converted', async () => {
+    fetch.mockImplementation(async () => new Response('<html><body>Access denied</body></html>', { status: 200, headers: { 'content-type': 'application/octet-stream' } }));
+    await open(job({ convert: 'mp3' }));
+    await waitFor(() => rowState() === 'failed', 1000);
+    expect(byTestId('download-job-status').textContent).toContain('web page');
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+  });
+
   it('a running download can be cancelled, then removed', async () => {
     fetch.mockImplementation((url, init) => new Promise((resolve, reject) => {
       init.signal.addEventListener('abort', () => reject(new Error('aborted')));

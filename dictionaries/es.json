@@ -1355,6 +1355,8 @@
   "downloadsReset": "Restablecer",
   "downloadAtOnce": "Descargas simultáneas",
   "downloadNotFound": "No se encontró el archivo: puede que el sitio lo haya cambiado o eliminado",
+  "downloadNotMedia": "El servidor envi? una p?gina web en lugar del archivo: puede que su enlace haya caducado. Recarga la p?gina y desc?rgalo de nuevo",
+  "downloadRefused": "El servidor rechaz? el archivo (HTTP {status}): puede que su enlace haya caducado. Recarga la p?gina y desc?rgalo de nuevo",
   "downloadConvertFailed": "No se pudo convertir a {format}, así que se guardó el archivo original",
   "downloadInZip": "Guardado en {name}",
   "downloadJoining": "Uniendo imagen y sonido…",

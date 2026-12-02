@@ -1355,6 +1355,8 @@
   "downloadsReset": "Reset",
   "downloadAtOnce": "Downloads at once",
   "downloadNotFound": "The file wasn’t found: the site may have changed or removed it",
+  "downloadNotMedia": "The server sent a web page instead of the file: its link may have expired. Reload the page and download it again",
+  "downloadRefused": "The server refused the file (HTTP {status}): its link may have expired. Reload the page and download it again",
   "downloadConvertFailed": "Couldn’t convert to {format}, so the original file was saved",
   "downloadInZip": "Saved in {name}",
   "downloadJoining": "Joining picture and sound…",

@@ -138,6 +138,20 @@ async function tagsOf(job) {
   return { ...text, ...(picture && picture.type.startsWith('image/') ? { cover: picture } : {}) };
 }
 
+/** Whether a downloaded file is text, not media: a web page, JSON or a playlist an expired or refused link answered with. */
+async function isTextNotMedia(data) {
+  try {
+    const bytes = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(data.slice(0, 256));
+    });
+    const start = new TextDecoder().decode(bytes).replace(/^\uFEFF/, '').trimStart();
+    return /^(?:<(?:!doctype|html|head|body|\?xml|error)|[{[]|#EXTM3U)/i.test(start);
+  } catch { return false; }
+}
+
 /** The file converted, cut or tagged as asked (an MPEG-TS stream made MP4); kept as it came, with a note, when that fails. */
 async function finished(job, files) {
   if (files.length !== 1) return files;
@@ -150,15 +164,22 @@ async function finished(job, files) {
   job.state = 'converting';
   job.converted = 0;
   render();
+  const attempt = async (withTags) => (await converter()).convertMedia(file.data, {
+    to, trim: trim ? { start: trim.start, ...(trim.end > trim.start ? { end: trim.end } : {}) } : undefined, tags: withTags ? await tagsOf(job) : undefined, signal: job.controller.signal,
+    onProgress: (fraction) => { job.converted = fraction; renderSoon(); },
+  });
   try {
-    const { convertMedia } = await converter();
-    const data = await convertMedia(file.data, {
-      to, trim: trim ? { start: trim.start, ...(trim.end > trim.start ? { end: trim.end } : {}) } : undefined, tags: tags ? await tagsOf(job) : undefined, signal: job.controller.signal,
-      onProgress: (fraction) => { job.converted = fraction; renderSoon(); },
-    });
+    let data;
+    try { data = await attempt(!!tags); } catch (error) {
+      // (the tags are a nicety: a file that takes the rest without them gets it so)
+      if (!tags || (!convert && !trim && !fromStream) || job.state === 'cancelled' || (error && error.unreadable)) throw error;
+      data = await attempt(false);
+    }
     return [{ ...file, data, extension: to || file.extension }];
-  } catch {
+  } catch (error) {
     if (job.state === 'cancelled') throw new Error(CANCELLED);
+    if (await isTextNotMedia(file.data)) throw Object.assign(new Error('not media'), { notMedia: true });
+    console.warn('[tabazing] conversion failed', error);
     if (convert || trim) job.note = translate('downloadConvertFailed', { format: (to || file.extension).toUpperCase() });
     return files;
   }
@@ -202,9 +223,12 @@ async function run(job) {
     if (job.state === 'cancelled' || (error && (error.message === CANCELLED || error.name === 'AbortError'))) job.state = 'cancelled';
     else {
       job.state = 'failed';
+      const status = error && error.status;
       job.error = error && error.message === 'protected' ? translate('downloadProtected')
         : error && error.message === 'not found' ? translate('downloadNotFound')
-          : translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) });
+          : error && error.notMedia ? translate('downloadNotMedia')
+            : [401, 403, 404, 410].includes(status) ? translate('downloadRefused', { status })
+              : translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) });
     }
   } finally {
     job.transfers = [];

@@ -58,6 +58,12 @@ describe('Transfer.file', () => {
     await expect(new Transfer({ fetch: broken.fetch, retries: 1 }).file('https://a.com/f')).rejects.toThrow('HTTP 503');
   });
 
+  it('a web page in the file’s place (an expired link) is refused at once, not saved nor asked again', async () => {
+    const fetch = vi.fn(async () => new Response('<!doctype html><title>Not found</title>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }));
+    await expect(new Transfer({ fetch, retries: 3 }).file('https://a.com/f.mp4')).rejects.toMatchObject({ notMedia: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('is cancelled', async () => {
     const { fetch } = server({ 'https://a.com/f': sample(1000) });
     const transfer = new Transfer({ fetch });

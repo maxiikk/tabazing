@@ -17,7 +17,7 @@
 import { LIMITS, KEY, foundMediaKey, downloadJobKey, DOWNLOAD_PAGE } from './constants.js';
 import {
   classify, sizeFromHeaders, headerValue, googleVideo, mediaKey, mediaName, mergeMedia, wholeFileUrl, isStream, kindOfFormat, extensionOf,
-  safeFileName, safeFolder, qualityOf, MEDIA_URL_PATTERN, MEDIA_KINDS, extensionFor, bestMedia, canConvert,
+  safeFileName, safeFolder, qualityOf, MEDIA_URL_PATTERN, MEDIA_KINDS, extensionFor, bestMedia, canConvert, isAdMedia,
 } from './media-files.js';
 import { parseM3u8, parseMpd, isM3u8, isMpd, estimatedSize } from './streams.js';
 import { scanPageMedia, mediaSearchHook, mediaRecorderAction } from './media-scan.js';
@@ -72,6 +72,7 @@ function saveSoon(tabId) {
 
 /** Items added to a tab's list (merged with what it has; a site's row replaces its older self), the oldest pictures leaving first when it is full. */
 async function addFound(tabId, items) {
+  items = items.filter((item) => !isAdMedia(item.url));
   if (!items.length) return;
   const entry = await tabMedia(tabId);
   for (const item of items) entry.items.set(item.key, isSiteRow(item) ? item : mergeMedia(entry.items.get(item.key), item));
@@ -163,7 +164,7 @@ function pageItem(raw, frameId, pageTitle) {
     if (raw.recordable !== true || (hint !== 'video' && hint !== 'audio') || url.length > 300) return null;
     return { ...base, key: `blob:${frameId}:${url}`, url, kind: hint, format: 'mse', recordable: true, name: safeFileName(text(raw.title) || pageTitle) || 'media' };
   }
-  if (!isDownloadable(url)) return null;
+  if (!isDownloadable(url) || isAdMedia(url)) return null;
   const mime = text(raw.mime, 100);
   let type = classify({ url, mime, size: base.size });
   const dataImage = /^data:image\/(\w+)/.exec(url);
@@ -236,13 +237,27 @@ function listed(item, pageTitle) {
 
 const isSiteRow = (item) => (item.sources || []).some((source) => source === 'site' || source === 'playlist' || source === 'link');
 
-/** What the sites' rows make needless: the player's own pieces of a YouTube video (one row a quality instead) and the files a site row is. */
+/**
+ * What the sites' rows make needless: the player's own pieces of a YouTube video (one row a quality instead), the files a site
+ * row is, and what the generic player reader found on the servers of a site that has its own reader (Pornhub's player plays
+ * links only it may open, and copies of the files its reader lists).
+ */
 function withoutSiteDuplicates(items) {
   const siteRows = items.filter(isSiteRow);
   if (!siteRows.length) return items;
   const urls = new Set(siteRows.map((item) => wholeFileUrl(item.url)));
   const youtube = siteRows.some((item) => item.provider === 'youtube' && !item.resolve);
-  return items.filter((item) => isSiteRow(item) || !(urls.has(item.url) || (youtube && googleVideo(item.url))));
+  const readServers = new Set(siteRows.filter((item) => item.provider && item.provider !== 'player' && !item.resolve && item.sources.includes('site')).map((item) => siteDomain(item.url)).filter(Boolean));
+  return items.filter((item) => (isSiteRow(item) && !(item.provider === 'player' && readServers.has(siteDomain(item.url))))
+    || !(isSiteRow(item) || urls.has(item.url) || (youtube && googleVideo(item.url))));
+}
+
+/** A URL's site: its host's last two names (three after a short second-level one: example.co.uk), or ''. */
+function siteDomain(url) {
+  const names = hostOf(url).split('.').filter(Boolean);
+  if (names.length < 2) return '';
+  const count = names.length > 2 && names[names.length - 1].length === 2 && names[names.length - 2].length <= 3 ? 3 : 2;
+  return names.slice(-count).join('.');
 }
 
 /** Every site module's pageHints() run in every frame: [{ provider, ..., frameId }] (checked: the page can answer anything). */
@@ -613,10 +628,11 @@ export async function downloadMedia(tabId, files, rawOptions) {
   // A file's own `convert` ('' for one that can't be: a picture, subtitles) stands for the options' one.
   const convertOf = (file) => (typeof file.convert === 'string' ? (CONVERT_FORMAT.test(file.convert) ? file.convert : '') : options.convert);
   const plain = (file) => !zip && !isStream(file.format) && options.connections <= 1 && !options.speedLimit && !convertOf(file) && !options.trim && !(options.tags && file.tags)
-    && !soundOf(file.audio) && !resolveOf(file.resolve) && !matchOf(file.match) && !googleVideo(file.url);
+    && !soundOf(file.audio) && !resolveOf(file.resolve) && !matchOf(file.match) && !googleVideo(file.url) && !headersOf(file.headers);
   for (const file of list) await useHeaders([file.url, soundOf(file.audio) && file.audio.url].filter(Boolean), headersOf(file.headers), referer);
   let direct = 0, managed = 0, failed = 0;
   const shown = [];
+  const started = {};
   const jobs = {};
   const keys = [];
   for (const [index, file] of list.entries()) {
@@ -629,17 +645,13 @@ export async function downloadMedia(tabId, files, rawOptions) {
         const id = await chrome.downloads.download({ url: file.url, filename: options.folder ? `${options.folder}/${fileName}` : fileName, conflictAction: options.conflict, saveAs: options.saveAs });
         direct++;
         if (options.showWhenDone && Number.isInteger(id)) shown.push(id);
+        if (Number.isInteger(id) && isWebUrl(file.url)) {
+          started[id] = { tabId, file: { url: file.url, name, extension, format: String(file.format || '').slice(0, 8), kind: file.kind, size: Number(file.size) > 0 ? Number(file.size) : 0 }, options: { ...options, referer } };
+        }
       } catch { failed++; }
     } else {
-      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-      const variant = file.variant && typeof file.variant === 'object' ? { height: Number(file.variant.height) || 0, bandwidth: Number(file.variant.bandwidth) || 0 } : null;
-      const sound = soundOf(file.audio), headers = headersOf(file.headers), tags = options.tags ? tagsOf(file.tags) : null, resolve = resolveOf(file.resolve), match = matchOf(file.match);
-      jobs[downloadJobKey(id)] = {
-        id, url: file.url, name, extension: extension || 'mp4', format: String(file.format || '').slice(0, 8), kind: kindOfFormat(file.format) || (MEDIA_KINDS.includes(file.kind) ? file.kind : 'video'),
-        size: Number(file.size) > 0 ? Number(file.size) : 0, variant, ...options, convert: convertOf(file), referer, created: Date.now() + index,
-        ...(sound ? { sound } : {}), ...(headers ? { headers } : {}), ...(tags ? { tags } : {}), ...(resolve ? { resolve } : {}), ...(match ? { match } : {}),
-        ...(zip ? { zip } : {}),
-      };
+      const id = newJobId();
+      jobs[downloadJobKey(id)] = { id, ...managedJob(file, { name, extension, options, convert: convertOf(file), referer, created: Date.now() + index, zip }) };
       managed++;
     }
   }
@@ -648,6 +660,11 @@ export async function downloadMedia(tabId, files, rawOptions) {
     const stored = await chrome.storage.session.get(KEY.DOWNLOAD_SHOW).catch(() => ({}));
     await chrome.storage.session.set({ [KEY.DOWNLOAD_SHOW]: [...(stored[KEY.DOWNLOAD_SHOW] || []), ...shown].slice(-200) }).catch(() => {});
   }
+  if (Object.keys(started).length) {
+    const stored = await chrome.storage.session.get(KEY.DOWNLOAD_DIRECT).catch(() => ({}));
+    const kept = Object.entries({ ...(stored[KEY.DOWNLOAD_DIRECT] || {}), ...started }).slice(-100);
+    await chrome.storage.session.set({ [KEY.DOWNLOAD_DIRECT]: Object.fromEntries(kept) }).catch(() => {});
+  }
   if (managed) {
     await chrome.storage.session.set(jobs);
     await openDownloadPage(tab);
@@ -655,11 +672,25 @@ export async function downloadMedia(tabId, files, rawOptions) {
   return { ok: !failed, direct, managed, failed };
 }
 
+const newJobId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+/** A file as the download manager page's job (download.js). */
+function managedJob(file, { name, extension, options, convert, referer, created, zip = null }) {
+  const variant = file.variant && typeof file.variant === 'object' ? { height: Number(file.variant.height) || 0, bandwidth: Number(file.variant.bandwidth) || 0 } : null;
+  const sound = soundOf(file.audio), headers = headersOf(file.headers), tags = options.tags ? tagsOf(file.tags) : null, resolve = resolveOf(file.resolve), match = matchOf(file.match);
+  return {
+    url: file.url, name, extension: extension || 'mp4', format: String(file.format || '').slice(0, 8), kind: kindOfFormat(file.format) || (MEDIA_KINDS.includes(file.kind) ? file.kind : 'video'),
+    size: Number(file.size) > 0 ? Number(file.size) : 0, variant, ...options, convert, referer, created,
+    ...(sound ? { sound } : {}), ...(headers ? { headers } : {}), ...(tags ? { tags } : {}), ...(resolve ? { resolve } : {}), ...(match ? { match } : {}),
+    ...(zip ? { zip } : {}),
+  };
+}
+
 /** The download manager page: the one open already, else a new tab next to the page, in the background (`show`: brought to the front). */
 async function openDownloadPage(tab, show = false) {
   const url = chrome.runtime.getURL(DOWNLOAD_PAGE);
   const open = await chrome.tabs.query({ url }).catch(() => []);
-  if (!open.length) return chrome.tabs.create({ url, windowId: tab.windowId, index: tab.index + 1, active: show, openerTabId: tab.id });
+  if (!open.length) return chrome.tabs.create({ url, active: show, ...(tab ? { windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id } : {}) });
   if (show) {
     await chrome.tabs.update(open[0].id, { active: true });
     await chrome.windows.update(open[0].windowId, { focused: true }).catch(() => {});
@@ -716,14 +747,45 @@ export async function downloadElement(tabId, { url, kind }) {
   return downloadMedia(tabId, [file], {});
 }
 
-/** downloads.onChanged: a finished download that was asked to be shown in its folder is. */
+/** What a server says when it refuses a file to a download that isn't the page's (no Referer, no cookies it wanted). */
+const REFUSED = /^SERVER_(?:BAD_CONTENT|FORBIDDEN|UNAUTHORIZED|FAILED)$/;
+let directTurn = Promise.resolve(); // (one change at a time: KEY.DOWNLOAD_DIRECT is read, then written)
+
+/**
+ * downloads.onChanged: a finished download that was asked to be shown in its folder is; a direct one the server refused
+ * (the browser's downloads send no Referer) leaves the browser's list and is taken again by the download manager page, whose
+ * requests carry the page as Referer.
+ */
 export async function downloadChanged(delta) {
-  if (!delta || !delta.state || delta.state.current !== 'complete') return;
+  if (!delta || !delta.state || delta.state.current === 'in_progress') return;
+  await (directTurn = directTurn.then(() => retryRefused(delta)).catch(() => {}));
+  if (delta.state.current !== 'complete') return;
   const stored = await chrome.storage.session.get(KEY.DOWNLOAD_SHOW).catch(() => ({}));
   const waiting = stored[KEY.DOWNLOAD_SHOW] || [];
   if (!waiting.includes(delta.id)) return;
   await chrome.storage.session.set({ [KEY.DOWNLOAD_SHOW]: waiting.filter((id) => id !== delta.id) }).catch(() => {});
   try { chrome.downloads.show(delta.id); } catch {}
+}
+
+async function retryRefused(delta) {
+  const stored = await chrome.storage.session.get(KEY.DOWNLOAD_DIRECT).catch(() => ({}));
+  const started = stored[KEY.DOWNLOAD_DIRECT] || {};
+  const entry = started[delta.id];
+  if (!entry) return;
+  delete started[delta.id];
+  await chrome.storage.session.set({ [KEY.DOWNLOAD_DIRECT]: started }).catch(() => {});
+  if (delta.state.current !== 'interrupted') return;
+  let reason = delta.error && delta.error.current;
+  if (!reason) reason = ((await chrome.downloads.search({ id: delta.id }).catch(() => []))[0] || {}).error;
+  const { file, tabId } = entry;
+  if (!REFUSED.test(reason || '') || !file || !isWebUrl(file.url)) return;
+  const options = downloadOptions(entry.options);
+  await chrome.downloads.erase({ id: delta.id }).catch(() => {});
+  await useReferer([file.url], options.referer);
+  const id = newJobId();
+  const job = managedJob(file, { name: safeFileName(file.name) || 'media', extension: String(file.extension || ''), options, convert: '', referer: options.referer, created: Date.now() });
+  await chrome.storage.session.set({ [downloadJobKey(id)]: { id, ...job } });
+  await openDownloadPage(await chrome.tabs.get(tabId).catch(() => null));
 }
 
 // -------------------------------------------------------------------------------------------- deep search and recording

@@ -1355,6 +1355,8 @@
   "downloadsReset": "Resetează",
   "downloadAtOnce": "Descărcări simultane",
   "downloadNotFound": "Fișierul nu a fost găsit: poate site-ul l-a schimbat sau eliminat",
+  "downloadNotMedia": "Serverul a trimis o pagin? web ?n locul fi?ierului: poate linkul a expirat. Re?ncarc? pagina ?i descarc?-l din nou",
+  "downloadRefused": "Serverul a refuzat fi?ierul (HTTP {status}): poate linkul a expirat. Re?ncarc? pagina ?i descarc?-l din nou",
   "downloadConvertFailed": "Conversia în {format} a eșuat, așa că a fost salvat fișierul original",
   "downloadInZip": "Salvat în {name}",
   "downloadJoining": "Se unesc imaginea și sunetul…",

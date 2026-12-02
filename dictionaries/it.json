@@ -1355,6 +1355,8 @@
   "downloadsReset": "Ripristina",
   "downloadAtOnce": "Download simultanei",
   "downloadNotFound": "File non trovato: il sito potrebbe averlo cambiato o rimosso",
+  "downloadNotMedia": "Il server ha inviato una pagina web invece del file: il suo link potrebbe essere scaduto. Ricarica la pagina e scaricalo di nuovo",
+  "downloadRefused": "Il server ha rifiutato il file (HTTP {status}): il suo link potrebbe essere scaduto. Ricarica la pagina e scaricalo di nuovo",
   "downloadConvertFailed": "Conversione in {format} non riuscita: è stato salvato il file originale",
   "downloadInZip": "Salvato in {name}",
   "downloadJoining": "Unione di video e audio…",

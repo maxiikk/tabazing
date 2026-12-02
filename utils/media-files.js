@@ -131,6 +131,17 @@ const ITAG_AUDIO = { 139: 48, 140: 128, 141: 256, 249: 50, 250: 70, 251: 160, 59
 const ITAG_WITH_SOUND = new Set([17, 18, 22, 36, 43, 59, 78]);
 
 /**
+ * Advertising networks' servers: their video ads (pre-rolls, banners that play) aren't what a page is about. The hosts of the
+ * networks video ads come from on video sites (trafficjunky / adtng: the Aylo sites'; exoclick, juicyads, …; Google's IMA).
+ */
+const AD_HOST = /(?:^|\.)(?:adtng\.com|trafficjunky\.(?:net|com)|doubleclick\.net|googlesyndication\.com|2mdn\.net|imasdk\.googleapis\.com|googleadservices\.com|adnxs\.com|exoclick\.com|exosrv\.com|exdynsrv\.com|juicyads\.com|tsyndicate\.com|magsrv\.com|spotxcdn\.com|spotxchange\.com|springserve\.com|innovid\.com|adsrvr\.org|teads\.tv|vidazoo\.com|aniview\.com|tremorhub\.com|serving-sys\.com|flashtalking\.com|moatads\.com|realsrv\.com)$/i;
+
+/** Whether a URL is an advertising network's (its file an ad). */
+export function isAdMedia(url) {
+  try { return AD_HOST.test(new URL(url).hostname); } catch { return false; }
+}
+
+/**
  * A googlevideo.com file: { key, url (the whole file), itag, size, duration, format, height, bitrate, videoOnly, audioOnly },
  * null when the URL isn't one, or { skip: true } when it can't be downloaded as a file (SABR streams, no itag).
  */

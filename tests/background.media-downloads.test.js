@@ -161,6 +161,61 @@ describe('download', () => {
     expect(jobs[0][1].variant).toEqual({ height: 720, bandwidth: 0 });
     expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: chrome.runtime.getURL('markup/download.html'), active: false }));
   });
+
+  it('a file its site’s servers want a Referer for goes to the download manager page (the browser’s downloads can’t send one)', async () => {
+    const { tab } = seed('https://www.pornhub.com/view_video.php?viewkey=x');
+    const headers = { Referer: 'https://www.pornhub.com/', Origin: 'https://www.pornhub.com' };
+    const answer = await ask({ action: 'download', tabId: tab.id, items: [{ url: 'https://ev.phncdn.com/v/720P_4000K_1.mp4?hash=a', name: 'Clip', extension: 'mp4', format: 'mp4', headers }] }, tab);
+    expect(answer).toMatchObject({ direct: 0, managed: 1 });
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    const [job] = [...chrome.storage.session._data.entries()].filter(([key]) => key.startsWith(downloadJobKey(''))).map(([, value]) => value);
+    expect(job).toMatchObject({ url: 'https://ev.phncdn.com/v/720P_4000K_1.mp4?hash=a', headers });
+  });
+
+  it('a direct download the server refuses leaves the browser’s list and is taken again by the download manager page, with the page as Referer', async () => {
+    const { tab } = seed('https://site.test/watch');
+    await ask({ action: 'download', tabId: tab.id, items: [{ url: 'https://cdn.test/a.mp4', name: 'A', extension: 'mp4', format: 'mp4', kind: 'video' }, { url: 'https://cdn.test/b.mp4', name: 'B', extension: 'mp4', format: 'mp4', kind: 'video' }] }, tab);
+    expect([...chrome._data.downloads.keys()]).toEqual([1, 2]);
+    chrome.downloads.onChanged._emit({ id: 1, state: { current: 'interrupted', previous: 'in_progress' }, error: { current: 'SERVER_BAD_CONTENT' } });
+    chrome.downloads.onChanged._emit({ id: 2, state: { current: 'interrupted', previous: 'in_progress' }, error: { current: 'USER_CANCELED' } });
+    for (let i = 0; i < 10; i++) await flush();
+    expect(chrome.downloads.erase).toHaveBeenCalledTimes(1);
+    expect(chrome.downloads.erase).toHaveBeenCalledWith({ id: 1 });
+    const jobs = [...chrome.storage.session._data.entries()].filter(([key]) => key.startsWith(downloadJobKey(''))).map(([, value]) => value);
+    expect(jobs).toEqual([expect.objectContaining({ url: 'https://cdn.test/a.mp4', name: 'A', extension: 'mp4', kind: 'video', referer: 'https://site.test/watch' })]);
+    expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: chrome.runtime.getURL('markup/download.html'), active: false }));
+    const rules = await chrome.declarativeNetRequest.getSessionRules();
+    expect(rules.some((rule) => rule.condition.requestDomains[0] === 'cdn.test' && rule.action.requestHeaders[0].value === 'https://site.test/watch')).toBe(true);
+    // (once: the same download failing again isn't taken twice)
+    chrome.downloads.onChanged._emit({ id: 1, state: { current: 'interrupted', previous: 'in_progress' }, error: { current: 'SERVER_BAD_CONTENT' } });
+    for (let i = 0; i < 10; i++) await flush();
+    expect(chrome.downloads.erase).toHaveBeenCalledTimes(1);
+    expect(chrome.storage.session._data.get(KEY.DOWNLOAD_DIRECT)).toEqual({});
+  });
+});
+
+describe('what the list leaves out', () => {
+  it('advertising networks’ videos', async () => {
+    const { tab } = seed('https://www.pornhub.com/view_video.php?viewkey=x');
+    response(tab, 'https://ht-cdn2.adtng.com/a7/creatives/1/1_video.mp4', { 'Content-Type': 'video/mp4', 'Content-Length': '900000' });
+    response(tab, 'https://cdn.test/own.mp4', { 'Content-Type': 'video/mp4', 'Content-Length': '900000' });
+    scanned([{ url: 'https://ht-cdn.trafficjunky.net/uploaded_content/video/1_video.mp4', kind: 'video' }]);
+    await flush();
+    expect((await ask({ action: 'find', tabId: tab.id }, tab)).items.map((item) => item.url)).toEqual(['https://cdn.test/own.mp4']);
+  });
+
+  it('the generic player reader’s files on the servers of a site with its own reader (links only its player may open, copies)', async () => {
+    const { tab } = seed('https://www.pornhub.com/view_video.php?viewkey=x');
+    const row = (url, provider) => ({ key: `${provider}:${url}`, url, kind: 'video', format: url.includes('m3u8') ? 'hls' : 'mp4', provider, title: 'Clip', sources: ['site'] });
+    chrome.storage.session._data.set(foundMediaKey(tab.id), { page: tab.url, items: [
+      row('https://ev.phncdn.com/v/720P_4000K_1.mp4?hash=a', 'pornhub'),
+      row('https://hv-h.phncdn.com/hls/v/720P_4000K_1.mp4/master.m3u8?h=b&e=1&f=1', 'player'),
+      row('https://ev.phncdn.com/v/240P_1000K_1.mp4?hash=c', 'player'),
+      row('https://other-cdn.test/trailer.mp4', 'player'),
+    ] });
+    const { items } = await ask({ action: 'find', tabId: tab.id, scan: false });
+    expect(items.map((item) => item.url)).toEqual(['https://ev.phncdn.com/v/720P_4000K_1.mp4?hash=a', 'https://other-cdn.test/trailer.mp4']);
+  });
 });
 
 describe('the browser’s right-click menus', () => {
