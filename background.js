@@ -56,6 +56,7 @@ import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWind
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA } from './utils/context-menus.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
+import { PEEK_PORT, linkPreviewMessage, linkPreviewPort, linkPreviewTabRemoved, clearLinkPreviews, showInTab } from './utils/link-preview-tabs.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -260,6 +261,7 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
   forgetUnseen(tabId).catch(() => {});
   forgetPageText(tabId);
   forgetTabMedia(tabId);
+  linkPreviewTabRemoved(tabId);
   loadedAt.delete(tabId);
   createdAt.delete(tabId);
   firstPageSeen.delete(tabId);
@@ -499,6 +501,7 @@ async function setup({ fresh = false } = {}) {
 
 chrome.runtime.onStartup.addListener(async () => {
   await markBoot().catch(() => {}); // start of a browser session: tab ids and the "slept" list are new
+  clearLinkPreviews().catch(() => {}); // (no link preview is open, and none of its rules stays)
   await setup();
   // Settings → "Open Windowful tabs when Chrome starts": once Chrome has put the tabs back, show them all.
   const preferences = await getPreferences().catch(() => ({ startup: false }));
@@ -509,6 +512,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   // thing, before a switcher opened right after the update looks. A fresh install has nothing new (seen: below).
   if (details.reason === 'update' && isVersion(details.previousVersion)) updateOnboard((onboard) => (onboard.seen ? {} : { seen: details.previousVersion })).catch(() => {});
   await setup({ fresh: true });
+  clearLinkPreviews().catch(() => {}); // (the previews open were the old version's: their pages close with its scripts)
   chrome.storage.local.remove('ntpHidden').catch(() => {}); // left by the New Tab page (removed in 6.0.0)
   writeWorkspaceKeys().catch(() => {}); // (what the shortcuts on web pages read of the workspaces: kept apart since 6.25)
   if (details.reason === 'install') {
@@ -568,6 +572,7 @@ function injectPageScripts(tabs) {
   return Promise.allSettled(tabs.map(async (tab) => {
     const target = { tabId: tab.id, allFrames: true };
     await chrome.scripting.executeScript({ target, files: ['hotkey.js'] }).catch(() => {});
+    await chrome.scripting.executeScript({ target, files: ['utils/link-preview.js', 'link-preview.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-relay.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-hook.js'], world: 'MAIN' }).catch(() => {});
   }));
@@ -1135,7 +1140,7 @@ async function menuTexts() {
     snoozes: { hour: translate('snoozeOneHour'), evening: translate('snoozeEvening'), tomorrow: translate('snoozeTomorrow'), 'tomorrow-evening': translate('snoozeTomorrowEvening'), week: translate('snoozeWeek') },
     addLink: translate('menuAddLink'), openLink: translate('menuOpenLink'),
     media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
-    mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'),
+    mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'), preview: translate('menuPreviewLink'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
   };
 }
@@ -1217,8 +1222,16 @@ async function menuClicked(info, clicked) {
     case 'media': return detail === 'show' ? (trigger(0, shown, 'icon', false, false, '', 'downloads'), null) : mediaFromPage(tab, detail, say);
     case 'media-video': case 'media-audio': return mediaElement(tab, shown, item.slice(6), info.srcUrl, say);
     case 'link-media': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'downloads:link:' + info.linkUrl), null) : null;
+    case 'link-preview': return previewFromMenu(tab, info.linkUrl);
     default: return null;
   }
+}
+// "Preview link": in a preview on the page it is on; where the page can't show one (the browser lets no extension in, or
+// its scripts aren't there yet), in a new tab next to it.
+async function previewFromMenu(tab, url) {
+  if (!isWebLink(url) || await showInTab(tab.id, url)) return null;
+  await chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id, windowId: tab.windowId }).catch(() => {});
+  return null;
 }
 // "Add to workspace" ▸ a workspace: the tab into it when its checkmark is ticked, out of it when not (`ticked` null: the
 // other way round from now).
@@ -1652,6 +1665,7 @@ async function callBridged(path, args) {
   return namespace[method](...args);
 }
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === PEEK_PORT) return linkPreviewPort(port); // (the link preview's page: utils/link-preview-tabs.js)
   if (port.name !== BRIDGE_PORT || !port.sender || !fromSwitcher(port.sender)) return port.disconnect();
   bridgePorts.add(port);
   port.onMessage.addListener((message) => {
@@ -1821,6 +1835,15 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     case MESSAGE.MEDIA_CHECK:
       if (fromSwitcher(sender)) checkMedia().catch(() => {});
       return;
+    case MESSAGE.LINK_PREVIEW: {
+      // The link preview (utils/link-preview-tabs.js): a page's frame opens one, its page shows it, the palette asks for one.
+      // (What the page in a preview tells it, 'page', 'navigate', 'key', is for the preview's page alone.)
+      if (typeof message.action !== 'string' || ['page', 'navigate', 'key'].includes(message.action)) return;
+      const say = async (tabId, what, params) => { await loadLang(); if (what === 'off') pageToast(tabId, translate('pageToastPreviewOff', params)); };
+      const answer = linkPreviewMessage(message, sender, say);
+      answer.then((value) => respond(value === undefined ? { ok: false } : value), (error) => respond({ ok: false, error: String((error && error.message) || error) }));
+      return true;
+    }
     case MESSAGE.FLYOUT_DONE:
       if (fromContentScript(sender)) updateOnboard({ flyout: true }).catch(() => {});
       return;
@@ -1877,7 +1900,7 @@ export {
   currentPreferences, updateActionTitle, pageToastSoon, TOAST_TRIES, TOAST_RETRY_MILLISECONDS, goToPreviousWorkspace, switchFromPage, addPageToWorkspace, workspaceFromSwitcher,
   noteUnseen,
   menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
-  copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
+  copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink, previewFromMenu,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
   forgetMenuData,
 };

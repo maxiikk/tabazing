@@ -488,12 +488,12 @@ html.jumping .actions { visibility: hidden; } /* (the hint takes its place) */
 .popover.up { animation-name: drop-up; }
 .popover label { font-size: 13px; font-weight: 600; color: var(--md-on-surface); }
 /* text fields: outlined, the accent edge and halo when focused */
-.popover input, .note-popover textarea, .bookmark-input, .dialog textarea {
+.popover input, .note-popover textarea, .bookmark-input, .dialog textarea, .preview-link-input {
   font: inherit; font-size: 14px; color: var(--md-on-surface); background: var(--md-surface-container);
   border: 1px solid var(--line); border-radius: var(--radius-small); padding: 8px 11px; transition: border-color .15s, box-shadow .15s;
 }
-.popover input:hover, .note-popover textarea:hover, .bookmark-input:hover, .dialog textarea:hover { border-color: var(--md-outline); }
-.popover input:focus, .note-popover textarea:focus, .bookmark-input:focus, .dialog textarea:focus { outline: 0; border-color: var(--md-primary); box-shadow: 0 0 0 3px var(--halo); }
+.popover input:hover, .note-popover textarea:hover, .bookmark-input:hover, .dialog textarea:hover, .preview-link-input:hover { border-color: var(--md-outline); }
+.popover input:focus, .note-popover textarea:focus, .bookmark-input:focus, .dialog textarea:focus, .preview-link-input:focus { outline: 0; border-color: var(--md-primary); box-shadow: 0 0 0 3px var(--halo); }
 .popover .popover-fine-print { margin: 0; font-size: 12px; color: var(--foreground-3); }
 .popover .row { margin-top: 2px; }
 
@@ -1496,17 +1496,26 @@ html.palette-solo #app > :not(.palette):not(.toast):not(.live):not(.menu) { visi
 
 /* Settings -> Command palette -> Your pins and shortcuts */
 .palette-mine { display: grid; gap: 8px; }
-.palette-key-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.palette-key-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding-inline: 10px 4px; border-radius: var(--radius-small); background: var(--fill); }
+.palette-key-list, .preview-site-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.palette-key-item, .preview-site-item { display: flex; align-items: center; gap: 10px; min-height: 36px; padding-inline: 10px 4px; border-radius: var(--radius-small); background: var(--fill); }
 .palette-key-combo { flex: none; }
-.palette-key-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-key-remove {
+.palette-key-name, .preview-site-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-key-remove, .preview-site-remove {
   flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
   border: 0; border-radius: var(--radius-small); background: none; color: var(--md-on-surface-variant); cursor: pointer;
 }
-.palette-key-remove svg { width: 14px; height: 14px; }
-.palette-key-remove:hover { background: var(--fill-2); color: var(--md-error); }
+.palette-key-remove svg, .preview-site-remove svg { width: 14px; height: 14px; }
+.palette-key-remove:hover, .preview-site-remove:hover { background: var(--fill-2); color: var(--md-error); }
 .palette-mine-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Settings -> Link preview -> the sites it is off on, and the field that adds one */
+.preview-sites { display: grid; gap: 8px; margin-bottom: 8px; }
+.preview-site-list { max-height: 220px; overflow-y: auto; }
+.preview-site-add { display: flex; gap: 8px; align-items: center; max-width: 420px; }
+.preview-site-add .workspace-input { flex: 1; min-width: 0; }
+.preview-site-add .settings-button { margin-top: 0; flex: none; }
+/* "Preview a link…": one address */
+.dialog:has(.preview-link-form) { width: min(520px, 100%); }
+.preview-link-form .preview-link-input { width: 100%; box-sizing: border-box; margin: 4px 0 8px; user-select: text; }
 
 /* ---------- selects (fancySelect): an outlined select; its list is a menu that drops down from it ---------- */
 .fancy-select-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

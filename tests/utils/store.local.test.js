@@ -350,7 +350,7 @@ describe('view', () => {
   });
 
   it('SETTINGS_TABS lists the categories of Settings', () => {
-    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'keys']);
+    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'preview', 'keys']);
     expect(Object.isFrozen(store.SETTINGS_TABS)).toBe(true);
   });
 
@@ -400,6 +400,8 @@ describe('prefs', () => {
     paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
     paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true,
     palettePinned: [], paletteKeys: {},
+    linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center',
+    linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
     'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords']; // on unless set to false
@@ -483,6 +485,26 @@ describe('prefs', () => {
     for (const paletteKeys of [null, [], 'Alt+D']) { localArea._data.set(KEY.PREFERENCES, { paletteKeys }); expect((await store.getPreferences()).paletteKeys).toEqual({}); }
     expect(['Control+K', 'Alt+F12', 'Control+Shift+1'].map(store.isPaletteCombo)).toEqual([true, true, true]);
     expect(['Shift+K', 'K', 'Control+F13', 'Control+ArrowUp', 'Alt+Control+K', ''].map(store.isPaletteCombo)).toEqual([false, false, false, false, false, false]);
+  });
+
+  it('the link preview’s: its choices (the first the default), the sites it is off on (hosts, once each, capped)', async () => {
+    const PREVIEW_CHOICES = { linkPreviewTrigger: 'LINK_PREVIEW_TRIGGERS', linkPreviewHoverDelay: 'LINK_PREVIEW_HOVER_DELAYS', linkPreviewSize: 'LINK_PREVIEW_SIZES', linkPreviewPosition: 'LINK_PREVIEW_POSITIONS', linkPreviewTheme: 'LINK_PREVIEW_THEMES', linkPreviewNewTab: 'LINK_PREVIEW_NEW_TAB_PLACES' };
+    for (const [key, list] of Object.entries(PREVIEW_CHOICES)) {
+      for (const value of store[list]) { localArea._data.set(KEY.PREFERENCES, { [key]: value }); expect((await store.getPreferences())[key], key).toBe(value); }
+      localArea._data.set(KEY.PREFERENCES, { [key]: 'bogus' });
+      expect((await store.getPreferences())[key], key).toBe(defaults[key]);
+    }
+    expect(store.LINK_PREVIEW_TRIGGERS[0]).toBe('shift-click');
+    localArea._data.set(KEY.PREFERENCES, { linkPreview: false, linkPreviewBackdrop: false, linkPreviewPerSite: true });
+    expect(await store.getPreferences()).toMatchObject({ linkPreview: false, linkPreviewBackdrop: false, linkPreviewPerSite: true });
+    localArea._data.set(KEY.PREFERENCES, { linkPreview: 'no', linkPreviewBackdrop: 0, linkPreviewPerSite: 'yes' });
+    expect(await store.getPreferences()).toMatchObject({ linkPreview: true, linkPreviewBackdrop: true, linkPreviewPerSite: false });
+    localArea._data.set(KEY.PREFERENCES, { linkPreviewOffSites: ['WWW.Example.com', 'example.com', 'https://news.site.org/a?b', 'not a site', 7, ...Array.from({ length: 300 }, (_, i) => `s${i}.test`)] });
+    const sites = (await store.getPreferences()).linkPreviewOffSites;
+    expect(sites.slice(0, 3)).toEqual(['example.com', 'news.site.org', 's0.test']);
+    expect(sites).toHaveLength(200);
+    localArea._data.set(KEY.PREFERENCES, { linkPreviewOffSites: 'example.com' });
+    expect((await store.getPreferences()).linkPreviewOffSites).toEqual([]);
   });
 
   it('concurrent updates are not lost', async () => {

@@ -2,7 +2,7 @@
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
 // one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
 // (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
-// link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
+// link: preview it, the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
 // as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
@@ -67,7 +67,9 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
     for (const kind of MENU_MEDIA) add('media:' + kind, texts.mediaItems[kind], inPage, { parentId: 'media' });
     add('media-video', texts.mediaVideo, { contexts: ['video'], documentUrlPatterns: MENU_PAGES });
     add('media-audio', texts.mediaAudio, { contexts: ['audio'], documentUrlPatterns: MENU_PAGES });
-    // On a link: the media at it (a video's page, a playlist, a file), in the downloader.
+    // On a link: its preview (http and https links only: link-preview.js), the media at it (a video's page, a playlist, a
+    // file), in the downloader.
+    add('link-preview', texts.preview, { ...link, targetUrlPatterns: ['http://*/*', 'https://*/*'] });
     add('link-media', texts.linkMedia, link);
     // On a link (while there is a workspace).
     if (list.length) {

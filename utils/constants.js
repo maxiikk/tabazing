@@ -36,6 +36,12 @@ export const MESSAGE = Object.freeze({
   // switcher -> background: the media downloader (utils/media-downloads.js): { action: 'find' | 'probe' | 'download' | 'search' | 'record', tabId, ... }
   MEDIA_FILES: 'tabazing:media-files',
   MEDIA_FOUND: 'tabazing:media-found', // content script (media-relay.js) -> background: what a page's deep search found ({ report: JSON string })
+  // The link preview (link-preview.js, markup/peek.html, background: utils/link-preview-tabs.js). A page's frame:
+  // { action: 'warm' | 'open' | 'close' }; the frame shown in a preview, to its peek page: { action: 'page' | 'navigate' | 'key',
+  // nonce }; the peek page: { action: 'claim' | 'tab' | 'background' | 'window' | 'off', token }; the switcher: { action: 'open', url, tabId }
+  LINK_PREVIEW: 'tabazing:link-preview',
+  // background -> a page's top frame (link-preview.js): show this link's preview ({ url, token, page }), or close it ({ close: true })
+  LINK_PREVIEW_SHOW: 'tabazing:link-preview-show',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -104,6 +110,8 @@ export const KEY = Object.freeze({
   DOWNLOAD_SETTINGS: 'downloadSettings', // storage.local: { folder, conflict, saveAs, connections, speedLimit, retries, showWhenDone, audio, pattern, sort, convert, tags, subtitles, zip } the media downloader's advanced options and order as last used
   DOWNLOADED: 'downloaded',   // storage.local: string[] the media downloader's rows downloaded (their keys), newest last (LIMITS.DOWNLOADED_MAX)
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
+  LINK_PREVIEW_PLACES: 'linkPreviewPlaces', // storage.local: { all: { x, y, width, height }, sites: { [host]: { x, y, width, height, t } } } where the link preview was last moved or resized to (link-preview.js)
+  LINK_PREVIEWS: 'linkPreviews', // storage.session: { [tabId]: { token, url, claimed, frameId, ruleIds } } the link previews open (background only: utils/link-preview-tabs.js)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -268,3 +276,4 @@ export const siteUrl = (path, from, extra = '') => `${SITE_URL}${path}?from=${fr
 export const SWITCHER_PAGE = 'markup/switcher.html';
 export const SWEEP_PAGE = 'markup/sweep.html';
 export const DOWNLOAD_PAGE = 'markup/download.html';
+export const PEEK_PAGE = 'markup/peek.html';

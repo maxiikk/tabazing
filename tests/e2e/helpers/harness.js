@@ -26,7 +26,7 @@ export async function startServers() {
     if (path === '/page-media.js') { response.writeHead(200, { 'content-type': 'text/javascript' }); return response.end(PAGE_MEDIA); }
     if (files.has(path)) {
       const file = files.get(path);
-      response.writeHead(200, { 'content-type': file.type, 'content-length': file.body.length });
+      response.writeHead(200, { ...file.headers, 'content-type': file.type, 'content-length': file.body.length });
       return response.end(file.body);
     }
     const match = /^\/(p|frame|slow)\/([\w-]+)$/.exec(path);
@@ -43,7 +43,7 @@ export async function startServers() {
   return {
     main: `http://127.0.0.1:${mainServer.address().port}`,
     cross: `http://localhost:${crossServer.address().port}`,
-    serve: (path, body, type) => files.set(path, { body, type }),
+    serve: (path, body, type, headers = {}) => files.set(path, { body, type, headers }), // (`headers`: more response headers)
     close: () => Promise.all([mainServer, crossServer].map((httpServer) => new Promise((resolve) => { httpServer.closeAllConnections(); httpServer.close(resolve); }))),
   };
 }

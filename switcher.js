@@ -50,6 +50,7 @@ import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, wo
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
+import { LINK_PREVIEW_TRIGGERS, LINK_PREVIEW_HOVER_DELAYS, LINK_PREVIEW_SIZES, LINK_PREVIEW_POSITIONS, LINK_PREVIEW_THEMES, LINK_PREVIEW_NEW_TAB_PLACES } from './utils/store.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -266,6 +267,7 @@ const ICON = {
   // Settings' categories
   brush: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.6 2.4c-1.6.4-4.6 3-6.3 5.2l1.1 1.1c2.2-1.7 4.8-4.7 5.2-6.3ZM6.4 8.6c-1.5 0-2.6 1.1-2.6 2.5 0 .9-.6 1.6-1.4 1.9 2.6 1.3 5.5.2 5.4-2.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   cards: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2.5" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="9" y="2.5" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="2" y="9" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="9" y="9" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  peek: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   sort: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5 2.5v11M2.8 11.2 5 13.5l2.2-2.3M11 13.5v-11M8.8 4.8 11 2.5l2.2 2.3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   // the media downloader's: the kinds, its filters, Deep search and recording
   mediaVideo: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.6 6v4l3.4-2z" fill="currentColor"/></svg>',
@@ -318,6 +320,8 @@ const PREFERENCES_FALLBACK = {
   showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
   paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
   paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true, palettePinned: [], paletteKeys: {},
+  linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center', linkPreviewBackdrop: true,
+  linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
 };
 // Settings -> Lite mode: each card shows its page's icon, never a screenshot (none are read, or taken), and
 // nothing animates. For slow computers and windows with hundreds of tabs.
@@ -10397,6 +10401,8 @@ const PALETTE_ACTIONS = [
   { id: 'jump', group: 'tabazing', icon: 'jump', opensView: true, title: () => translate('paletteJump'), keywords: () => translate('paletteKeywordsJump'), shortcut: () => 'Alt+J', run: () => startJump() },
   { id: 'open-downloader', group: 'tab', icon: 'download', opensView: true, tab: true, title: () => translate('paletteOpenDownloader'), keywords: () => translate('paletteKeywordsDownloader'), error: () => translate('actionFailed'), run: () => openDownloads() },
   { id: 'open-links', group: 'tabazing', icon: 'link', opensView: true, title: () => translate('paletteOpenLinks'), keywords: () => translate('paletteKeywordsOpenLinks'), run: () => openLinksDialog() },
+  { id: 'preview-link', group: 'tab', icon: 'peek', opensView: true, tab: true, when: () => /^https?:/i.test(urlOf(sourceTab())), title: () => translate('palettePreviewLink'),
+    keywords: () => translate('paletteKeywordsPreviewLink'), run: (tab) => previewLinkDialog(tab) },
   { id: 'sleep-others', group: 'tab', icon: 'moon', after: 'switcher', tab: true, title: () => translate('sleepOthers'), keywords: () => translate('paletteKeywordsSleepOthers'), error: () => translate('errorSleep'), run: (tab) => sleepOthers(tab) },
   { id: 'mute-others', group: 'tab', icon: 'muted', after: 'switcher', tab: true, title: () => translate('muteOthers'), keywords: () => translate('paletteKeywordsMuteOthers'), error: () => translate('errorMute'), run: (tab) => muteOthers(tab) },
   { id: 'media-toggle', group: 'tabazing', icon: 'play', after: 'close', when: () => !!currentMedia(), title: () => translate(currentMedia().playing ? 'paletteMediaPause' : 'paletteMediaPlay'), keywords: () => translate('paletteKeywordsMedia'),
@@ -11301,6 +11307,46 @@ function openLinksDialog() {
   update();
   showDialog('links', [form]);
 }
+// "Preview a link…": an address (typed, or pasted from the clipboard) shown in a link preview over the page Windowful tabs
+// was opened from (link-preview.js there; the background passes it on). Windowful tabs closes as the preview opens.
+function previewLinkDialog(tab) {
+  const rules = globalThis.__tabazingLinkRules;
+  const form = makeElement('form', 'preview-link-form', null, 'preview-link-form');
+  const title = makeElement('h3', '', translate('previewLinkTitle'), 'dialog-title');
+  title.id = 'dlg-title';
+  const input = makeElement('input', 'preview-link-input', null, 'preview-link-input');
+  input.type = 'text'; // (not 'url': its validation would refuse a bare host, which gets https:// here)
+  input.inputMode = 'url';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.placeholder = translate('previewLinkPlaceholder');
+  input.setAttribute('aria-labelledby', 'dlg-title');
+  const row = makeElement('div', 'row', null, 'preview-link-buttons');
+  const open = makeElement('button', 'button primary', translate('previewLinkOpen'), 'preview-link-open');
+  open.type = 'submit';
+  row.append(makeElement('span', 'grow', null, 'preview-link-spacer'), button('preview-link-cancel', translate('cancel'), 'quiet', () => closeDialog()), open);
+  form.append(title, paragraph(translate('previewLinkText', { site: siteOf(urlOf(tab)) || tabName(tab) })), input, row);
+  const address = () => rules.previewableUrl(/^[\w-]+(\.[\w-]+)+(?=[/:?#]|$)/.test(input.value.trim()) ? 'https://' + input.value.trim() : input.value);
+  const update = () => { open.disabled = !address(); };
+  input.addEventListener('input', update);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const url = address();
+    if (!url || !pointerAllowed()) return;
+    closeDialog();
+    const answer = await chrome.runtime.sendMessage({ type: MESSAGE.LINK_PREVIEW, action: 'open', url, tabId: tab.id }).catch(() => null);
+    if (answer && answer.ok) return finish('switch');
+    toast(translate('previewLinkFailed'));
+  });
+  update();
+  showDialog('preview-link', [form]);
+  input.focus({ preventScroll: true });
+  // The address in the clipboard, if there is one and the browser lets it be read without asking.
+  if (navigator.clipboard && navigator.clipboard.readText && navigator.permissions) {
+    navigator.permissions.query({ name: 'clipboard-read' }).then((status) => (status.state === 'granted' ? navigator.clipboard.readText() : ''))
+      .then((text) => { if (!input.value && rules.previewableUrl(String(text || '').trim())) { input.value = String(text).trim(); update(); input.select(); } }, () => {});
+  }
+}
 // Open these addresses (`where`: 'here', 'window' or 'group'). In a new window it shows them (Windowful tabs closes); else they
 // open behind it, at the end of the window, and it shows them. One the browser refuses is left out: a new window refused
 // whole (it refuses all of it for one of them) is made one by one instead, with the first it opens, the others in it.
@@ -11924,7 +11970,7 @@ function searchPlaceholder() {
 const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'look', label: 'settingsGroupLook', icon: 'brush' }, { id: 'cards', label: 'settingsGroupCards', icon: 'cards' },
   { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'palette', label: 'keysGroupPalette', icon: 'bolt' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
-  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
+  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'preview', label: 'settingsGroupPreview', icon: 'peek' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
 // fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command.
@@ -12340,6 +12386,7 @@ function settingsPanes(preferences, anchor) {
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
     workspaces: pane('workspaces', ...workspaceSettings(preferences, { select, field, check, fine, section })),
     palette: pane('palette', ...paletteSettings(preferences, { select, field, check, fine, section })),
+    preview: pane('preview', ...previewSettings(preferences, { select, field, check, fine, section })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
   };
 }
@@ -12414,6 +12461,90 @@ function paletteSettings(preferences, { select, field, check, fine, section }) {
   buttons.append(clearPins, clearKeys, forget, open);
   drawMine();
   return [look, results, section('settings-palette-mine', translate('settingsPaletteMine'), fine(translate('settingsPaletteMineNote'), 'settings-palette-mine-note'), mine, buttons)];
+}
+
+// Settings -> Link preview: whether and how a link opens in a preview over its page (link-preview.js reads these as they
+// change), how the preview looks, and the sites it is off on (also turned off from a preview's own menu).
+function previewSettings(preferences, { select, field, check, fine, section }) {
+  const save = async (patch) => {
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
+    await updatePreferences(patch).catch(() => {});
+  };
+  const choice = (key, testid, label, choices, text, then) => {
+    const control = select(testid, label, choices.map((value) => [String(value), text(value)]), String(preferences[key]));
+    control.addEventListener('change', async () => {
+      const value = typeof choices[0] === 'number' ? Number(control.value) : control.value;
+      await save({ [key]: value });
+      if (then) then(value);
+    });
+    return field(label, 'settings-' + testid + '-label', control);
+  };
+  const alt = IS_MAC ? '⌥' : 'Alt';
+  const delay = choice('linkPreviewHoverDelay', 'preview-hover-delay', translate('settingsPreviewHoverDelay'), LINK_PREVIEW_HOVER_DELAYS,
+    (milliseconds) => translate('settingsPreviewSeconds', { seconds: milliseconds / 1000 }));
+  delay.hidden = preferences.linkPreviewTrigger !== 'hover'; // (the other hover triggers wait only a moment: a key is held)
+  const how = section('settings-preview-how', translate('settingsPreviewHow'),
+    check('linkPreview', translate('settingsLinkPreview'), 'link-preview'),
+    choice('linkPreviewTrigger', 'preview-trigger', translate('settingsPreviewTrigger'), LINK_PREVIEW_TRIGGERS,
+      (trigger) => translate('settingsPreviewTriggerName', { trigger, alt }), (trigger) => { delay.hidden = trigger !== 'hover'; }),
+    delay,
+    fine(translate('settingsPreviewTriggerNote'), 'settings-preview-trigger-note'));
+  const look = section('settings-preview-look', translate('settingsPreviewLook'),
+    choice('linkPreviewSize', 'preview-size', translate('settingsPreviewSize'), LINK_PREVIEW_SIZES, (size) => translate('settingsPreviewSizeName', { size })),
+    choice('linkPreviewPosition', 'preview-position', translate('settingsPreviewPosition'), LINK_PREVIEW_POSITIONS, (position) => translate('settingsPreviewPositionName', { position })),
+    choice('linkPreviewTheme', 'preview-theme', translate('settingsPreviewTheme'), LINK_PREVIEW_THEMES, (theme) => translate('settingsPreviewThemeName', { theme })),
+    check('linkPreviewBackdrop', translate('settingsPreviewBackdrop'), 'preview-backdrop'),
+    check('linkPreviewPerSite', translate('settingsPreviewPerSite'), 'preview-per-site'),
+    choice('linkPreviewNewTab', 'preview-new-tab', translate('settingsPreviewNewTab'), LINK_PREVIEW_NEW_TAB_PLACES, (place) => translate('settingsPreviewNewTabName', { place })));
+  // The sites it is off on, each with × to turn it on there again, and a field to add one.
+  const rules = globalThis.__tabazingLinkRules;
+  const sites = makeElement('div', 'preview-sites', null, 'settings-preview-sites');
+  const drawSites = () => {
+    const list = makeElement('ul', 'preview-site-list', null, 'settings-preview-site-list');
+    list.setAttribute('aria-labelledby', 'settings-preview-off');
+    for (const site of preference('linkPreviewOffSites') || []) {
+      const item = makeElement('li', 'preview-site-item', null, 'settings-preview-site');
+      const remove = makeElement('button', 'preview-site-remove', null, 'settings-preview-site-remove');
+      remove.type = 'button';
+      remove.title = translate('settingsPreviewSiteRemove', { site });
+      remove.setAttribute('aria-label', remove.title);
+      remove.append(svgOf(ICON.close));
+      remove.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        if (!pointerAllowed() && event.detail !== 0) return;
+        const now = await getPreferences().catch(() => preferences);
+        await save({ linkPreviewOffSites: (now.linkPreviewOffSites || []).filter((entry) => entry !== site) });
+        drawSites();
+        (sites.querySelector('.preview-site-remove') || input).focus({ preventScroll: true }); // (its button is gone)
+        toast(translate('settingsPreviewSiteOn', { site }));
+      });
+      item.append(makeElement('span', 'preview-site-name', site, 'settings-preview-site-name'), remove);
+      list.append(item);
+    }
+    sites.replaceChildren(list.childElementCount ? list : fine(translate('settingsPreviewNoSites'), 'settings-preview-no-sites'));
+  };
+  const adder = makeElement('form', 'preview-site-add', null, 'settings-preview-site-form');
+  const input = makeElement('input', 'workspace-input', null, 'settings-preview-site-input');
+  input.type = 'text';
+  input.spellcheck = false;
+  input.placeholder = translate('settingsPreviewSitePlaceholder');
+  input.setAttribute('aria-label', translate('settingsPreviewSiteAdd'));
+  const add = makeElement('button', 'button settings-button', translate('settingsPreviewSiteAdd'), 'settings-preview-site-add');
+  add.type = 'submit';
+  adder.append(input, add);
+  adder.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const site = rules.siteOf(input.value);
+    if (!site) { toast(translate('settingsPreviewSiteInvalid')); return input.focus({ preventScroll: true }); }
+    const now = await getPreferences().catch(() => preferences);
+    await save({ linkPreviewOffSites: rules.cleanSites([...(now.linkPreviewOffSites || []), site]) });
+    input.value = '';
+    drawSites();
+    input.focus({ preventScroll: true });
+  });
+  drawSites();
+  const off = section('settings-preview-off', translate('settingsPreviewOffSites'), fine(translate('settingsPreviewOffSitesNote'), 'settings-preview-off-note'), sites, adder);
+  return [how, look, off];
 }
 
 // Settings -> Workspaces: how they behave (the settings), then each one as a card that opens to change it (its name, icon,
@@ -13839,7 +13970,7 @@ export {
   bookmarksOpen, openBookmarks, closeBookmarks, drawBookmarks, bookmarksViewRows, bookmarksViewSelect, bookmarksViewToggle, bookmarksViewPick, bookmarksViewDelete, bookmarksViewEdit, bookmarksViewMenu, bookmarksViewKey, bookmarksViewNote, webAddress, bookmarkNoteOf, reloadBookmarks,
   bookmarksViewMove, bookmarksViewSort, bookmarksViewNudge, bookmarksViewOpenAll, bookmarksViewImportStars, bookmarksViewFilter, bookmarksViewFind, bookmarksViewOpenSiblings, bookmarksViewMoveDialog,
   quickActions, noteOf, paintNote, noteButton, TIP_DELAY_MILLISECONDS, DATE_TIP_DELAY_MILLISECONDS, tipTimer, noteTip, hideTip, notePopover, bigEntry,
-  JUMP_LETTERS, jumpLabels, labelJump, startJump, endJump, paintJump, jumpLetter, jumpKey, jumpTo, topLayer, customTitle, tabTitle, namedTier, renameTab, nameTab, isUnseen, everyTab, sleepOthers, muteOthers, LINKS_CONFIRM, LINKS_WHERE, openLinksDialog, openLinks,
+  JUMP_LETTERS, jumpLabels, labelJump, startJump, endJump, paintJump, jumpLetter, jumpKey, jumpTo, topLayer, customTitle, tabTitle, namedTier, renameTab, nameTab, isUnseen, everyTab, sleepOthers, muteOthers, LINKS_CONFIRM, LINKS_WHERE, openLinksDialog, openLinks, previewLinkDialog, previewSettings,
   userBusy, fileLinksOpen, offerUndoLeft,
   openBig, closeBig, closePops, menu, fancySelect, asking, keyLabel, paragraph, button, showDialog, closeDialog,
   whenTapMode, keyRows, ALT, TOUR_ALL, TOUR, tourAt, tourStep, placeTour, endTour, openUrl, reviewDone,

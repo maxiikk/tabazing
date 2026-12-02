@@ -223,7 +223,7 @@ The browser's own right-click menus have a **Windowful tabs** entry too, so the 
 |---|---|
 | **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). **Media downloader ▸** **Show this page's media…** (the [media downloader](#media-downloader) opens), **Download the best video**, **Download the best audio** (a page with no sound of its own: its best video's sound, as M4A) and **Download all pictures (ZIP)**, at once, without opening the list. |
 | **A video or a sound** on a page | **Download this video** / **Download this audio**: its file, as it is. One the page builds itself as it plays (a stream, as YouTube's) opens the media downloader on its kind instead, where the site's own files are. |
-| **A link** | **Find media at this link**: the media downloader opens and looks up what is at the address. While you have a workspace: **Add link to workspace ▸**: the page it leads to becomes one of the workspace's tabs, closed until you open it. **Open link in workspace ▸**: it becomes one of its tabs and opens in the workspace's window (or this one), and you are in that workspace. |
+| **A link** | **Preview link**: the page it leads to opens in a [link preview](#link-preview) over this one. **Find media at this link**: the media downloader opens and looks up what is at the address. While you have a workspace: **Add link to workspace ▸**: the page it leads to becomes one of the workspace's tabs, closed until you open it. **Open link in workspace ▸**: it becomes one of its tabs and opens in the workspace's window (or this one), and you are in that workspace. |
 | **The toolbar button** | **Workspaces ▸** to switch (while you have one), **Save this window as a workspace** (Windowful tabs asks its name, icon and colour, as its palette does; the window's tabs are its tabs, and it is the one in use), **Close duplicate tabs** (Windowful tabs opens on the pages that are open more than once, each copy marked **Stays** or **Closes**, as its own **N duplicates** button shows them; one more click closes them, with Undo), **Media downloader**, **Settings**, **What's new**. |
 | **A tab in the tab strip** (Firefox) | The web page's items, for that tab (copying, which only the page itself can do, is on the page's menu). What they did is said on the page on screen, and **Switch to workspace ▸** one that tab is in shows that tab. |
 
@@ -466,6 +466,33 @@ The **download** button beside the search box (in the overlay on a page) lists e
 - Streams, joined picture and sound, conversions and downloads with several connections or a speed limit run in the **download manager** page, which shows each one's progress, speed and time left, with **Pause**, **Resume**, **Stop and save** (a live stream), **Retry**, **Show in folder**, a speed limit for all and how many run at once. Keep it open until they finish. Converting happens on your computer.
 
 **Keys:** **↓ ↑ Home End** move between the rows, **← → Home End** between the kinds, **Enter** downloads the row, **Space** ticks its box, **Ctrl+A** ticks every row, **Ctrl+I** turns the ticks round, **Ctrl+Enter** downloads the ticked rows, **Delete** hides the row (with Undo), **Shift+F10** or the Menu key opens its **⋯**, **Ctrl+F** or **/** goes to the search, **Esc** empties the search, then leaves Options or Preview, then closes the list, back on its button.
+
+### Link preview
+
+Peek at a link without leaving the page: **Shift+click** a link and its page opens in a floating preview over the one you are on. Read it, scroll it, follow its links, then press **Esc** (or click outside it) and you are back where you were, the page untouched. If it is worth keeping, move it into a real tab with one click.
+
+**Opening a preview**
+
+- **Shift+click** a link (the default), or whatever **Settings → Link preview → Open a preview with** says: **Alt+click**, a **long press** (hold the button still for a moment), **hovering while holding Shift** or **Alt**, plain **hovering** (for 0.3 to 1.2 s), **dragging the link a little** and letting go, or a **middle-click**.
+- Or right-click a link and choose **Preview link**, or choose **Preview a link…** in the [command palette](#command-palette) and type or paste an address (one in the clipboard is filled in for you).
+- Ordinary clicks, text selection, dragging links into other places and the page's own buttons work as they always do. It works on links inside frames too, and on SVG links and the clickable rows many sites make out of other elements. `javascript:` and `mailto:` links, links that only scroll the page and downloads are left alone.
+
+**The preview**
+
+- A rounded panel grows out of the link in a blink (it only fades when your system asks for less motion), over the page dimmed behind it, with a loading bar until the page is in. Its header shows the page's icon, title and address.
+- The header's buttons: **Back**, **Forward** and **Reload**; **Open in a new tab** (the page the preview is on, next to this tab or at the end of the window, and the preview closes); **Keep open** (a pin: the preview stays while you click and scroll the page behind it); **Maximize**; and **×**. Its **⋯** menu: **Open in a background tab**, **Open in a new window**, **Copy link**, **Dim the page behind**, and **Turn off on** this site.
+- **Drag** it by its header, **resize** it from any edge or corner; double-click the header to maximize it. Its size and place are kept for next time (for each site, if you like).
+- Links in the preview open in the preview (Back takes you back). With **Ctrl** (⌘ on a Mac) they open in a tab, as anywhere.
+- While it is open, **Tab** stays inside it, and when it closes the focus is back on the link you opened it from.
+- **Pictures, videos and sounds**: a link straight to one shows it in a viewer of its own instead of a page: a picture fits the preview (a click shows it at its real size, where you clicked, and back), a video or a sound plays with its controls. **YouTube** and **Vimeo** links show the video's player, and **PDFs** open in the browser's PDF viewer.
+- **Sites that don't let themselves be shown in other pages** are shown anyway (see [Privacy](#privacy-and-permissions) for how). One that still refuses (some sign-in pages, or a site that checks for itself) says **This site can’t be previewed**, with **Open in a new tab**.
+- Pages in a preview open as they would in a tab, except that the browser may keep a site's cookies apart in it, so a site may show you as signed out there.
+
+**Keys in a preview:** **Esc** closes it, **Alt+←** / **Alt+→** go back and forward, **F5** or **Ctrl+R** reloads, **Ctrl+Enter** opens it in a new tab, **Ctrl+Shift+Enter** in a background tab, **Shift+Enter** in a new window, **Alt+C** copies the link, **Alt+B** dims the page behind or not, **Alt+P** keeps it open, **Alt+M** maximizes it. Each button's tooltip shows its key.
+
+**Settings → Link preview:** turn it off, choose what opens a preview and, for hovering, how long; its size (**Small**, **Medium**, **Large** or **As you last left it**), its place (**In the middle**, **Beside the pointer**, **Docked on the right** or **on the left**), its theme (**Like the page**, **Light** or **Dark**), dimming the page behind it, remembering its size and place for each site, and where **Open in a new tab** puts the tab. **Sites where it’s off** lists the sites where links open as usual (their subdomains too), each with **×** to turn it on there again; add one by its address, or with **Turn off on** in a preview's **⋯** menu.
+
+It never runs on Windowful tabs' own pages or in private windows. In Firefox a site that still refuses to be shown says so, with **Open in a new tab**.
 
 ### Windows
 
@@ -867,6 +894,14 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **When one of its tabs goes to another page, the workspace keeps the new page** | On (default). |
 | | **Tag tabs with their workspace outside its view** | On (default). |
 | | *Your workspaces* | Each as a card: its name, icon, colour, shortcut (Alt+Shift+1–9), its tabs, and what it takes in by itself (**Also include automatically**: addresses, tab groups, pinned tabs); switch to it, open it in a new window or close it, duplicate, move, delete. **New workspace** makes one. |
+| Link preview | *Opening a preview:* **Link preview** | On (default): links open in a [link preview](#link-preview) with the key or gesture below. |
+| | **Open a preview with** | Shift+click (default), Alt+click, Long press, Hover while holding Shift, Hover while holding Alt, Hover, Drag the link a little, or Middle-click. Right-click → **Preview link** always works. |
+| | **Hover for** | 0.3, 0.5 (default), 0.8 or 1.2 s, for **Hover**. |
+| | *The preview:* **Size**, **Place**, **Theme** | Small, Medium or Large, or As you last left it (default); in the middle (default), beside the pointer, or docked on the right or left; like the page (default), light or dark. |
+| | **Dim the page behind the preview** | On (default). |
+| | **Remember the size and place for each site** | Off (default): one size and place for all. |
+| | **“Open in a new tab” puts it** | Next to the page (default) or at the end of the window. |
+| | *Sites where it’s off* | Each with **×** to turn it on there again, and a field to add one. |
 | Shortcuts | **Shortcuts on web pages (Alt+Shift with a letter or a digit)** | On (default): Alt+Shift+C, S, Z, F, J, P, M, D, A, `, ], [ and 0–9 on web pages (see [Shortcuts on web pages](#shortcuts-on-web-pages)). Off: these keys are the pages' own. |
 | | **Chrome shortcuts** | Previous card (Alt+Q), Next card (Alt+W), Open and stay (Alt+E) and Command palette (Alt+R), each with the key Chrome has for it now, or **Not set** (then the key works only on web pages). Chrome lets you change them only on its own page: **Change**, or **Change in Chrome**, opens `chrome://extensions/shortcuts`. The list reads the keys again when you come back to Windowful tabs' window. |
 | | **Inside Windowful tabs** | The keys that work inside Windowful tabs, the same list as the ⓘ card. |
@@ -888,6 +923,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 - **Nothing about your tabs leaves your computer.** Windowful tabs contacts other addresses only when you ask it to:
   - The command palette's money and weather answers, when you type such a question: `open.er-api.com` for today's exchange rates (nothing is sent but the request), and Open-Meteo's `geocoding-api.open-meteo.com` and `api.open-meteo.com` for the weather (the place you typed, and then that place's coordinates). No cookies go with them.
   - The **media downloader**, when you open it on a page: it asks that page's site (and the player it embeds) for its media, as the page itself would, with your cookies for that site, and downloads the files you choose from where they are. For a song found on YouTube Music, it searches YouTube Music for the song's title and artist. Converting, joining and zipping happen on your computer.
+  - A **link preview** loads the page you chose to preview from its site, as opening the link would. Nothing goes anywhere else.
 - Even the pages' font (Roboto) comes with the extension. The only web pages Windowful tabs ever opens are the ones you click, such as the review link.
 - **What is stored, and for how long** (all in Chrome's local extension storage, on this device):
   - **Page previews** are kept by page address. A preview no open tab uses is deleted **7 days** after it was last captured or used. Storage is capped at 300 previews (plus up to 80 sharp copies for the big preview).
@@ -906,12 +942,13 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Which tabs changed in the background**, and which opened behind and are **New**, kept only in memory until you look at them.
   - **Which open tab is which workspace's**, which window is a workspace's own, and what the browser's right-click menus show: kept only in memory, cleared when the browser closes.
   - **The media downloader**: its settings (folder, name pattern, connections, speed limit, sort, conversion…) and which rows you downloaded (their addresses, the last 3000, until **Forget what I downloaded**) on this device; the media a tab was seen to load, what sites answered (for five minutes) and the downloads waiting for the download manager, only in memory.
+  - **Link preview**: its settings and the sites where it is off, with your other settings; the size and place you last gave a preview (and, with **Remember the size and place for each site**, those of the last 100 sites, by site name, not address), on this device. Which tab has a preview open, and of what, only in memory until it closes.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |
 |---|---|
 | `tabs` | List your tabs and their titles and addresses, and switch, close, move, sort, pin, mute, reload, duplicate and unload them, and open a workspace's tabs. |
-| Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, read the text a page shows for searching inside pages (kept in memory only), and find and download a page's media for the media downloader. |
+| Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, read the text a page shows for searching inside pages (kept in memory only), and find and download a page's media for the media downloader. Notice the keys and clicks that open a link preview (it does nothing else until one does), and show the preview over the page. |
 | `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, press play, pause, previous or next in a page from the media player, and look for a page's media (and ask its site from inside it) for the media downloader. |
 | `storage` | Save previews, stars, notes, tab and window names, snoozed tabs, workspaces, settings and the closed-tabs log on this device. |
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |
@@ -924,7 +961,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `contextMenus` (Firefox: `menus`) | Add the Windowful tabs items to the right-click menus of pages, links and the toolbar button (and, in Firefox, of tabs). It asks for nothing more. |
 | `downloads` | Save the files you choose in the media downloader to your Downloads folder, and show one in its folder when you ask. |
 | `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide. It only watches; it changes nothing. |
-| `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. |
+| `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. For a **link preview**, let the page you chose show inside the preview although its site refuses to be shown in other pages: while that preview is open, and only for the frames Windowful tabs' own preview loads in that one tab, the site's `X-Frame-Options` header and its `Content-Security-Policy` header (the one that names `frame-ancestors`) are left out. Pages framing each other anywhere else are untouched, and the rule is gone when the preview closes. |
 
 ---
 

@@ -135,8 +135,8 @@ describe.each(Object.keys(BOOKS))('dictionaries/%s.json', (lang) => {
 });
 
 // ---- keys used by the code
-const SOURCES = ['background.js', 'switcher.js', 'sweep.js', 'utils/i18n.js', 'utils/capture.js', 'utils/store.js', 'utils/sweep.js', 'utils/archive.js', 'utils/review.js', 'utils/web.js', 'utils/overlay-host.js', 'utils/media.js', 'download.js'];
-const HTML = ['markup/switcher.html', 'markup/sweep.html', 'markup/download.html'];
+const SOURCES = ['background.js', 'switcher.js', 'sweep.js', 'utils/i18n.js', 'utils/capture.js', 'utils/store.js', 'utils/sweep.js', 'utils/archive.js', 'utils/review.js', 'utils/web.js', 'utils/overlay-host.js', 'utils/media.js', 'download.js', 'peek.js'];
+const HTML = ['markup/switcher.html', 'markup/sweep.html', 'markup/download.html', 'markup/peek.html'];
 
 // Every translate(...) call: the string literals in its first argument (covers `cond ? 'a' : 'b'`) and the
 // property names of the object in its second, if that is an object literal.

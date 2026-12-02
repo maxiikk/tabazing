@@ -11,7 +11,7 @@ const TEXTS = {
   archive: 'Archive this tab', copy: 'Copy title and link (Markdown)', site: 'Show this site’s tabs', addLink: 'Add link to workspace', openLink: 'Open link in workspace',
   workspaces: 'Workspaces', saveWindow: 'Save this window as a workspace', duplicates: 'Close duplicate tabs', settings: 'Settings', whatsNew: 'What’s new',
   media: 'Media downloader', mediaItems: { show: 'Show this page’s media…', video: 'Download the best video', audio: 'Download the best audio', image: 'Download all pictures (ZIP)' },
-  mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link',
+  mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link', preview: 'Preview link',
 };
 const workspace = (id, name, more = {}) => cleanWorkspace({ id, name, tabs: [], ...more });
 const SHOP = workspace('shop', 'Shop', { icon: '🛒', key: 1, tabs: [{ id: 'cart', url: 'https://shop.example/cart', title: 'Cart' }] });
@@ -25,13 +25,13 @@ describe('menuItems', () => {
     const items = menuItems({ list: [] }, TEXTS);
     expect(ids(items)).toEqual([
       'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
-      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
+      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-preview', 'link-media',
       'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
     ]);
     expect(items.map((item) => item.title).filter(Boolean)).toEqual([
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
       'Archive this tab', 'Copy title and link (Markdown)', 'Show this site’s tabs',
-      'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Find media at this link',
+      'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Preview link', 'Find media at this link',
       'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Settings', 'What’s new',
     ]);
   });
@@ -41,7 +41,7 @@ describe('menuItems', () => {
     expect(ids(items)).toEqual([
       'add', 'add:shop', 'add:docs', 'add-separator', 'add-new', 'switch', 'switch:all', 'switch:shop', 'switch:docs',
       'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
-      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
+      'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-preview', 'link-media',
       'link-add', 'link-add:shop', 'link-add:docs', 'link-open', 'link-open:shop', 'link-open:docs',
       'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
     ]);
@@ -65,6 +65,7 @@ describe('menuItems', () => {
     }
     expect(item.get('link-add:shop')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES });
     expect(item.get('link-media')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES });
+    expect(item.get('link-preview')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: ['http://*/*', 'https://*/*'] }); // (not file: links)
     expect(item.get('media-video')).toMatchObject({ contexts: ['video'], documentUrlPatterns: MENU_PAGES });
     expect(item.get('media-audio')).toMatchObject({ contexts: ['audio'], documentUrlPatterns: MENU_PAGES });
     for (const id of ['media', 'media:show', 'media:image']) expect(item.get(id).contexts, id).toEqual(['page', 'frame']);
