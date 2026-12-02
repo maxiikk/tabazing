@@ -8,6 +8,9 @@
    "commandPalette": {
       "message": "פתיחת לוח הפקודות של Windowful tabs: פעולות, חישובים, המרות וחיפוש"
    },
+   "commandPictureInPicture": {
+      "message": "תמונה בתוך תמונה לסרטון של הכרטיסייה הנוכחית"
+   },
    "commandReverse": {
       "message": "פתיחת Windowful tabs על הכרטיס הבא ברשימה (במעגל); שחרור Alt מעביר אליו"
    },

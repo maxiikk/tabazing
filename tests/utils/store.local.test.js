@@ -400,9 +400,11 @@ describe('prefs', () => {
     paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
     paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true,
     palettePinned: [], paletteKeys: {},
+    pictureInPictureOnSwitch: false, pictureInPictureCloseOnReturn: true, pictureInPictureEverywhere: false, pictureInPictureSkipButtons: true,
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
-    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords']; // on unless set to false
+    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords',
+    'pictureInPictureCloseOnReturn', 'pictureInPictureSkipButtons']; // on unless set to false
   // Settings -> Cards: each choice list, its first the default.
   const CARD_CHOICES = { cardSize: 'CARD_SIZE_CHOICES', cardButtons: 'CARD_BUTTON_CHOICES', cardPicture: 'CARD_PICTURE_CHOICES', pictureHeight: 'PICTURE_HEIGHT_CHOICES', cardSpacing: 'CARD_SPACING_CHOICES', textSize: 'TEXT_SIZE_CHOICES', showHost: 'SHOW_HOST_CHOICES' };
 
@@ -429,14 +431,14 @@ describe('prefs', () => {
     for (const workspaceJoin of store.WORKSPACE_JOIN_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceJoin }); expect((await store.getPreferences()).workspaceJoin).toBe(workspaceJoin); }
     for (const workspaceLeave of store.WORKSPACE_LEAVE_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceLeave }); expect((await store.getPreferences()).workspaceLeave).toBe(workspaceLeave); }
     expect([store.WORKSPACE_WINDOW_CHOICES, store.WORKSPACE_JOIN_CHOICES, store.WORKSPACE_LEAVE_CHOICES]).toEqual([['current', 'new'], ['join', 'keep', 'off'], ['keep', 'sleep', 'close']]); // (the first: the default)
-    localArea._data.set(KEY.PREFERENCES, { startup: true, allWindows: true, accent: '#abcdef', groupWrap: true, lite: true, showUsedTime: true });
-    expect(await store.getPreferences()).toEqual({ ...defaults, startup: true, allWindows: true, accent: '#ABCDEF', groupWrap: true, lite: true, showUsedTime: true });
+    localArea._data.set(KEY.PREFERENCES, { startup: true, allWindows: true, accent: '#abcdef', groupWrap: true, lite: true, showUsedTime: true, pictureInPictureOnSwitch: true, pictureInPictureEverywhere: true });
+    expect(await store.getPreferences()).toEqual({ ...defaults, startup: true, allWindows: true, accent: '#ABCDEF', groupWrap: true, lite: true, showUsedTime: true, pictureInPictureOnSwitch: true, pictureInPictureEverywhere: true });
     localArea._data.set(KEY.PREFERENCES, { ...Object.fromEntries(SWITCHES.map((switchName) => [switchName, false])), ownWindow: true, titleLines: 1, iconTips: 3 });
     expect(await store.getPreferences()).toEqual({ ...defaults, ...Object.fromEntries(SWITCHES.map((switchName) => [switchName, false])), ownWindow: true, titleLines: 1, iconTips: 3 });
   });
 
   it('replaces every invalid field with its default', async () => {
-    localArea._data.set(KEY.PREFERENCES, { lang: 'pt', startup: 'true', cardSize: 'huge', accent: 'red', allWindows: 1, theme: 'neon', lite: 'yes', junk: 1 });
+    localArea._data.set(KEY.PREFERENCES, { lang: 'pt', startup: 'true', cardSize: 'huge', accent: 'red', allWindows: 1, theme: 'neon', lite: 'yes', junk: 1, pictureInPictureOnSwitch: 'yes', pictureInPictureEverywhere: 1 });
     expect(await store.getPreferences()).toEqual(defaults);
     localArea._data.set(KEY.PREFERENCES, { accent: '#abc' });
     expect((await store.getPreferences()).accent).toBe(DEFAULT_ACCENT);

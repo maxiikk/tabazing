@@ -32,7 +32,11 @@ describe('the Firefox manifest', () => {
   });
 
   it('keeps the rest as Chrome has it: version, shortcuts, permissions, pages, policy', () => {
-    for (const key of ['version', 'name', 'commands', 'host_permissions', 'content_security_policy', 'action', 'icons', 'default_locale', 'incognito']) expect(firefox[key], key).toEqual(MANIFEST[key]);
+    for (const key of ['version', 'name', 'host_permissions', 'content_security_policy', 'action', 'icons', 'default_locale', 'incognito']) expect(firefox[key], key).toEqual(MANIFEST[key]);
+    // Every shortcut but picture in picture's: Firefox lets no extension open it.
+    const { 'toggle-picture-in-picture': picture, ...commands } = MANIFEST.commands;
+    expect(picture).toBeTruthy();
+    expect(firefox.commands).toEqual(commands);
     expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => permission !== 'favicon').map((permission) => (permission === 'contextMenus' ? 'menus' : permission)));
     expect(MANIFEST.background).toEqual({ service_worker: 'background.js', type: 'module' }); // (Chrome's is left as it was)
   });

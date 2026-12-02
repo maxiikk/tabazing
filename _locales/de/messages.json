@@ -8,6 +8,9 @@
    "commandPalette": {
       "message": "Befehlspalette von Windowful tabs öffnen: Aktionen, Berechnungen, Umrechnungen und Suche"
    },
+   "commandPictureInPicture": {
+      "message": "Bild im Bild für das Video des aktuellen Tabs"
+   },
    "commandReverse": {
       "message": "Windowful tabs auf der nächsten Karte der Liste öffnen (läuft im Kreis); Alt loslassen zum Wechseln"
    },

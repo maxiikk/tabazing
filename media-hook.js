@@ -12,7 +12,7 @@
 // copies from before versions existed can't be retired, so media-relay.js ignores reports without a version.
 (() => {
   const KEY = Symbol.for('tabazing.media');
-  const VERSION = 4; // in every report as "v"; media-relay.js passes on reports from VERSION 2 on
+  const VERSION = 5; // in every report as "v"; media-relay.js passes on reports from VERSION 2 on
   const previousHook = window[KEY];
   if (previousHook && previousHook.version >= VERSION) return;
   if (previousHook && typeof previousHook.retire === 'function') previousHook.retire();
@@ -20,7 +20,15 @@
   const EVENT = 'tabazing:media'; // media-relay.js listens for this
   const SYNC = 'tabazing:media-sync'; // ...and asks with this for everything again (when it starts)
   const ACTIONS = ['previoustrack', 'nexttrack', 'play', 'pause'];
-  const EVENTS = ['play', 'playing', 'pause', 'ended', 'emptied', 'durationchange', 'volumechange', 'timeupdate'];
+  const EVENTS = ['play', 'playing', 'pause', 'ended', 'emptied', 'durationchange', 'volumechange', 'timeupdate', 'enterpictureinpicture', 'leavepictureinpicture'];
+  // Picture in picture (utils/picture-in-picture.js): the video Windowful tabs opened in its window as the tab
+  // was left (it closes when you come back), and what the user's settings ask of this page, from media-relay.js:
+  // { skipButtons, everywhere } (the 10 s skip buttons in its window; Chrome's automatic picture in picture).
+  const PICTURE = Symbol.for('tabazing.pictureInPicture');
+  const CONFIG = 'tabazing:picture-in-picture-config';
+  const CONFIG_REQUEST = 'tabazing:picture-in-picture-config-request';
+  const OWN_ACTIONS = ['seekbackward', 'seekforward', 'enterpictureinpicture'];
+  const SKIP_SECONDS = 10;
   // Which media count is Chrome's own rule (its media controls, MediaSessionImpl): only media that has PLAYED
   // WITH SOUND joins, and then stays, paused or not, until it is taken out of the page (or the page goes).
   // A player that unloads its source keeps its place: YouTube does that to the video in one tab when you start
@@ -39,6 +47,14 @@
   let lastPlayed = null;
   let last = JSON.stringify({ v: VERSION, media: false }); // nothing is reported until there is something to say
   let timer = 0;
+  // Our own Media Session handlers (OWN_ACTIONS), never in place of the page's: the actions the page set itself,
+  // known only when this copy was there from the page's start (or took over from one that was).
+  const pageActions = new Set();
+  let pageActionsKnown = !previousHook && document.readyState === 'loading';
+  const installed = new Map(); // action -> our handler set on the page's Media Session (null: an older copy's)
+  let config = null; // asked for once a video joins
+  let configAsked = false;
+  let setOwn = null;   // the browser's setActionHandler, for ours (the page's wrapper below records only the page's)
 
   const session = () => navigator.mediaSession || null;
   const metadata = () => { const mediaSession = session(); return (mediaSession && mediaSession.metadata) || null; };
@@ -47,9 +63,12 @@
   const mediaSessionPrototype = window.MediaSession && window.MediaSession.prototype;
   if (mediaSessionPrototype && typeof mediaSessionPrototype.setActionHandler === 'function') {
     const set = mediaSessionPrototype.setActionHandler;
+    setOwn = set;
     mediaSessionPrototype.setActionHandler = function (action, handler) {
       const result = set.apply(this, arguments); // throws for an action Chrome doesn't know: then nothing is recorded
       if (ACTIONS.includes(action)) { if (typeof handler === 'function') handlers.set(action, handler); else handlers.delete(action); }
+      // The page's own skip buttons or picture in picture take the place of ours, for good
+      if (OWN_ACTIONS.includes(action)) { installed.delete(action); pageActions.add(action); }
       schedule();
       return result;
     };
@@ -110,6 +129,8 @@
     // timeupdate (a few times a second while playing) only matters until the element has joined: its sound
     // may be decoded, or its duration known, only a moment after it starts.
     if (event.type === 'timeupdate') { if (join(element)) { lastPlayed = element; schedule(); } return; }
+    // Its picture in picture window closed: it is no longer the one opened as the tab was left
+    if (event.type === 'leavepictureinpicture' && window[PICTURE] === element) delete window[PICTURE];
     join(element);
     // "Played last" is about this frame's media only: a muted preview starting doesn't hide which video you used.
     if ((event.type === 'play' || event.type === 'playing') && active.has(element)) lastPlayed = element;
@@ -147,13 +168,19 @@
   // Was in the page and is out of it now. Only for now: a player moved elsewhere in the page (a mini player)
   // is back as soon as it is put back in.
   const gone = (element) => !element.isConnected && inDocument.has(element);
+  // In a picture in picture window (in a shadow root, the root says so of the video itself).
+  function inPicture(element) {
+    try { const root = element.getRootNode(); return !!root && root.pictureInPictureElement === element; } catch { return false; }
+  }
   // Playing with sound (or on purpose: meant) right now: it joins this frame's media (and stays). Returns whether it just joined.
+  // A video put in picture in picture joins whatever it plays: the user chose it.
   // `before`: it doesn't have to be playing now if it has played (element.played): for a hook injected into a page
   // that is already open, which wasn't there to see it.
   function join(element, before = false) {
     if (element.isConnected) inDocument.add(element);
+    if (active.has(element) || gone(element)) return false;
     const played = playing(element) || (before && element.played && element.played.length > 0);
-    if (active.has(element) || gone(element) || !played || !hasSource(element) || !(withSound(element) || meant(element)) || !longEnough(element)) return false;
+    if (!inPicture(element) && (!played || !hasSource(element) || !(withSound(element) || meant(element)) || !longEnough(element))) return false;
     active.add(element);
     if (active.size > MAX_KNOWN) { // too many: those out of the page go first, then the oldest
       const out = [...active].find(gone);
@@ -161,11 +188,13 @@
     }
     return true;
   }
-  // This frame's one media: the playing one (the one started last, if several), else the one played last,
-  // else the one that joined last.
+  // This frame's one media: the one in picture in picture, else the playing one (the one started last, if
+  // several), else the one played last, else the one that joined last.
   function primary() {
     const here = [...active].filter((element) => !gone(element));
     if (!here.length) return null;
+    const floating = here.find(inPicture);
+    if (floating) return floating;
     if (lastPlayed && playing(lastPlayed) && here.includes(lastPlayed)) return lastPlayed;
     const newestFirst = here.reverse();
     return newestFirst.find(playing) || (here.includes(lastPlayed) ? lastPlayed : null) || newestFirst[0];
@@ -189,14 +218,67 @@
       canPrevious: handlers.has('previoustrack'),
       canNext: handlers.has('nexttrack'),
       muted: !!element.muted,
+      ...(inPicture(element) ? { pictureInPicture: true, ...(window[PICTURE] === element ? { pictureInPictureAuto: true } : {}) } : {}),
     };
   }
+
+  // ---- our own Media Session handlers: the 10 s skip buttons in Chrome's picture in picture window (and its media
+  // controls), and Chrome's automatic picture in picture as you switch tabs, for a page with a video that set none
+  // of its own. Only where the browser has picture in picture (not Firefox).
+  const isVideo = (element) => element instanceof HTMLVideoElement && !gone(element);
+  function seekBy(direction) {
+    return (details) => {
+      const element = primary();
+      if (!element) return;
+      const seconds = details && details.seekOffset > 0 ? details.seekOffset : SKIP_SECONDS;
+      const time = element.currentTime + direction * seconds;
+      element.currentTime = Math.max(0, Number.isFinite(element.duration) ? Math.min(element.duration, time) : time);
+      schedule();
+    };
+  }
+  function enterPicture() {
+    const element = primary();
+    const video = isVideo(element) ? element : [...active].reverse().find((candidate) => isVideo(candidate) && playing(candidate));
+    if (!video || document.pictureInPictureElement) return;
+    video.disablePictureInPicture = false;
+    window[PICTURE] = video; // closed when you come back to the tab (with that setting)
+    const forget = () => { if (window[PICTURE] === video) delete window[PICTURE]; };
+    try { Promise.resolve(video.requestPictureInPicture()).catch(forget); } catch { forget(); }
+  }
+  const OWN_HANDLERS = { seekbackward: seekBy(-1), seekforward: seekBy(1), enterpictureinpicture: enterPicture };
+  function applyOwn() {
+    const mediaSession = session();
+    if (retired || !setOwn || !mediaSession || !pageActionsKnown || !window.HTMLVideoElement || typeof HTMLVideoElement.prototype.requestPictureInPicture !== 'function') return;
+    const hasVideo = [...active].some(isVideo);
+    if (hasVideo && !configAsked) { configAsked = true; document.dispatchEvent(new CustomEvent(CONFIG_REQUEST)); }
+    const wanted = {
+      seekbackward: hasVideo && !!config && config.skipButtons === true,
+      seekforward: hasVideo && !!config && config.skipButtons === true,
+      enterpictureinpicture: hasVideo && !!config && config.everywhere === true,
+    };
+    for (const action of OWN_ACTIONS) {
+      if (pageActions.has(action)) continue;
+      const ours = OWN_HANDLERS[action];
+      try {
+        if (wanted[action] && installed.get(action) !== ours) { setOwn.call(mediaSession, action, ours); installed.set(action, ours); }
+        else if (!wanted[action] && installed.has(action)) { installed.delete(action); setOwn.call(mediaSession, action, null); }
+      } catch {} // an action this browser doesn't know (older Chrome: enterpictureinpicture)
+    }
+  }
+  // media-relay.js answers with the user's settings (a JSON string), and says them again when they change
+  function onConfig(event) {
+    if (retired || typeof event.detail !== 'string') return;
+    try { const next = JSON.parse(event.detail); config = { skipButtons: next.skipButtons === true, everywhere: next.everywhere === true }; } catch { return; }
+    applyOwn();
+  }
+  document.addEventListener(CONFIG, onConfig);
 
   // A burst of events (play, playing, durationchange...) becomes one report, and only a change is sent.
   // The detail is a string: an object made in this world doesn't reach the isolated world's listener.
   function report() {
     timer = 0;
     if (retired) return;
+    applyOwn();
     const json = JSON.stringify(current());
     if (json === last) return;
     last = json;
@@ -211,6 +293,7 @@
   // what the background knew), or the background asks after the tab loaded.
   function sync() {
     last = '';
+    if (configAsked) document.dispatchEvent(new CustomEvent(CONFIG_REQUEST)); // a new relay: it follows the settings from now on
     schedule();
   }
   document.addEventListener(SYNC, sync);
@@ -246,16 +329,26 @@
   performAction.version = VERSION;
   performAction.sync = sync;
   performAction.state = () => JSON.stringify(current()); // what this frame plays now (the background checks with it)
-  performAction.retire = () => { retired = true; clearTimeout(timer); document.removeEventListener(SYNC, sync); };
-  performAction.handoff = () => ({ handlers, active, lastPlayed }); // what a newer copy takes over (see below)
+  performAction.videos = () => [...active].filter(isVideo); // utils/picture-in-picture.js: videos in closed shadow roots too
+  performAction.retire = () => { retired = true; clearTimeout(timer); document.removeEventListener(SYNC, sync); document.removeEventListener(CONFIG, onConfig); };
+  // what a newer copy takes over (see below)
+  performAction.handoff = () => ({ handlers, active, lastPlayed, pageActions, pageActionsKnown, installed, config, configAsked });
   Object.defineProperty(window, KEY, { value: performAction, configurable: true, enumerable: false, writable: false });
-  // Taking over from an older copy: the page's handlers and the media it knew (the page set them up before us).
+  // Taking over from an older copy: the page's handlers and the media it knew (the page set them up before us);
+  // from VERSION 5 on, which Media Session actions are the page's and which ours, and the settings.
   if (previousHook && typeof previousHook.handoff === 'function') {
     try {
       const old = previousHook.handoff();
       old.handlers.forEach((handler, action) => handlers.set(action, handler));
       old.active.forEach((element) => { active.add(element); watch(element); });
       lastPlayed = old.lastPlayed;
+      if (old.pageActions instanceof Set) {
+        old.pageActions.forEach((action) => pageActions.add(action));
+        pageActionsKnown = old.pageActionsKnown === true;
+        old.installed.forEach((handler, action) => installed.set(action, null));
+        config = old.config || null;
+        configAsked = old.configAsked === true;
+      }
     } catch {}
   }
   // Injected into a page that is already open (install, update): what plays there, or has played, joins at once.

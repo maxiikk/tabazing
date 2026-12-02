@@ -39,6 +39,9 @@
         "default": "Alt+R",
         "mac": "Alt+R"
       }
+    },
+    "toggle-picture-in-picture": {
+      "description": "__MSG_commandPictureInPicture__"
     }
   },
   "content_scripts": [

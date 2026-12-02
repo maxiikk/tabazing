@@ -34,6 +34,7 @@ const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink',
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
 import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName } from './utils/backup.js';
 import { loadMedia, mediaAction } from './utils/media.js';
+import { pictureInPicture } from './utils/picture-in-picture.js';
 import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert, playlistText, csvText } from './utils/media-files.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
@@ -90,7 +91,7 @@ const elements = {
   toast: byId('toast'), clip: byId('clip'), modal: byId('modal'), dialog: byId('dialog'),
   live: byId('live-status'), liveAlert: byId('live-alert'), archiveButton: byId('archive-button'), menuButton: byId('menu-button'), drawerBack: byId('drawer-back'),
   player: byId('player'), playerPicture: byId('player-picture'), playerTitle: byId('player-title'), playerSubtitle: byId('player-subtitle'),
-  playerPrevious: byId('player-previous'), playerToggle: byId('player-toggle'), playerNext: byId('player-next'), playerMore: byId('player-more'),
+  playerPrevious: byId('player-previous'), playerToggle: byId('player-toggle'), playerNext: byId('player-next'), playerPictureInPicture: byId('player-picture-in-picture'), playerMore: byId('player-more'),
   palette: byId('palette'), paletteInput: byId('palette-input'), paletteList: byId('palette-list'), paletteFoot: byId('palette-foot'),
   paletteScopes: byId('palette-scopes'), paletteStatus: byId('palette-status'),
   openHeading: byId('open-heading'), groupLeave: byId('group-leave'), groupDot: byId('group-dot'), groupCount: byId('group-count'), workspaces: byId('workspaces'),
@@ -232,6 +233,7 @@ const ICON = {
   next: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M12.5 3v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 3.6v8.8a.5.5 0 0 0 .8.4l6.3-4.4a.5.5 0 0 0 0-.8L3.8 3.2a.5.5 0 0 0-.8.4Z" fill="currentColor"/></svg>',
   play: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.9v10.2a.6.6 0 0 0 .9.5l8-5.1a.6.6 0 0 0 0-1L5.4 2.4a.6.6 0 0 0-.9.5Z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.8" y="2.8" width="3" height="10.4" rx=".8" fill="currentColor"/><rect x="9.2" y="2.8" width="3" height="10.4" rx=".8" fill="currentColor"/></svg>',
+  pictureInPicture: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1.5" y="2.8" width="13" height="10.4" rx="1.6" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="8" y="7.6" width="5" height="3.8" rx=".8" fill="currentColor"/></svg>',
   back: '<svg class="mirror" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   folder: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M1.8 4.2c0-.6.5-1 1-1h3.4l1.4 1.6h5.6c.6 0 1 .4 1 1v6.4c0 .6-.4 1-1 1H2.8c-.5 0-1-.4-1-1z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   goto: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -314,6 +316,7 @@ const PREFERENCES_FALLBACK = {
   markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
   workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
   pageKeys: true, browserMenus: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
+  pictureInPictureOnSwitch: false, pictureInPictureCloseOnReturn: true, pictureInPictureEverywhere: false, pictureInPictureSkipButtons: true,
   cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
   showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
   paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
@@ -1348,7 +1351,7 @@ function cardSignature(entry, index) {
     entry.preview ? (entry.preview.t || 0) + ':' + (entry.preview.img || '').length : 0, state.previewPending.has(tab.id), isStarred(url), noteOf(url),
     state.cardWidth >= 300, state.cardSize, state.duplicatesView, state.duplicatesView && duplicateIds().has(tab.id), canCapture(tab), state.capturing === tab.id,
     getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : '',
-    isUnseen(tab), customTitle(url), workspaceTagSignature(tab),
+    isUnseen(tab), customTitle(url), workspaceTagSignature(tab), pictureInPictureCard(tab.id),
     preference('cardButtons'), preference('cardPicture'), preference('showHost'), preference('showFavicons'), preference('showTags'), preference('showNotePreview'), usedTime(tab), groupEdge(tab), preference('dimAsleep')].join('\u0001');
 }
 // The same for a workspace's closed tab's card.
@@ -1421,6 +1424,7 @@ function buildCard(entry, index) {
     const showHost = preference('showHost');
     if (title && host && (showHost === 'always' || (showHost === 'auto' && !flags.firstChild && state.cardWidth >= 300 && !rowCards()))) head.append(makeElement('span', 'host', host.replace(/^www\./, ''), 'card-host'));
     if (state.duplicatesView) { const goes = duplicateIds().has(tab.id); head.append(makeElement('span', 'tag ' + (goes ? 'goes' : 'stays'), translate(goes ? 'duplicateCloses' : 'duplicateStays'), goes ? 'card-duplicate-closes' : 'card-duplicate-stays')); }
+    if (pictureInPictureCard(tab.id) === 'picture') head.append(pictureInPictureBadge(tab)); // its video floats in picture in picture
     if (tab.audible || isMuted(tab)) head.append(audioBadge(tab)); // playing sound (or muted): click to mute / unmute
     const buttons = allButtonsShown() ? [starButton(entry)] : [];
     if (closeButtonShown()) {
@@ -2412,8 +2416,11 @@ async function leaveGroup() {
 }
 
 // Show an open tab and close the switcher (a card, or "Go to tab" in the media list). Rejects when Chrome can't.
+// Leaving a tab whose video plays: it goes on in picture in picture first (a setting), opened inside the click or key press.
 async function switchToTab(tab) {
   if (tab.id === CONTEXT.sourceTab && CONTEXT.mode === 'overlay') return finish('cancel');
+  const floating = pictureInPictureOnLeave(tab);
+  if (floating) await Promise.race([floating, new Promise((resolve) => setTimeout(resolve, PICTURE_IN_PICTURE_WAIT_MILLISECONDS))]);
   await chrome.tabs.update(tab.id, { active: true });
   if (CONTEXT.mode === 'window' || tab.windowId !== CONTEXT.sourceWindow) {
     await chrome.windows.update(tab.windowId, { focused: true });
@@ -5906,6 +5913,22 @@ function audioBadge(tab) {
   button.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) toggleMute(tab).catch((error) => toast(translate('errorMute'), error)); });
   return button;
 }
+// The mark of a tab whose video is in picture in picture: a click closes it (a card without buttons only says it).
+function pictureInPictureBadge(tab) {
+  const shown = closeButtonShown();
+  const badge = makeElement(shown ? 'button' : 'span', 'badge picture-in-picture on', null, 'card-picture-in-picture');
+  badge.append(svgOf(ICON.pictureInPicture));
+  if (shown) {
+    badge.type = 'button';
+    badge.title = translate('pictureInPictureLeave');
+    badge.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) tabPictureInPicture(tab.id, 'exit'); });
+  } else {
+    badge.title = translate('pictureInPictureCard');
+    badge.setAttribute('role', 'img');
+  }
+  badge.setAttribute('aria-label', badge.title);
+  return badge;
+}
 // Pin / unpin one tab. Chrome moves it to (or out of) the pinned tabs at the start of the tab strip,
 // so the list is read again.
 async function togglePin(tab) {
@@ -5991,10 +6014,10 @@ function renderPlayer() {
   }
   elements.player.hidden = false;
   const preview = mediaPreview(mediaItem);
-  const signature = [mediaItem.tabId, mediaItem.frameId, mediaItem.title, mediaItem.artist, mediaItem.site, mediaItem.playing, mediaItem.canPrevious, mediaItem.canNext, preview ? preview.t : 0, uiLang()].join('\n');
+  const signature = [mediaItem.tabId, mediaItem.frameId, mediaItem.title, mediaItem.artist, mediaItem.site, mediaItem.playing, mediaItem.canPrevious, mediaItem.canNext, mediaItem.kind, mediaItem.pictureInPicture, preview ? preview.t : 0, uiLang()].join('\n');
   if (signature === playerSignature) return;
   playerSignature = signature;
-  if (!elements.playerPrevious.firstChild) { elements.playerPrevious.append(svgOf(ICON.previous)); elements.playerNext.append(svgOf(ICON.next)); elements.playerMore.append(svgOf(ICON.chevron)); }
+  if (!elements.playerPrevious.firstChild) { elements.playerPrevious.append(svgOf(ICON.previous)); elements.playerNext.append(svgOf(ICON.next)); elements.playerMore.append(svgOf(ICON.chevron)); elements.playerPictureInPicture.append(svgOf(ICON.pictureInPicture)); }
   elements.playerPicture.replaceChildren(mediaPicture(mediaItem, 'player'));
   elements.playerTitle.textContent = mediaItem.title || mediaItem.site || translate('untitled');
   elements.playerSubtitle.textContent = mediaItem.artist || mediaItem.site;
@@ -6002,6 +6025,7 @@ function renderPlayer() {
   elements.playerPrevious.disabled = !mediaItem.canPrevious;
   elements.playerNext.disabled = !mediaItem.canNext;
   paintToggle(elements.playerToggle, mediaItem.playing);
+  paintPictureInPicture(elements.playerPictureInPicture, mediaItem);
 }
 const renderMedia = () => { renderPlayer(); renderMediaList(); };
 
@@ -6016,7 +6040,7 @@ function refreshMedia() {
       if (state.done) return;
       if (list) state.media = list;
       await loadMediaPreviews();
-      if (!state.done) renderMedia();
+      if (!state.done) mediaChanged();
     } while (mediaAgain && !state.done);
   })().finally(() => { mediaLoading = null; });
   return mediaLoading;
@@ -6057,6 +6081,84 @@ function pickMedia(mediaItem) {
 async function goToMedia(mediaItem) {
   if (state.done) return;
   try { await switchToTab(mediaItem.tab); } catch (error) { console.warn('[Windowful tabs] could not open the tab:', error && error.message); finish('cancel'); }
+}
+
+// ---- picture in picture (utils/picture-in-picture.js; Chrome only: Firefox lets no extension open it, and has its own):
+// the player's button, a card's quick button, menu item and mark, the palette's actions, and a switch away from a tab whose
+// video plays (Settings -> Behaviour). Each starts the page's script at once, inside the click or key press: Chrome
+// opens the window only then.
+const PICTURE_IN_PICTURE_WAIT_MILLISECONDS = 600; // a switch waits this long, at most, for the window to open
+const PICTURE_IN_PICTURE_LABELS = { none: 'pictureInPictureNoVideo', 'not-ready': 'pictureInPictureNotReady', blocked: 'pictureInPictureBlocked', denied: 'pictureInPictureDenied', failed: 'pictureInPictureFailed' };
+const pictureInPictureProblem = (result) => (Object.hasOwn(PICTURE_IN_PICTURE_LABELS, result) ? translate(PICTURE_IN_PICTURE_LABELS[result]) : '');
+const mediaOfTab = (tabId) => state.media.find((mediaItem) => mediaItem.tabId === tabId) || null;
+const playsVideo = (tabId) => !IS_FIREFOX && !!mediaOfTab(tabId) && mediaOfTab(tabId).kind === 'video';
+const inPictureInPicture = (tabId) => !!mediaOfTab(tabId) && mediaOfTab(tabId).pictureInPicture === true;
+// What a tab's card shows of it: '' (nothing), 'video' (its video: the quick button), 'picture' (in picture in picture)
+const pictureInPictureCard = (tabId) => (!playsVideo(tabId) ? '' : inPictureInPicture(tabId) ? 'picture' : 'video');
+// A tab's video in or out of picture in picture ('toggle', 'enter', 'exit'): in the frame the player knows plays it, else
+// the best of every frame. The player and the card show the change at once (the page's report confirms it). Resolves to
+// the result; a problem is said in a note unless `quiet`.
+async function tabPictureInPicture(tabId, mode = 'toggle', { quiet = false } = {}) {
+  const mediaItem = mediaOfTab(tabId);
+  const result = await pictureInPicture(tabId, mode, mediaItem && mediaItem.kind === 'video' ? { frameId: mediaItem.frameId } : {});
+  if (state.done) return result;
+  if (result === 'entered' || result === 'exited') {
+    for (const other of state.media) if (other.pictureInPicture || other === mediaItem) { other.pictureInPicture = other === mediaItem && result === 'entered'; other.pictureInPictureAuto = false; }
+    mediaChanged();
+  }
+  const problem = pictureInPictureProblem(result);
+  if (problem && !quiet) toast(problem);
+  return result;
+}
+// The player's button: the video it shows.
+function playerPictureInPicture() {
+  const mediaItem = currentMedia();
+  if (!mediaItem) return;
+  state.mediaCurrent = mediaItem.tabId;
+  tabPictureInPicture(mediaItem.tabId);
+}
+function paintPictureInPicture(button, mediaItem) {
+  button.hidden = IS_FIREFOX || mediaItem.kind !== 'video';
+  button.classList.toggle('on', !!mediaItem.pictureInPicture);
+  button.setAttribute('aria-pressed', String(!!mediaItem.pictureInPicture));
+  button.title = translate(mediaItem.pictureInPicture ? 'pictureInPictureLeave' : 'pictureInPicture'); // what a press does
+  button.setAttribute('aria-label', translate('pictureInPicture')); // (aria-pressed says whether it is on)
+}
+// The palette's: the tab it was opened over when it plays a video, else the tab whose video plays, else that tab when it is
+// a web page (where a video may be that Windowful tabs hasn't heard play).
+function pictureInPictureTarget() {
+  if (IS_FIREFOX) return null;
+  const source = sourceTab();
+  if (source && playsVideo(source.id)) return source;
+  const playing = state.media.find((mediaItem) => mediaItem.kind === 'video' && mediaItem.playing);
+  if (playing) return playing.tab;
+  return source && isWeb(source) ? source : null;
+}
+const pictureInPictureShown = () => (IS_FIREFOX ? null : state.media.find((mediaItem) => mediaItem.pictureInPicture) || null);
+let pictureInPictureError = ''; // what went wrong for the palette's action (runAction says it)
+async function palettePictureInPicture(mode) {
+  const tabId = mode === 'exit' ? pictureInPictureShown().tabId : pictureInPictureTarget().id;
+  const result = await tabPictureInPicture(tabId, mode, { quiet: true });
+  pictureInPictureError = pictureInPictureProblem(result);
+  if (pictureInPictureError) throw new Error(result);
+}
+// Leaving the tab Windowful tabs was opened over for another, while its video plays: on in picture in picture (Settings
+// -> Behaviour), closed again when you come back to it (the background does that). Resolves once it is open, or not.
+function pictureInPictureOnLeave(tab) {
+  if (IS_FIREFOX || preference('pictureInPictureOnSwitch') !== true || tab.id === CONTEXT.sourceTab) return null;
+  const mediaItem = mediaOfTab(CONTEXT.sourceTab);
+  if (!mediaItem || mediaItem.kind !== 'video' || !mediaItem.playing || mediaItem.pictureInPicture) return null;
+  return pictureInPicture(mediaItem.tabId, 'enter', { frameId: mediaItem.frameId, auto: true }).catch(() => 'failed');
+}
+// What plays changed: the player, its list, and the cards whose video or picture in picture did.
+const pictureInPictureCardsNow = () => new Map(state.media.map((mediaItem) => [mediaItem.tabId, pictureInPictureCard(mediaItem.tabId)]));
+let pictureInPictureCards = new Map(); // tab id -> pictureInPictureCard() as last drawn
+function mediaChanged() {
+  renderMedia();
+  const now = pictureInPictureCardsNow();
+  const changed = new Set([...now.keys(), ...pictureInPictureCards.keys()].filter((tabId) => (now.get(tabId) || '') !== (pictureInPictureCards.get(tabId) || '')));
+  pictureInPictureCards = now;
+  if (changed.size) redrawCards((entry) => entry.kind === 'tab' && changed.has(entry.tab.id));
 }
 
 // The chevron's list: like Settings, a card that takes the focus, keeps Tab inside, and closes with Esc,
@@ -9369,7 +9471,7 @@ function bookmarksViewKey(event) {
 // The quick buttons on a tab's card (shown on hover): the ones used most, pin,
 // snooze, archive and the note, then ⋯ for everything else (its menu). Pin is the contextual fourth: a tab
 // that plays sound already has its mute button in the header (the speaker), so a second one here would only
-// repeat it, and a silent tab has nothing to mute.
+// repeat it, and a silent tab has nothing to mute. A tab whose video plays has picture in picture before ⋯.
 function quickActions(entry) {
   const tab = entry.tab;
   const box = makeElement('div', 'quick', null, 'card-quick-actions');
@@ -9388,7 +9490,10 @@ function quickActions(entry) {
   const more = makeButton('more', translate('cardMenu'), async () => cardMenu(entry, { anchor: more }), translate('actionFailed'));
   more.setAttribute('aria-haspopup', 'menu');
   if (tab.pinned) pin.classList.add('on'); // on: like a note button with a note
-  box.append(pin, snooze, archive, noteButton(entry), more); // ⋯ last: always in the same place
+  // A tab whose video plays (or floats): it in or out of picture in picture.
+  const picture = playsVideo(tab.id) && makeButton('pictureInPicture', translate(inPictureInPicture(tab.id) ? 'pictureInPictureLeave' : 'pictureInPicture'), () => tabPictureInPicture(tab.id), translate('pictureInPictureFailed'));
+  if (picture && inPictureInPicture(tab.id)) picture.classList.add('on');
+  box.append(...[pin, snooze, archive, noteButton(entry), picture, more].filter(Boolean)); // ⋯ last: always in the same place
   return box;
 }
 
@@ -9452,7 +9557,7 @@ function copyItem(pages) {
 const snoozeItem = (tabs, anchor, run) => ({ icon: 'clock', label: translate('actionSnooze'), error: translate('errorSnooze'), submenu: () => snoozeItems(tabs, anchor, run) });
 
 // An open tab's: star, pin, name, note; its workspace, where it goes, copying; snoozing, archiving, sleeping (and muting, while
-// it plays or is muted); More ▸ (the rest); closing it, and the tabs around it (Close multiple tabs ▸).
+// it plays or is muted; picture in picture, while its video plays); More ▸ (the rest); closing it, and the tabs around it (Close multiple tabs ▸).
 function tabMenuItems(entry, card, anchor) {
   const tab = entry.tab;
   const site = siteTabs(tab), siteName = siteScope(entry.url).name;
@@ -9481,6 +9586,7 @@ function tabMenuItems(entry, card, anchor) {
     { icon: 'archive', label: translate('tabArchive'), error: translate('errorArchive'), run: () => archiveTabs([tab]) },
     !tab.active && !tab.discarded && { icon: 'moon', label: translate(state.toSleep.has(tab.id) ? 'sleepUndo' : 'sleepThis'), error: translate('errorSleep'), run: () => sleepTabs([tab]) },
     sound && mute,
+    playsVideo(tab.id) && { icon: 'pictureInPicture', label: translate(inPictureInPicture(tab.id) ? 'pictureInPictureLeave' : 'pictureInPicture'), error: translate('pictureInPictureFailed'), run: () => { tabPictureInPicture(tab.id); } },
   ], [
     { icon: 'more', label: translate('actionMore'), submenu: () => menuGroups([
       { icon: 'reload', label: translate('tabReload'), error: translate('errorReload'), run: () => reloadTab(tab) },
@@ -10405,6 +10511,10 @@ const PALETTE_ACTIONS = [
     subtitle: () => currentMedia().title, error: () => translate('mediaFailed'), run: () => paletteMedia('nexttrack') },
   { id: 'media-prev', group: 'tabazing', icon: 'previous', after: 'close', when: () => !!currentMedia() && currentMedia().canPrevious, title: () => translate('paletteMediaPrevious'), keywords: () => translate('paletteKeywordsMedia'),
     subtitle: () => currentMedia().title, error: () => translate('mediaFailed'), run: () => paletteMedia('previoustrack') },
+  { id: 'picture-in-picture', group: 'tabazing', icon: 'pictureInPicture', after: 'close', when: () => !!pictureInPictureTarget(), title: () => translate(inPictureInPicture(pictureInPictureTarget().id) ? 'pictureInPictureLeave' : 'pictureInPicture'), keywords: () => translate('paletteKeywordsPictureInPicture'),
+    subtitle: () => pictureInPictureTarget().title || '', error: () => pictureInPictureError || translate('pictureInPictureFailed'), run: () => palettePictureInPicture('toggle') },
+  { id: 'picture-in-picture-leave', group: 'tabazing', icon: 'pictureInPicture', after: 'close', when: () => !!pictureInPictureShown() && !inPictureInPicture((pictureInPictureTarget() || {}).id), title: () => translate('pictureInPictureLeave'), keywords: () => translate('paletteKeywordsPictureInPicture'),
+    subtitle: () => pictureInPictureShown().title || '', error: () => pictureInPictureError || translate('pictureInPictureFailed'), run: () => palettePictureInPicture('exit') },
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
 // ---- where it looks: everything, or one kind of thing (the chips under the box, or a sign typed first: "@" tabs, "?" what
@@ -11927,12 +12037,14 @@ const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
-// fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command.
+// fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command (none: only the browser's page sets
+// one). Picture in picture is Chrome's only (Firefox's manifest has no such command).
 const COMMANDS = [
   { name: 'open-switcher', label: 'settingsKeyPrevious', description: 'commandOpen', key: 'Q' },
   { name: 'open-switcher-reverse', label: 'settingsKeyNext', description: 'commandReverse', key: 'W' },
   { name: 'open-switcher-stay', label: 'settingsKeyStay', description: 'commandStay', key: 'E' },
   { name: 'open-palette', label: 'settingsKeyPalette', description: 'commandPalette', key: 'R' },
+  { name: 'toggle-picture-in-picture', label: 'pictureInPicture', description: 'commandPictureInPicture', key: '', chromeOnly: true },
 ];
 // Settings -> Cards -> Card style: what each one sets at once (any other mix is "Custom").
 const CARD_STYLES = {
@@ -12337,7 +12449,13 @@ function settingsPanes(preferences, anchor) {
       check('noDuplicates', translate('settingsNoDuplicates'), 'no-duplicates'), fine(translate('settingsNoDuplicatesNote'), 'settings-no-duplicates-note'),
       check('browserMenus', translate('settingsBrowserMenus'), 'browser-menus'), fine(translate('settingsBrowserMenusNote'), 'settings-browser-menus-note'),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
-      button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
+      button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); }),
+      // Picture in picture: Chrome's only (Firefox lets no extension open it, and shows its own button on videos).
+      ...(IS_FIREFOX ? [] : [section('settings-picture-in-picture', translate('settingsPictureInPicture'),
+        check('pictureInPictureOnSwitch', translate('settingsPictureInPictureOnSwitch'), 'picture-in-picture-on-switch'), fine(translate('settingsPictureInPictureOnSwitchNote'), 'settings-picture-in-picture-on-switch-note'),
+        check('pictureInPictureCloseOnReturn', translate('settingsPictureInPictureCloseOnReturn'), 'picture-in-picture-close-on-return'),
+        check('pictureInPictureEverywhere', translate('settingsPictureInPictureEverywhere'), 'picture-in-picture-everywhere'), fine(translate('settingsPictureInPictureEverywhereNote'), 'settings-picture-in-picture-everywhere-note'),
+        check('pictureInPictureSkipButtons', translate('settingsPictureInPictureSkipButtons'), 'picture-in-picture-skip-buttons'), fine(translate('settingsPictureInPictureSkipButtonsNote'), 'settings-picture-in-picture-skip-buttons-note'))])),
     workspaces: pane('workspaces', ...workspaceSettings(preferences, { select, field, check, fine, section })),
     palette: pane('palette', ...paletteSettings(preferences, { select, field, check, fine, section })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
@@ -12695,7 +12813,7 @@ async function settingsCommands() {
   let commands = [];
   try { commands = await chrome.commands.getAll(); } catch {}
   if (!list.isConnected) return;
-  list.replaceChildren(...COMMANDS.map((command) => commandRow(command, (commands.find((x) => x.name === command.name) || {}).shortcut || '')));
+  list.replaceChildren(...COMMANDS.filter((command) => !(IS_FIREFOX && command.chromeOnly)).map((command) => commandRow(command, (commands.find((x) => x.name === command.name) || {}).shortcut || '')));
 }
 // "Alt+Q" (Windows, Linux) or "⌥Q" (Chrome's Mac form): one keycap per key.
 const keyCaps = (shortcut) => (shortcut.includes('+') ? shortcut.split('+') : [...shortcut]).filter(Boolean);
@@ -12704,7 +12822,7 @@ function commandRow(command, shortcut) {
   const row = makeElement('li', 'command-row' + (shortcut ? '' : ' unset'), null, 'settings-command');
   const text = makeElement('div', 'command-text', null, 'settings-command-text');
   text.append(makeElement('span', 'command-name', name, 'settings-command-name'), makeElement('span', 'command-description', translate(command.description), 'settings-command-description'));
-  if (!shortcut) text.append(makeElement('span', 'command-note', translate('settingsKeysUnsetNote', { key: ALT + command.key }), 'settings-command-unset-note'));
+  if (!shortcut && command.key) text.append(makeElement('span', 'command-note', translate('settingsKeysUnsetNote', { key: ALT + command.key }), 'settings-command-unset-note'));
   const keys = makeElement('span', 'command-keys', null, 'settings-command-keys');
   if (shortcut) keys.append(...keyCaps(shortcut).map((key) => makeElement('kbd', '', key, 'settings-command-key')));
   else keys.append(makeElement('span', 'command-unset', translate('settingsKeysUnset'), 'settings-command-unset'));
@@ -13342,6 +13460,7 @@ function listen() {
   on(elements.playerPrevious, () => playerCommand('previoustrack'));
   on(elements.playerToggle, () => playerCommand('toggle'));
   on(elements.playerNext, () => playerCommand('nexttrack'));
+  on(elements.playerPictureInPicture, playerPictureInPicture);
   on(elements.playerMore, openMediaList);
   // A click on empty space never closes Windowful tabs (Esc does): it is too easy to hit between the cards and the
   // header's controls. Only the palette leaves on a click beside it, as a dialog does: with it up everything
@@ -13601,6 +13720,7 @@ async function prepare({ tabId, windowId }) {
   await loadPreviews(firstShown());
   derive();
   state.media = await loadMedia().catch(() => []);
+  pictureInPictureCards = pictureInPictureCardsNow();
   elements.app.hidden = false;
   mark('render-start');
   render();
@@ -13776,6 +13896,7 @@ async function boot(resume) {
   await loadPreviews(firstShown());
   derive(); // (the cards' entries carry their previews)
   state.media = await mediaRead;
+  pictureInPictureCards = pictureInPictureCardsNow();
   elements.app.hidden = false;
   mark('render-start');
   render();
@@ -13861,6 +13982,8 @@ export {
   drawLater, duplicateMemo, duplicateIds, resizeFrame, relayout, switchToTab, currentMedia, mediaPreview, mediaPictures, mediaPicture,
   loadMediaPreviews, DOUBLE_PRESS_MILLISECONDS, paintToggle, playerSignature, renderPlayer, renderMedia, mediaLoading, refreshMedia, mediaCommand, playerCommand,
   pickMedia, goToMedia, mediaOrder, openMediaList, renderMediaList, mediaRow, mediaButton,
+  PICTURE_IN_PICTURE_WAIT_MILLISECONDS, PICTURE_IN_PICTURE_LABELS, pictureInPictureProblem, mediaOfTab, playsVideo, inPictureInPicture, pictureInPictureCard, tabPictureInPicture,
+  playerPictureInPicture, paintPictureInPicture, pictureInPictureTarget, pictureInPictureShown, palettePictureInPicture, pictureInPictureOnLeave, pictureInPictureCardsNow, mediaChanged, pictureInPictureBadge,
   previewBatch, gridColumns, deriveHits, markHits, preference, wokenTag, pinnedBadge, headButtons, layoutHeader, NARROW_WIDTH, TIGHT_WIDTH,
   toastRun, toastPause, toastResume, placeToast, toastLeft, moveBack, UNDO_SESSION_MILLISECONDS, localInput, snoozePicker, extendPick,
   applyLines, searchPlaceholder, shortcutGroups, openShortcuts, ICON_TIPS,

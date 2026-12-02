@@ -229,3 +229,72 @@ describe('unloaded tabs', () => {
     expect(media()).toEqual({});
   });
 });
+
+describe('picture in picture', () => {
+  const VIDEO = { ...STATE, kind: 'video', title: 'Film', artist: '' };
+  const PAGE_FUNCTION = expect.toSatisfy((func) => typeof func === 'function' && func.name === 'pagePictureInPicture');
+  const scripts = () => chrome.scripting.executeScript.mock.calls.map(([options]) => options);
+  const answer = (...results) => { for (const result of results) chrome.scripting.executeScript.mockImplementationOnce(async () => [{ frameId: 0, result }]); };
+  const toasts = () => chrome.tabs.sendMessage.mock.calls.filter(([, message]) => message.type === MESSAGE.PAGE_TOAST).map(([tabId, message]) => [tabId, message.text]);
+
+  it('the right-click menu on a video: its frame and video, in the page, at once (inside the click); a problem is said on the page', async () => {
+    expect(chrome._data.menus.get('picture-in-picture')).toMatchObject({ title: 'Picture in picture', contexts: ['video'] });
+    const { tab } = seed();
+    answer('blocked');
+    chrome.contextMenus.onClicked._emit({ menuItemId: 'picture-in-picture', frameId: 3, srcUrl: 'https://cdn.example/v.mp4' }, structuredClone(tab));
+    expect(scripts()).toEqual([{ target: { tabId: tab.id, frameIds: [3] }, world: 'MAIN', func: PAGE_FUNCTION, args: ['toggle', { srcUrl: 'https://cdn.example/v.mp4', auto: false }] }]);
+    await flush(20);
+    expect(toasts()).toEqual([[tab.id, 'This site blocks picture in picture']]);
+  });
+
+  it('...done says nothing', async () => {
+    const { tab } = seed();
+    answer('entered');
+    chrome.contextMenus.onClicked._emit({ menuItemId: 'picture-in-picture', frameId: 0 }, structuredClone(tab));
+    await flush(20);
+    expect(toasts()).toEqual([]);
+  });
+
+  it('the shortcut: the top frame at once, then every frame when it has no video', async () => {
+    const { tab } = seed();
+    answer('none', [], 'x');
+    chrome.commands.onCommand._emit('toggle-picture-in-picture', tab);
+    expect(scripts()).toEqual([{ target: { tabId: tab.id, frameIds: [0] }, world: 'MAIN', func: PAGE_FUNCTION, args: ['toggle', { srcUrl: '', auto: false }] }]);
+    await flush(20);
+    expect(scripts()[1]).toMatchObject({ target: { tabId: tab.id, allFrames: true }, args: ['survey', { srcUrl: '', auto: false }] });
+    expect(toasts()).toEqual([[tab.id, 'No video on this page']]);
+  });
+
+  it('...with no video on this tab, closes the one another tab has in picture in picture', async () => {
+    const { tab } = seed();
+    const other = chrome._addTab({ windowId: tab.windowId, url: 'https://video.example/' });
+    report({ ...VIDEO, pictureInPicture: true }, { ...fromPage(other), frameId: 2 });
+    await flush();
+    answer('none', [], 'exited');
+    chrome.commands.onCommand._emit('toggle-picture-in-picture', tab);
+    await flush(20);
+    expect(scripts()[2]).toMatchObject({ target: { tabId: other.id, frameIds: [2] }, args: ['exit', { srcUrl: '', auto: false }] });
+    expect(toasts()).toEqual([]);
+  });
+
+  it('back on the tab the switcher put in picture in picture as you left it: its window closes (unless Settings say not to)', async () => {
+    const { tab } = seed();
+    const other = chrome._addTab({ windowId: tab.windowId, url: 'https://video.example/', active: false });
+    report({ ...VIDEO, pictureInPicture: true, pictureInPictureAuto: true }, { ...fromPage(other), frameId: 2 });
+    report({ ...VIDEO, pictureInPicture: true }, { ...fromPage(tab), frameId: 0 }); // opened by the user: stays
+    await flush();
+    chrome.tabs.onActivated._emit({ tabId: tab.id, windowId: tab.windowId });
+    await flush(20);
+    expect(scripts()).toEqual([]);
+    chrome.tabs.onActivated._emit({ tabId: other.id, windowId: other.windowId });
+    await flush(20);
+    expect(scripts()).toEqual([{ target: { tabId: other.id, frameIds: [2] }, world: 'MAIN', func: PAGE_FUNCTION, args: ['exit', { srcUrl: '', auto: true }] }]);
+
+    chrome.scripting.executeScript.mockClear();
+    await chrome.storage.local.set({ [KEY.PREFERENCES]: { pictureInPictureCloseOnReturn: false } });
+    await flush();
+    chrome.tabs.onActivated._emit({ tabId: other.id, windowId: other.windowId });
+    await flush(20);
+    expect(scripts()).toEqual([]);
+  });
+});

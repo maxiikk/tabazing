@@ -132,7 +132,17 @@ describe('mediaEntries', () => {
   it('one entry per tab, with what the switcher shows', () => {
     const firstTab = tab(1);
     const [entry] = mediaEntries({ 1: { 0: mediaState({ playing: true, title: 'Song', artist: 'Band', canNext: true }) } }, [firstTab]);
-    expect(entry).toEqual({ tabId: 1, frameId: 0, title: 'Song', artist: 'Band', site: 'site1.example', playing: true, canPrevious: false, canNext: true, kind: 'video', t: 1000, tab: firstTab });
+    expect(entry).toEqual({ tabId: 1, frameId: 0, title: 'Song', artist: 'Band', site: 'site1.example', playing: true, canPrevious: false, canNext: true, kind: 'video', t: 1000, tab: firstTab, pictureInPicture: false, pictureInPictureAuto: false });
+  });
+
+  it('a frame in picture in picture is its tab\'s, before one that plays, and stays however old its report', () => {
+    const HOUR = LIMITS.MEDIA_PAUSED_MILLISECONDS;
+    const now = 10 * HOUR;
+    const list = mediaEntries({
+      1: { 0: mediaState({ playing: true, t: now }), 7: mediaState({ title: 'floating', pictureInPicture: true, pictureInPictureAuto: true, t: now - 2 * HOUR }) },
+    }, [tab(1)], now);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ frameId: 7, title: 'floating', pictureInPicture: true, pictureInPictureAuto: true });
   });
 
   it('per tab: the frame that plays, else the top frame, else the latest', () => {

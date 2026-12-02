@@ -194,6 +194,11 @@ button { font: inherit; color: inherit; }
 .player-button:disabled { opacity: .35; cursor: default; }
 .player-button.main { background: var(--md-primary); color: var(--md-on-primary); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), var(--elevation-1); }
 .player-button.main:hover { background: color-mix(in srgb, var(--md-primary) 88%, #fff); color: var(--md-on-primary); }
+/* Picture in picture: lit while the video floats (aria-pressed), its inner window drawn in the accent. */
+.player-button.picture-in-picture.on { background: color-mix(in srgb, var(--md-primary) 18%, transparent); color: var(--md-primary); }
+.player-button.picture-in-picture.on:hover { background: color-mix(in srgb, var(--md-primary) 26%, transparent); color: var(--md-primary); }
+.player-button.picture-in-picture svg { transition: transform .2s var(--ease); }
+.player-button.picture-in-picture:hover:not(:disabled) svg { transform: scale(1.08); }
 .player-button.more svg { transition: transform .2s var(--ease); }
 .player-button.more[aria-expanded="true"] svg { transform: rotate(180deg); }
 /* While Alt is held (html.alttab) the bar is only for the cards: the player comes back with the search field. */
@@ -949,6 +954,11 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .badge.audio { border: 0; background: none; padding: 3px; border-radius: var(--radius-extra-small); cursor: pointer; color: var(--md-on-surface-variant); }
 .badge.audio.on { color: var(--md-primary); opacity: 1; }
 .badge.audio:hover { background: var(--fill); color: var(--md-on-surface); opacity: 1; }
+/* Picture in picture: the mark of a tab whose video floats (click to bring it back) */
+.badge.picture-in-picture { border: 0; background: none; padding: 3px; border-radius: var(--radius-extra-small); cursor: pointer; color: var(--md-primary); opacity: 1; animation: picture-in-picture-in .25s var(--ease); }
+.badge.picture-in-picture:hover { background: var(--fill); color: var(--md-on-surface); }
+span.badge.picture-in-picture, span.badge.picture-in-picture:hover { cursor: inherit; background: none; color: var(--md-primary); }
+@keyframes picture-in-picture-in { from { transform: scale(.6); opacity: 0; } }
 
 /* ---------- big preview (Space, or Shift+click a card) ---------- */
 .big-backdrop {

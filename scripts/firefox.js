@@ -26,6 +26,7 @@ export function firefoxManifest(manifest) {
   out.permissions = out.permissions.filter((permission) => permission !== 'favicon').map((permission) => (permission === 'contextMenus' ? 'menus' : permission));
   for (const script of out.content_scripts) delete script.match_origin_as_fallback;
   for (const resource of out.web_accessible_resources) delete resource.use_dynamic_url;
+  delete out.commands['toggle-picture-in-picture']; // (Firefox lets no extension open picture in picture)
   out.browser_specific_settings = { gecko: { id: GECKO_ID, strict_min_version: FIREFOX_MIN, data_collection_permissions: { required: ['none'] } } };
   return out;
 }

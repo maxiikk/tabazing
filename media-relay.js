@@ -15,6 +15,11 @@
   const MAX_REPORT_LENGTH = 300000; // keep in sync with LIMITS.MEDIA_REPORT_MAX
   const MIN_VERSION = 2;          // media-hook.js's VERSION: copies older than that (left in pages open from
                                   // before an update) can't be retired, and their rules are out of date
+  // Picture in picture: media-hook.js asks (once a video plays) what the user's settings want of the page, and is
+  // told again when they change: { skipButtons, everywhere } as a JSON string.
+  const CONFIG = 'tabazing:picture-in-picture-config';
+  const CONFIG_REQUEST = 'tabazing:picture-in-picture-config-request';
+  const PREFERENCES = 'prefs'; // keep in sync with KEY.PREFERENCES
   const alive = () => { try { return !!chrome.runtime.id; } catch { return false; } };
 
   const existing = window.__tabazingMedia;
@@ -23,6 +28,7 @@
     document.removeEventListener(MEDIA, existing.onMedia, true);
     if (existing.onSync) document.removeEventListener(SYNC, existing.onSync, true);
     if (existing.onFound) document.removeEventListener(FOUND, existing.onFound, true);
+    if (existing.onConfigRequest) document.removeEventListener(CONFIG_REQUEST, existing.onConfigRequest, true);
   }
 
   let last = '';
@@ -49,16 +55,39 @@
     chrome.runtime.sendMessage({ type: FOUND_MESSAGE, report }).catch(() => {});
   }
 
+  // The picture in picture settings, read when the page's hook first asks, then followed.
+  let config = '';
+  const configOf = (preferences) => {
+    const stored = preferences && typeof preferences === 'object' ? preferences : {};
+    return JSON.stringify({ skipButtons: stored.pictureInPictureSkipButtons !== false, everywhere: stored.pictureInPictureEverywhere === true });
+  };
+  const sendConfig = () => document.dispatchEvent(new CustomEvent(CONFIG, { detail: config }));
+  function onStorage(changes, area) {
+    if (!alive()) { unhook(); return; }
+    if (area !== 'local' || !changes[PREFERENCES]) return;
+    const next = configOf(changes[PREFERENCES].newValue);
+    if (next !== config) { config = next; sendConfig(); }
+  }
+  function onConfigRequest() {
+    if (!alive()) { unhook(); return; }
+    if (config) { sendConfig(); return; }
+    chrome.storage.onChanged.addListener(onStorage);
+    chrome.storage.local.get(PREFERENCES).then((stored) => { config = configOf(stored[PREFERENCES]); sendConfig(); }, () => {});
+  }
+
   function unhook() {
     document.removeEventListener(MEDIA, onMedia, true);
     document.removeEventListener(SYNC, onSync, true);
     document.removeEventListener(FOUND, onFound, true);
+    document.removeEventListener(CONFIG_REQUEST, onConfigRequest, true);
+    try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
   }
 
   document.addEventListener(MEDIA, onMedia, true);
   document.addEventListener(SYNC, onSync, true);
   document.addEventListener(FOUND, onFound, true);
-  window.__tabazingMedia = { alive, onMedia, onSync, onFound };
+  document.addEventListener(CONFIG_REQUEST, onConfigRequest, true);
+  window.__tabazingMedia = { alive, onMedia, onSync, onFound, onConfigRequest, onStorage };
   // Started after the page did (installed, updated, reloaded: what the background knew is gone): ask the
   // page's media-hook.js for what it plays now. At the start of a page there is no hook yet, and nothing to say.
   document.dispatchEvent(new CustomEvent(SYNC));
