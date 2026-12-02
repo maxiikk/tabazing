@@ -11,6 +11,9 @@
    "commandReverse": {
       "message": "Открыть Windowful tabs на следующей карточке списка (по кругу); отпустите Alt, чтобы переключиться"
    },
+   "commandSnippet": {
+      "message": "Вставить шаблон текста в поле, где вы печатаете"
+   },
    "commandStay": {
       "message": "Открыть Windowful tabs и оставить открытым"
    },

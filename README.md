@@ -224,7 +224,9 @@ The browser's own right-click menus have a **Windowful tabs** entry too, so the 
 | **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). **Media downloader ▸** **Show this page's media…** (the [media downloader](#media-downloader) opens), **Download the best video**, **Download the best audio** (a page with no sound of its own: its best video's sound, as M4A) and **Download all pictures (ZIP)**, at once, without opening the list. |
 | **A video or a sound** on a page | **Download this video** / **Download this audio**: its file, as it is. One the page builds itself as it plays (a stream, as YouTube's) opens the media downloader on its kind instead, where the site's own files are. |
 | **A link** | **Find media at this link**: the media downloader opens and looks up what is at the address. While you have a workspace: **Add link to workspace ▸**: the page it leads to becomes one of the workspace's tabs, closed until you open it. **Open link in workspace ▸**: it becomes one of its tabs and opens in the workspace's window (or this one), and you are in that workspace. |
-| **The toolbar button** | **Workspaces ▸** to switch (while you have one), **Save this window as a workspace** (Windowful tabs asks its name, icon and colour, as its palette does; the window's tabs are its tabs, and it is the one in use), **Close duplicate tabs** (Windowful tabs opens on the pages that are open more than once, each copy marked **Stays** or **Closes**, as its own **N duplicates** button shows them; one more click closes them, with Undo), **Media downloader**, **Settings**, **What's new**. |
+| **A text field** | **Insert snippet ▸** your most used [snippets](#snippets), and **More…** (the snippet picker). Only while you have a snippet. |
+| **Selected text** | **Save selection as a snippet**: the Snippets dialog opens on it. |
+| **The toolbar button** | **Workspaces ▸** to switch (while you have one), **Save this window as a workspace** (Windowful tabs asks its name, icon and colour, as its palette does; the window's tabs are its tabs, and it is the one in use), **Close duplicate tabs** (Windowful tabs opens on the pages that are open more than once, each copy marked **Stays** or **Closes**, as its own **N duplicates** button shows them; one more click closes them, with Undo), **Media downloader**, **Settings**, **What's new**, and **Snippets** while you have no workspace (Chrome shows at most six items there). |
 | **A tab in the tab strip** (Firefox) | The web page's items, for that tab (copying, which only the page itself can do, is on the page's menu). What they did is said on the page on screen, and **Switch to workspace ▸** one that tab is in shows that tab. |
 
 Each one says on the page what it did, as the shortcuts on web pages do ("Added to Shop", "Snoozed 1 tab until 18:00"). A snoozed or archived tab closes, and the note shows on the tab the window shows in its place. A checkmark does what it shows once you click it: ticking **Add to workspace ▸** Shop or **Star this page** adds or stars, unticking takes out or takes the star off, even when the checkmark you saw was still that of the page you were on a moment before.
@@ -418,6 +420,48 @@ Numbers show in your language's format; calculations are rounded to 12 significa
 **Currency:** `10 usd in eur`, `$10 to €`, `5 dollars in euros`, `100 rub` (to euros when no currency is named; dollars from euros), with today's exchange rates from [open.er-api.com](https://www.exchangerate-api.com) (free, updated daily, 160+ currencies; read again after six hours, and the last ones are used when they can't be read). Enter copies the amount, Shift+Enter the whole conversion. Bitcoin and Ether have no rate there.
 
 **Weather:** `weather Athens`, `Athens weather`, `weather in New York`, and as the other languages ask (`Wetter Berlin`, `καιρός Αθήνα`, `météo Paris`, `погода Москва`…): the temperature and the sky now, what it feels like, the wind and the humidity, from [Open-Meteo](https://open-meteo.com) (free, no account). In °F and mph for places in the United States (and Liberia and Myanmar), °C and km/h everywhere else. A place name can be written in any language Windowful tabs knows (`weather Θεσσαλονίκη`). Enter copies it.
+
+**Snippets:** type a snippet's name (or its abbreviation, or words of its text) and it is listed among the actions. Enter puts it into the text field you were typing in on the page (Windowful tabs closes and the snippet goes where the caret was), or, when there was no field, copies it, its fill-ins asked for first.
+
+### Snippets
+
+Saved blocks of text you put into any text field in a couple of keystrokes: addresses, signatures, replies you write again and again, a link with its title, today's date in the format a form wants. **Snippets** in the menu (☰), **Snippets…** in the command palette, or **Snippets** in the toolbar button's right-click menu (while you have no workspace) opens their dialog.
+
+**Putting one in.** Works in text boxes, text areas and rich editors (`contenteditable`, as Gmail's), never in password or card-number fields. The text goes in as if you had typed it, so the page sees an ordinary change (forms built with React and the like keep it) and **Ctrl+Z** takes it back.
+
+- **Type its abbreviation** (`;addr`, `;sig`): it is replaced by the snippet. By default at once; or, in the dialog's settings, only at the **Space, Tab or Enter** after it (a Space stays). An abbreviation that begins with a letter or a digit only counts as a word of its own: `sig` expands in "my sig", not in "design". Start them with a sign such as `;` or `/` so they never come up in ordinary writing.
+- **The picker**: **Alt+Shift+Space** in a field (or the shortcut you give **Insert a snippet** in `chrome://extensions/shortcuts`; it has no key of its own until you do) opens a small list of your snippets at the caret, the most used first. Type to find one (by name, abbreviation, folder or text; the letters of a name in order also find it, `adr` → "Address"), **↑ ↓** to choose, the selected one's text shown beside the list, **Enter** to put it in, **Esc** to close. **Manage** opens the dialog.
+- **Right-click a text field**: **Insert snippet ▸** your most used snippets, and **More…** (the picker).
+- **Right-click selected text**: **Save selection as a snippet**. It is saved at once and the dialog opens on it, its name selected to type a better one.
+- **The command palette** (above): a snippet's name, then Enter.
+
+**Placeholders** are filled in as the snippet goes in (the dialog's **Insert a placeholder** button lists them):
+
+| Placeholder | Becomes |
+|---|---|
+| `{date}`, `{time}` | Today's date, the time now, as your language writes them. |
+| `{date:YYYY-MM-DD}`, `{time:HH:mm}`, `{date:dddd D MMMM}` | In a format of your own: `YYYY` `YY` year, `MMMM` `MMM` `MM` `M` month, `DD` `D` day, `dddd` `ddd` weekday, `HH` `H` `hh` `h` hour, `mm` minutes, `ss` seconds, `A` AM/PM; `[text]` stays as it is. Month and day names are in your language. |
+| `{date+7d}`, `{date-1m:YYYY-MM-DD}`, `{time+2h}` | Another day or time: `d` days, `w` weeks, `m` months, `y` years, `h` hours, `min` minutes (a month after the 31st is the last day of that month). |
+| `{url}`, `{title}`, `{site}` | The page's address, its title, its site (`github.com`). |
+| `{selection}` | The text that was selected in the field (so a snippet can wrap it, as `**{selection}**`). |
+| `{clipboard}` | What you last copied. Reading the clipboard needs your leave: **Allow reading the clipboard** in the dialog's settings asks Chrome for it once. Until then the placeholder stays empty and a note on the page says why. |
+| `{cursor}` | Where the caret ends, so you type on from there. |
+| `{input:Name}`, `{input:Name=Default}` | A field to fill in. |
+| `{choice:Yes\|No\|Maybe}`, `{choice:Day=Mon\|Tue}` | A list to choose from (the first one is chosen until you pick another). |
+| `{{` | A `{` of its own. |
+
+A snippet with fill-ins opens a small form on the page first (Enter puts it in, Esc doesn't); the same name twice is asked once and used in both places.
+
+**The Snippets dialog** has two panes: the list on the left, the selected snippet on the right.
+
+- **The list**: a search box, a folder to keep to, and the order (**Most used** or **By name**). Each row shows the name, the abbreviation, the first line and how often it was used. **↓** from the search box goes to the list, **↑ ↓ Home End** move, **Enter** edits the text, **Delete** deletes.
+- **The editor**: the name, the abbreviation, a folder (type a new one, or choose one you have) and the text, saved as you type. The **preview** under it shows the text as it would go in on the page you came from, with a coloured chip for what is filled in only then (a field, the clipboard, the selection, the caret). Under the abbreviation, a warning when another snippet has the same one, or one that begins the same way (expanding at once, the shorter one would always win).
+- **New**, **Duplicate** (without the abbreviation) and **Delete** (with **Undo**, also **Ctrl+Z**).
+- **Export** downloads `windowful-tabs-snippets.json`; **Import** adds the snippets of such a file, or of a list of `{ name, shortcut, text }` (as other text expanders export them). A snippet that is here already, with the same name and text, isn't added twice.
+- **Settings**: **Expand abbreviations as I type** (on by default), when they expand, the **sites where abbreviations stay off** (one per line: `mail.example.com`, and its subdomains with it), reading the clipboard, and the picker's shortcut.
+- The first time it opens, four **examples** show what snippets can do (today's date, this page's link, a thank-you reply with a name to fill in, a meeting suggestion with a day and a time to choose). **Remove the examples** takes them all out at once.
+
+The script that listens for abbreviations on pages is tiny and does nothing until you type in a text field, and only when you have a snippet with an abbreviation; the rest is only put into a page when a snippet goes in.
 
 ### Media player
 
@@ -784,7 +828,7 @@ The command palette's **Open links…** opens a box to paste any text into (a ma
 
 **Backup & Restore** in the menu (☰) opens a dialog, like Settings, for keeping everything Windowful tabs knows in a file of your own, and bringing it back (on this computer or another).
 
-- **Download backup** downloads **`windowful-tabs-backup-<date>.zip`** (as Chrome downloads anything: to your Downloads folder, or where you choose). It holds one folder, **`backup`**, with a JSON file for each kind of data: `notes.json` (the notes on tabs), `titles.json` (the [names you gave tabs](#rename-a-tab)), `bookmark-notes.json` (the notes on bookmarks, each with its bookmark's address and folder), `stars.json`, `bookmarks.json` (all your bookmarks and folders), `archive.json`, `snoozed.json`, `workspaces.json` (each workspace with its name, icon, colour, shortcut, its own tabs and its rules), `settings.json` (all of them, the newer ones too) and `info.json` (the Windowful tabs version and the date). Previews, what the search learned and the text of pages are not included, nor what lasts one browser session or belongs to this computer's windows: the names of windows, the tabs that only joined a workspace (until they close), and which tabs are New or Updated.
+- **Download backup** downloads **`windowful-tabs-backup-<date>.zip`** (as Chrome downloads anything: to your Downloads folder, or where you choose). It holds one folder, **`backup`**, with a JSON file for each kind of data: `notes.json` (the notes on tabs), `titles.json` (the [names you gave tabs](#rename-a-tab)), `bookmark-notes.json` (the notes on bookmarks, each with its bookmark's address and folder), `stars.json`, `bookmarks.json` (all your bookmarks and folders), `archive.json`, `snoozed.json`, `workspaces.json` (each workspace with its name, icon, colour, shortcut, its own tabs and its rules), `snippets.json` (your [snippets](#snippets), with their abbreviations, folders and use counts), `settings.json` (all of them, the newer ones too) and `info.json` (the Windowful tabs version and the date). Previews, what the search learned and the text of pages are not included, nor what lasts one browser session or belongs to this computer's windows: the names of windows, the tabs that only joined a workspace (until they close), and which tabs are New or Updated.
 - **Choose backup folder…** restores from the `backup` folder (unzip the backup first); **Choose .zip file…** restores from the zip itself.
 - **A restore only adds.** Nothing you have is ever deleted, and nothing is made twice:
   - a bookmark that is here already is skipped: one of exactly that address (`…#inbox` and `…#sent` are two pages) in the same folder, or else in any folder (you moved it). Each bookmark you have stands for one in the backup, so a page you kept in two folders comes back in both;
@@ -894,6 +938,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Closed-tabs log:** address, title and icon of tabs you closed (and the name and colour of the tab group each was in), kept **7 days** (up to 200 entries), for search.
   - **Stars, notes, the names you gave tabs and snoozed tabs** (address, title or name, time, and a snoozed tab's group name and colour) until you remove them (up to 1000 names, the oldest going first). **Notes on bookmarks** are kept by bookmark, on this computer only, until you remove them or the bookmark.
   - **Workspaces**: their names, icons, colours, shortcuts, their tabs (address, title, pinned, when last shown), addresses and tab group names, and which one is in use (and the one before); and the open tabs that joined one until they close (the workspace, the address, pinned), so they join it again when the browser puts them back.
+  - **Snippets**: their names, abbreviations, folders, text, how often and when each was last used, and their settings (expanding, the sites where it is off), until you delete them. A short copy of the abbreviations alone (`snippetKeys`) is what the pages' listener reads; the text of a snippet goes to a page only when you put it there. What you type in pages is never kept or sent anywhere: only the last few characters before the caret are compared with your abbreviations, on the page itself.
   - **Window names** you gave: the name and the addresses of the window's first 20 tabs (to recognize it after a restart), while the window is open, and for a day after the last window closed.
   - **Settings and sort order**, the first-run, nudge and feedback-prompt counters, the version whose release notes What's new showed last, the ids of the last few command-palette actions you ran, and what the History and Bookmarks views bring back (the history's look and time range, the open folders and the selected row; not their searches).
   - **Quick answers** in the command palette are worked out on your computer, except money and the weather (above). The last exchange rates read are kept on this device; the weather is kept in memory for ten minutes.
@@ -912,8 +957,8 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 |---|---|
 | `tabs` | List your tabs and their titles and addresses, and switch, close, move, sort, pin, mute, reload, duplicate and unload them, and open a workspace's tabs. |
 | Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, read the text a page shows for searching inside pages (kept in memory only), and find and download a page's media for the media downloader. |
-| `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, press play, pause, previous or next in a page from the media player, and look for a page's media (and ask its site from inside it) for the media downloader. |
-| `storage` | Save previews, stars, notes, tab and window names, snoozed tabs, workspaces, settings and the closed-tabs log on this device. |
+| `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, press play, pause, previous or next in a page from the media player, and look for a page's media (and ask its site from inside it) for the media downloader, and listen for your snippets' abbreviations in text fields and put a snippet in. |
+| `storage` | Save previews, stars, notes, tab and window names, snoozed tabs, workspaces, snippets, settings and the closed-tabs log on this device. |
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |
 | `favicon` | Show each site's icon on its card and in search results. |
 | `sessions` | List recently closed tabs and windows, and restore them with their history. |
@@ -925,6 +970,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `downloads` | Save the files you choose in the media downloader to your Downloads folder, and show one in its folder when you ask. |
 | `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide. It only watches; it changes nothing. |
 | `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. |
+| `clipboardRead` (optional) | Only asked for when you click **Allow reading the clipboard** in the Snippets settings: fills in the `{clipboard}` placeholder with what you last copied, at the moment a snippet goes in. Without it nothing reads your clipboard. |
 
 ---
 

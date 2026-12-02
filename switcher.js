@@ -50,6 +50,7 @@ import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, wo
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
+import { SNIPPET_LIMITS, SNIPPET_TRIGGERS, getSnippets, updateSnippets, mergeSnippets, parseSnippetFile, exportSnippets, abbreviationConflicts, snippetScore, expandSnippet, fillSnippet, cleanAbbreviation, cleanSite, newSnippetId, recordSnippetUse } from './utils/snippets.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -168,6 +169,8 @@ const state = {
   bookmarksView: null,            // the bookmarks overlay while it is open: the tree by id, open folders, picked bookmarks, the rows shown
   bookmarkNotes: {},    // notes on bookmarks, by bookmark id (utils/store.js getBookmarkNotes)
   backup: null,         // the Backup & Restore dialog while it is open
+  snippets: null,       // the Snippets dialog while it is open: the snippets, the chosen one, its parts
+  snippetList: null,    // the snippets the palette lists (read when it first needs them, kept current)
   urlTabs: new Map(),   // normalized URL -> ids of the tabs open there (load())
   previewPending: new Set(), // tab ids whose previews aren't read yet (boot: the first cards' come first)
   media: [],            // what plays in the tabs, playing first (utils/media.js mediaEntries): the player and its list
@@ -275,6 +278,7 @@ const ICON = {
   filter: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 3.2h11L9.2 8.4v4.4L6.8 11.6V8.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   radar: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2.8" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 8l3.8-3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg>',
   record: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="3" fill="currentColor"/></svg>',
+  snippet: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 2.5h6l3 3v8h-9zM9.5 2.5v3h3M5.6 8.3h4.8M5.6 10.8h3.2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 // ---------------------------------------------------------------- helpers
@@ -7750,7 +7754,7 @@ const backupOpen = () => !!document.querySelector('.backup-view');
 const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
-  { key: 'workspaces', label: 'backupKindWorkspaces' },
+  { key: 'workspaces', label: 'backupKindWorkspaces' }, { key: 'snippets', label: 'backupKindSnippets' },
 ];
 function openBackup() {
   closePops();
@@ -7879,6 +7883,641 @@ function backupKey(event) {
   event.preventDefault(); // (nothing reaches the switcher behind it)
 }
 
+// ---- Text snippets (utils/snippets.js; in the menu, the palette and the toolbar button's menu): saved blocks of text that
+// go into a web page's field by their abbreviation, the "Insert a snippet" shortcut's picker, the right-click menu or the
+// palette. A dialog of two parts: the list (a search, a folder, an order) and the chosen snippet's editor (its name,
+// abbreviation, folder and text, with a preview of its placeholders filled in), or the settings of them all. Every change
+// saves itself a moment after the typing stops; Delete has Undo. The first time it opens it puts in a few examples.
+const snippetsOpen = () => !!document.querySelector('.snippets-view');
+const SNIPPET_SAVE_DELAY_MILLISECONDS = 300;
+const SNIPPET_SORTS = [{ value: 'used', label: 'snippetsSortUsed' }, { value: 'name', label: 'snippetsSortName' }];
+const SNIPPET_PLACEHOLDERS = [
+  { code: () => '{date}', label: 'snippetPlaceholderDate' },
+  { code: () => '{date:YYYY-MM-DD}', label: 'snippetPlaceholderDateIso' },
+  { code: () => '{date+7d}', label: 'snippetPlaceholderDateWeek' },
+  { code: () => '{time}', label: 'snippetPlaceholderTime' },
+  null,
+  { code: () => '{clipboard}', label: 'snippetPlaceholderClipboard' },
+  { code: () => '{selection}', label: 'snippetPlaceholderSelection' },
+  { code: () => '{url}', label: 'snippetPlaceholderUrl' },
+  { code: () => '{title}', label: 'snippetPlaceholderTitle' },
+  { code: () => '{site}', label: 'snippetPlaceholderSite' },
+  null,
+  { code: () => '{input:' + translate('snippetFieldExample') + '}', label: 'snippetPlaceholderInput' },
+  { code: () => '{choice:' + translate('snippetChoiceExample') + '}', label: 'snippetPlaceholderChoice' },
+  { code: () => '{cursor}', label: 'snippetPlaceholderCursor' },
+];
+const firstLine = (text) => (String(text || '').split('\n').find((line) => line.trim()) || '').trim();
+const snippetName = (snippet) => snippet.name || firstLine(snippet.body) || translate('snippetsUntitled');
+// The examples put in the first time the dialog opens (each one shows a kind of placeholder; "Remove examples" takes them out).
+function starterSnippets(now = Date.now()) {
+  const folder = translate('snippetExamplesFolder');
+  const weekdays = [1, 2, 3, 4, 5].map((day) => new Date(2024, 0, day).toLocaleDateString(uiLang(), { weekday: 'long' })); // (1 January 2024 was a Monday)
+  const make = (index, name, abbreviation, body) => ({ id: newSnippetId(now + index), name, abbreviation, body, folder, uses: 0, used: 0, t: now, example: true });
+  return [
+    make(0, translate('snippetExampleDate'), ';date', '{date}'),
+    make(1, translate('snippetExampleLink'), ';link', '{title}\n{url}'),
+    make(2, translate('snippetExampleThanks'), ';ty', translate('snippetExampleThanksBody', { name: '{input:' + translate('snippetExampleNameField') + '}', cursor: '{cursor}' })),
+    make(3, translate('snippetExampleMeeting'), ';meet', translate('snippetExampleMeetingBody', { day: '{choice:' + weekdays.join('|') + '}', time: '{choice:10:00|14:00|16:00}' })),
+  ];
+}
+// A button with an icon before its text.
+function iconButton(testid, icon, label, className, action) {
+  const element = button(testid, label, className, action);
+  element.prepend(svgOf(ICON[icon]));
+  return element;
+}
+async function openSnippets(id = null) {
+  closePops();
+  closeDrawer(false);
+  closeBig();
+  hideTip();
+  if (settingsOpen()) closeSettings();
+  if (backupOpen()) closeBackup();
+  if (archiveOpen()) closeArchive();
+  if (historyOpen()) closeHistory();
+  if (bookmarksOpen()) closeBookmarks();
+  if (state.modal) closeDialog();
+  state.dropdown.hidden = true;
+  renderDropdown();
+  let data = await getSnippets();
+  if (!data.seeded) data = await updateSnippets((current) => { if (!current.seeded) { current.list.push(...starterSnippets()); current.seeded = true; } });
+  if (state.done) return;
+  if (state.snippets) { flushSnippetSave(); state.snippets.back.remove(); }
+  const { back, panel } = viewDialog('snippets-view', 'snippets-overlay', 'snippets-heading', closeSnippets);
+  const head = makeElement('div', 'archive-head', null, 'snippets-header');
+  const title = makeElement('h2', 'archive-title', translate('snippetsTitle'), 'snippets-title');
+  title.id = 'snippets-heading';
+  const count = makeElement('span', 'count-badge', '', 'snippets-count');
+  title.append(count);
+  const x = makeElement('button', 'archive-close', null, 'snippets-close');
+  x.type = 'button';
+  x.append(svgOf(ICON.close));
+  x.title = translate('snippetsClose') + ' (Esc)';
+  x.setAttribute('aria-label', translate('snippetsClose'));
+  x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeSnippets(); });
+  // New, Import, Export, Settings
+  const file = makeElement('input', 'fancy-select-native', null, 'snippets-import-input');
+  file.type = 'file';
+  file.accept = '.json,application/json';
+  file.tabIndex = -1;
+  file.addEventListener('cancel', () => { asking = false; window.focus(); });
+  file.addEventListener('change', () => { asking = false; window.focus(); importSnippets(file).catch((error) => toast(translate('snippetsImportError'), error)); });
+  const settingsButton = iconButton('snippets-settings-button', 'gear', translate('snippetsSettings'), 'small', () => showSnippetPane(state.snippets.pane === 'settings' ? 'editor' : 'settings'));
+  settingsButton.setAttribute('aria-pressed', 'false');
+  const tools = makeElement('div', 'snippets-head-tools', null, 'snippets-head-tools');
+  tools.append(
+    iconButton('snippets-new', 'plus', translate('snippetsNew'), 'primary small', () => newSnippet().catch((error) => toast(translate('snippetsSaveError'), error))),
+    iconButton('snippets-import', 'folder', translate('snippetsImport'), 'small', () => { asking = true; file.value = ''; file.click(); }),
+    iconButton('snippets-export', 'download', translate('snippetsExport'), 'small', () => exportSnippetFile()),
+    settingsButton, file,
+  );
+  head.append(title, dialogSubtitle(translate('snippetsSubtitle'), 'snippets-subtitle'), tools, x);
+  // the list: a search box, a folder, an order; the snippets; "Remove examples"
+  const body = makeElement('div', 'archive-body snippets-body', null, 'snippets-body');
+  const side = makeElement('section', 'snippets-side', null, 'snippets-side');
+  side.setAttribute('aria-label', translate('snippetsListAria'));
+  const find = searchField('snippets-search', translate('snippetsSearch'), translate('snippetsSearch'));
+  find.input.setAttribute('aria-controls', 'snippets-list');
+  find.input.addEventListener('input', () => { state.snippets.query = find.input.value; renderSnippetList(); });
+  const filters = makeElement('div', 'snippets-filters', null, 'snippets-filters');
+  const folderSelect = makeElement('select', '', null, 'snippets-folder-filter');
+  folderSelect.setAttribute('aria-label', translate('snippetsFolderFilter'));
+  folderSelect.addEventListener('change', () => { state.snippets.folder = folderSelect.value; renderSnippetList(); });
+  const sortSelect = makeElement('select', '', null, 'snippets-sort');
+  sortSelect.setAttribute('aria-label', translate('snippetsSortAria'));
+  for (const { value, label } of SNIPPET_SORTS) {
+    const option = makeElement('option', '', translate(label), 'snippets-sort-option');
+    option.value = value;
+    sortSelect.append(option);
+  }
+  sortSelect.addEventListener('change', () => { state.snippets.sort = sortSelect.value; renderSnippetList(); });
+  filters.append(folderSelect, sortSelect);
+  const list = makeElement('ul', 'snippets-list', null, 'snippets-list');
+  list.id = 'snippets-list';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', translate('snippetsListAria'));
+  const empty = makeElement('p', 'snippets-empty', '', 'snippets-list-empty');
+  const examples = button('snippets-remove-examples', translate('snippetsRemoveExamples'), 'quiet small', () => removeExampleSnippets().catch((error) => toast(translate('snippetsSaveError'), error)));
+  side.append(find.box, filters, list, empty, examples);
+  const main = makeElement('section', 'snippets-main', null, 'snippets-main');
+  body.append(side, main);
+  panel.append(head, body);
+  elements.app.append(back);
+  fancySelect(folderSelect);
+  fancySelect(sortSelect);
+  state.snippets = {
+    back, data, selected: null, query: '', folder: '', sort: 'used', pane: 'editor', saveTimer: 0, pending: null, shown: [],
+    count, find, folderSelect, sortSelect, list, empty, examples, main, settingsButton,
+  };
+  const wanted = id && data.list.some((snippet) => snippet.id === id) ? id : null;
+  renderSnippetList();
+  state.snippets.selected = wanted || (state.snippets.shown[0] || {}).id || null;
+  renderSnippetList();
+  renderSnippetEditor();
+  updateInert();
+  // A snippet just saved from a page (its selected text): its name, to be given; else the search box.
+  const nameField = wanted && main.querySelector('[data-testid="snippets-name"]');
+  if (nameField) { nameField.focus({ preventScroll: true }); nameField.select(); } else find.input.focus({ preventScroll: true });
+}
+function closeSnippets() {
+  flushSnippetSave();
+  document.querySelectorAll('.snippets-view').forEach((node) => node.remove());
+  state.snippets = null;
+  updateInert();
+  viewBack(byId('snippets-button')).focus({ preventScroll: true });
+}
+// The snippets the list shows: those in the chosen folder; found by the search box (the best first), else in the chosen order.
+function shownSnippets(view) {
+  const list = view.data.list.filter((snippet) => !view.folder || snippet.folder === view.folder);
+  const query = view.query.trim();
+  if (query) return list.map((snippet) => ({ snippet, score: snippetScore(snippet, query) })).filter((found) => found.score > 0).sort((first, second) => second.score - first.score).map((found) => found.snippet);
+  const byName = (first, second) => snippetName(first).localeCompare(snippetName(second), uiLang());
+  return [...list].sort(view.sort === 'name' ? byName : (first, second) => second.uses - first.uses || second.used - first.used || byName(first, second));
+}
+function renderSnippetList() {
+  const view = state.snippets;
+  if (!view) return;
+  const { data } = view;
+  view.count.textContent = String(data.list.length);
+  // the folders there are (one chosen that is gone: all of them again)
+  const folders = [...new Set(data.list.map((snippet) => snippet.folder).filter(Boolean))].sort((first, second) => first.localeCompare(second, uiLang()));
+  if (view.folder && !folders.includes(view.folder)) view.folder = '';
+  const options = [{ value: '', label: translate('snippetsAllFolders') }, ...folders.map((folder) => ({ value: folder, label: folder }))];
+  if (view.folderSelect.dataset.folders !== JSON.stringify(options)) {
+    view.folderSelect.dataset.folders = JSON.stringify(options);
+    view.folderSelect.replaceChildren(...options.map(({ value, label }) => { const option = makeElement('option', '', label, 'snippets-folder-option'); option.value = value; return option; }));
+  }
+  view.folderSelect.value = view.folder;
+  view.folderSelect._fancy.button.hidden = !folders.length;
+  view.folderSelect._fancy.sync();
+  view.sortSelect.value = view.sort;
+  view.sortSelect._fancy.sync();
+  view.shown = shownSnippets(view);
+  const focused = view.list.contains(document.activeElement);
+  view.list.replaceChildren(...view.shown.map((snippet) => snippetRow(snippet, snippet.id === view.selected)));
+  view.list.hidden = !view.shown.length;
+  if (!view.shown.some((snippet) => snippet.id === view.selected) && view.list.firstChild) view.list.firstChild.tabIndex = 0; // (Tab still reaches the list)
+  view.empty.hidden = !!view.shown.length;
+  view.empty.textContent = data.list.length ? translate('snippetsNoMatches') : translate('snippetsNone');
+  view.examples.hidden = !data.list.some((snippet) => snippet.example);
+  if (focused) { const row = view.list.querySelector('[aria-selected="true"]') || view.list.firstChild; if (row) row.focus({ preventScroll: true }); }
+  const selectedRow = view.list.querySelector('[aria-selected="true"]');
+  if (selectedRow && selectedRow.scrollIntoView) selectedRow.scrollIntoView({ block: 'nearest' });
+}
+// A snippet's row: its name and abbreviation, its first line, its folder and how often it was used.
+function snippetRow(snippet, selected) {
+  const row = makeElement('li', 'snippets-row', null, 'snippets-row');
+  row.id = 'snippet-' + snippet.id;
+  row.dataset.id = snippet.id;
+  row.setAttribute('role', 'option');
+  row.setAttribute('aria-selected', String(selected));
+  row.tabIndex = selected ? 0 : -1;
+  const top = makeElement('span', 'snippets-row-top', null, 'snippets-row-top');
+  top.append(makeElement('span', 'snippets-row-name', snippetName(snippet), 'snippets-row-name'));
+  if (snippet.abbreviation) top.append(makeElement('kbd', 'snippets-row-abbreviation', snippet.abbreviation, 'snippets-row-abbreviation'));
+  const meta = makeElement('span', 'snippets-row-meta', null, 'snippets-row-meta');
+  meta.append(makeElement('span', 'snippets-row-text', firstLine(snippet.body) || translate('snippetsEmptyBody'), 'snippets-row-text'));
+  if (snippet.folder) meta.append(makeElement('span', 'snippets-row-folder', snippet.folder, 'snippets-row-folder'));
+  if (snippet.uses) meta.append(makeElement('span', 'snippets-row-uses', translate('snippetUses', { count: snippet.uses }), 'snippets-row-uses'));
+  row.append(top, meta);
+  row.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) selectSnippet(snippet.id, true); });
+  return row;
+}
+function selectSnippet(id, focusRow = false) {
+  const view = state.snippets;
+  if (!view) return;
+  flushSnippetSave();
+  view.selected = id;
+  view.pane = 'editor';
+  renderSnippetList();
+  renderSnippetEditor();
+  const row = focusRow && byId('snippet-' + id);
+  if (row) row.focus({ preventScroll: true });
+}
+function showSnippetPane(pane) {
+  const view = state.snippets;
+  if (!view) return;
+  flushSnippetSave();
+  view.pane = pane;
+  renderSnippetEditor();
+  const first = view.main.querySelector('input, textarea, button');
+  if (first && pane === 'settings') first.focus({ preventScroll: true });
+}
+// The right part: the chosen snippet's editor, the settings, or a word on what to do.
+function renderSnippetEditor() {
+  const view = state.snippets;
+  if (!view) return;
+  view.settingsButton.setAttribute('aria-pressed', String(view.pane === 'settings'));
+  if (view.pane === 'settings') { view.main.replaceChildren(snippetSettingsPane(view)); return; }
+  const snippet = view.data.list.find((item) => item.id === view.selected);
+  if (!snippet) {
+    const none = makeElement('div', 'snippets-none', null, 'snippets-editor-empty');
+    const icon = makeElement('span', 'snippets-none-icon', null, 'snippets-editor-empty-icon');
+    icon.append(svgOf(ICON.snippet));
+    none.append(icon, makeElement('p', '', translate(view.data.list.length ? 'snippetsPick' : 'snippetsStart'), 'snippets-editor-empty-text'),
+      iconButton('snippets-editor-new', 'plus', translate('snippetsNew'), 'primary', () => newSnippet().catch((error) => toast(translate('snippetsSaveError'), error))));
+    view.main.replaceChildren(none);
+    return;
+  }
+  view.editing = snippet.id;
+  const editor = makeElement('div', 'snippets-editor', null, 'snippets-editor');
+  const field = (label, control, testid, ...after) => {
+    const box = makeElement('label', 'snippets-field', null, testid + '-field');
+    box.append(makeElement('span', 'snippets-label', label, testid + '-label'), control, ...after);
+    return box;
+  };
+  const input = (testid, value, maxLength, placeholder) => {
+    const element = makeElement('input', 'snippets-input', null, testid);
+    element.type = 'text';
+    element.value = value;
+    element.maxLength = maxLength;
+    element.autocomplete = 'off';
+    element.spellcheck = false;
+    if (placeholder) element.placeholder = placeholder;
+    return element;
+  };
+  const name = input('snippets-name', snippet.name, SNIPPET_LIMITS.NAME, translate('snippetsNamePlaceholder'));
+  name.spellcheck = true;
+  const abbreviation = input('snippets-abbreviation', snippet.abbreviation, SNIPPET_LIMITS.ABBREVIATION, translate('snippetsAbbreviationPlaceholder'));
+  abbreviation.classList.add('snippets-code');
+  const folder = input('snippets-folder', snippet.folder, SNIPPET_LIMITS.FOLDER, translate('snippetsFolderPlaceholder'));
+  const folders = makeElement('datalist', '', null, 'snippets-folders');
+  folders.id = 'snippets-folders';
+  folders.append(...[...new Set(view.data.list.map((item) => item.folder).filter(Boolean))].map((value) => { const option = makeElement('option', '', null, 'snippets-folders-option'); option.value = value; return option; }));
+  folder.setAttribute('list', folders.id);
+  const note = makeElement('p', 'snippets-note', '', 'snippets-abbreviation-note');
+  note.id = 'snippets-abbreviation-note';
+  note.setAttribute('aria-live', 'polite');
+  abbreviation.setAttribute('aria-describedby', note.id);
+  const text = makeElement('textarea', 'snippets-input snippets-text', null, 'snippets-body-text');
+  text.value = snippet.body;
+  text.maxLength = SNIPPET_LIMITS.BODY;
+  text.rows = 8;
+  text.setAttribute('aria-label', translate('snippetsBody'));
+  const insert = iconButton('snippets-placeholder-button', 'plus', translate('snippetsPlaceholder'), 'quiet small', () => {
+    menu(insert, SNIPPET_PLACEHOLDERS.map((item) => item && { label: translate(item.label) + '  ' + item.code(), run: () => insertPlaceholder(text, item.code()) }), { alignLeft: true });
+  });
+  insert.setAttribute('aria-haspopup', 'menu');
+  const textHead = makeElement('div', 'snippets-text-head', null, 'snippets-body-head');
+  textHead.append(makeElement('span', 'snippets-label', translate('snippetsBody'), 'snippets-body-label'), insert);
+  const preview = makeElement('div', 'snippets-preview', null, 'snippets-preview');
+  preview.setAttribute('aria-live', 'polite');
+  const previewBox = makeElement('div', 'snippets-preview-box', null, 'snippets-preview-box');
+  previewBox.append(makeElement('span', 'snippets-label', translate('snippetsPreview'), 'snippets-preview-label'), preview);
+  // the foot: how often it was used, Duplicate, Delete
+  const foot = makeElement('div', 'snippets-foot', null, 'snippets-foot');
+  const used = snippet.uses ? translate('snippetUsedAgo', { count: snippet.uses, ago: agoShort(snippet.used) }) : translate('snippetNeverUsed');
+  foot.append(makeElement('span', 'snippets-uses grow', used, 'snippets-uses'),
+    iconButton('snippets-duplicate', 'duplicate', translate('snippetsDuplicate'), 'small', () => duplicateSnippet(snippet.id).catch((error) => toast(translate('snippetsSaveError'), error))),
+    iconButton('snippets-delete', 'trash', translate('snippetsDelete'), 'small danger', () => deleteSnippet(snippet.id).catch((error) => toast(translate('snippetsSaveError'), error))));
+  const row = makeElement('div', 'snippets-fields', null, 'snippets-fields');
+  row.append(field(translate('snippetsAbbreviation'), abbreviation, 'snippets-abbreviation'), field(translate('snippetsFolder'), folder, 'snippets-folder', folders));
+  editor.append(field(translate('snippetsName'), name, 'snippets-name'), row, note, textHead, text, previewBox, foot);
+  view.main.replaceChildren(editor);
+  const update = () => {
+    if (/\s/.test(abbreviation.value)) abbreviation.value = cleanAbbreviation(abbreviation.value);
+    const fields = { name: name.value, abbreviation: cleanAbbreviation(abbreviation.value), folder: folder.value, body: text.value };
+    view.pending = { id: snippet.id, fields };
+    Object.assign(snippet, fields); // (the list shows it at once)
+    renderSnippetPreview(preview, text.value);
+    renderAbbreviationNote(note, snippet, view);
+    renderSnippetList();
+    clearTimeout(view.saveTimer);
+    view.saveTimer = setTimeout(flushSnippetSave, SNIPPET_SAVE_DELAY_MILLISECONDS);
+  };
+  for (const element of [name, abbreviation, folder, text]) element.addEventListener('input', update);
+  renderSnippetPreview(preview, snippet.body);
+  renderAbbreviationNote(note, snippet, view);
+}
+// The placeholder at the caret of the snippet's text (in its Undo, where the browser lets it).
+function insertPlaceholder(field, code) {
+  field.focus({ preventScroll: true });
+  let done = false;
+  try { done = document.execCommand('insertText', false, code); } catch {}
+  if (!done) {
+    field.setRangeText(code, field.selectionStart, field.selectionEnd, 'end');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+// What it puts in: the text with today's date and this page filled in, a chip for each thing filled in where it goes.
+function renderSnippetPreview(preview, body) {
+  const tab = sourceTab();
+  const { parts, fields } = expandSnippet(body, { url: tab ? urlOf(tab) : '', title: tab ? tabTitle(tab) : '', locale: uiLang() });
+  const chip = (className, text, testid, title) => { const element = makeElement('span', 'snippets-chip ' + className, text, testid); if (title) element.title = title; return element; };
+  const nodes = parts.map((part) => {
+    if (typeof part === 'string') return document.createTextNode(part);
+    if (part.kind === 'cursor') return chip('cursor', '', 'snippets-preview-cursor', translate('snippetChipCursor'));
+    if (part.kind === 'clipboard') return chip('clipboard', translate('snippetChipClipboard'), 'snippets-preview-clipboard');
+    if (part.kind === 'selection') return chip('selection', translate('snippetChipSelection'), 'snippets-preview-selection');
+    const field = fields[part.index];
+    return chip('field', field.kind === 'input' ? field.name || translate('snippetChipInput') : field.options.join(' / '), 'snippets-preview-field', translate('snippetChipFieldTitle'));
+  });
+  if (!nodes.length) nodes.push(makeElement('span', 'snippets-preview-empty', translate('snippetsEmptyBody'), 'snippets-preview-empty'));
+  preview.replaceChildren(...nodes);
+}
+// Under the abbreviation: another snippet that has it too (or, expanding at once, begins the same), else a tip.
+function renderAbbreviationNote(note, snippet, view) {
+  const { settings, list } = view.data;
+  const [conflict] = abbreviationConflicts(snippet.abbreviation, list, { id: snippet.id, trigger: settings.trigger });
+  let text = '', warn = false;
+  if (conflict && conflict.kind === 'same') { text = translate('snippetConflictSame', { name: snippetName(conflict.snippet) }); warn = true; }
+  else if (conflict) { text = translate('snippetConflictPrefix', { name: snippetName(conflict.snippet), abbreviation: conflict.snippet.abbreviation }); warn = true; }
+  else if (snippet.abbreviation && !settings.expand) text = translate('snippetExpandOff');
+  else if (/^[\p{L}\p{N}]/u.test(snippet.abbreviation)) text = translate('snippetAbbreviationTip');
+  else if (!snippet.abbreviation) text = translate('snippetAbbreviationNone');
+  note.textContent = text;
+  note.classList.toggle('warn', warn);
+}
+// The edits typed in the editor, saved now (a moment after the typing stopped, or before something else happens).
+function flushSnippetSave() {
+  const view = state.snippets;
+  if (!view) return Promise.resolve();
+  clearTimeout(view.saveTimer);
+  view.saveTimer = 0;
+  const pending = view.pending;
+  if (!pending) return Promise.resolve();
+  view.pending = null;
+  return updateSnippets((data) => { const snippet = data.list.find((item) => item.id === pending.id); if (snippet) Object.assign(snippet, pending.fields); })
+    .catch((error) => toast(translate('snippetsSaveError'), error));
+}
+// The snippets changed (here, on another page, by the background): the list again; the editor too unless it is being typed in.
+function snippetsChanged(data) {
+  const view = state.snippets;
+  if (!view) return;
+  const pending = view.pending;
+  if (pending) { const snippet = data.list.find((item) => item.id === pending.id); if (snippet) Object.assign(snippet, pending.fields); }
+  view.data = data;
+  if (!data.list.some((snippet) => snippet.id === view.selected)) view.selected = null;
+  renderSnippetList();
+  if (!view.selected && view.shown.length) { view.selected = view.shown[0].id; renderSnippetList(); }
+  if (!view.main.contains(document.activeElement) || view.editing !== view.selected) renderSnippetEditor();
+}
+function addSnippet(snippet) {
+  let added = false;
+  return updateSnippets((data) => {
+    if (data.list.length >= SNIPPET_LIMITS.MAX) return;
+    data.list.push(snippet);
+    added = true;
+  }).then((data) => {
+    if (!added) { toast(translate('snippetsFull', { max: SNIPPET_LIMITS.MAX })); return false; }
+    const view = state.snippets;
+    if (!view) return true;
+    view.query = '';
+    view.find.input.value = '';
+    view.folder = snippet.folder && view.folder ? snippet.folder : '';
+    view.selected = snippet.id;
+    view.pane = 'editor';
+    snippetsChanged(data);
+    renderSnippetEditor();
+    return true;
+  });
+}
+async function newSnippet() {
+  await flushSnippetSave();
+  const view = state.snippets;
+  const folder = view && view.folder ? view.folder : '';
+  if (!(await addSnippet({ id: newSnippetId(), name: translate('snippetsNewName'), abbreviation: '', body: '', folder, uses: 0, used: 0, t: Date.now() }))) return;
+  const name = state.snippets && state.snippets.main.querySelector('[data-testid="snippets-name"]');
+  if (name) { name.focus({ preventScroll: true }); name.select(); }
+}
+async function duplicateSnippet(id) {
+  await flushSnippetSave();
+  const view = state.snippets;
+  const snippet = view && view.data.list.find((item) => item.id === id);
+  if (!snippet) return;
+  // (without the abbreviation: two with the same one, only the first would expand)
+  if (await addSnippet({ id: newSnippetId(), name: translate('snippetsCopyName', { name: snippetName(snippet) }), abbreviation: '', body: snippet.body, folder: snippet.folder, uses: 0, used: 0, t: Date.now() })) toast(translate('snippetsDuplicated', { name: snippetName(snippet) }));
+}
+async function deleteSnippet(id) {
+  await flushSnippetSave();
+  const view = state.snippets;
+  if (!view) return;
+  const shown = view.shown.map((snippet) => snippet.id);
+  const at = shown.indexOf(id);
+  const next = shown[at + 1] || shown[at - 1] || null;
+  let removed = null, index = -1;
+  const data = await updateSnippets((current) => { index = current.list.findIndex((snippet) => snippet.id === id); if (index >= 0) [removed] = current.list.splice(index, 1); });
+  if (!removed) return;
+  if (state.snippets) { state.snippets.selected = next; snippetsChanged(data); renderSnippetEditor(); const row = next && byId('snippet-' + next); if (row) row.focus({ preventScroll: true }); }
+  toast(translate('snippetsDeleted', { name: snippetName(removed) }), null, {
+    label: translate('undo'),
+    run: () => updateSnippets((current) => { if (!current.list.some((snippet) => snippet.id === removed.id)) current.list.splice(Math.min(index, current.list.length), 0, removed); })
+      .then((restored) => { if (state.snippets) { state.snippets.selected = removed.id; snippetsChanged(restored); renderSnippetEditor(); } })
+      .catch((error) => toast(translate('snippetsSaveError'), error)),
+  });
+}
+async function removeExampleSnippets() {
+  await flushSnippetSave();
+  let removed = [];
+  const data = await updateSnippets((current) => { removed = current.list.filter((snippet) => snippet.example); current.list = current.list.filter((snippet) => !snippet.example); });
+  if (!removed.length) return;
+  snippetsChanged(data);
+  if (state.snippets) state.snippets.find.input.focus({ preventScroll: true });
+  toast(translate('snippetsExamplesRemoved', { count: removed.length }), null, {
+    label: translate('undo'),
+    run: () => updateSnippets((current) => { const ids = new Set(current.list.map((snippet) => snippet.id)); current.list.push(...removed.filter((snippet) => !ids.has(snippet.id))); })
+      .then(snippetsChanged).catch((error) => toast(translate('snippetsSaveError'), error)),
+  });
+}
+// Export: every snippet in a JSON file; Import: one (ours, or a list of { name, shortcut, text } from another expander) added.
+function exportSnippetFile() {
+  const view = state.snippets;
+  if (!view) return;
+  flushSnippetSave();
+  const list = view.data.list;
+  if (!list.length) return toast(translate('snippetsNone'));
+  saveFile(new Blob([exportSnippets(list)], { type: 'application/json' }), 'windowful-tabs-snippets.json');
+  toast(translate('snippetsExported', { count: list.length }));
+}
+async function importSnippets(input) {
+  const file = input.files && input.files[0];
+  if (!file || !state.snippets) return;
+  await flushSnippetSave();
+  const items = file.size <= 10 * 1024 * 1024 ? parseSnippetFile(await file.text()) : null;
+  if (!items) return toast(translate('snippetsImportBad'));
+  const { added, skipped } = await mergeSnippets(items);
+  if (state.snippets) snippetsChanged(await getSnippets());
+  toast(translate('snippetsImported', { added, skipped }));
+}
+// The settings of them all: expanding abbreviations (when, where not), reading the clipboard, the shortcut.
+function snippetSettingsPane(view) {
+  const { settings } = view.data;
+  const save = (patch) => updateSnippets((data) => { Object.assign(data.settings, patch); }).catch((error) => toast(translate('snippetsSaveError'), error));
+  const pane = makeElement('div', 'snippets-settings', null, 'snippets-settings');
+  const section = (testid, title, ...nodes) => {
+    const box = makeElement('section', 'snippets-settings-section', null, testid);
+    box.append(makeElement('h3', '', title, testid + '-title'), ...nodes);
+    return box;
+  };
+  const fine = (text, testid) => makeElement('p', 'snippets-fine', text, testid);
+  // typing an abbreviation
+  const expandLabel = makeElement('label', 'check', null, 'snippets-expand-label');
+  const expand = makeElement('input', '', null, 'snippets-expand');
+  expand.type = 'checkbox';
+  expand.checked = settings.expand;
+  expand.addEventListener('change', () => save({ expand: expand.checked }));
+  expandLabel.append(makeElement('span', '', translate('snippetsExpand'), 'snippets-expand-text'), expand);
+  const trigger = makeElement('select', '', null, 'snippets-trigger');
+  trigger.setAttribute('aria-label', translate('snippetsTrigger'));
+  for (const { value, label } of [{ value: 'instant', label: 'snippetsTriggerInstant' }, { value: 'delimiter', label: 'snippetsTriggerDelimiter' }]) {
+    const option = makeElement('option', '', translate(label), 'snippets-trigger-option');
+    option.value = value;
+    trigger.append(option);
+  }
+  trigger.value = SNIPPET_TRIGGERS.includes(settings.trigger) ? settings.trigger : 'instant';
+  trigger.addEventListener('change', () => save({ trigger: trigger.value }));
+  const triggerField = makeElement('div', 'snippets-field', null, 'snippets-trigger-field');
+  triggerField.append(makeElement('span', 'snippets-label', translate('snippetsTrigger'), 'snippets-trigger-label'), trigger);
+  fancySelect(trigger);
+  const sites = makeElement('textarea', 'snippets-input', null, 'snippets-sites');
+  sites.value = settings.sitesOff.join('\n');
+  sites.rows = 4;
+  sites.placeholder = 'mail.example.com';
+  sites.spellcheck = false;
+  sites.setAttribute('aria-label', translate('snippetsSitesOff'));
+  sites.addEventListener('change', () => {
+    const list = [...new Set(sites.value.split(/[\s,]+/).map(cleanSite).filter(Boolean))].slice(0, SNIPPET_LIMITS.SITES);
+    sites.value = list.join('\n');
+    save({ sitesOff: list });
+  });
+  const sitesField = makeElement('div', 'snippets-field', null, 'snippets-sites-field');
+  sitesField.append(makeElement('span', 'snippets-label', translate('snippetsSitesOff'), 'snippets-sites-label'), sites, fine(translate('snippetsSitesNote'), 'snippets-sites-note'));
+  // the clipboard: {clipboard} needs the browser's leave to read it, asked for here (a press on a button)
+  const clipboardText = fine('', 'snippets-clipboard-status');
+  const allow = button('snippets-clipboard-allow', translate('snippetsClipboardAllow'), 'small', () => {
+    chrome.permissions.request({ permissions: ['clipboardRead'] }).then((granted) => { if (granted) toast(translate('snippetsClipboardAllowed')); showClipboard(); }).catch((error) => toast(translate('actionFailed'), error));
+  });
+  const showClipboard = () => chrome.permissions.contains({ permissions: ['clipboardRead'] }).catch(() => false).then((granted) => {
+    clipboardText.textContent = translate(granted ? 'snippetsClipboardOn' : 'snippetsClipboardOff');
+    allow.hidden = !!granted;
+  });
+  showClipboard();
+  // the shortcut that opens the picker in a page's field
+  const commands = makeElement('ul', 'command-list', null, 'snippets-commands');
+  const command = COMMANDS.find((item) => item.name === 'insert-snippet');
+  commands.append(commandRow(command, ''));
+  Promise.resolve().then(() => chrome.commands.getAll()).then((all) => { const found = (all || []).find((item) => item.name === command.name); if (commands.isConnected) commands.replaceChildren(commandRow(command, (found && found.shortcut) || '')); }).catch(() => {});
+  pane.append(
+    makeElement('h2', 'snippets-settings-title', translate('snippetsSettings'), 'snippets-settings-title'),
+    section('snippets-settings-typing', translate('snippetsTyping'), expandLabel, triggerField, fine(translate('snippetsPasswordNote'), 'snippets-password-note'), sitesField),
+    section('snippets-settings-clipboard', translate('snippetsClipboard'), fine(translate('snippetsClipboardText'), 'snippets-clipboard-text'), clipboardText, allow),
+    section('snippets-settings-shortcut', translate('snippetsShortcut'), commands),
+  );
+  return pane;
+}
+function snippetsKey(event) {
+  const key = event.key;
+  if (MODIFIERS.has(key)) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (target && target.closest('.menu')) return; // a select's or the placeholders' list: its own keys
+  const view = state.snippets;
+  if (key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (target === view.find.input && view.find.input.value) { view.find.input.value = ''; view.query = ''; return renderSnippetList(); } // first the search
+    return closeSnippets();
+  }
+  if (key === 'Tab' || !target || !target.closest('.snippets-view')) { if (key !== 'Tab') event.preventDefault(); return; }
+  const inList = !!target.closest('.snippets-list');
+  // ↓ from the search box goes to the list; in the list ↑ ↓ Home End move, Delete deletes, Enter edits.
+  if (target === view.find.input && key === 'ArrowDown' && view.shown.length) { event.preventDefault(); return selectSnippet(view.shown.some((snippet) => snippet.id === view.selected) ? view.selected : view.shown[0].id, true); }
+  if (target === view.find.input && key === 'Enter' && view.shown.length) { event.preventDefault(); selectSnippet(view.shown[0].id); const name = view.main.querySelector('[data-testid="snippets-name"]'); if (name) name.focus({ preventScroll: true }); return; }
+  if (inList) {
+    const ids = view.shown.map((snippet) => snippet.id);
+    const i = ids.indexOf(view.selected);
+    if (key === 'ArrowDown' || key === 'ArrowUp') { event.preventDefault(); if (key === 'ArrowUp' && i <= 0) return view.find.input.focus({ preventScroll: true }); return selectSnippet(ids[Math.min(ids.length - 1, i + 1 - (key === 'ArrowUp' ? 2 : 0))], true); }
+    if (key === 'Home' || key === 'End') { event.preventDefault(); return selectSnippet(ids[key === 'Home' ? 0 : ids.length - 1], true); }
+    if (key === 'Enter') { event.preventDefault(); const text = view.main.querySelector('[data-testid="snippets-body-text"]'); if (text) text.focus({ preventScroll: true }); return; }
+    if ((key === 'Delete' || (IS_MAC && event.metaKey && key === 'Backspace')) && view.selected) { event.preventDefault(); if (!event.repeat) deleteSnippet(view.selected).catch((error) => toast(translate('snippetsSaveError'), error)); return; }
+  }
+  // Ctrl+Z (⌘Z) outside a text field: the Undo of the note at the bottom ("Deleted … · Undo").
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyZ' && !target.matches('input, textarea')) { event.preventDefault(); if (!event.repeat) toastUndo(); }
+}
+// A snippet's fill-ins ({input:…}, {choice:…}), asked for before it is copied: resolves to their values, null on Cancel.
+let snippetFormCancel = null;
+function askSnippetFields(name, fields) {
+  return new Promise((resolve) => {
+    const box = makeElement('div', 'bookmark-form snippet-form', null, 'snippet-form');
+    const heading = makeElement('h3', '', name, 'dialog-title');
+    heading.id = 'dlg-title';
+    const controls = fields.map((field, index) => {
+      const label = makeElement('label', 'snippets-field', null, 'snippet-form-field');
+      label.append(makeElement('span', 'snippets-label', field.name || translate('snippetFormChoose'), 'snippet-form-label'));
+      if (field.kind === 'input') {
+        const input = makeElement('input', 'snippets-input', null, 'snippet-form-input');
+        input.type = 'text';
+        input.value = field.value;
+        input.dataset.index = String(index);
+        label.append(input);
+        return input;
+      }
+      const select = makeElement('select', '', null, 'snippet-form-choice');
+      select.setAttribute('aria-label', field.name || translate('snippetFormChoose'));
+      for (const value of field.options) { const option = makeElement('option', '', value, 'snippet-form-option'); option.value = value; select.append(option); }
+      label.append(select);
+      return select;
+    });
+    const done = (values) => { resolve(values); closeDialog(); }; // (closeDialog's resolve(null) comes too late to count)
+    snippetFormCancel = () => resolve(null); // (Esc)
+    const submit = () => done(controls.map((control) => control.value));
+    const row = makeElement('div', 'row', null, 'snippet-form-buttons');
+    row.append(makeElement('span', 'grow', null, 'snippet-form-spacer'), button('snippet-form-cancel', translate('cancel'), 'quiet', () => done(null)), button('snippet-form-copy', translate('snippetFormCopy'), 'primary', submit));
+    box.append(heading, ...controls.map((control) => control.closest('label')), row);
+    box.addEventListener('keydown', (event) => { if (event.key === 'Enter' && event.target instanceof Element && event.target.matches('input')) { event.preventDefault(); submit(); } });
+    showDialog('snippet-form', [box]);
+    for (const control of controls) if (control.tagName === 'SELECT') fancySelect(control);
+    const first = box.querySelector('input, .fancy-select');
+    if (first) first.focus({ preventScroll: true });
+  });
+}
+// What was copied, for {clipboard}: only with the browser's leave to read it (else nothing).
+async function snippetClipboard() {
+  if (!(await chrome.permissions.contains({ permissions: ['clipboardRead'] }).catch(() => false))) return '';
+  try { return await navigator.clipboard.readText(); } catch {}
+  // (framed in a page, the page may not allow the clipboard API: pasting into the hidden box still works)
+  const back = document.activeElement;
+  elements.clip.value = '';
+  elements.clip.focus({ preventScroll: true });
+  let text = '';
+  try { if (document.execCommand('paste')) text = elements.clip.value; } catch {}
+  elements.clip.value = '';
+  if (back && back.focus) back.focus({ preventScroll: true });
+  return text;
+}
+// The palette: a snippet found by its name (only when something is typed: they'd crowd the start list). Enter puts it in
+// the field of the page the switcher covers (as the switcher closes), else copies it, its fill-ins asked for first.
+function snippetActions() {
+  if (!state.snippetList) {
+    getSnippets().then(({ list }) => { state.snippetList = list; if (state.palette && !state.done) renderPalette(); }).catch(() => {});
+    state.snippetList = [];
+    return [];
+  }
+  return state.snippetList.map((snippet) => ({
+    id: 'snippet:' + snippet.id, group: 'snippets', icon: 'snippet', remembered: false, after: 'stay', when: () => !!paletteQuery().typed,
+    title: () => snippetName(snippet), keywords: () => [snippet.abbreviation, snippet.folder, firstLine(snippet.body)].join(' '),
+    subtitle: () => [snippet.abbreviation, firstLine(snippet.body)].filter(Boolean).join(' · '), error: () => translate('copyFailed'), run: () => paletteSnippet(snippet),
+  }));
+}
+async function paletteSnippet(snippet) {
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.SNIPPET, action: 'palette', id: snippet.id, tabId: CONTEXT.sourceTab }).catch(() => null);
+  if (state.done) return;
+  if (answer && answer.insert) return finish('cancel');
+  const tab = sourceTab();
+  const expanded = expandSnippet(snippet.body, { url: tab ? urlOf(tab) : '', title: tab ? tabTitle(tab) : '', locale: uiLang() });
+  let values = [];
+  if (expanded.fields.length) {
+    exitPalette();
+    values = await askSnippetFields(snippetName(snippet), expanded.fields);
+    if (!values || state.done) return;
+  }
+  const clipboard = expanded.parts.some((part) => part && part.kind === 'clipboard') ? await snippetClipboard() : '';
+  const { text } = fillSnippet(expanded, { values, clipboard });
+  if (!(await copyText(text))) throw new Error('copy');
+  toast(translate('snippetCopied', { name: snippetName(snippet) }));
+  recordSnippetUse(snippet.id).catch(() => {});
+}
+
 // ---- the browsing history (in the menu, Ctrl+H): Chrome's history over the switcher, newest
 // first and by day, 50 pages at a time ("Show 50 more" at the bottom, or ↓ past the last one). A list of rows (or
 // cards: the bar's layout button), each with its preview when Windowful tabs has one, else its icon. A click (Enter) opens
@@ -7970,6 +8609,7 @@ async function openHistory() {
   closeDrawer(false);
   if (settingsOpen()) closeSettings(); // (Ctrl+H over Settings: the history comes in its place)
   if (backupOpen()) closeBackup(); // (and over Backup & Restore)
+  if (snippetsOpen()) closeSnippets();
   closePops();
   closeBig();
   hideTip();
@@ -8496,6 +9136,7 @@ async function openBookmarks() {
   if (!chrome.bookmarks) return toast(translate('dropdownNoMarks'));
   if (settingsOpen()) closeSettings();
   if (backupOpen()) closeBackup();
+  if (snippetsOpen()) closeSnippets();
   closePops();
   closeBig();
   hideTip();
@@ -10255,6 +10896,7 @@ const PALETTE_SOURCES = {
   tabazing: { icon: 'bolt', label: 'paletteSourceTabazing' },
   quick: { icon: 'calculator', label: 'paletteSourceQuick' },
   web: { icon: 'globe', label: 'paletteSourceWeb' },
+  snippets: { icon: 'snippet', label: 'paletteSourceSnippets' },
 };
 const PALETTE_TYPED_MAX = 8; // actions shown while typing (the search results and the quick answer come with them)
 const PALETTE_USEFUL = ['new-tab', 'new-window', 'incognito', 'reopen', 'dupes', 'settings']; // first with nothing typed
@@ -10405,6 +11047,7 @@ const PALETTE_ACTIONS = [
     subtitle: () => currentMedia().title, error: () => translate('mediaFailed'), run: () => paletteMedia('nexttrack') },
   { id: 'media-prev', group: 'tabazing', icon: 'previous', after: 'close', when: () => !!currentMedia() && currentMedia().canPrevious, title: () => translate('paletteMediaPrevious'), keywords: () => translate('paletteKeywordsMedia'),
     subtitle: () => currentMedia().title, error: () => translate('mediaFailed'), run: () => paletteMedia('previoustrack') },
+  { id: 'open-snippets', group: 'tabazing', icon: 'snippet', opensView: true, title: () => translate('paletteOpenSnippets'), keywords: () => translate('paletteKeywordsSnippets'), error: () => translate('snippetsSaveError'), run: () => openSnippets() },
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
 // ---- where it looks: everything, or one kind of thing (the chips under the box, or a sign typed first: "@" tabs, "?" what
@@ -10438,7 +11081,7 @@ function paletteWebItem(typed) {
 }
 
 // The actions that can run now: one about the current tab needs that tab (it may still be loading).
-const paletteAllActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions()];
+const paletteAllActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions(), ...snippetActions()];
 const paletteActions = () => paletteAllActions().filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
 // An action's name even where it can't run (its title may read the current tab).
 const paletteActionName = (action) => { try { return action.title(); } catch { return action.id; } };
@@ -10921,6 +11564,7 @@ function openPalette({ from = 'switcher', text = '', saved = elements.search.val
   if (historyOpen()) closeHistory();
   if (bookmarksOpen()) closeBookmarks();
   if (backupOpen()) closeBackup();
+  if (snippetsOpen()) closeSnippets();
   if (settingsOpen()) closeSettings();
   closeDrawer(false);
   if (state.modal) closeDialog();
@@ -11348,6 +11992,7 @@ function showDialog(kind, nodes) {
 function closeDialog() {
   state.modal = null;
   elements.modal.hidden = true;
+  if (snippetFormCancel) { const cancel = snippetFormCancel; snippetFormCancel = null; cancel(); }
   updateInert();
   document.querySelectorAll('.tour-highlight').forEach((element) => element.classList.remove('tour-highlight'));
   document.documentElement.classList.remove('tour-picking');
@@ -11602,6 +12247,7 @@ const SHOWN_AT_LAUNCH = {
   'save-window': () => saveWindowAsWorkspace(),
   workspace: (id) => nameNewWorkspace(id).catch((error) => toast(translate('actionFailed'), error)),
   downloads: (detail) => showDownloadsAtLaunch(detail),
+  snippets: (id) => openSnippets(id || null).catch((error) => toast(translate('actionFailed'), error)),
 };
 // The media downloader, from a right-click menu: open (if it isn't), on a kind ('video'), or looking up a link ('link:https://…')
 // once the page's own media is found.
@@ -11933,6 +12579,7 @@ const COMMANDS = [
   { name: 'open-switcher-reverse', label: 'settingsKeyNext', description: 'commandReverse', key: 'W' },
   { name: 'open-switcher-stay', label: 'settingsKeyStay', description: 'commandStay', key: 'E' },
   { name: 'open-palette', label: 'settingsKeyPalette', description: 'commandPalette', key: 'R' },
+  { name: 'insert-snippet', label: 'settingsKeySnippet', description: 'commandSnippet', key: 'Shift+Space' },
 ];
 // Settings -> Cards -> Card style: what each one sets at once (any other mix is "Custom").
 const CARD_STYLES = {
@@ -12963,6 +13610,7 @@ function onKeyDown(event) {
   if (viewKey(event)) return;
   if (drawerOpen()) return drawerKey(event);
   if (backupOpen()) return backupKey(event);
+  if (snippetsOpen()) return snippetsKey(event);
   if (bookmarksOpen()) return bookmarksViewKey(event);
   if (historyOpen()) return historyKey(event);
   if (archiveOpen()) return archiveKey(event);
@@ -13165,7 +13813,7 @@ function altReleased() {
   if (!handedOver) { releaseWaiting = true; return; }
   // (a workspace's closed tab selected, its only cards being those: letting go doesn't open one, Windowful tabs stays; nor
   // with a menu or a small card open meanwhile: it is for using first)
-  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || settingsOpen() || document.querySelector('.menu, .popover')
+  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || snippetsOpen() || settingsOpen() || document.querySelector('.menu, .popover')
     || elements.search.value || !state.entries.length || (state.entries[state.selected] || {}).kind === 'member') return stopHolding();
   state.holding = false;
   keysAllowed() ? choose(state.selected) : finish('cancel');
@@ -13316,6 +13964,7 @@ function listen() {
   on(byId('settings-button'), () => openSettings(elements.menuButton));
   on(byId('whats-new-button'), () => { closeDrawer(); showWhatsNew().catch((error) => toast(translate('actionFailed'), error)); }); // (closed first: ☰ gets the focus back)
   on(byId('backup-button'), () => openBackup());
+  on(byId('snippets-button'), () => openSnippets().catch((error) => toast(translate('snippetsSaveError'), error)));
   on(byId('archive-button'), () => openArchive().catch((error) => toast(translate('errorArchiveOpen'), error)));
   on(byId('history-button'), () => openHistory().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
@@ -13434,6 +14083,7 @@ function listen() {
     if (area !== 'local' || state.done) return;
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
+    if (changes[KEY.SNIPPETS]) getSnippets().then((data) => { state.snippetList = data.list; snippetsChanged(data); if (state.palette) renderPalette(); }).catch(() => {}); // (here, in a page, by the background)
     if (changes[KEY.WINDOW_NAMES]) { // a window named elsewhere, or given its name back (the background keeps what each is recognized by: no change of name)
       const names = windowNamesOf(cleanWindowNames(changes[KEY.WINDOW_NAMES].newValue));
       if (JSON.stringify(names) !== JSON.stringify(state.windowNames)) { state.windowNames = names; relabelWindows(); }
@@ -13834,7 +14484,11 @@ export {
   clearDrop, dropAfter, dragToMove, dragToOpen, cardDrop, openDropped, moveToWindow, startDrag, endDrag, moveTabs, moveGroup, addToGroup, groupFlags, sleepTabs, pinTabs, muteTabs, duplicateUrls, duplicates, closeDuplicates,
   isMuted, audioBadge, togglePin, toggleMute, reloadTab, duplicateTab, loadArchived, archiveTabs, unarchive,
   openArchived, archiveOpen, openArchive, archiveCard, dropArchived, archivedBehind, archiveSelect, closeArchive, archiveKey,
-  viewKey, backupOpen, openBackup, closeBackup, exportBackup, importBackup, backupKey, BACKUP_KINDS, drawerOpen, openDrawer, closeDrawer, drawerKey, viewBack, viewDialog, historyOpen, openHistory, moreHistory, historyItem, historySelect, closeHistory, removeHistory, historyMenu, historyKey, HISTORY_PAGE, deleteButton, findHistory, searchField,
+  viewKey, backupOpen, openBackup, closeBackup, exportBackup, importBackup, backupKey, BACKUP_KINDS,
+  snippetsOpen, openSnippets, closeSnippets, shownSnippets, renderSnippetList, snippetRow, selectSnippet, showSnippetPane, renderSnippetEditor, insertPlaceholder, renderSnippetPreview,
+  renderAbbreviationNote, flushSnippetSave, snippetsChanged, addSnippet, newSnippet, duplicateSnippet, deleteSnippet, removeExampleSnippets, exportSnippetFile, importSnippets, snippetSettingsPane,
+  snippetsKey, askSnippetFields, snippetClipboard, snippetActions, paletteSnippet, starterSnippets, iconButton, firstLine, snippetName, SNIPPET_SAVE_DELAY_MILLISECONDS, SNIPPET_SORTS, SNIPPET_PLACEHOLDERS,
+  drawerOpen, openDrawer, closeDrawer, drawerKey, viewBack, viewDialog, historyOpen, openHistory, moreHistory, historyItem, historySelect, closeHistory, removeHistory, historyMenu, historyKey, HISTORY_PAGE, deleteButton, findHistory, searchField,
   refreshHistory, setHistoryLayout, historyPick, agoShort, agoTag, showTip, historyMoreFrom, historyForgetSite, dayLabel, confirmDialog, fetchHistory,
   bookmarksOpen, openBookmarks, closeBookmarks, drawBookmarks, bookmarksViewRows, bookmarksViewSelect, bookmarksViewToggle, bookmarksViewPick, bookmarksViewDelete, bookmarksViewEdit, bookmarksViewMenu, bookmarksViewKey, bookmarksViewNote, webAddress, bookmarkNoteOf, reloadBookmarks,
   bookmarksViewMove, bookmarksViewSort, bookmarksViewNudge, bookmarksViewOpenAll, bookmarksViewImportStars, bookmarksViewFilter, bookmarksViewFind, bookmarksViewOpenSiblings, bookmarksViewMoveDialog,

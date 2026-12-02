@@ -39,6 +39,9 @@
         "default": "Alt+R",
         "mac": "Alt+R"
       }
+    },
+    "insert-snippet": {
+      "description": "__MSG_commandSnippet__"
     }
   },
   "content_scripts": [
@@ -77,6 +80,17 @@
       ],
       "run_at": "document_start",
       "match_origin_as_fallback": true
+    },
+    {
+      "all_frames": true,
+      "js": [
+        "snippets.js"
+      ],
+      "match_about_blank": true,
+      "matches": [
+        "<all_urls>"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "content_security_policy": {
@@ -97,6 +111,9 @@
   "manifest_version": 3,
   "minimum_chrome_version": "123",
   "name": "__MSG_extensionName__",
+  "optional_permissions": [
+    "clipboardRead"
+  ],
   "permissions": [
     "tabs",
     "storage",

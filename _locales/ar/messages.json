@@ -11,6 +11,9 @@
    "commandReverse": {
       "message": "فتح Windowful tabs على البطاقة التالية في القائمة (مع الالتفاف)؛ اترك Alt للتبديل"
    },
+   "commandSnippet": {
+      "message": "إدراج مقتطف في حقل النص الذي تكتب فيه"
+   },
    "commandStay": {
       "message": "فتح Windowful tabs وإبقاؤه مفتوحًا"
    },

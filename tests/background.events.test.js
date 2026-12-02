@@ -176,13 +176,13 @@ describe('onInstalled', () => {
     expect(localData().get(KEY.PREVIEW_CLEANUP)).toBe(Date.now()); // setup({ fresh: true })
   });
 
-  it('puts the media scripts into open tabs too: the relay first, then the hook in the page world', async () => {
+  it('puts the media scripts into open tabs too: the relay first, then the hook in the page world (and the snippets’ abbreviation listener)', async () => {
     patternQuery();
     const { tab } = seed('https://a.com/');
     await chrome.runtime.onInstalled._emit({ reason: 'update' })[0];
     await flush();
     const files = chrome.scripting.executeScript.mock.calls.filter(([options]) => options.files && options.target.tabId === tab.id).map(([options]) => [options.files[0], options.world || 'ISOLATED', options.target.allFrames]);
-    expect(files).toEqual([['hotkey.js', 'ISOLATED', true], ['media-relay.js', 'ISOLATED', true], ['media-hook.js', 'MAIN', true]]);
+    expect(files).toEqual([['hotkey.js', 'ISOLATED', true], ['media-relay.js', 'ISOLATED', true], ['media-hook.js', 'MAIN', true], ['snippets.js', 'ISOLATED', true]]);
   });
 
   it('update: no first-run flags or flyout, but the content script all the same', async () => {

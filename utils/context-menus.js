@@ -2,8 +2,9 @@
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
 // one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
 // (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
-// link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
-// as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
+// link: the media at it; add it to a workspace, or open it in one. In a field: insert a snippet; on a selection: save it as
+// one. On the toolbar button: the workspaces, saving the window
+// as a workspace, closing duplicate tabs, the media downloader, Settings, What's new, the snippets (while there is no workspace). In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
 // and what a click does is background.js's (menuClicked).
@@ -27,9 +28,9 @@ const nameOf = (workspace) => plain((workspace.icon ? workspace.icon + ' ' : '')
  * go (menuStates). `workspaces`: { list } (utils/workspaces.js); `texts`: the titles (background.js: menuTexts); `tabStrip`:
  * the browser has a menu on the tabs of its tab strip (Firefox), where the page's items show too, for that tab (but
  * copying, which only the page itself can do); `pages`: false leaves out the items of pages, links and tabs (Settings ->
- * Behaviour: browserMenus), and keeps the toolbar button's.
+ * Behaviour: browserMenus), and keeps the toolbar button's; `snippets`: the snippets a field's menu lists ([{ id, name, abbreviation }]).
  */
-export function menuItems({ list }, texts, { tabStrip = false, pages = true } = {}) {
+export function menuItems({ list }, texts, { tabStrip = false, pages = true, snippets = [] } = {}) {
   const page = { contexts: ['page', 'frame', ...(tabStrip ? ['tab'] : [])], documentUrlPatterns: MENU_PAGES };
   const inPage = { contexts: ['page', 'frame'], documentUrlPatterns: MENU_PAGES };
   const link = { contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES };
@@ -76,6 +77,15 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
       add('link-open', texts.openLink, link);
       each('link-open', 'link-open', link);
     }
+    // In a field: the snippets most used (while there is one), and the picker of them all; on a selection: save it as one.
+    if (snippets.length) {
+      const field = { contexts: ['editable'], documentUrlPatterns: MENU_PAGES };
+      add('snippet', texts.insertSnippet, field);
+      for (const snippet of snippets) add('snippet:' + snippet.id, snippet.name + (snippet.abbreviation ? '   ' + snippet.abbreviation : ''), field, { parentId: 'snippet' });
+      separator('snippet-separator', field, { parentId: 'snippet' });
+      add('snippet:more', texts.moreSnippets, field, { parentId: 'snippet' });
+    }
+    add('snippet-save', texts.saveSnippet, { contexts: ['selection'], documentUrlPatterns: MENU_PAGES });
   }
   // On the toolbar button (at most ACTION_MENU_TOP_LEVEL_LIMIT, 6, at the top).
   if (list.length) {
@@ -88,6 +98,7 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
   add('downloader', texts.media, button);
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
+  if (!list.length) add('snippets', texts.snippets, button); // (with workspaces it would be the seventh, past the browser's limit)
   return items;
 }
 

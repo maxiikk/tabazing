@@ -48,7 +48,12 @@ describe('message and storage names', () => {
     for (const name of names) expect(name).toMatch(/^tabazing:[a-z]+$/);
   });
   it('lists what a launch can show at once', () => {
-    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads']);
+    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'snippets']);
+  });
+  it('launchShow: the snippets, with nothing or a snippet’s id', () => {
+    expect(C.launchShow('snippets')).toEqual({ kind: 'snippets', detail: '' });
+    expect(C.launchShow('snippets:s1x2')).toEqual({ kind: 'snippets', detail: 's1x2' });
+    for (const show of ['snippets:', 'snippets:A b', 'snippets:' + 'a'.repeat(25)]) expect(C.launchShow(show), show).toBe(null);
   });
   it('launchShow: the media downloader with nothing, a kind, or a web link to look up', () => {
     expect(C.launchShow('downloads')).toEqual({ kind: 'downloads', detail: '' });

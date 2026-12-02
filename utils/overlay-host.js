@@ -53,7 +53,7 @@ export function overlayHost(sourceUrl, extensionOrigin, FRAME, mode, token, hold
     let session = null; // { token, hold, wait, previousFocus, sent, shown, released } while open
     let dropTimer = null;
     let standbyToken = null; // lets each freshly loaded frame read and draw the tabs ahead (still invisible)
-    const hostHandle = { version: VERSION, frame, ready: false, prepared: false, active: false, closed: null, launch, cleanup, setStandby, altLetGo };
+    const hostHandle = { version: VERSION, frame, ready: false, prepared: false, active: false, closed: null, launch, cleanup, setStandby, altLetGo, focusBefore: () => (session ? session.previousFocus : null) }; // focusBefore: what had the focus before it opened (snippets.js inserts there)
 
     const post = (message) => { try { frame.contentWindow.postMessage(message, extensionOrigin); } catch {} };
     const sendPrepare = () => { if (standbyToken && hostHandle.ready) post({ tabazing: FRAME.PREPARE, token: standbyToken }); };

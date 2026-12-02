@@ -11,6 +11,9 @@
    "commandReverse": {
       "message": "Ouvrir Windowful tabs sur la carte suivante de la liste (en boucle) ; relâchez Alt pour basculer"
    },
+   "commandSnippet": {
+      "message": "Insérer un extrait dans le champ de texte où vous tapez"
+   },
    "commandStay": {
       "message": "Ouvrir Windowful tabs et le garder ouvert"
    },

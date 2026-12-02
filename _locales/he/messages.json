@@ -11,6 +11,9 @@
    "commandReverse": {
       "message": "פתיחת Windowful tabs על הכרטיס הבא ברשימה (במעגל); שחרור Alt מעביר אליו"
    },
+   "commandSnippet": {
+      "message": "הכנסת קטע טקסט לשדה שבו מקלידים"
+   },
    "commandStay": {
       "message": "פתיחת Windowful tabs והשארתו פתוח"
    },

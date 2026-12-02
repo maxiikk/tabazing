@@ -1074,6 +1074,94 @@ html.alttab .bar.narrow #keys-button { grid-column: 5; }
 .backup-report ul { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 3px; color: var(--md-on-surface-variant); }
 .backup-report .backup-done { margin: 0; font-weight: 600; color: var(--md-primary); }
 .backup-report .popover-error { margin: 0; color: var(--md-error); }
+/* Snippets: the list (a search, a folder, an order, the snippets) beside the chosen one's editor, or the settings */
+.snippets-view .archive-panel { width: min(980px, 96vw); height: min(680px, 92vh); }
+.snippets-head-tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.snippets-head-tools .button svg, .snippets-foot .button svg, .snippets-text-head .button svg, .snippets-none .button svg { flex: none; width: 14px; height: 14px; }
+.snippets-head-tools .button[aria-pressed="true"] { background: var(--md-secondary-container); border-color: color-mix(in srgb, var(--md-primary) 45%, transparent); color: var(--md-on-surface); }
+.snippets-body { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; padding: 0; overflow: hidden; }
+.snippets-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px 14px 14px; border-inline-end: 1px solid var(--line); background: color-mix(in srgb, var(--md-surface-container) 55%, transparent); scrollbar-width: thin; }
+.snippets-side .bookmarks-view-search { flex: none; max-width: none; height: 36px; }
+.snippets-filters { display: flex; gap: 6px; }
+.snippets-filters .fancy-select { flex: 1 1 0; min-width: 0; height: 32px; justify-content: space-between; font-size: 13px; font-weight: 400; }
+.snippets-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.snippets-row {
+  display: grid; gap: 3px; padding: 8px 10px; border-radius: var(--radius-medium); cursor: pointer; border: 1px solid transparent;
+  transition: background-color .12s var(--ease), border-color .12s var(--ease);
+}
+.snippets-row:hover { background: var(--fill); }
+.snippets-row[aria-selected="true"] { background: var(--md-secondary-container); border-color: color-mix(in srgb, var(--md-primary) 35%, transparent); }
+.snippets-row:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--focus); }
+.snippets-row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.snippets-row-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippets-row-abbreviation { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; padding: 0 6px; line-height: 18px; color: var(--md-primary); background: color-mix(in srgb, var(--md-primary) 12%, transparent); border-color: transparent; }
+.snippets-row-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--md-on-surface-variant); }
+.snippets-row-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippets-row-folder, .snippets-row-uses { flex: none; padding: 0 6px; border-radius: var(--radius-full); background: var(--fill-2); line-height: 18px; font-size: 11px; }
+.snippets-empty { margin: 8px 4px; font-size: 13px; color: var(--foreground-3); }
+.snippets-side > .button.quiet { align-self: flex-start; margin-top: auto; }
+.snippets-main { min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px 20px; scrollbar-width: thin; scrollbar-color: var(--md-outline) transparent; }
+.snippets-editor { display: grid; gap: 12px; }
+.snippets-field { display: grid; gap: 5px; min-width: 0; }
+.snippets-label { font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--md-on-surface-variant); }
+.snippets-input {
+  font: inherit; font-size: 14px; color: var(--md-on-surface); background: var(--md-surface-container); min-width: 0; user-select: text;
+  border: 1px solid var(--line); border-radius: var(--radius-small); padding: 8px 11px; transition: border-color .15s, box-shadow .15s;
+}
+.snippets-input:hover { border-color: var(--md-outline); }
+.snippets-input:focus { outline: 0; border-color: var(--md-primary); box-shadow: 0 0 0 3px var(--halo); }
+.snippets-code, .snippets-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.snippets-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.snippets-note { margin: -4px 0 0; min-height: 18px; font-size: 12px; line-height: 1.5; color: var(--foreground-3); }
+.snippets-note.warn { color: var(--md-error); font-weight: 500; }
+.snippets-text-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: -6px; }
+.snippets-text { min-height: 140px; resize: vertical; line-height: 1.5; tab-size: 2; }
+.snippets-preview-box { display: grid; gap: 6px; }
+.snippets-preview {
+  max-height: 180px; overflow-y: auto; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; color: var(--md-on-surface);
+  border: 1px dashed var(--md-outline); border-radius: var(--radius-medium); background: var(--md-surface-container-low, var(--md-surface-container));
+}
+.snippets-preview-empty { color: var(--foreground-3); font-style: italic; }
+.snippets-chip { display: inline-block; padding: 0 6px; margin: 0 1px; border-radius: var(--radius-extra-small); font-size: 12px; line-height: 18px; vertical-align: 1px; white-space: nowrap; }
+.snippets-chip.field { background: color-mix(in srgb, var(--md-primary) 16%, transparent); color: var(--md-primary); font-weight: 600; }
+.snippets-chip.clipboard, .snippets-chip.selection { background: var(--fill-2); color: var(--md-on-surface-variant); font-style: italic; }
+.snippets-chip.cursor { width: 2px; padding: 0; margin: 0 2px; height: 1.2em; vertical-align: text-bottom; border-radius: 1px; background: var(--md-primary); animation: snippets-blink 1.1s steps(1) infinite; }
+@keyframes snippets-blink { 50% { opacity: 0; } }
+.snippets-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.snippets-uses { font-size: 12px; color: var(--foreground-3); }
+.snippets-none { height: 100%; min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; color: var(--md-on-surface-variant); }
+.snippets-none p { margin: 0; max-width: 360px; font-size: 14px; line-height: 1.5; }
+.snippets-none-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--radius-large, 16px); background: color-mix(in srgb, var(--md-primary) 12%, transparent); color: var(--md-primary); }
+.snippets-none-icon svg { width: 28px; height: 28px; }
+.snippets-settings { display: grid; gap: 20px; max-width: 560px; }
+.snippets-settings-title { margin: 0; font-size: 16px; font-weight: 600; }
+.snippets-settings-section { display: grid; gap: 10px; justify-items: stretch; }
+.snippets-settings-section + .snippets-settings-section { padding-top: 16px; border-top: 1px solid var(--line); }
+.snippets-settings-section h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--md-on-surface); }
+.snippets-settings-section > .button { justify-self: start; }
+.snippets-settings .fancy-select { width: 100%; max-width: 340px; height: 38px; justify-content: space-between; font-size: 14px; font-weight: 400; }
+.snippets-fine { margin: 0; font-size: 12px; line-height: 1.5; color: var(--foreground-3); }
+.snippets-view .check { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: 16px; min-height: 40px; font-size: 14px; color: var(--md-on-surface); cursor: pointer; }
+.snippets-view .check input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; box-sizing: border-box; width: 40px; height: 24px; margin: 0; cursor: pointer;
+  border-radius: var(--radius-full); border: 1px solid var(--md-outline); background: var(--md-surface-container-highest); transition: background-color .2s var(--ease), border-color .2s var(--ease);
+}
+.snippets-view .check input[type="checkbox"]::after {
+  content: ''; position: absolute; top: 50%; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  transform: translateY(-50%); box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: inset-inline-start .2s var(--ease);
+}
+.snippets-view .check input[type="checkbox"]:checked { background: var(--md-primary); border-color: var(--md-primary); }
+.snippets-view .check input[type="checkbox"]:checked::after { inset-inline-start: 19px; }
+.snippets-view .check input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* a snippet's fill-ins, asked before the palette copies it */
+.snippet-form { display: grid; gap: 12px; min-width: min(380px, 80vw); }
+.snippet-form .fancy-select { width: 100%; height: 38px; justify-content: space-between; font-size: 14px; font-weight: 400; }
+@media (max-width: 720px) {
+  .snippets-body { grid-template-columns: 1fr; grid-template-rows: minmax(160px, 40%) 1fr; }
+  .snippets-side { border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .snippets-fields { grid-template-columns: 1fr; }
+  .snippets-head-tools .button { font-size: 0; gap: 0; padding: 0 8px; }
+}
 .archive-head { display: flex; align-items: center; gap: 12px; min-height: 0; padding-block: 14px 14px; padding-inline: 22px 12px; border-bottom: 1px solid var(--line); }
 .archive-title { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; display: inline-flex; align-items: baseline; gap: 10px; flex: none; }
 .archive-title .count-badge { font-size: 12px; font-weight: 600; color: var(--md-on-surface-variant); padding: 1px 8px; border-radius: var(--radius-full); background: var(--fill); }
