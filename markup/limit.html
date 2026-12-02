@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Windowful tabs</title>
+  <link rel="stylesheet" href="../styles/limit.css">
+</head>
+<body>
+  <main id="main" data-testid="limit-main" aria-labelledby="limit-heading">
+    <span id="ybit" class="ybit" data-testid="ybit-slot"></span>
+    <p id="site" class="site" data-testid="limit-site"></p>
+    <h1 id="limit-heading" data-testid="limit-heading"></h1>
+    <div class="ring" data-testid="limit-ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true" data-testid="limit-ring-svg"><circle class="track" cx="60" cy="60" r="52" data-testid="limit-ring-track"></circle><circle id="arc" class="arc" cx="60" cy="60" r="52" pathLength="100" data-testid="limit-ring-arc"></circle></svg>
+      <div class="ring-text" data-testid="limit-ring-text"><strong id="big" data-testid="limit-big"></strong><span id="small" data-testid="limit-small"></span></div>
+    </div>
+    <p id="text" class="text" aria-live="polite" data-testid="limit-text"></p>
+    <div id="actions" class="actions" data-testid="limit-actions">
+      <button id="more" class="primary" type="button" hidden data-testid="limit-more"></button>
+      <button id="ignore" type="button" hidden data-i18n="limitIgnore" data-testid="limit-ignore">Ignore the limit today</button>
+      <button id="end-focus" type="button" hidden data-i18n="focusEnd" data-testid="limit-end-focus">End focus</button>
+      <button id="close" class="quiet" type="button" data-i18n="limitClose" data-testid="limit-close">Close tab</button>
+    </div>
+    <div id="confirm" class="confirm" role="group" aria-labelledby="confirm-text" hidden data-testid="limit-confirm">
+      <p id="confirm-text" data-i18n="focusEndConfirm" data-testid="limit-confirm-text">End focus now? The time you focused so far still counts.</p>
+      <div class="actions" data-testid="limit-confirm-actions">
+        <button id="confirm-keep" class="primary" type="button" data-i18n="focusKeep" data-testid="limit-confirm-keep">Keep focusing</button>
+        <button id="confirm-end" type="button" data-i18n="focusEnd" data-testid="limit-confirm-end">End focus</button>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="../limit.js"></script>
+</body>
+</html>

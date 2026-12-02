@@ -43,6 +43,9 @@ export const MESSAGE = Object.freeze({
   // or { action: 'palette', tabId } (the colours the page uses, answered { colors }); page -> background { action: 'capture' } (the visible part of
   // the page, answered { image: PNG data: URL }), { action: 'picked', color: '#RRGGBB' } (the switcher opens on it), { action: 'open', url }
   PAGE_TOOLS: 'tabazing:page-tools',
+  // Time on sites (utils/usage.js): the switcher -> background { action: 'flush' | 'focus-start' (minutes) | 'focus-end' | 'delete-site' (site) |
+  // 'delete-all' }; the "Time’s up" page (limit.js) -> background { action: 'limit-state' | 'limit-more' | 'limit-ignore' | 'focus-end', site }
+  USAGE: 'tabazing:usage',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -114,11 +117,18 @@ export const KEY = Object.freeze({
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
   HIGHLIGHTS: 'highlights',   // storage.local: { [normalized url]: { url, title, t, items: [{ id, color, exact, prefix, suffix, start, end, note, t }] } } text highlighted on pages (utils/highlights.js)
   PICKED_COLORS: 'pickedColors', // storage.local: string[] the colours last picked with the page tools ('#RRGGBB'), newest first (utils/colors.js RECENT_COLORS_MAX)
+  USAGE_DAYS: 'usageDays',    // storage.local: string[] the days whose time on sites is kept ('YYYY-MM-DD', each under usageDayKey); background only writes
+  USAGE_SEGMENT: 'usageSegment', // storage.session: { site, tabId, start, last, since } the time on the active site not counted yet, and { previous: { site, endedAt } }
+  USAGE_LIMIT_DAY: 'usageLimitDay', // storage.local: { day, more: { [rule]: count }, ignore: [rules] } today's "5 more minutes" and "Ignore the limit today"
+  FOCUS: 'focus',             // storage.local: { phase: 'focus'|'break', start, end, round, rounds, focusMinutes, breakMinutes } the focus session running
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
 export const TIDY_ALARM = 'tabazing:tidy'; // chrome.alarms name: every quarter of an hour, tabs not used for long go to sleep or into the archive (Settings)
 export const MENUS_ALARM = 'tabazing:menus'; // chrome.alarms name: at 17:00 and at midnight the right-click menu's "This evening" and "Tomorrow evening" change places
+export const USAGE_ALARM = 'tabazing:usage'; // chrome.alarms name: every minute the time on the active site is counted (Time on sites)
+export const USAGE_LIMIT_ALARM = 'tabazing:usage-limit'; // chrome.alarms name: the active site's daily limit is about to be reached, or is
+export const FOCUS_ALARM = 'tabazing:focus'; // chrome.alarms name: the focus session's phase ends (focus -> break -> …)
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
@@ -139,8 +149,8 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu), and the media
 // downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…'); the page tools'
 // QR code dialog, of the page ('qr') or of a text ('qr:https://…', a link or a selected text, up to LAUNCH_LINK_MAX), and
-// their colour dialog ('color', on a colour just picked: 'color:ff8800').
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color']);
+// their colour dialog ('color', on a colour just picked: 'color:ff8800'); Time on sites ('usage').
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage']);
 /** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
@@ -290,3 +300,4 @@ export const siteUrl = (path, from, extra = '') => `${SITE_URL}${path}?from=${fr
 export const SWITCHER_PAGE = 'markup/switcher.html';
 export const SWEEP_PAGE = 'markup/sweep.html';
 export const DOWNLOAD_PAGE = 'markup/download.html';
+export const LIMIT_PAGE = 'markup/limit.html'; // "Time’s up": a site's daily limit reached, or blocked while focusing

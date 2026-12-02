@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, LIMIT_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -61,6 +61,10 @@ import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
 import { HIGHLIGHT_PAGE_CSS, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
+import {
+  dayOf as usageDayOf, usageDayKey, siteOf, matchingRule, ruleMatches, splitByHour, addTime, addVisit, addFocus, daysToRemove, segmentSpan, isNewVisit,
+  limitDayOf, limitStatus, ruleTime, isFocusing, nextPhase, minutesLeft, MINUTE_MILLISECONDS, WARNING_MILLISECONDS,
+} from './utils/usage.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -101,11 +105,14 @@ readPreferences();
 chrome.storage.session.get(KEY.MRU).then((stored) => { if (!mruKnown && Array.isArray(stored[KEY.MRU])) mruKnown = stored[KEY.MRU]; }).catch(() => {});
 
 // ---------------------------------------------------------- tab count on the toolbar icon
+// While a focus session runs (Time on sites) it shows the minutes left of its phase instead, in the phase's colour.
 let badgeTimer = null;
 function updateBadge() {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
     try {
+      const focus = await readFocus();
+      if (focus) return await chrome.action.setBadgeText({ text: String(minutesLeft(focus)) });
       const tabCount = (await chrome.tabs.query({ windowType: 'normal' })).length;
       await chrome.action.setBadgeText({ text: tabCount > 999 ? '999+' : String(tabCount) });
     } catch {}
@@ -121,13 +128,14 @@ const BADGE_COLORS = Object.freeze({
   pink: ['#d01884', '#ffffff'], purple: ['#9334e6', '#ffffff'], cyan: ['#007b83', '#ffffff'], orange: ['#c26401', '#10131a'],
 });
 let badgeColorTimer = null, badgeColored = '';
+const FOCUS_BADGE_COLORS = Object.freeze({ focus: ['#c5221f', '#ffffff'], break: ['#188038', '#ffffff'] });
 function updateBadgeColor() {
   clearTimeout(badgeColorTimer);
   badgeColorTimer = setTimeout(async () => {
     try {
-      const { list, current } = await knownWorkspaces();
+      const [{ list, current }, focus] = await Promise.all([knownWorkspaces(), readFocus()]);
       const workspace = list.find((x) => x.id === current);
-      const [background, text] = (workspace && BADGE_COLORS[workspace.color]) || BADGE_OWN_COLORS;
+      const [background, text] = (focus && FOCUS_BADGE_COLORS[focus.phase]) || (workspace && BADGE_COLORS[workspace.color]) || BADGE_OWN_COLORS;
       if (background === badgeColored) return;
       await chrome.action.setBadgeBackgroundColor({ color: background });
       badgeColored = background;
@@ -1043,6 +1051,331 @@ async function closePictureInPictureOnReturn(tabId) {
   return pictureInPicture(tabId, 'exit', { frameId: Number(frameId), auto: true });
 }
 
+// ---------------------------------------------------------------- time on sites (utils/usage.js)
+// The time on the active tab of the focused window is counted per site, per day and per hour (the records 'ud:<day>'), as
+// the switcher's "Time on sites" shows it. The stretch open now (its site, where its uncounted time begins) is kept in
+// storage.session, so a worker started again goes on from it: every event that may change what is on screen (another tab,
+// another window, the browser left, the user away: chrome.idle) counts it up to then, and an alarm every minute does too.
+// Away (idle) counts nothing, unless the tab plays sound (a video watched) and Settings says that counts; the screen
+// locked never does. Then the daily limits and focus mode: a site whose time is up, or one focus mode blocks, shows the
+// "Time’s up" page (LIMIT_PAGE, limit.js) instead, which says why and can let it through.
+const LIMIT_URL = chrome.runtime.getURL(LIMIT_PAGE);
+const USAGE_SITE_MAX = 253;
+let usageRun = Promise.resolve();
+const usageInTurn = (task) => (usageRun = usageRun.then(task).catch(() => {}));
+const usageSoon = () => usageInTurn(syncUsage);
+let limitTimer = 0, focusTimer = 0;
+const idleSeconds = (preferences) => Math.max(15, (Number(preferences.usageIdle) || 2) * 60);
+const readUsageState = async () => (await chrome.storage.session.get(KEY.USAGE_SEGMENT))[KEY.USAGE_SEGMENT] || {};
+async function readFocus() {
+  const focus = (await chrome.storage.local.get(KEY.FOCUS))[KEY.FOCUS];
+  return focus && (focus.phase === 'focus' || focus.phase === 'break') && Number.isFinite(focus.end) ? focus : null;
+}
+const isWebUrl = (url) => /^https?:\/\//i.test(String(url || ''));
+const shownTab = () => chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => tab || null, () => null);
+const toastShown = async (text) => { const tab = await shownTab(); if (tab && !tab.incognito) pageToast(tab.id, text); };
+
+// What is being used now: { site, tabId } (the active tab of the focused normal window, a web page; `listened`: the user is
+// away, but it plays sound, which counts), or { away } with why not ('idle' with `since`: the user has been away since then).
+async function usageTarget(preferences) {
+  if (preferences.usageTracking === false) return { away: 'off' };
+  const focused = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
+  if (!focused || !focused.focused || focused.incognito) return { away: 'elsewhere' };
+  const [tab] = await chrome.tabs.query({ active: true, windowId: focused.id }).catch(() => []);
+  const site = tab && !tab.incognito ? siteOf(tab.url) : '';
+  if (!site) return { away: 'elsewhere' };
+  const threshold = idleSeconds(preferences);
+  const idle = chrome.idle ? await chrome.idle.queryState(threshold).catch(() => 'active') : 'active';
+  if (idle === 'locked') return { away: 'locked' };
+  if (idle !== 'idle') return { site, tabId: tab.id };
+  if (preferences.usageAudible !== false && tab.audible) return { site, tabId: tab.id, listened: true };
+  return { away: 'idle', since: Date.now() - threshold * 1000 };
+}
+
+// The days `from`..`to` touches.
+const daysOf = (from, to) => [...new Set([usageDayOf(from), ...splitByHour(from, to).map((part) => part.day)])];
+// Change the day records of `days`: `apply(records)` changes them (read first; a day without one gets one), then they are
+// written, with the list of days kept, past which the oldest go (Settings: usageDays). Resolves to the records.
+async function changeDays(days, apply, preferences) {
+  const keys = days.map(usageDayKey);
+  const stored = await chrome.storage.local.get([KEY.USAGE_DAYS, ...keys]);
+  const records = {};
+  for (const day of days) if (stored[usageDayKey(day)]) records[day] = stored[usageDayKey(day)];
+  apply(records);
+  const known = Array.isArray(stored[KEY.USAGE_DAYS]) ? stored[KEY.USAGE_DAYS] : [];
+  const list = [...new Set([...known, ...Object.keys(records)])].sort();
+  const gone = daysToRemove(list, Number(preferences.usageDays) || 90, usageDayOf(Date.now()));
+  const writes = { [KEY.USAGE_DAYS]: list.filter((day) => !gone.includes(day)) };
+  for (const day of Object.keys(records)) if (!gone.includes(day)) writes[usageDayKey(day)] = records[day];
+  await chrome.storage.local.set(writes);
+  if (gone.length) await chrome.storage.local.remove(gone.map(usageDayKey));
+  return records;
+}
+
+// Count the time up to now, and start what is used now; then its limit, or its block.
+async function syncUsage() {
+  const now = Date.now();
+  const preferences = await currentPreferences();
+  const [state, target] = await Promise.all([readUsageState(), usageTarget(preferences)]);
+  const open = state.open && typeof state.open.site === 'string' && Number.isFinite(state.open.start) ? state.open : null;
+  const cutAt = target.away === 'idle' ? target.since : target.away === 'locked' ? now : Infinity;
+  const changes = [];
+  let previous = state.previous || null;
+  if (open) {
+    // (time counted while the user turned out to be away already: taken back; not what was counted for the sound playing)
+    if (cutAt < open.start && !open.listened) changes.push({ site: open.site, from: Math.max(cutAt, open.since || open.start), to: open.start, sign: -1 });
+    const { from, to } = segmentSpan(open, now, cutAt);
+    if (to > from) changes.push({ site: open.site, from, to, sign: 1 });
+    previous = { site: open.site, endedAt: to };
+  }
+  let next = null;
+  if (target.site) {
+    const visit = isNewVisit(target.site, previous, now);
+    next = { site: target.site, tabId: target.tabId, start: now, last: now, since: open && open.site === target.site && !visit ? open.since : now };
+    if (target.listened) next.listened = true;
+    if (visit) changes.push({ site: target.site, at: now });
+  }
+  if (changes.length) {
+    const days = [...new Set(changes.flatMap((change) => (change.at ? [usageDayOf(change.at)] : daysOf(change.from, change.to))))];
+    await changeDays(days, (records) => {
+      for (const change of changes) {
+        if (change.at) addVisit(records, change.site, change.at);
+        else addTime(records, change.site, change.from, change.to, change.sign);
+      }
+    }, preferences);
+  }
+  await chrome.storage.session.set({ [KEY.USAGE_SEGMENT]: { ...state, open: next, previous } });
+  await watchLimit(target, preferences, now);
+}
+
+// Where `site` stands against its daily limit now (limitStatus), or null.
+async function limitNow(site, preferences, now = Date.now()) {
+  if (!site || !preferences.usageLimits || !Object.keys(preferences.usageLimits).length) return null;
+  const today = usageDayOf(now);
+  const stored = await chrome.storage.local.get([usageDayKey(today), KEY.USAGE_LIMIT_DAY]);
+  return limitStatus(site, { limits: preferences.usageLimits, record: stored[usageDayKey(today)], limitDay: limitDayOf(stored[KEY.USAGE_LIMIT_DAY], today), weekday: new Date(now).getDay() });
+}
+// Why `site` can't be shown now: { reason: 'focus' | 'limit', rule }, or null.
+async function blockOf(site, preferences, now = Date.now()) {
+  if (!site) return null;
+  const focusSites = preferences.focusSites || [];
+  if (isFocusing(await readFocus(), now) && matchingRule(site, focusSites)) return { reason: 'focus', rule: matchingRule(site, focusSites) };
+  const status = await limitNow(site, preferences, now);
+  return status && status.left <= 0 ? { reason: 'limit', rule: status.rule } : null;
+}
+// Every tab of `rule`'s sites to the "Time’s up" page (it says why: `reason`, and goes back to its address once let through).
+async function blockTabs(reason, rule) {
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  for (const tab of tabs) {
+    if (tab.incognito || !ruleMatches(siteOf(tab.url), rule)) continue;
+    const url = LIMIT_URL + '?' + new URLSearchParams({ reason, site: rule, url: tab.url });
+    await chrome.tabs.update(tab.id, { url }).catch(() => {});
+  }
+}
+// The tabs on the "Time’s up" page that may go back now (more time, the limit ignored or changed, focus over, a new day).
+async function releaseTabs() {
+  const tabs = (await chrome.tabs.query({}).catch(() => [])).filter((tab) => String(tab.url || '').startsWith(LIMIT_URL + '?'));
+  if (!tabs.length) return;
+  const preferences = await currentPreferences();
+  for (const tab of tabs) {
+    const url = new URL(tab.url).searchParams.get('url') || '';
+    if (isWebUrl(url) && !(await blockOf(siteOf(url), preferences))) await chrome.tabs.update(tab.id, { url }).catch(() => {});
+  }
+}
+// The site used now: blocked at once when it may not be shown; else its limit watched: a warning a minute before it is
+// reached (once a day), then the block, right then (a timer while this worker runs, an alarm should it sleep).
+async function watchLimit(target, preferences, now) {
+  clearTimeout(limitTimer);
+  const block = target.site ? await blockOf(target.site, preferences, now) : null;
+  if (block) return blockTabs(block.reason, block.rule);
+  const status = target.site ? await limitNow(target.site, preferences, now) : null;
+  if (!status) return chrome.alarms.clear(USAGE_LIMIT_ALARM).catch(() => {});
+  const today = usageDayOf(now), state = await readUsageState();
+  const warned = state.warned && state.warned.day === today ? state.warned.rules : [];
+  if (status.left <= WARNING_MILLISECONDS && !warned.includes(status.rule)) {
+    await chrome.storage.session.set({ [KEY.USAGE_SEGMENT]: { ...state, warned: { day: today, rules: [...warned, status.rule] } } });
+    await loadLang();
+    pageToast(target.tabId, translate('usageLimitWarning', { site: status.rule }));
+  }
+  const wait = (status.left > WARNING_MILLISECONDS ? status.left - WARNING_MILLISECONDS : status.left) + 250;
+  limitTimer = setTimeout(usageSoon, Math.min(wait, MINUTE_MILLISECONDS)); // (each sync also keeps the stretch from looking slept through)
+  await chrome.alarms.create(USAGE_LIMIT_ALARM, { when: now + wait }).catch(() => {});
+}
+// A tab that opens a page: blocked at once when its site may not be shown now.
+async function guardTab(tab) {
+  const site = tab && !tab.incognito ? siteOf(tab.url) : '';
+  if (!site) return;
+  const preferences = await currentPreferences();
+  const rules = [...Object.keys(preferences.usageLimits || {}), ...(preferences.focusSites || [])];
+  if (!matchingRule(site, rules)) return;
+  const block = await blockOf(site, preferences);
+  if (block) await chrome.tabs.update(tab.id, { url: LIMIT_URL + '?' + new URLSearchParams({ reason: block.reason, site: block.rule, url: tab.url }) }).catch(() => {});
+}
+
+// ---- focus mode: { phase: 'focus' | 'break', start, end, round, rounds, focusMinutes, breakMinutes } (KEY.FOCUS)
+// Its phases end on a timer while this worker runs, else on an alarm; the toolbar badge shows the minutes left.
+async function startFocus(minutes) {
+  const preferences = await currentPreferences();
+  const length = Math.min(240, Math.max(1, Math.round(Number(minutes) || preferences.focusMinutes || 25)));
+  if (await readFocus()) await endFocus();
+  const now = Date.now();
+  const focus = { phase: 'focus', start: now, end: now + length * MINUTE_MILLISECONDS, round: 1, rounds: preferences.focusRounds || 1, focusMinutes: length, breakMinutes: preferences.breakMinutes ?? 5 };
+  await chrome.storage.local.set({ [KEY.FOCUS]: focus });
+  scheduleFocus(focus);
+  for (const rule of preferences.focusSites || []) await blockTabs('focus', rule);
+  await loadLang();
+  await toastShown(translate('focusStartedToast', { minutes: length }));
+  return { ok: true, focus };
+}
+// The time focused from `from` to `to` (`round`: a whole focus phase), counted.
+const countFocus = async (from, to, round, preferences) => { if (to > from) await changeDays(daysOf(from, to), (records) => addFocus(records, from, to, round), preferences); };
+async function endFocus() {
+  const focus = await readFocus();
+  clearTimeout(focusTimer);
+  await chrome.alarms.clear(FOCUS_ALARM).catch(() => {});
+  if (!focus) return { ok: true };
+  if (focus.phase === 'focus') await countFocus(focus.start, Math.min(Date.now(), focus.end), false, await currentPreferences());
+  await chrome.storage.local.remove(KEY.FOCUS);
+  await releaseTabs();
+  return { ok: true };
+}
+function scheduleFocus(focus) {
+  clearTimeout(focusTimer);
+  const left = focus.end - Date.now();
+  const nextMinute = left % MINUTE_MILLISECONDS || MINUTE_MILLISECONDS; // (when the badge's number changes)
+  focusTimer = setTimeout(() => usageInTurn(advanceFocus), Math.max(0, Math.min(left, nextMinute)) + 50);
+  chrome.alarms.create(FOCUS_ALARM, { when: focus.end }).catch(() => {});
+}
+// A phase ended: its focus time counted, the next phase begun (focus -> its break -> the next round), said on the page.
+async function advanceFocus() {
+  const focus = await readFocus();
+  if (!focus) return;
+  const now = Date.now();
+  if (now < focus.end) { updateBadge(); return scheduleFocus(focus); }
+  const preferences = await currentPreferences();
+  let next = focus;
+  while (next && next.end <= now) { // (the phases this worker slept through, too)
+    if (next.phase === 'focus') await countFocus(next.start, next.end, true, preferences);
+    next = nextPhase(next, next.end);
+  }
+  await loadLang();
+  if (!next) {
+    await chrome.storage.local.remove(KEY.FOCUS);
+    await chrome.alarms.clear(FOCUS_ALARM).catch(() => {});
+    await releaseTabs();
+    return toastShown(translate('focusDoneToast'));
+  }
+  await chrome.storage.local.set({ [KEY.FOCUS]: next });
+  scheduleFocus(next);
+  if (next.phase === 'break') {
+    await releaseTabs();
+    return toastShown(translate('focusBreakToast', { minutes: next.breakMinutes }));
+  }
+  for (const rule of preferences.focusSites || []) await blockTabs('focus', rule);
+  return toastShown(translate('focusRoundToast', { round: next.round, rounds: next.rounds }));
+}
+
+// What the switcher's dashboard and the "Time’s up" page ask (MESSAGE.USAGE).
+async function usageAction(message, fromLimitPage) {
+  const site = typeof message.site === 'string' && message.site.length <= USAGE_SITE_MAX ? message.site : '';
+  if (message.action === 'focus-end') return endFocus();
+  if (fromLimitPage) {
+    const preferences = await currentPreferences();
+    const today = usageDayOf(Date.now());
+    const stored = await chrome.storage.local.get([KEY.USAGE_LIMIT_DAY, usageDayKey(today)]);
+    const limitDay = limitDayOf(stored[KEY.USAGE_LIMIT_DAY], today);
+    const limit = site && (preferences.usageLimits || {})[site];
+    const moreLeft = Math.max(0, (preferences.limitMore ?? 1) - (limitDay.more[site] || 0));
+    if (message.action === 'limit-state') {
+      const focus = await readFocus();
+      return { ok: true, spent: ruleTime(stored[usageDayKey(today)], site), minutes: limit ? limit.minutes : 0, moreLeft, focusStart: isFocusing(focus) ? focus.start : 0, focusEnd: isFocusing(focus) ? focus.end : 0 };
+    }
+    if (!limit || (message.action !== 'limit-more' && message.action !== 'limit-ignore')) return { ok: false };
+    if (message.action === 'limit-more') {
+      if (!moreLeft) return { ok: false };
+      limitDay.more[site] = (limitDay.more[site] || 0) + 1;
+    } else if (!limitDay.ignore.includes(site)) limitDay.ignore.push(site);
+    await chrome.storage.local.set({ [KEY.USAGE_LIMIT_DAY]: limitDay });
+    await releaseTabs();
+    return { ok: true };
+  }
+  switch (message.action) {
+    case 'flush': await syncUsage(); return { ok: true };
+    case 'focus-start': return startFocus(message.minutes);
+    case 'delete-site': case 'delete-all': {
+      const days = (await chrome.storage.local.get(KEY.USAGE_DAYS))[KEY.USAGE_DAYS] || [];
+      if (message.action === 'delete-all') {
+        await chrome.storage.local.remove([KEY.USAGE_DAYS, KEY.USAGE_LIMIT_DAY, ...days.map(usageDayKey)]);
+        await chrome.storage.session.remove(KEY.USAGE_SEGMENT);
+        return { ok: true };
+      }
+      if (!site) return { ok: false };
+      const stored = await chrome.storage.local.get(days.map(usageDayKey));
+      const writes = {};
+      for (const [key, record] of Object.entries(stored)) if (record && record.s && record.s[site]) { delete record.s[site]; writes[key] = record; }
+      await chrome.storage.local.set(writes);
+      const state = await readUsageState();
+      if (state.open && state.open.site === site) await chrome.storage.session.set({ [KEY.USAGE_SEGMENT]: { ...state, open: { ...state.open, start: Date.now() } } }); // (its open stretch too)
+      return { ok: true };
+    }
+    default: return { ok: false };
+  }
+}
+// What the switcher's dashboard and the "Time’s up" page ask (MESSAGE.USAGE; the answer then goes to `respond`).
+function usageMessage(message, sender, respond) {
+  if (typeof message.action !== 'string') return false;
+  const fromLimitPage = isOwnUrl(sender.url, LIMIT_PAGE);
+  if (!fromLimitPage && !fromSwitcher(sender)) return false;
+  usageInTurn(() => usageAction(message, fromLimitPage)).then((reply) => respond(reply || { ok: false }));
+  return true;
+}
+
+// Kept current: what is on screen, the user away, the settings, a phase's end; and every minute (the badge too).
+function syncUsageAlarm(preferences, focus) {
+  if (preferences.usageTracking === false && !focus) return chrome.alarms.clear(USAGE_ALARM).catch(() => {});
+  return chrome.alarms.get(USAGE_ALARM).then((alarm) => alarm || chrome.alarms.create(USAGE_ALARM, { periodInMinutes: 1 })).catch(() => {});
+}
+async function usageTick() {
+  await syncUsage();
+  const focus = await readFocus();
+  if (focus) await advanceFocus();
+  await releaseTabs(); // (a new day)
+  syncUsageAlarm(await currentPreferences(), focus);
+}
+async function usageStarted() {
+  const [preferences, focus] = await Promise.all([currentPreferences(), readFocus()]);
+  if (chrome.idle) chrome.idle.setDetectionInterval(idleSeconds(preferences));
+  await syncUsageAlarm(preferences, focus);
+  await syncUsage();
+  if (focus) await advanceFocus();
+}
+chrome.tabs.onActivated.addListener(() => usageSoon());
+chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
+  if (changes.url) usageInTurn(() => guardTab(tab));
+  if (tab.active && (changes.url || changes.audible !== undefined)) usageSoon();
+});
+chrome.tabs.onRemoved.addListener(() => usageSoon());
+chrome.windows.onFocusChanged.addListener(() => usageSoon());
+if (chrome.idle) chrome.idle.onStateChanged.addListener(() => usageSoon());
+if (chrome.runtime.onSuspend) chrome.runtime.onSuspend.addListener(() => usageSoon());
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === USAGE_ALARM) usageInTurn(usageTick);
+  else if (alarm.name === USAGE_LIMIT_ALARM) usageSoon();
+  else if (alarm.name === FOCUS_ALARM) usageInTurn(advanceFocus);
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[KEY.FOCUS]) { updateBadge(); updateBadgeColor(); menusSoon(); }
+  if (area !== 'local' || !changes[KEY.PREFERENCES]) return;
+  usageInTurn(async () => {
+    const preferences = await readPreferences();
+    if (chrome.idle) chrome.idle.setDetectionInterval(idleSeconds(preferences));
+    await syncUsage(); // (turned off: counted up to now, and no more)
+    await releaseTabs(); // (a limit raised or removed, a site taken off the focus list)
+    await syncUsageAlarm(preferences, await readFocus());
+  });
+});
+usageInTurn(usageStarted);
+
 // ---------------------------------------------------------------- shortcuts on web pages
 // Alt+Shift with a letter or a digit on a page (hotkey.js), done here for the page's own tab and said on it.
 const markdownLink = (tab) => '[' + String(tab.title || siteScope(tab.url).name).replace(/([[\]])/g, '\\$1') + '](' + tab.url + ')';
@@ -1202,15 +1535,16 @@ async function menuTexts() {
     pageTools: translate('pageToolsTitle'),
     pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
+    usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
   };
 }
 // Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
 // -> Behaviour can leave out those of pages and links (browserMenus): the toolbar button's own menu stays.
 let menusTimer = 0, menusRun = Promise.resolve(false), eveningAt = 0;
 async function updateMenus(tab = undefined) {
-  const [[workspaces, stars, bindings], texts, shown, preferences] = await Promise.all([menuData(), menuTexts(), tab === undefined ? menuTab() : tab, currentPreferences()]);
+  const [[workspaces, stars, bindings], texts, shown, preferences, focus] = await Promise.all([menuData(), menuTexts(), tab === undefined ? menuTab() : tab, currentPreferences(), readFocus().catch(() => null)]);
   const page = shown && !shown.incognito && !ownPage(shown.url) ? shown : null;
-  const states = menuStates(workspaces, page, { starred: !!(page && stars[normalizeUrl(page.url)]), bindings });
+  const states = menuStates(workspaces, page, { starred: !!(page && stars[normalizeUrl(page.url)]), bindings, focusing: !!focus });
   const changed = await applyMenus(menus, menuItems(workspaces, texts, { tabStrip: IS_FIREFOX, pages: preferences.browserMenus !== false, pictureInPicture: !IS_FIREFOX }), states);
   // At 17:00 "This evening" gives way to "Tomorrow evening", and comes back at midnight: an alarm wakes this worker then
   // (a timer would be lost as it sleeps).
@@ -1257,6 +1591,8 @@ if (menus) menusInTurn(async () => ((await menusKnown()) ? false : updateMenus()
 // screen: a tab of Firefox's tab strip that isn't the one shown (`shown`) can't show it.
 async function menuClicked(info, clicked) {
   const tab = clicked && Number.isInteger(clicked.id) && clicked.id >= 0 ? clicked : await menuTab();
+  if (info.menuItemId === 'usage:focus-start') return usageInTurn(() => startFocus());
+  if (info.menuItemId === 'usage:focus-end') return usageInTurn(endFocus);
   if (!tab || tab.incognito || ownPage(tab.url)) return null;
   await loadLang();
   const shown = tab.active ? tab : (await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []))[0] || tab;
@@ -1280,6 +1616,7 @@ async function menuClicked(info, clicked) {
     case 'link-open': return workspace ? openLinkInWorkspace(tab, workspace, info.linkUrl, linkTitle) : null;
     case 'settings': case 'whats-new': case 'duplicates': case 'save-window': trigger(0, tab, 'icon', false, false, '', item); return null; // (the switcher, showing that at once)
     case 'downloader': trigger(0, tab, 'icon', false, false, '', 'downloads'); return null;
+    case 'usage': trigger(0, shown, 'icon', false, false, '', 'usage'); return null;
     case 'media': return detail === 'show' ? (trigger(0, shown, 'icon', false, false, '', 'downloads'), null) : mediaFromPage(tab, detail, say);
     case 'media-video': case 'media-audio': return mediaElement(tab, shown, item.slice(6), info.srcUrl, say);
     case 'link-media': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'downloads:link:' + info.linkUrl), null) : null;
@@ -2130,6 +2467,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     case MESSAGE.MEDIA_CHECK:
       if (fromSwitcher(sender)) checkMedia().catch(() => {});
       return;
+    case MESSAGE.USAGE:
+      return usageMessage(message, sender, respond) || undefined;
     case MESSAGE.FLYOUT_DONE:
       if (fromContentScript(sender)) updateOnboard({ flyout: true }).catch(() => {});
       return;
@@ -2203,4 +2542,6 @@ export {
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
+  LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,
+  startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,
 };

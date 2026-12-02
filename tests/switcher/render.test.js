@@ -95,7 +95,8 @@ describe('renderCard: open tabs', () => {
     expect(css).toMatch(/html\.alttab \.bar\.narrow #keys-button \{ grid-column: 6; \}/); // narrow: the search's, the downloader's and the page tools' columns stay, empty
     await boot({ tabs: ABC() });
     const head = [...byTestId('header').children].filter((child) => child.tagName === 'BUTTON').map((button) => button.dataset.testid);
-    expect(head).toEqual(['menu-button', 'new-tab', 'downloads-button', 'page-tools-button', 'keys-button', 'github-button']); // keys-button starts the end group
+    expect(head).toEqual(['menu-button', 'new-tab', 'downloads-button', 'page-tools-button', 'focus-pill', 'keys-button', 'github-button']); // keys-button starts the end group (the focus pill, while shown, before it)
+    expect(css).toMatch(/html\.alttab \.focus-pill:not\(\[hidden\]\) \{ margin-inline-start: auto; \}/);
   });
 
   it('the star and × sit in one box over the end of the header (they take no room while hidden)', async () => {

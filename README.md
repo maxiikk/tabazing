@@ -634,6 +634,19 @@ The archive is for tabs you want to keep but not have open. Archiving a tab save
 - Archived pages also show up in [search](#search) with an Archived icon.
 - Because the archive is a normal bookmarks folder, it **syncs with your Chrome account** like any bookmark and **is kept if you remove Windowful tabs**. You can also manage it in Chrome's bookmark manager.
 
+### Time on sites
+
+Windowful tabs counts how long you spend on each site, and can hold you to a daily limit or keep distracting sites closed while you focus. Everything stays on this computer.
+
+- **What counts:** only the active tab of the focused browser window, per site (`www.` left out). Counting stops when the browser loses focus or you are away (Settings → Time on sites → **Stop counting when I'm away for**, 2 minutes at first), except while the tab plays sound, so watching a video counts. Windowful tabs' own pages and the browser's pages never count. A **visit** is each time a site becomes the active tab again (after half an hour away, or after another site).
+- **Open it:** **Time on sites** in the menu (☰), the command palette's **Time on sites**, or the toolbar button's right-click menu (**Time on sites ▸ Show time on sites**).
+- **The dashboard:** **Today**, **Yesterday**, **This week** or **This month** (←/→ switch). It shows the total, how it compares with the same stretch of the period before, the most-used site and the focus time; a chart of the hours of the day (for a day) or of the days (for a week or month), each bar telling its time on hover or focus; and the sites, longest first, each with its icon, a bar, its time, its share and its visits. **Find a site** filters the list.
+- **A site's own page:** click a site (or **→**) for its total, visits and daily average, its last 14 days, and its actions; **Enter** on a site opens it in a tab. There you can:
+  - **Limit my time:** minutes a day, on every day or only on the days you pick. One minute before the time is up, the page says so; when it is up, the site's tabs show **Time's up** with how long you spent, **5 more minutes** (once a day at first; Settings offers never, once or twice) and **Ignore the limit today**.
+  - **Block while focusing**, **Hide from the stats**, or **Delete its time** (it asks first).
+- **Focus mode:** **Start focus** in the dashboard (15, 25 or 50 minutes, or any length), the command palette or the toolbar button's menu. While it runs, the sites on your focus list show a **Stay focused** page (its **End focus** asks first), the toolbar button's badge counts the minutes left, and a small pill in the switcher's header shows the time left (click it for the dashboard). Then a break (5 minutes at first), and more rounds if Settings asks for them. The dashboard sums up the focus time today and this week.
+- **Settings → Time on sites:** counting on or off (turning it off offers to delete what was counted), the away time, whether sound keeps counting, how many days are kept (90 at first; older days are deleted), the first day of the week, the focus and break lengths and rounds, the focus list (with suggestions from the sites you use most), "5 more minutes" a day, every limit (edit or remove), the hidden sites, and **Delete all the time counted**.
+
 ### History
 
 **History** in the menu (☰; or **Ctrl+H**, ⌘Y on a Mac, or the command palette's **Open the History view**) opens your Chrome browsing history as a dialog, like Settings, newest first, under a heading for each day; a press beside it closes it.
@@ -923,6 +936,12 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **When one of its tabs goes to another page, the workspace keeps the new page** | On (default). |
 | | **Tag tabs with their workspace outside its view** | On (default). |
 | | *Your workspaces* | Each as a card: its name, icon, colour, shortcut (Alt+Shift+1–9), its tabs, and what it takes in by itself (**Also include automatically**: addresses, tab groups, pinned tabs); switch to it, open it in a new window or close it, duplicate, move, delete. **New workspace** makes one. |
+| Time on sites | *Counting:* **Count the time spent on sites** | On (default) (see [Time on sites](#time-on-sites)). Turning it off offers to delete the time counted. |
+| | **Stop counting when I'm away for**, **Keep counting while the tab plays sound** | 1, 2 (default), 5, 10 or 15 minutes; on (default). |
+| | **Keep the time for**, **Weeks start on** | 30, 90 (default), 180 or 365 days; as in your language (default), Monday, Sunday or Saturday. |
+| | *Focus mode:* **Focus for**, **Then a break of**, **Rounds**, **Sites blocked while focusing** | 15, 25 (default), 30, 45, 50, 60 or 90 minutes; no break, 5 (default), 10, 15 or 20 minutes; 1 (default) to 8 rounds; your focus list, with suggestions. |
+| | *Daily limits:* **"5 more minutes" a day**, your limits | Never, once (default) or twice; each limit, to edit or remove. |
+| | *Hidden from the stats*, **Delete all the time counted** | The sites left out of the dashboard; deletes every site's time, asking first. |
 | Shortcuts | **Shortcuts on web pages (Alt+Shift with a letter or a digit)** | On (default): Alt+Shift+C, S, Z, F, J, P, M, D, A, `, ], [ and 0–9 on web pages (see [Shortcuts on web pages](#shortcuts-on-web-pages)). Off: these keys are the pages' own. |
 | | **Chrome shortcuts** | Previous card (Alt+Q), Next card (Alt+W), Open and stay (Alt+E), Command palette (Alt+R) and Picture in picture (no key until you give it one), each with the key Chrome has for it now, or **Not set** (then the key works only on web pages). Chrome lets you change them only on its own page: **Change**, or **Change in Chrome**, opens `chrome://extensions/shortcuts`. The list reads the keys again when you come back to Windowful tabs' window. |
 | | **Inside Windowful tabs** | The keys that work inside Windowful tabs, the same list as the ⓘ card. |
@@ -963,6 +982,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Which open tab is which workspace's**, which window is a workspace's own, and what the browser's right-click menus show: kept only in memory, cleared when the browser closes.
   - **Recent colours**: the last 24 colours you picked with the page tools' colour picker (not those picked in a private window), until you clear them.
   - **The media downloader**: its settings (folder, name pattern, connections, speed limit, sort, conversion…) and which rows you downloaded (their addresses, the last 3000, until **Forget what I downloaded**) on this device; the media a tab was seen to load, what sites answered (for five minutes) and the downloads waiting for the download manager, only in memory.
+  - **Time on sites**: for each day, the time and visits per site (the site's name only, never a page's address), per hour, and the focus time, kept **90 days** (Settings: 30 to 365), until you delete it or turn counting off and ask; today's "5 more minutes" and "Ignore the limit today", and the focus session running. The time on the active site not counted yet is kept only in memory. Your limits, focus list and hidden sites are settings.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |
@@ -974,7 +994,8 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |
 | `favicon` | Show each site's icon on its card and in search results. |
 | `sessions` | List recently closed tabs and windows, and restore them with their history. |
-| `alarms` | Wake up at the right time to reopen snoozed tabs, to look for tabs to tidy (when Settings asks for it), and to swap the right-click menu's "This evening" and "Tomorrow evening". |
+| `alarms` | Wake up at the right time to reopen snoozed tabs, to look for tabs to tidy (when Settings asks for it), to swap the right-click menu's "This evening" and "Tomorrow evening", and, for Time on sites, to count the time every minute, reach a daily limit on time, and end a focus session or its break. |
+| `idle` | Stop counting the time on a site while you are away from the computer (Time on sites). It only learns whether you are active, idle or locked. |
 | `bookmarks` | Keep the "Tabs Archive" folder, search your bookmarks, and show, add, edit and delete them in the Bookmarks view when you ask. |
 | `history` | Search your browsing history from the search box, show it in the History view, and remove a page from it when you ask. |
 | `tabGroups` | Show your tab groups (their names and colours) as tiles, make the groups you ask for (a site's tabs, links opened together), and keep a tab in its group when Undo reopens it. |

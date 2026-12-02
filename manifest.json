@@ -125,6 +125,7 @@
     "sessions",
     "unlimitedStorage",
     "alarms",
+    "idle",
     "bookmarks",
     "history",
     "tabGroups",
