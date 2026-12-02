@@ -19,9 +19,10 @@ export const BRIDGED_CALLS = Object.freeze({
   permissions: ['contains', 'request'],
   alarms: ['create', 'clear'],
   'storage.session': ['get', 'set', 'remove'],
+  downloads: ['search', 'pause', 'resume', 'cancel', 'open', 'show'],
 });
 /** The events it listens to, which the background passes on ('storage.onChanged': its session area only). */
-export const BRIDGED_EVENTS = Object.freeze(['tabs.onUpdated', 'tabs.onRemoved', 'tabGroups.onCreated', 'tabGroups.onUpdated', 'tabGroups.onRemoved', 'storage.onChanged']);
+export const BRIDGED_EVENTS = Object.freeze(['tabs.onUpdated', 'tabs.onRemoved', 'tabGroups.onCreated', 'tabGroups.onUpdated', 'tabGroups.onRemoved', 'storage.onChanged', 'downloads.onChanged', 'downloads.onCreated']);
 export const BRIDGE_PORT = 'tabazing:bridge';
 
 const missing = typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.connect === 'function' && !chrome.tabs;

@@ -92,15 +92,17 @@ describe('looking at the watches when due', () => {
     expect(await stored()).toMatchObject({ error: 'type' });
   });
 
-  it('Chrome (no DOMParser in its worker): the page read in an offscreen document (DOM_PARSER), closed after', async () => {
+  it('Chrome (no DOMParser in its worker): the page read in the offscreen document it shares with the chime, closed a moment after', async () => {
     vi.stubGlobal('DOMParser', undefined);
     chrome.offscreen = { createDocument: vi.fn(async () => {}), closeDocument: vi.fn(async () => {}) };
     chrome.runtime.sendMessage.mockImplementation(async (message) => (message.type === MESSAGE.WATCH_PARSE ? { text: '70 €', title: 'Kettle 2' } : undefined));
     await store(priceWatch());
     const { respond } = send({ type: MESSAGE.WATCH, action: 'check', id: 'kettle' }, fromSwitcherPage());
-    await settle();
-    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html', reasons: ['DOM_PARSER'] }));
+    await settle(0);
+    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html', reasons: ['DOM_PARSER', 'AUDIO_PLAYBACK'] }));
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.WATCH_PARSE, html: page('80,00 €'), selector: '#price' });
+    expect(chrome.offscreen.closeDocument).not.toHaveBeenCalled();
+    await settle();
     expect(chrome.offscreen.closeDocument).toHaveBeenCalled();
     expect(respond).toHaveBeenCalledWith({ ok: true, watch: expect.objectContaining({ text: '70 €', title: 'Kettle 2' }) });
   });

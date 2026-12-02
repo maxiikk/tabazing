@@ -109,7 +109,10 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
   }
   add('save-window', texts.saveWindow, button);
   add('duplicates', texts.duplicates, button);
-  add('downloader', texts.media, button);
+  // Downloads: the media downloader (in the switcher) and the download manager (its page).
+  add('downloads', texts.downloads, button);
+  add('downloader', texts.media, button, { parentId: 'downloads' });
+  add('download-manager', texts.downloadManager, button, { parentId: 'downloads' });
   add('usage', texts.usage, button);
   add('usage:show', texts.usageItems.show, button, { parentId: 'usage' });
   add('usage:focus-start', texts.usageItems.focusStart, button, { parentId: 'usage' });

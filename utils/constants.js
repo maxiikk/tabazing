@@ -51,6 +51,9 @@ export const MESSAGE = Object.freeze({
   WATCH: 'tabazing:watch',
   WATCH_PICKED: 'tabazing:watch-picked', // the element picker in a page (utils/watch-picker.js) -> background: { selector, label, preview } or { cancel: true }
   WATCH_PARSE: 'tabazing:watch-parse', // background -> its offscreen document (offscreen.js): the text of this HTML ({ html, selector }), answered { text, title }
+  OFFSCREEN_CHIME: 'tabazing:offscreen-chime', // background -> its offscreen document (offscreen.js): play the chime of a finished download, answered once it has
+  // download manager page / switcher -> background: the browser's downloads (utils/download-watch.js): { action: 'retry' | 'again', id }, answered { ok, id? }
+  DOWNLOADS: 'tabazing:downloads',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -130,10 +133,13 @@ export const KEY = Object.freeze({
   WATCHES: 'watches',         // storage.local: [{ id, url, title, name, selector, label, condition, interval, text, history, values, unseen, ... }] the watched pages (utils/watch-store.js makeWatch)
   WATCH_DRAFT: 'watchDraft',  // storage.session: { url, title, favIconUrl, selector, label, text, preview, id? } a watch to add (or edit) that the switcher's form opens with (launch show 'watch:draft')
   WATCH_PICKING: 'watchPicking', // storage.session: { [tabId]: { draft, t } } the pages the element picker runs in, and the watch it picks for; background only
+  DOWNLOAD_RULES: 'downloadRules', // storage.local: { rules: [{ id, enabled, when: 'type'|'site'|'name'|'url', value, folder, rename, conflict }] } where the browser's downloads are saved and how named (utils/download-manager.js)
+  DOWNLOAD_SOURCES: 'downloadSources', // storage.local: { [download id]: { job, at } } the media downloader's job each of its saved files came from (download again); download.js writes it
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
 export const TIDY_ALARM = 'tabazing:tidy'; // chrome.alarms name: every quarter of an hour, tabs not used for long go to sleep or into the archive (Settings)
+export const DOWNLOADS_ALARM = 'tabazing:downloads'; // chrome.alarms name: every 6 hours, finished downloads older than Settings say leave the list (never their files)
 export const MENUS_ALARM = 'tabazing:menus'; // chrome.alarms name: at 17:00 and at midnight the right-click menu's "This evening" and "Tomorrow evening" change places
 export const USAGE_ALARM = 'tabazing:usage'; // chrome.alarms name: every minute the time on the active site is counted (Time on sites)
 export const USAGE_LIMIT_ALARM = 'tabazing:usage-limit'; // chrome.alarms name: the active site's daily limit is about to be reached, or is
@@ -314,4 +320,4 @@ export const SWEEP_PAGE = 'markup/sweep.html';
 export const DOWNLOAD_PAGE = 'markup/download.html';
 export const LIMIT_PAGE = 'markup/limit.html'; // "Time’s up": a site's daily limit reached, or blocked while focusing
 export const NETWORK_PAGE = 'markup/network.html';
-export const OFFSCREEN_PAGE = 'markup/offscreen.html'; // Chrome only: where the background reads watched pages' HTML (its worker has no DOMParser)
+export const OFFSCREEN_PAGE = 'markup/offscreen.html'; // Chrome only: where the background reads watched pages' HTML and plays the download chime (utils/offscreen.js)

@@ -53,7 +53,7 @@ async function openSite(switcher, site) {
 }
 
 describe('the dashboard', () => {
-  it('opens from the menu (☰), before Backup & Restore, as a dialog; Esc closes it, the focus back on ☰', async () => {
+  it('opens from the menu (☰), after Archive, as a dialog; Esc closes it, the focus back on ☰', async () => {
     await seed();
     const switcher = await boot({ tabs });
     const order = [...byTestId('drawer').querySelectorAll('[data-testid$="-button-item"]')].map((item) => item.dataset.testid);

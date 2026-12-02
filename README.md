@@ -221,10 +221,10 @@ The browser's own right-click menus have a **Windowful tabs** entry too, so the 
 
 | Right-click | What it offers |
 |---|---|
-| **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Watch this page for changes?** and **Watch a part of this page?** (see [Watched pages](#watched-pages)). **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). **Media downloader ▸** **Show this page's media…** (the [media downloader](#media-downloader) opens), **Download the best video**, **Download the best audio** (a page with no sound of its own: its best video's sound, as M4A) and **Download all pictures (ZIP)**, at once, without opening the list. **Page tools ?** **QR code**, **Scan QR codes**, **Pick a colour**, **Inspect fonts & styles** and **Measure**, as the [page tools](#page-tools) button's. |
+| **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Watch this page for changes…** and **Watch a part of this page…** (see [Watched pages](#watched-pages)). **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). **Media downloader ▸** **Show this page's media…** (the [media downloader](#media-downloader) opens), **Download the best video**, **Download the best audio** (a page with no sound of its own: its best video's sound, as M4A) and **Download all pictures (ZIP)**, at once, without opening the list. **Page tools ▸** **QR code**, **Scan QR codes**, **Pick a colour**, **Inspect fonts & styles** and **Measure**, as the [page tools](#page-tools) button's. |
 | **A video or a sound** on a page | On a video, **Picture in picture** (Chrome): that video in a small window of its own, or out of it again (see [Picture in picture](#picture-in-picture)). **Download this video** / **Download this audio**: its file, as it is. One the page builds itself as it plays (a stream, as YouTube's) opens the media downloader on its kind instead, where the site's own files are. |
 | **A picture** on a page | **Scan QR code**: reads the QR codes in it, shown on the page with their text, to open or copy. |
-| **Selected text** | **Highlight** / **Highlight with note?**: the text highlighted on the page (see [Highlights](#highlights)). **QR code for this text**: the QR code dialog opens on it. |
+| **Selected text** | **Highlight** / **Highlight with note…**: the text highlighted on the page (see [Highlights](#highlights)). **QR code for this text**: the QR code dialog opens on it. |
 | **A link** | **Find media at this link**: the media downloader opens and looks up what is at the address. **QR code for this link**: the QR code dialog opens on its address. While you have a workspace: **Add link to workspace ▸**: the page it leads to becomes one of the workspace's tabs, closed until you open it. **Open link in workspace ▸**: it becomes one of its tabs and opens in the workspace's window (or this one), and you are in that workspace. |
 | **The toolbar button** | **Workspaces ▸** to switch (while you have one), **Save this window as a workspace** (Windowful tabs asks its name, icon and colour, as its palette does; the window's tabs are its tabs, and it is the one in use), **Close duplicate tabs** (Windowful tabs opens on the pages that are open more than once, each copy marked **Stays** or **Closes**, as its own **N duplicates** button shows them; one more click closes them, with Undo), **Media downloader**, **Watched pages**, **Settings**, **What's new**. |
 | **A tab in the tab strip** (Firefox) | The web page's items, for that tab (copying, which only the page itself can do, is on the page's menu). What they did is said on the page on screen, and **Switch to workspace ▸** one that tab is in shows that tab. |
@@ -476,7 +476,7 @@ The **download** button beside the search box (in the overlay on a page) lists e
   - **Saving**: a folder inside Downloads, the file name (or, for several, a pattern made of the name, title, site, quality, number, date and kind), what to do when the name is taken, asking where to save each file, and showing it when it is done.
   - **Format**: the quality (best or smallest), converting to another format (MP4, MOV, MKV or WebM, or the sound only as M4A, MP3, Opus or WAV), the subtitles to save beside a video, a part of it (from / to), writing the title, artist and cover into the file, and one ZIP for all.
   - **Connection**: connections per file (1 to 16, for faster downloads), a speed limit, retries, the referrer, and keeping the sound when it comes separately.
-- Streams, joined picture and sound, conversions and downloads with several connections or a speed limit run in the **download manager** page, which shows each one's progress, speed and time left, with **Pause**, **Resume**, **Stop and save** (a live stream), **Retry**, **Show in folder**, a speed limit for all and how many run at once. Keep it open until they finish. Converting happens on your computer.
+- Streams, joined picture and sound, conversions and downloads with several connections or a speed limit run in the [download manager](#download-manager) page, at the top of its list, which shows each one's progress, speed and time left, with **Pause**, **Resume**, **Stop and save** (a live stream), **Retry**, **Show in folder**, a speed limit for all and how many run at once. Keep it open until they finish. Converting happens on your computer.
 
 **Keys:** **↓ ↑ Home End** move between the rows, **← → Home End** between the kinds, **Enter** downloads the row, **Space** ticks its box, **Ctrl+A** ticks every row, **Ctrl+I** turns the ticks round, **Ctrl+Enter** downloads the ticked rows, **Delete** hides the row (with Undo), **Shift+F10** or the Menu key opens its **⋯**, **Ctrl+F** or **/** goes to the search, **Esc** empties the search, then leaves Options or Preview, then closes the list, back on its button.
 
@@ -532,6 +532,46 @@ A page of its own that lists every request a tab makes, like the browser's devel
 **Keys:** **↓ ↑ Home End Page Up Page Down** move between the rows, **Enter** opens the details, **Esc** closes them, **Ctrl+F** goes to the filter (in the details: their search), **Ctrl+E** records or stops, **Ctrl+L** clears, **Ctrl+C** copies the row's URL, **Shift+F10** or the Menu key opens a row's menu.
 
 In Chrome the browser shows no more than its own developer tools would let it see: no exact sizes for other sites' files that don't allow it, and no priority, cache switch or throttling (they need the `debugger` permission, which Windowful tabs doesn't ask for). In Firefox it works the same way.
+### Download manager
+
+One page for every download the browser makes, whatever started it, together with the media downloader's own jobs (streams, conversions, several connections), which run at the top of the same page. Open it from the menu (☰) → **Download manager**, the command palette (**Open the download manager**), the toolbar button's right-click menu, the media downloader's **⋯**, or Settings → **Downloads**.
+
+**At a glance**
+
+- Above the list: how many run, their total speed and how far they are together; how many files came today and how big; how much room the finished files take on the disk.
+- Each download shows its file's icon (a picture's preview), its name, the site it came from (with the site's icon), its size, when, a progress bar with the speed and the time left, and its state in words: in progress, paused, done, failed (and why: network error, no room on the disk, the server refused…), cancelled, file deleted or moved, or dangerous (held back until you choose **Keep anyway** or **Cancel**). The media downloader's files are marked **Media**.
+- **List** (comfortable or compact, choosing which columns it shows: site, size, date, type; a column's head sorts by it, again the other way) or **Grid** (big pictures for images and videos).
+- It follows the browser live and stays smooth with thousands of downloads (only what is on screen is drawn). A finished download is said to screen readers, and, when Settings ask for it, in a note on the page with **Open**.
+
+**Finding one**
+
+- **Search** finds by name, site or address. **Filters**: the state (in progress, paused, done, failed, cancelled, missing), the type (videos, audio, images, documents, archives, programs, other), when (today, this week, this month, or between two dates) and the site. **Clear filters** removes them.
+- **Sort** by date, name, size, type or site, either way. **Group** by date (Today, Yesterday, Last 7 days, Last 30 days, then by month), by type or by site, each group with its count and size.
+
+**What can be done**
+
+- On each row: **Pause**, **Resume**, **Cancel**, **Retry** (starts it again from the same address, with the same referrer), **Open**, **Show in folder**. Its **⋯** (or a right-click) adds **Open the page it came from**, **Download again**, **Copy link**, **Copy file name**, **Remove from the list** and **Delete file**.
+- **Delete file** asks first (Settings can turn that off; then the note offers **Undo** for a few seconds before the file goes). **Remove from the list** never touches the file, and has **Undo** too.
+- Choose several with **Ctrl+click** and **Shift+click** (or Shift with the arrows): the bar above offers what fits them all (pause, resume, cancel, retry, download again, copy their links, remove, delete). **Clear finished** takes every finished, failed and cancelled download off the list.
+- Drag a finished file out of the page onto a folder, the desktop or another app (Chrome).
+- **Keys:** **↓ ↑ Home End PageUp PageDown** move (in the grid **← →** too; with **Shift** they choose a range), **Space** pauses or resumes, **Enter** opens, **Delete** removes from the list, **Shift+Delete** deletes the file, **Ctrl+A** chooses all, **Ctrl+C** copies the links, **→** goes to the row's buttons, **Shift+F10** or the Menu key opens its menu, **Ctrl+F** or **/** goes to the search, **Esc** empties the search or the choice.
+
+**Rules: where downloads are saved**
+
+**Rules** (on the page) save the browser's downloads into folders inside Downloads by themselves, and can name them. A rule fits a download by its **type**, its **site**, or a regular expression on its **name** or its **address**; the first rule that fits (in the list's order: **Move up**, **Move down**) decides:
+
+- **Folder**, such as `Pictures/{site}`, and **Rename**, such as `{date} {name}`, made of `{name}`, `{extension}`, `{site}`, `{type}`, `{date}`, `{time}`, `{year}`, `{month}` and `{day}` (left empty: the file keeps its name).
+- **When the name is taken**: add a number, replace the file, or ask.
+- **Try a link** shows where a download from that address would be saved, as you edit.
+
+Firefox lets no extension choose where its downloads go, so it has no rules (the page says so).
+
+**Settings** (on the page's gear, and in Settings → **Downloads**)
+
+- **Display**: list or grid, density, the columns, the order and the grouping it opens with, pictures' previews.
+- **Toolbar**: the number of running downloads on the toolbar button, a ring of how far they are around its icon (only while some run), and a ring in the switcher's header (only while some run) that opens a card of the running and the last finished ones, with **Pause**, **Resume**, **Cancel**, **Open**, **Show in folder** and **Open download manager**.
+- **When one finishes**: a sound, a note on the page, and opening images, videos, audio or documents by themselves (Chrome; it opens only what the browser can show, and a file needs **Allow access to file URLs** in the extension's details).
+- **The list**: take finished downloads off the list after 1, 7, 30 or 90 days (only from the list: the files stay), ask before deleting a file, and hide the browser's own download bubble (Chrome).
 
 ### Windows
 
@@ -1053,6 +1093,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Tab usage order**, and the tab group Windowful tabs is showing, kept only in memory and cleared when Chrome closes.
   - **Recently closed entries you removed from the list** (their address and when), for a month.
   - **What each tab is playing** (title, artist, playing or paused, which buttons the site offers) for the media player, kept only in memory and forgotten when the tab closes or loads another page.
+  - **The download manager**: its settings and rules on this device, and which of the media downloader's files came from which job (to download one again), until the download leaves the list. The list itself is the browser's own download history: **Remove from the list** and **take finished downloads off the list after…** erase entries from it, never files. Pictures' previews are loaded from where the picture was downloaded (Settings → Downloads can turn them off).
   - **The text each open tab shows** (its first 15,000 characters), for searching inside pages: kept only in memory, never on disk, forgotten when the tab or the browser closes, or when Settings turns it off.
   - **What the search learned**: which result you chose for which words (a few hundred at most, each counting less over the weeks), until you forget it in Settings.
   - **Which tabs changed in the background**, and which opened behind and are **New**, kept only in memory until you look at them.
@@ -1079,10 +1120,12 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `history` | Search your browsing history from the search box, show it in the History view, and remove a page from it when you ask. |
 | `tabGroups` | Show your tab groups (their names and colours) as tiles, make the groups you ask for (a site's tabs, links opened together), and keep a tab in its group when Undo reopens it. |
 | `contextMenus` (Firefox: `menus`) | Add the Windowful tabs items to the right-click menus of pages, links and the toolbar button (and, in Firefox, of tabs). It asks for nothing more. |
-| `downloads` | Save the files you choose in the media downloader to your Downloads folder, and show one in its folder when you ask. |
+| `downloads` | Save the files you choose in the media downloader to your Downloads folder, list, pause, resume, retry, cancel and erase every download in the download manager, and save them where its rules say. |
+| `downloads.open` | Open a finished download from the download manager (Chrome asks for nothing more: it is part of `downloads`). |
+| `downloads.ui` | Hide the browser's own download bubble when Settings → Downloads asks for it (Chrome; nothing more is asked). |
 | `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide, and list a tab's requests in the network inspector while it is open. It only watches; it changes nothing. |
 | `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. |
-| `offscreen` (Chrome only) | Read the text of a watched page that was downloaded in the background: Chrome's background has no HTML reader of its own, so a hidden page does it. It shows nothing and adds no warning when you install. |
+| `offscreen` (Chrome only) | A hidden page the background uses for what its worker can't do: read the text of a watched page that was downloaded in the background (Chrome's background has no HTML reader of its own), and play the download manager's completion sound when no page of the extension is open. It shows nothing and adds no warning when you install. |
 | `notifications` (optional) | Show a system notification when a watched page changes. Asked for only when you switch notifications on for a watch. |
 
 ---

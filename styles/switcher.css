@@ -172,6 +172,59 @@ button { font: inherit; color: inherit; }
   font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--md-surface); pointer-events: none;
 }
 .downloads-count[hidden] { display: none; }
+/* The browser's downloads while some run (utils/download-indicator.js): a ring of how far they are, how many on it; the
+   ring turns round while their size isn't known. */
+#download-indicator { position: relative; color: var(--md-primary); }
+.download-ring-track { stroke: var(--line); }
+.download-ring-value { stroke: var(--md-primary); stroke-linecap: round; transition: stroke-dasharray .3s var(--ease); }
+#download-indicator.unknown .download-ring-value { stroke-dasharray: 25 75; transform-box: view-box; transform-origin: center; animation: download-spin 1.2s linear infinite; }
+.download-indicator-count:empty { display: none; }
+html.alttab #download-indicator { display: none !important; }
+html:not(.alttab) .bar.narrow:has(#download-indicator:not([hidden])) { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto; }
+/* ...its card: the running downloads, then the last finished ones, and a way to the download manager */
+.download-indicator-popover { width: 380px; gap: 8px; grid-template-rows: auto minmax(0, 1fr) auto; }
+.download-indicator-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--md-on-surface); }
+.download-indicator-list { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; gap: 2px; max-height: 360px; overflow-y: auto; }
+.download-indicator-row { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--radius-small); }
+.download-indicator-row:hover, .download-indicator-row:focus-within { background: var(--fill); }
+.download-indicator-type {
+  --type-color: #94a3b8; flex: none; width: 34px; height: 34px; border-radius: var(--radius-small); display: grid; place-items: center;
+  font-size: 9px; font-weight: 700; letter-spacing: .02em; color: var(--type-color); background: color-mix(in srgb, var(--type-color) 16%, transparent);
+}
+.download-indicator-type[data-type="video"] { --type-color: #f472b6; }
+.download-indicator-type[data-type="audio"] { --type-color: #c084fc; }
+.download-indicator-type[data-type="image"] { --type-color: #34d399; }
+.download-indicator-type[data-type="document"] { --type-color: #60a5fa; }
+.download-indicator-type[data-type="archive"] { --type-color: #fbbf24; }
+.download-indicator-type[data-type="program"] { --type-color: #f87171; }
+.download-indicator-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 3px; }
+.download-indicator-name { font-size: 13px; font-weight: 500; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download-indicator-status { font-size: 11.5px; color: var(--foreground-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.download-indicator-row[data-state="failed"] .download-indicator-status, .download-indicator-row[data-state="dangerous"] .download-indicator-status { color: var(--md-error); }
+.download-indicator-row:is([data-state="cancelled"], [data-state="missing"]) .download-indicator-name { color: var(--foreground-3); text-decoration: line-through; }
+.download-indicator-bar { position: relative; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.download-indicator-bar::after {
+  content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: calc(var(--progress, 0) * 100%); border-radius: inherit;
+  background: var(--md-primary); transition: width .3s var(--ease);
+}
+.download-indicator-row[data-state="paused"] .download-indicator-bar::after { background: var(--foreground-3); }
+.download-indicator-bar.unknown::after { width: 30%; animation: download-slide 1.2s var(--ease) infinite; }
+.download-indicator-actions { flex: none; display: flex; gap: 2px; }
+.download-indicator-action {
+  width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--md-on-surface-variant);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color .15s var(--ease), color .15s;
+}
+.download-indicator-action:hover { background: var(--fill-2); color: var(--md-on-surface); }
+.download-indicator-action svg { width: 16px; height: 16px; }
+.download-indicator-empty { padding: 14px 6px; font-size: 13px; color: var(--foreground-3); }
+.download-indicator-manager { justify-self: stretch; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.download-indicator-manager svg { width: 16px; height: 16px; }
+@keyframes download-spin { to { transform: rotate(360deg); } }
+@keyframes download-slide { from { inset-inline-start: -30%; } to { inset-inline-start: 100%; } }
+@media (prefers-reduced-motion: reduce) { #download-indicator.unknown .download-ring-value, .download-indicator-bar.unknown::after { animation: none; } }
+/* Settings -> Downloads: a setting of several choices, each ticked or not (the columns, what opens by itself) */
+.settings-checks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.settings-checks .check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-weight: 500; cursor: pointer; }
 .player {
   flex: 0 1 380px; min-width: 220px; margin-block: 0 0; margin-inline: -2px auto;
   display: flex; align-items: center; gap: 2px; padding: 0 4px 0 4px; height: 42px;

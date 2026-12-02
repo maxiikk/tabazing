@@ -1,9 +1,10 @@
 // Watched pages: the background's looking (background.js says what was found: badge, toast, notification). A watch is read
 // from an open tab showing its page when there is one (as the page shows it, built by its scripts and all), else fetched
 // with the user's cookies (as the page is sent, before its scripts run) and read without running anything: Firefox's
-// background has a DOMParser, Chrome's worker hasn't, so there it is read in an offscreen document (offscreen.js). Due
+// background has a DOMParser, Chrome's worker hasn't, so there it is read in an offscreen document (utils/offscreen.js). Due
 // watches are looked at a few at a time, at most so many each run; one alarm (WATCH_ALARM) wakes the worker for the next.
-import { MESSAGE, WATCH_ALARM, OFFSCREEN_PAGE } from './constants.js';
+import { MESSAGE, WATCH_ALARM } from './constants.js';
+import { withOffscreen } from './offscreen.js';
 import { pageText, normalizeText, applyCheck, applyFailure, dueWatches, nextDue, samePage, WATCH_LIMITS } from './page-watch.js';
 import { getWatches, updateWatch } from './watch-store.js';
 
@@ -29,19 +30,6 @@ export async function readTab(tab, selector) {
   return { ok: true, text: normalizeText(injection.result), title: tab.title || '', via: 'tab' };
 }
 
-// The offscreen document (Chrome) is opened for a run and closed after it.
-let offscreenOpening = null;
-async function openOffscreen() {
-  const url = chrome.runtime.getURL(OFFSCREEN_PAGE);
-  if (chrome.runtime.getContexts && (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [url] })).length) return;
-  offscreenOpening ||= chrome.offscreen.createDocument({ url: OFFSCREEN_PAGE, reasons: ['DOM_PARSER'], justification: 'Reads the text of the pages the user watches for changes.' })
-    .catch((error) => { if (!/single offscreen/i.test(String(error && error.message))) throw error; })
-    .finally(() => { offscreenOpening = null; });
-  await offscreenOpening;
-}
-/** Close the offscreen document, when there is one. */
-export const closeOffscreen = () => (chrome.offscreen && chrome.offscreen.closeDocument ? chrome.offscreen.closeDocument().catch(() => {}) : Promise.resolve());
-
 /** The text `selector` finds in `html`, and its title: { text (null: not found), title }. */
 export async function parseHtml(html, selector) {
   if (typeof DOMParser !== 'undefined') {
@@ -49,8 +37,7 @@ export async function parseHtml(html, selector) {
     return { text: pageText(selector || '', page), title: (page.title || '').trim() };
   }
   if (!chrome.offscreen) throw new Error('parse');
-  await openOffscreen();
-  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.WATCH_PARSE, html, selector: selector || '' });
+  const answer = await withOffscreen(() => chrome.runtime.sendMessage({ type: MESSAGE.WATCH_PARSE, html, selector: selector || '' }));
   if (!answer || typeof answer !== 'object') throw new Error('parse');
   return { text: typeof answer.text === 'string' ? answer.text : null, title: typeof answer.title === 'string' ? answer.title : '' };
 }
@@ -126,10 +113,9 @@ async function inParallel(tasks, count) {
   return results;
 }
 
-/** Look at the watches `ids` (a few at once), then close the offscreen document. Resolves to what checkWatch found of each that was looked at. */
+/** Look at the watches `ids` (a few at once). Resolves to what checkWatch found of each that was looked at. */
 export async function checkWatches(ids) {
   const results = await inParallel(ids.map((id) => () => checkWatch(id)), WATCH_CHECKS.AT_ONCE);
-  await closeOffscreen();
   return results.filter(Boolean);
 }
 
