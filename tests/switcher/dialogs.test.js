@@ -747,13 +747,13 @@ describe('Settings -> Shortcuts', () => {
   it('lists every command of manifest.json with the key Chrome has for it; an unassigned one says "Not set"', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     expect(switcher.COMMANDS.map((command) => command.name)).toEqual(Object.keys(MANIFEST.commands));
-    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Q', 'open-switcher-reverse': '', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Ctrl+Shift+Y', 'toggle-picture-in-picture': '' }));
+    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Q', 'open-switcher-reverse': '', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Ctrl+Shift+Y', 'toggle-picture-in-picture': '', 'insert-snippet': '' }));
     const pane = await open();
     expect(byTestId('settings-keys-chrome-title', pane).textContent).toBe(translate('settingsKeysChrome'));
     expect(byTestId('settings-keys-chrome-note', pane).textContent).toBe(translate('settingsKeysChromeNote'));
-    expect(allByTestId('settings-command-name').map((x) => x.textContent)).toEqual([translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel'), translate('pictureInPicture')]);
-    expect(allByTestId('settings-command-description').map((x) => x.textContent)).toEqual([translate('commandOpen'), translate('commandReverse'), translate('commandStay'), translate('commandPalette'), translate('commandHighlight'), translate('commandHighlightsPanel'), translate('commandPictureInPicture')]);
-    const [previousRow, next, stay, palette, highlight, , picture] = rows();
+    expect(allByTestId('settings-command-name').map((x) => x.textContent)).toEqual([translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel'), translate('pictureInPicture'), translate('settingsKeySnippet')]);
+    expect(allByTestId('settings-command-description').map((x) => x.textContent)).toEqual([translate('commandOpen'), translate('commandReverse'), translate('commandStay'), translate('commandPalette'), translate('commandHighlight'), translate('commandHighlightsPanel'), translate('commandPictureInPicture'), translate('commandSnippet')]);
+    const [previousRow, next, stay, palette, highlight, , picture, snippet] = rows();
     expect(keysOf(previousRow)).toEqual(['Alt', 'Q']);
     expect(keysOf(stay)).toEqual(['Alt', 'E']);
     expect(keysOf(palette)).toEqual(['Ctrl', 'Shift', 'Y']);
@@ -765,8 +765,9 @@ describe('Settings -> Shortcuts', () => {
     // Picture in picture has no key of its own, nor an in-page Alt fallback: only Chrome's page sets one.
     expect(byTestId('settings-command-unset', picture).textContent).toBe(translate('settingsKeysUnset'));
     expect(byTestId('settings-command-unset-note', picture)).toBe(null);
+    expect(byTestId('settings-command-unset-note', snippet).textContent).toBe(translate('settingsKeysUnsetNote', { key: 'Alt+Shift+Space' }));
     expect(allByTestId('settings-command-change').map((button) => button.getAttribute('aria-label'))).toEqual(
-      [translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel'), translate('pictureInPicture')].map((name) => translate('settingsKeysChangeAria', { name })));
+      [translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel'), translate('pictureInPicture'), translate('settingsKeySnippet')].map((name) => translate('settingsKeysChangeAria', { name })));
   });
 
   it('Chrome\'s Mac form ("⌥Q") gets one keycap per key; a failed read shows them all as not set', async () => {
@@ -775,7 +776,7 @@ describe('Settings -> Shortcuts', () => {
     expect(switcher.keyCaps('Ctrl+Shift+Y')).toEqual(['Ctrl', 'Shift', 'Y']);
     chrome.commands.getAll.mockImplementation(async () => { throw new Error('no'); });
     await open();
-    expect(allByTestId('settings-command-unset')).toHaveLength(7);
+    expect(allByTestId('settings-command-unset')).toHaveLength(8);
   });
 
   it('"Change" on a row and "Change in Chrome" open Chrome\'s shortcuts page', async () => {
@@ -792,10 +793,10 @@ describe('Settings -> Shortcuts', () => {
 
   it('reads the keys again when the window gets the focus back (from Chrome\'s page), only while open', async () => {
     await boot({ tabs: defaultTabs });
-    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': '', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R', 'toggle-picture-in-picture': 'Alt+Shift+P' }));
+    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': '', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R', 'toggle-picture-in-picture': 'Alt+Shift+P', 'insert-snippet': 'Alt+S' }));
     await open();
     expect(byTestId('settings-command-unset', rows()[0])).not.toBe(null);
-    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Z', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R', 'highlight-selection': 'Alt+Shift+H', 'highlights-panel': 'Alt+Shift+L', 'toggle-picture-in-picture': 'Alt+Shift+P' }));
+    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Z', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R', 'highlight-selection': 'Alt+Shift+H', 'highlights-panel': 'Alt+Shift+L', 'toggle-picture-in-picture': 'Alt+Shift+P', 'insert-snippet': 'Alt+S' }));
     window.dispatchEvent(new Event('focus'));
     await waitFor(() => keysOf(rows()[0]).join('+') === 'Alt+Z');
     expect(allByTestId('settings-command-unset')).toHaveLength(0);

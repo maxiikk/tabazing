@@ -20,6 +20,9 @@
    "commandReverse": {
       "message": "Windowful tabs auf der nächsten Karte der Liste öffnen (läuft im Kreis); Alt loslassen zum Wechseln"
    },
+   "commandSnippet": {
+      "message": "Einen Textbaustein in das Textfeld einfügen, in dem du tippst"
+   },
    "commandStay": {
       "message": "Windowful tabs öffnen und offen lassen"
    },

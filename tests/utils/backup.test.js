@@ -55,7 +55,7 @@ describe('making a backup', () => {
     expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
-      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json']);
+      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/snippets.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
   });
@@ -435,5 +435,20 @@ describe('workspaces and the newer settings', () => {
     await editHighlight('https://read.example/post', kept.id, { color: 'pink' });
     expect((await backup.restoreBackup(data)).highlights).toEqual({ added: 0, updated: 1, skipped: 0 });
     expect(Object.values(await getHighlights())[0].items[0].color).toBe('green');
+  });
+
+  it('a backup has the snippets (without this computer’s ids); a restore adds those whose name and text aren’t here, once, and the pages learn their abbreviations', async () => {
+    const ADDRESS = { id: 'addr1', name: 'Address', abbreviation: ';addr', body: '1 Main St', folder: 'Me', uses: 3, used: NOW, t: NOW };
+    await localArea.set({ snippets: { list: [ADDRESS], seeded: true, settings: { expand: true, trigger: 'instant', sitesOff: [] } } });
+    const { files, counts } = await backup.makeBackup({ version: '9.9.9' });
+    expect(counts.snippets).toBe(1);
+    const data = backup.readBackup(asFiles(files));
+    expect(data.snippets).toEqual([{ name: 'Address', abbreviation: ';addr', body: '1 Main St', folder: 'Me', uses: 3, used: NOW }]);
+    freshProfile();
+    expect((await backup.restoreBackup(data)).snippets).toEqual({ added: 1, updated: 0, skipped: 0 });
+    const stored = await localArea.get(['snippets', 'snippetKeys']);
+    expect(stored.snippets.list).toEqual([{ ...ADDRESS, id: expect.any(String), t: expect.any(Number) }]);
+    expect(stored.snippetKeys.abbreviations).toEqual([';addr']);
+    expect((await backup.restoreBackup(data)).snippets).toEqual({ added: 0, updated: 0, skipped: 1 });
   });
 });

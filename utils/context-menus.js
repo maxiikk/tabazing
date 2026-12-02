@@ -4,8 +4,8 @@
 // network, its media
 // (the downloader's list, or its best video, its sound, its pictures at once), its page tools. On a video: picture in picture (Chrome). On a video
 // or a sound: download it. On a picture: the QR code in it. On a link: the media at it; a QR code of it; add it to a workspace, or open it in one.
-// On a selected text: highlight it (with a note), or a QR code of it; on a page, its highlights in a panel beside it. On the toolbar button: the workspaces, saving the window
-// as a workspace, closing duplicate tabs, the media downloader, Time on sites, the watched pages, the network inspector (and starting or ending a focus
+// On a selected text: highlight it (with a note), a QR code of it, or save it as a snippet; in a field: insert a snippet; on a page, its highlights in a panel beside it. On the toolbar button: the workspaces, saving the window
+// as a workspace, closing duplicate tabs, the media downloader, Time on sites, the watched pages, the network inspector, the snippets (and starting or ending a focus
 // session), Settings, What's new (the last ones under "More" past the browser's limit). In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
@@ -32,9 +32,9 @@ const nameOf = (workspace) => plain((workspace.icon ? workspace.icon + ' ' : '')
  * go (menuStates). `workspaces`: { list } (utils/workspaces.js); `texts`: the titles (background.js: menuTexts); `tabStrip`:
  * the browser has a menu on the tabs of its tab strip (Firefox), where the page's items show too, for that tab (but
  * copying, which only the page itself can do); `pages`: false leaves out the items of pages, links and tabs (Settings ->
- * Behaviour: browserMenus), and keeps the toolbar button's; `pictureInPicture`: a video's "Picture in picture" (Chrome).
+ * Behaviour: browserMenus), and keeps the toolbar button's; `pictureInPicture`: a video's "Picture in picture" (Chrome); `snippets`: the snippets a field's menu lists ([{ id, name, abbreviation }]).
  */
-export function menuItems({ list }, texts, { tabStrip = false, pages = true, pictureInPicture = false } = {}) {
+export function menuItems({ list }, texts, { tabStrip = false, pages = true, pictureInPicture = false, snippets = [] } = {}) {
   const page = { contexts: ['page', 'frame', ...(tabStrip ? ['tab'] : [])], documentUrlPatterns: MENU_PAGES };
   const inPage = { contexts: ['page', 'frame'], documentUrlPatterns: MENU_PAGES };
   const link = { contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES };
@@ -100,6 +100,15 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
     add('highlight-note', texts.highlightNote, selection);
     separator('highlights-separator', inPage);
     add('highlights-panel', texts.highlightsPanel, inPage);
+    // In a field: the snippets most used (while there is one), and the picker of them all; on a selection: save it as one.
+    if (snippets.length) {
+      const field = { contexts: ['editable'], documentUrlPatterns: MENU_PAGES };
+      add('snippet', texts.insertSnippet, field);
+      for (const snippet of snippets) add('snippet:' + snippet.id, snippet.name + (snippet.abbreviation ? '   ' + snippet.abbreviation : ''), field, { parentId: 'snippet' });
+      separator('snippet-separator', field, { parentId: 'snippet' });
+      add('snippet:more', texts.moreSnippets, field, { parentId: 'snippet' });
+    }
+    add('snippet-save', texts.saveSnippet, { contexts: ['selection'], documentUrlPatterns: MENU_PAGES });
   }
   // On the toolbar button (at most ACTION_MENU_TOP_LEVEL_LIMIT, 6, at the top).
   if (list.length) {
@@ -119,6 +128,7 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
   add('usage:focus-end', texts.usageItems.focusEnd, button, { parentId: 'usage' });
   add('watched', texts.watched, button);
   add('toolbar-network', texts.network, button);
+  add('snippets', texts.snippets, button);
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
   return withMore(items, texts.more);

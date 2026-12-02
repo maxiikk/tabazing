@@ -20,6 +20,9 @@
    "commandReverse": {
       "message": "Open Windowful tabs on the next card in the list (wraps around); let go of Alt to switch"
    },
+   "commandSnippet": {
+      "message": "Insert a snippet into the text field you are typing in"
+   },
    "commandStay": {
       "message": "Open Windowful tabs and keep it open"
    },

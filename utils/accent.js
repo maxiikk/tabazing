@@ -12,11 +12,16 @@ function luminance(hex) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
+// Whether dark ink reads better on the accent than white (the ink #1B2A4A has a luminance of about 0.022).
+export function isLightAccent(color) {
+  const relativeLuminance = luminance(color);
+  return (relativeLuminance + 0.05) / (0.022 + 0.05) >= 1.05 / (relativeLuminance + 0.05);
+}
+
 export function applyAccent(hex, root = document.documentElement) {
   const color = isAccent(hex) ? hex.toUpperCase() : DEFAULT_ACCENT;
-  // Dark ink or white on it, whichever has more contrast (the ink #1B2A4A has a luminance of about 0.022).
-  const relativeLuminance = luminance(color);
-  const light = (relativeLuminance + 0.05) / (0.022 + 0.05) >= 1.05 / (relativeLuminance + 0.05);
+  // Dark ink or white on it, whichever has more contrast.
+  const light = isLightAccent(color);
   root.style.setProperty('--accent', color);
   root.style.setProperty('--on-accent', light ? '#1B2A4A' : '#fff');
   root.style.setProperty('--on-accent-ink', light ? '#000' : '#fff');

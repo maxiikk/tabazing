@@ -20,6 +20,9 @@
    "commandReverse": {
       "message": "Άνοιγμα του Windowful tabs στην επόμενη κάρτα της λίστας (κυκλικά)· αφήστε το Alt για εναλλαγή"
    },
+   "commandSnippet": {
+      "message": "Εισαγωγή αποσπάσματος στο πεδίο κειμένου όπου πληκτρολογείτε"
+   },
    "commandStay": {
       "message": "Άνοιγμα του Windowful tabs, που μένει ανοιχτό"
    },

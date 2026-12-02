@@ -54,6 +54,9 @@ export const MESSAGE = Object.freeze({
   OFFSCREEN_CHIME: 'tabazing:offscreen-chime', // background -> its offscreen document (offscreen.js): play the chime of a finished download, answered once it has
   // download manager page / switcher -> background: the browser's downloads (utils/download-watch.js): { action: 'retry' | 'again', id }, answered { ok, id? }
   DOWNLOADS: 'tabazing:downloads',
+  // content scripts (snippets.js, snippet-insert.js) and the switcher -> background: text snippets (utils/snippets.js):
+  // { action: 'expand' | 'picker' | 'insert' | 'target' | 'insert-later', ... }
+  SNIPPET: 'tabazing:snippet',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -135,6 +138,8 @@ export const KEY = Object.freeze({
   WATCH_PICKING: 'watchPicking', // storage.session: { [tabId]: { draft, t } } the pages the element picker runs in, and the watch it picks for; background only
   DOWNLOAD_RULES: 'downloadRules', // storage.local: { rules: [{ id, enabled, when: 'type'|'site'|'name'|'url', value, folder, rename, conflict }] } where the browser's downloads are saved and how named (utils/download-manager.js)
   DOWNLOAD_SOURCES: 'downloadSources', // storage.local: { [download id]: { job, at } } the media downloader's job each of its saved files came from (download again); download.js writes it
+  SNIPPETS: 'snippets',       // storage.local: { list: [{ id, name, abbreviation, body, folder, uses, used, t }], seeded, settings: { expand, trigger, sitesOff } } the text snippets and how they expand (utils/snippets.js)
+  SNIPPET_KEYS: 'snippetKeys', // storage.local: { abbreviations: string[], trigger, sitesOff } what snippets.js on web pages needs to expand abbreviations; written with the snippets
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -166,8 +171,9 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…'); the page tools'
 // QR code dialog, of the page ('qr') or of a text ('qr:https://…', a link or a selected text, up to LAUNCH_LINK_MAX), and
 // their colour dialog ('color', on a colour just picked: 'color:ff8800'); Time on sites ('usage'); the watched
-// pages: 'watch', or the form of a watch to add ('watch:draft', KEY.WATCH_DRAFT).
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch']);
+// pages: 'watch', or the form of a watch to add ('watch:draft', KEY.WATCH_DRAFT); the snippets,
+// on one of them ('snippets:abc', just saved from a page's menu) or not.
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets']);
 /** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
@@ -180,6 +186,7 @@ export function launchShow(show) {
     : kind === 'downloads' ? at < 0 || (LAUNCH_DOWNLOADS.test(detail) && detail.length <= LAUNCH_LINK_MAX + 5)
     : kind === 'qr' ? detail.length <= LAUNCH_LINK_MAX
     : kind === 'watch' ? at < 0 || detail === 'draft'
+    : kind === 'snippets' ? at < 0 || /^[a-z0-9]{1,24}$/.test(detail) // (a snippet's id: utils/snippets.js)
     : kind === 'color' ? at < 0 || /^[0-9a-f]{6}$/i.test(detail)
     : at < 0;
   return valid ? { kind, detail } : null;

@@ -20,6 +20,9 @@
    "commandReverse": {
       "message": "Abrir Windowful tabs en la tarjeta siguiente de la lista (da la vuelta); suelta Alt para cambiar"
    },
+   "commandSnippet": {
+      "message": "Insertar un fragmento en el campo de texto donde escribes"
+   },
    "commandStay": {
       "message": "Abrir Windowful tabs y dejarlo abierto"
    },

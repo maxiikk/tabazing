@@ -73,6 +73,8 @@ import { normalizeText, changeSummary, samePage as samePageWatched } from './uti
 import { readWatched, readTab, checkWatches, checkDueWatches, scheduleWatches } from './utils/watch-checks.js';
 import { watchDownloads, activeDownloads, downloadWatchChanged, downloadPreferencesChanged, downloadsAction } from './utils/download-watch.js';
 import { downloadName } from './utils/download-manager.js';
+import { isSnippetId, getSnippets, updateSnippets, syncSnippetKeys, recordSnippetUse, topSnippets, expandSnippet, isSiteOff, newSnippetId, SNIPPET_LIMITS } from './utils/snippets.js';
+import { DEFAULT_ACCENT, isAccent, isLightAccent } from './utils/accent.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -557,6 +559,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   await setup({ fresh: true });
   chrome.storage.local.remove('ntpHidden').catch(() => {}); // left by the New Tab page (removed in 6.0.0)
   writeWorkspaceKeys().catch(() => {}); // (what the shortcuts on web pages read of the workspaces: kept apart since 6.25)
+  syncSnippetKeys().catch(() => {}); // (and of the snippets: their abbreviations)
   if (details.reason === 'install') {
     await updateOnboard({ at: Date.now(), flyout: false, tour: false, seen: VERSION }).catch(() => {});
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
@@ -616,6 +619,7 @@ function injectPageScripts(tabs) {
     await chrome.scripting.executeScript({ target, files: ['hotkey.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-relay.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-hook.js'], world: 'MAIN' }).catch(() => {});
+    await chrome.scripting.executeScript({ target, files: ['snippets.js'] }).catch(() => {});
     if (INJECTABLE.test(tab.url || '')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['highlight-hook.js'] }).catch(() => {});
     await paintHighlights(tab).catch(() => {}); // (a page with highlights: drawn)
   }));
@@ -1550,7 +1554,7 @@ const menuData = () => Promise.all([
   menuStars ||= readAgainOnFailure(getStars(), () => { menuStars = null; }, {}),
   menuBindings ||= readAgainOnFailure(getWorkspaceTabs(), () => { menuBindings = null; }, {}),
 ]);
-const forgetMenuData = () => { menuStars = null; menuBindings = null; workspacesChanged(); };
+const forgetMenuData = () => { menuStars = null; menuBindings = null; menuSnippetList = null; workspacesChanged(); };
 // The tab whose page the menus show (the one shown in the window used last), or null.
 const menuTab = () => chrome.tabs.query({ active: true, lastFocusedWindow: true }).then(([tab]) => tab || null, () => null);
 async function menuTexts() {
@@ -1570,16 +1574,17 @@ async function menuTexts() {
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
     watchPage: translate('menuWatchPage'), watchPart: translate('menuWatchPart'), watched: translate('watchTitle'),
+    insertSnippet: translate('menuInsertSnippet'), moreSnippets: translate('menuMoreSnippets'), saveSnippet: translate('menuSaveSnippet'), snippets: translate('snippetsTitle'),
   };
 }
 // Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
 // -> Behaviour can leave out those of pages and links (browserMenus): the toolbar button's own menu stays.
 let menusTimer = 0, menusRun = Promise.resolve(false), eveningAt = 0;
 async function updateMenus(tab = undefined) {
-  const [[workspaces, stars, bindings], texts, shown, preferences, focus] = await Promise.all([menuData(), menuTexts(), tab === undefined ? menuTab() : tab, currentPreferences(), readFocus().catch(() => null)]);
+  const [[workspaces, stars, bindings], texts, shown, preferences, focus, snippets] = await Promise.all([menuData(), menuTexts(), tab === undefined ? menuTab() : tab, currentPreferences(), readFocus().catch(() => null), menuSnippets()]);
   const page = shown && !shown.incognito && !ownPage(shown.url) ? shown : null;
   const states = menuStates(workspaces, page, { starred: !!(page && stars[normalizeUrl(page.url)]), bindings, focusing: !!focus });
-  const changed = await applyMenus(menus, menuItems(workspaces, texts, { tabStrip: IS_FIREFOX, pages: preferences.browserMenus !== false, pictureInPicture: !IS_FIREFOX }), states);
+  const changed = await applyMenus(menus, menuItems(workspaces, texts, { tabStrip: IS_FIREFOX, pages: preferences.browserMenus !== false, pictureInPicture: !IS_FIREFOX, snippets }), states);
   // At 17:00 "This evening" gives way to "Tomorrow evening", and comes back at midnight: an alarm wakes this worker then
   // (a timer would be lost as it sleeps).
   const next = nextSnoozeChange() + 1000;
@@ -1611,6 +1616,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const changed = (change, name) => change && ((change.newValue || {})[name] !== (change.oldValue || {})[name]);
   if (area === 'local' && changes[KEY.WORKSPACES]) menusSoon();
   if (area === 'local' && changes[KEY.STARS]) { menuStars = null; menusSoon(); }
+  if (area === 'local' && changes[KEY.SNIPPETS]) { menuSnippetList = null; menusSoon(); }
   if (area === 'local' && (changed(changes[KEY.PREFERENCES], 'lang') || changed(changes[KEY.PREFERENCES], 'browserMenus'))) menusSoon(); // (their language; whether pages and links have them)
   if (area === 'session' && changes[KEY.WORKSPACE_TABS]) { menuBindings = null; menusSoon(); }
 });
@@ -1669,6 +1675,9 @@ async function menuClicked(info, clicked) {
     case 'watch-page': return watchFromPage(tab, shown);
     case 'watch-part': return pickInPage(tab).then(() => null);
     case 'watched': trigger(0, tab, 'icon', false, false, '', 'watch'); return null;
+    case 'snippet': return detail === 'more' ? snippetPickerFromMenu(tab, info.frameId) : isSnippetId(detail) ? snippetFromMenu(tab, info.frameId, detail) : null;
+    case 'snippet-save': return saveSnippetFromPage(tab, info, shown);
+    case 'snippets': trigger(0, tab, 'icon', false, false, '', 'snippets'); return null;
     default: return null;
   }
 }
@@ -2106,6 +2115,187 @@ function injectFlyout(doneType, showMilliseconds, text) {
 }
 
 // --------------------------------------------------------------- entry points
+// ---------------------------------------------------------------- text snippets (utils/snippets.js)
+// snippets.js, on every page, says when an abbreviation was typed (expand) or Alt+Shift+Space pressed in a field (picker);
+// snippet-insert.js, injected into that frame when wanted, asks for the fill-ins, puts the snippet in and shows the picker.
+// The "Insert a snippet" shortcut and the right-click menus come here; so does a snippet chosen in the command palette,
+// which goes into the field the switcher covered once it has closed (MESSAGE.CLOSED).
+const SNIPPET_REPEAT_MILLISECONDS = 400;      // the shortcut and the page both seeing one press: one picker
+const SNIPPET_PENDING_MILLISECONDS = 1500;    // a snippet chosen in the palette waits this long for the switcher to close
+const SNIPPET_AFTER_CLOSE_MILLISECONDS = 60;  // ...and this long after, for the page to have its focus back
+const SNIPPET_PREVIEW_LENGTH = 1500;          // of each snippet's text the picker gets (its preview and search)
+let snippetPickerShown = { tabId: null, at: 0 };
+let snippetPending = null; // { tabId, frameId, id, timer }: chosen in the palette, for the field under the switcher
+let menuSnippetList = null; // what the "Insert snippet" menu lists, as last read (null: read again when next needed)
+
+function menuSnippets() {
+  return (menuSnippetList ||= readAgainOnFailure(getSnippets().then(({ list }) => topSnippets(list).map(({ id, name, abbreviation }) => ({ id, name, abbreviation }))), () => { menuSnippetList = null; }, []));
+}
+// What the picker and the form say, and in which colours and direction.
+async function snippetLook() {
+  const [preferences] = await Promise.all([Promise.resolve().then(currentPreferences).catch(() => ({})), loadLang()]);
+  const accent = isAccent(preferences.accent) ? preferences.accent : DEFAULT_ACCENT;
+  return {
+    texts: {
+      title: translate('snippetPickerTitle'), search: translate('snippetPickerSearch'), empty: translate('snippetPickerEmpty'), noMatches: translate('snippetPickerNoMatches'),
+      manage: translate('snippetPickerManage'), hint: translate('snippetPickerHint'), insert: translate('snippetFormInsert'), cancel: translate('cancel'),
+      choose: translate('snippetFormChoose'), clipboard: translate('snippetClipboardHint'),
+    },
+    accent, ink: isLightAccent(accent) ? '#1B2A4A' : '#FFFFFF', dir: isRtl() ? 'rtl' : 'ltr',
+  };
+}
+// A snippet as snippet-insert.js puts it in: what is known here filled in (the page's address and title, dates), the rest
+// (fill-ins, the clipboard, the selection) there.
+async function snippetJob(tab, snippet) {
+  const { parts, fields } = expandSnippet(snippet.body, { url: tab.url || '', title: tab.title || '', locale: uiLang() });
+  const clipboard = parts.some((part) => part && part.kind === 'clipboard') && (await chrome.permissions.contains({ permissions: ['clipboardRead'] }).catch(() => false)) === true;
+  return { parts, fields, name: snippet.name, clipboard };
+}
+// Put snippet-insert.js in this frame and call its run or picker: resolves to what it said ('inserted', 'form', 'changed',
+// 'no-field', 'picker'), null when the frame couldn't take it.
+async function callSnippetInsert(tabId, frameId, call, job) {
+  const target = { tabId, frameIds: [Number.isInteger(frameId) && frameId >= 0 ? frameId : 0] };
+  await chrome.scripting.executeScript({ target, files: ['snippet-insert.js'] });
+  const [injection] = await chrome.scripting.executeScript({ target, func: snippetInsertInPage, args: [call, job] });
+  return injection ? injection.result : null;
+}
+// Runs in the page (the frame's isolated world, where snippet-insert.js has just been put).
+function snippetInsertInPage(call, job) {
+  const insert = window.__windowfulSnippetInsert;
+  return insert && typeof insert[call] === 'function' ? insert[call](job) : 'no-field';
+}
+async function runSnippet(tab, frameId, snippet, extra) {
+  const [look, job] = await Promise.all([snippetLook(), snippetJob(tab, snippet)]);
+  const status = await callSnippetInsert(tab.id, frameId, 'run', { ...job, ...look, ...extra }).catch(() => null);
+  if (status === 'inserted' || status === 'form') recordSnippetUse(snippet.id).catch(() => {});
+  return status;
+}
+async function insertSnippet(tab, frameId, id, claimed) {
+  const { list } = await getSnippets();
+  const snippet = list.find((item) => item.id === id);
+  if (!snippet) return null;
+  const status = await runSnippet(tab, frameId, snippet, { claimed });
+  if (status === 'no-field') { await loadLang(); pageToast(tab.id, translate('pageToastSnippetNoField')); }
+  return status;
+}
+// An abbreviation typed in a field (snippets.js): the snippet it stands for in its place, unless expanding is off (there).
+async function expandInPage(tab, frameId, url, abbreviation, after) {
+  const { list, settings } = await getSnippets();
+  let host = '';
+  try { host = new URL(url).host; } catch {}
+  if (!settings.expand || isSiteOff(host, settings.sitesOff)) return null;
+  const snippet = list.find((item) => item.abbreviation === abbreviation);
+  return snippet ? runSnippet(tab, frameId, snippet, { remove: abbreviation, after, claimed: true }) : null;
+}
+// The picker of the snippets, at the caret of the field in this frame; the most used first.
+async function showSnippetPicker(tab, frameId, claimed) {
+  const now = Date.now();
+  if (snippetPickerShown.tabId === tab.id && within(now - snippetPickerShown.at, SNIPPET_REPEAT_MILLISECONDS)) return null;
+  snippetPickerShown = { tabId: tab.id, at: now };
+  const [{ list }, look] = await Promise.all([getSnippets(), snippetLook()]);
+  const snippets = topSnippets(list, list.length).map(({ id, name, abbreviation, folder, body }) => ({ id, name, abbreviation, folder, body: body.slice(0, SNIPPET_PREVIEW_LENGTH) }));
+  const status = await callSnippetInsert(tab.id, frameId, 'picker', { snippets, claimed, ...look }).catch(() => null);
+  if (status !== 'picker') pageToast(tab.id, translate('pageToastSnippetNoField'));
+  return status;
+}
+// The frame of this tab whose field a snippet goes into (snippets.js claim): the one with the focus, else the one whose
+// field had it last. Null when no frame has a field.
+async function claimSnippetFrame(tabId) {
+  const results = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: claimSnippetField }).catch(() => []);
+  let best = null;
+  for (const result of results || []) {
+    const claim = result && result.result;
+    if (!claim || typeof claim !== 'object' || !Number.isInteger(result.frameId)) continue;
+    const focused = claim.focused === true, at = Number(claim.at) || 0;
+    if (!best || (focused && !best.focused) || (focused === best.focused && at > best.at)) best = { frameId: result.frameId, focused, at };
+  }
+  return best;
+}
+// Runs in the page (each frame's isolated world, where snippets.js is).
+function claimSnippetField() {
+  const snippets = window.__windowfulSnippets;
+  return snippets && typeof snippets.claim === 'function' ? snippets.claim() : null;
+}
+// The "Insert a snippet" shortcut: the picker in the field being typed in.
+async function snippetPickerFromKey(tab) {
+  if (!tab || !Number.isInteger(tab.id) || ownPage(tab.url)) return null;
+  const frame = await claimSnippetFrame(tab.id);
+  if (frame) return showSnippetPicker(tab, frame.frameId, true);
+  await loadLang();
+  pageToast(tab.id, translate('pageToastSnippetNoField'));
+  return null;
+}
+// Right-click in a field: "Insert snippet" ▸ one of them, or "More snippets…" (the picker).
+const snippetFromMenu = (tab, frameId, id) => insertSnippet(tab, frameId, id, false);
+const snippetPickerFromMenu = (tab, frameId) => showSnippetPicker(tab, frameId, false);
+// Right-click on a selection: "Save selection as a snippet" (the selected text of the field, else of the page), then the
+// switcher's Snippets dialog shows it, to name it and give it an abbreviation.
+async function saveSnippetFromPage(tab, info, shown) {
+  const frameId = Number.isInteger(info.frameId) && info.frameId >= 0 ? info.frameId : 0;
+  const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, func: selectedPageText }).catch(() => []);
+  const picked = injection && typeof injection.result === 'string' ? injection.result : '';
+  const text = (picked.trim() ? picked : typeof info.selectionText === 'string' ? info.selectionText : '').slice(0, SNIPPET_LIMITS.BODY);
+  if (!text.trim()) return null;
+  const id = newSnippetId();
+  let saved = false;
+  await updateSnippets((data) => {
+    if (data.list.length >= SNIPPET_LIMITS.MAX) return;
+    data.list.push({ id, name: text.trim().split('\n')[0].slice(0, 60), abbreviation: '', body: text, folder: '', uses: 0, used: 0, t: Date.now() });
+    saved = true;
+  });
+  if (!saved) { pageToast(shown.id, translate('pageToastSnippetsFull')); return null; }
+  trigger(0, shown, 'icon', false, false, '', 'snippets:' + id);
+  return null;
+}
+// Runs in the page: the text selected in its field (whose own selection the page's isn't), else in the page.
+function selectedPageText() {
+  let element = document.activeElement;
+  while (element && element.shadowRoot && element.shadowRoot.activeElement) element = element.shadowRoot.activeElement;
+  try {
+    if (element && (element.tagName === 'TEXTAREA' || element.tagName === 'INPUT') && element.selectionStart !== element.selectionEnd) return element.value.slice(element.selectionStart, element.selectionEnd);
+  } catch {}
+  return String(window.getSelection() || '');
+}
+// A snippet chosen in the command palette: true when it is to go into the field the switcher covers (put in as the switcher
+// closes), false when there is none (the switcher copies it instead).
+async function snippetFromPalette(tabId, id) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || ownPage(tab.url)) return false;
+  const frame = await claimSnippetFrame(tabId);
+  if (!frame) return false;
+  if (snippetPending) clearTimeout(snippetPending.timer);
+  snippetPending = { tabId, frameId: frame.frameId, id, timer: setTimeout(snippetSwitcherClosed, SNIPPET_PENDING_MILLISECONDS) };
+  return true;
+}
+function snippetSwitcherClosed() {
+  const pending = snippetPending;
+  if (!pending) return;
+  snippetPending = null;
+  clearTimeout(pending.timer);
+  setTimeout(async () => {
+    const tab = await chrome.tabs.get(pending.tabId).catch(() => null);
+    if (tab) await insertSnippet(tab, pending.frameId, pending.id, true).catch(() => {});
+  }, SNIPPET_AFTER_CLOSE_MILLISECONDS);
+}
+// MESSAGE.SNIPPET: from a page (snippets.js, snippet-insert.js), or the switcher's palette.
+function snippetMessage(message, sender, respond) {
+  const { action } = message;
+  if (fromContentScript(sender)) {
+    const frameId = Number.isInteger(sender.frameId) ? sender.frameId : 0;
+    if (action === 'expand' && typeof message.abbreviation === 'string' && message.abbreviation && message.abbreviation.length <= SNIPPET_LIMITS.ABBREVIATION) {
+      expandInPage(sender.tab, frameId, sender.url || sender.tab.url || '', message.abbreviation, message.after === ' ' ? ' ' : '').catch(() => {});
+    } else if (action === 'picker') showSnippetPicker(sender.tab, frameId, true).catch(() => {});
+    else if (action === 'insert' && isSnippetId(message.id)) insertSnippet(sender.tab, frameId, message.id, false).catch(() => {});
+    else if (action === 'manage') trigger(0, sender.tab, 'icon', false, false, '', 'snippets');
+    return undefined;
+  }
+  if (fromSwitcher(sender) && action === 'palette' && isSnippetId(message.id) && Number.isInteger(message.tabId)) {
+    snippetFromPalette(message.tabId, message.id).then((insert) => respond({ insert }), () => respond({ insert: false }));
+    return true;
+  }
+  return undefined;
+}
+
 // MV3 note: this worker is not persistent; Chrome stops it when idle and starts it again for
 // an event. Keep every listener registered at the top level, synchronously (nothing awaited
 // before it), or the event that woke the worker can be missed. If a user reports "Alt+Q
@@ -2124,6 +2314,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
     Promise.resolve(tab || menuTab()).then((shown) => highlightInPage(shown, command === 'highlights-panel' ? 'panel' : 'highlight')).catch(() => {});
   }
   else if (command === 'toggle-picture-in-picture') pictureInPictureShortcut(tab).catch(() => {}); // (no key until you give it one)
+  else if (command === 'insert-snippet') snippetPickerFromKey(tab).catch(() => {}); // (no key of its own until one is set)
 });
 
 chrome.action.onClicked.addListener((tab) => trigger(1, tab, 'icon'));
@@ -2558,6 +2749,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       } else if (!CLOSE_REASONS.includes(message.reason)) {
         console.warn('[Windowful tabs] unexpected close reason');
       }
+      snippetSwitcherClosed(); // (a snippet chosen in its palette goes into the page now)
       return;
     case MESSAGE.HIGHLIGHT:
       // Page highlights: the switcher goes to one; a page's hook or highlighter asks about its own top frame's page only.
@@ -2579,6 +2771,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       // The element picker in a page (utils/watch-picker.js): only about the page's own tab, which it was put in for.
       if (fromContentScript(sender) && sender.frameId === 0 && !sender.tab.incognito) watchPicked(sender.tab, message).catch(() => {});
       return;
+    case MESSAGE.SNIPPET:
+      return snippetMessage(message, sender, respond);
   }
 });
 
@@ -2800,5 +2994,5 @@ export {
   startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,
   networkFromPage,
   watchUnseen, BADGE_WATCH_COLORS, WATCH_NOTIFICATION, scheduleWatchesSoon, noteWatchUnseen, runDueWatches, watchesLooked, alertWatch, watchNotificationClicked, showWatchedPage,
-  listenToNotifications, cleanDraft, openWatchDraft, watchFromPage, pickInPage, watchPicked, pageForPicking, tabLoaded, watchFromSwitcher,
+  listenToNotifications, cleanDraft, openWatchDraft, watchFromPage, pickInPage, watchPicked, pageForPicking, tabLoaded, watchFromSwitcher, menuSnippets, snippetLook, snippetJob, callSnippetInsert, snippetInsertInPage, runSnippet, insertSnippet, expandInPage, showSnippetPicker, claimSnippetFrame, claimSnippetField, snippetPickerFromKey, snippetFromMenu, snippetPickerFromMenu, saveSnippetFromPage, selectedPageText, snippetFromPalette, snippetSwitcherClosed, snippetMessage, SNIPPET_REPEAT_MILLISECONDS, SNIPPET_PENDING_MILLISECONDS, SNIPPET_AFTER_CLOSE_MILLISECONDS,
 };

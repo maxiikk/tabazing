@@ -82,10 +82,11 @@ describe('commands and the toolbar icon', () => {
     expect(chrome.windows.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'popup' }));
   });
 
-  it('the manifest declares the command with Alt+R (Option+R on a Mac), seven commands in all, four of them with a key (the most Chrome allows); picture in picture without one', () => {
+  it('the manifest declares the command with Alt+R (Option+R on a Mac), eight commands in all, four of them with a key (the most Chrome allows); picture in picture and inserting a snippet without one', () => {
     const { commands } = chrome.runtime.getManifest();
-    expect(Object.keys(commands)).toHaveLength(7);
+    expect(Object.keys(commands)).toHaveLength(8);
     expect(Object.values(commands).filter((command) => command.suggested_key)).toHaveLength(4);
+    expect(commands['insert-snippet']).toEqual({ description: '__MSG_commandSnippet__' });
     expect(commands['open-palette']).toEqual({ description: '__MSG_commandPalette__', suggested_key: { default: 'Alt+R', mac: 'Alt+R' } });
     expect(commands['toggle-picture-in-picture']).toEqual({ description: '__MSG_commandPictureInPicture__' });
   });

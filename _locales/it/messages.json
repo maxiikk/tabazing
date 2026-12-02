@@ -20,6 +20,9 @@
    "commandReverse": {
       "message": "Apri Windowful tabs sul riquadro successivo dell’elenco (a ciclo); rilascia Alt per cambiare scheda"
    },
+   "commandSnippet": {
+      "message": "Inserisci uno snippet nel campo di testo in cui stai scrivendo"
+   },
    "commandStay": {
       "message": "Apri Windowful tabs e lascialo aperto"
    },

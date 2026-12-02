@@ -48,6 +48,9 @@
     },
     "toggle-picture-in-picture": {
       "description": "__MSG_commandPictureInPicture__"
+    },
+    "insert-snippet": {
+      "description": "__MSG_commandSnippet__"
     }
   },
   "content_scripts": [
@@ -97,6 +100,17 @@
         "file:///*"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "all_frames": true,
+      "js": [
+        "snippets.js"
+      ],
+      "match_about_blank": true,
+      "matches": [
+        "<all_urls>"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "content_security_policy": {
@@ -118,7 +132,8 @@
   "minimum_chrome_version": "123",
   "name": "__MSG_extensionName__",
   "optional_permissions": [
-    "notifications"
+    "notifications",
+    "clipboardRead"
   ],
   "permissions": [
     "tabs",

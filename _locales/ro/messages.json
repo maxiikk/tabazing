@@ -20,6 +20,9 @@
    "commandReverse": {
       "message": "Deschide Windowful tabs pe cardul următor din listă (o ia de la capăt); eliberează Alt pentru a comuta"
    },
+   "commandSnippet": {
+      "message": "Inserează un fragment de text în câmpul în care scrii"
+   },
    "commandStay": {
       "message": "Deschide Windowful tabs și lasă-l deschis"
    },
