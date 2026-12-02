@@ -48,7 +48,7 @@ describe('message and storage names', () => {
     for (const name of names) expect(name).toMatch(/^tabazing:[a-z]+$/);
   });
   it('lists what a launch can show at once', () => {
-    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage']);
+    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch']);
   });
   it('launchShow: the QR code dialog on the page or on a text; the colour dialog with nothing or a colour', () => {
     expect(C.launchShow('qr')).toEqual({ kind: 'qr', detail: '' });
@@ -64,6 +64,11 @@ describe('message and storage names', () => {
     for (const show of ['downloads:', 'downloads:all', 'downloads:movie', 'downloads:link:', 'downloads:link:javascript:alert(1)', 'downloads:link:https://a b', 'downloads:link:https://a.example/' + 'a'.repeat(C.LAUNCH_LINK_MAX)]) {
       expect(C.launchShow(show), show.slice(0, 60)).toBe(null);
     }
+  });
+  it('launchShow: the watched pages, or the form with the draft left in storage', () => {
+    expect(C.launchShow('watch')).toEqual({ kind: 'watch', detail: '' });
+    expect(C.launchShow('watch:draft')).toEqual({ kind: 'watch', detail: 'draft' });
+    for (const show of ['watch:', 'watch:other']) expect(C.launchShow(show), show).toBe(null);
   });
   it('launchShow: one of them, as { kind, detail }; a workspace’s card only with its id, the others with nothing after them', () => {
     expect(C.launchShow('settings')).toEqual({ kind: 'settings', detail: '' });

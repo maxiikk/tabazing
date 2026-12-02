@@ -66,6 +66,11 @@ import {
   dayOf as usageDayOf, usageDayKey, siteOf, matchingRule, ruleMatches, splitByHour, addTime, addVisit, addFocus, daysToRemove, segmentSpan, isNewVisit,
   limitDayOf, limitStatus, ruleTime, isFocusing, nextPhase, minutesLeft, MINUTE_MILLISECONDS, WARNING_MILLISECONDS,
 } from './utils/usage.js';
+import { WATCH_ALARM } from './utils/constants.js';
+import { watchPicker } from './utils/watch-picker.js';
+import { getWatches, markWatchesSeen, unseenCount, watchName } from './utils/watch-store.js';
+import { normalizeText, changeSummary, samePage as samePageWatched } from './utils/page-watch.js';
+import { readWatched, readTab, checkWatches, checkDueWatches, scheduleWatches } from './utils/watch-checks.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -107,6 +112,8 @@ chrome.storage.session.get(KEY.MRU).then((stored) => { if (!mruKnown && Array.is
 
 // ---------------------------------------------------------- tab count on the toolbar icon
 // While a focus session runs (Time on sites) it shows the minutes left of its phase instead, in the phase's colour.
+// Else, while watched pages have changes not seen yet, it counts those, in amber (watchUnseen, see the watched pages below).
+let watchUnseen = 0;
 let badgeTimer = null;
 function updateBadge() {
   clearTimeout(badgeTimer);
@@ -114,6 +121,7 @@ function updateBadge() {
     try {
       const focus = await readFocus();
       if (focus) return await chrome.action.setBadgeText({ text: String(minutesLeft(focus)) });
+      if (watchUnseen > 0) { await chrome.action.setBadgeText({ text: watchUnseen > 99 ? '99+' : String(watchUnseen) }); return; }
       const tabCount = (await chrome.tabs.query({ windowType: 'normal' })).length;
       await chrome.action.setBadgeText({ text: tabCount > 999 ? '999+' : String(tabCount) });
     } catch {}
@@ -124,6 +132,7 @@ updateBadge();
 // near-black text, whichever reads better on it), so the tabs you open are seen to join it; its own on All tabs. Read once
 // the workspaces are (they are big), and set only when it changes (the browser keeps it while this worker sleeps).
 const BADGE_OWN_COLORS = Object.freeze(['#1B2A4A', '#D2FF3C']);
+const BADGE_WATCH_COLORS = Object.freeze(['#F59E0B', '#10131a']); // (changes of watched pages not seen yet)
 const BADGE_COLORS = Object.freeze({
   grey: ['#5f6368', '#ffffff'], blue: ['#1a73e8', '#ffffff'], red: ['#d93025', '#ffffff'], yellow: ['#e37400', '#10131a'], green: ['#188038', '#ffffff'],
   pink: ['#d01884', '#ffffff'], purple: ['#9334e6', '#ffffff'], cyan: ['#007b83', '#ffffff'], orange: ['#c26401', '#10131a'],
@@ -136,7 +145,7 @@ function updateBadgeColor() {
     try {
       const [{ list, current }, focus] = await Promise.all([knownWorkspaces(), readFocus()]);
       const workspace = list.find((x) => x.id === current);
-      const [background, text] = (focus && FOCUS_BADGE_COLORS[focus.phase]) || (workspace && BADGE_COLORS[workspace.color]) || BADGE_OWN_COLORS;
+      const [background, text] = (focus && FOCUS_BADGE_COLORS[focus.phase]) || (watchUnseen > 0 && BADGE_WATCH_COLORS) || (workspace && BADGE_COLORS[workspace.color]) || BADGE_OWN_COLORS;
       if (background === badgeColored) return;
       await chrome.action.setBadgeBackgroundColor({ color: background });
       badgeColored = background;
@@ -154,7 +163,8 @@ function updateActionTitle() {
       await loadLang();
       const { list, current } = await knownWorkspaces();
       const workspace = list.find((x) => x.id === current);
-      await chrome.action.setTitle({ title: workspace ? translate('actionTitleWorkspace', { name: (workspace.icon ? workspace.icon + ' ' : '') + workspace.name }) : translate('actionTitle') });
+      const title = workspace ? translate('actionTitleWorkspace', { name: (workspace.icon ? workspace.icon + ' ' : '') + workspace.name }) : translate('actionTitle');
+      await chrome.action.setTitle({ title: watchUnseen > 0 ? translate('watchActionTitle', { title, count: watchUnseen }) : title });
     } catch {}
   }, 300);
 }
@@ -1538,6 +1548,7 @@ async function menuTexts() {
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
+    watchPage: translate('menuWatchPage'), watchPart: translate('menuWatchPart'), watched: translate('watchTitle'),
   };
 }
 // Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
@@ -1633,6 +1644,9 @@ async function menuClicked(info, clicked) {
     case 'qr-link': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.linkUrl), null) : null;
     case 'qr-text': return typeof info.selectionText === 'string' && info.selectionText.trim() ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.selectionText.trim().slice(0, LAUNCH_LINK_MAX)), null) : null;
     case 'network': case 'toolbar-network': return networkFromPage(tab, say);
+    case 'watch-page': return watchFromPage(tab, shown);
+    case 'watch-part': return pickInPage(tab).then(() => null);
+    case 'watched': trigger(0, tab, 'icon', false, false, '', 'watch'); return null;
     default: return null;
   }
 }
@@ -2529,8 +2543,212 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!fromContentScript(sender) || sender.frameId !== 0 || sender.tab.incognito || !canHighlight(sender.tab)) return;
       highlightFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
+    case MESSAGE.WATCH:
+      // The switcher's watched pages: read a page's part, look at watches now, pick a part in a page.
+      if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
+      watchFromSwitcher(message).then(respond, () => respond({ ok: false }));
+      return true;
+    case MESSAGE.WATCH_PICKED:
+      // The element picker in a page (utils/watch-picker.js): only about the page's own tab, which it was put in for.
+      if (fromContentScript(sender) && sender.frameId === 0 && !sender.tab.incognito) watchPicked(sender.tab, message).catch(() => {});
+      return;
   }
 });
+
+// ---------------------------------------------------------------- watched pages (utils/page-watch.js, utils/watch-checks.js)
+// Looked at when due (one alarm, for the next one), and at once when the switcher asks. What changed is said by the toolbar
+// button's badge (how many changes are unseen, in amber), a note on the page on screen and, when the watch asks and the
+// notifications permission was given (the watch's form asks for it), a system notification, which opens the page.
+const WATCH_NOTIFICATION = 'tabazing-watch:';
+const PICK_MILLISECONDS = 30 * 60000; // a picker left open longer is forgotten
+const PICK_DELAY_MILLISECONDS = 400; // the switcher closes first
+let watchScheduleTimer = 0, watchRun = null, notificationsHeard = false;
+function scheduleWatchesSoon(delay = 500) {
+  clearTimeout(watchScheduleTimer);
+  watchScheduleTimer = setTimeout(() => scheduleWatches().catch(() => {}), delay);
+}
+// How many changes are unseen: the badge, its colour and the tooltip follow.
+function noteWatchUnseen(list) {
+  const count = unseenCount(list);
+  if (count === watchUnseen) return;
+  watchUnseen = count;
+  updateBadge();
+  updateBadgeColor();
+  updateActionTitle();
+}
+getWatches().then(noteWatchUnseen).catch(() => {});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes[KEY.WATCHES]) return;
+  const list = Array.isArray(changes[KEY.WATCHES].newValue) ? changes[KEY.WATCHES].newValue : [];
+  noteWatchUnseen(list);
+  scheduleWatchesSoon();
+  // A change seen (in the switcher): its notification goes.
+  if (chrome.notifications) {
+    const before = new Map((Array.isArray(changes[KEY.WATCHES].oldValue) ? changes[KEY.WATCHES].oldValue : []).map((watch) => [watch.id, watch.unseen]));
+    for (const id of before.keys()) {
+      const now = list.find((watch) => watch.id === id);
+      if (before.get(id) > 0 && !(now && now.unseen > 0)) Promise.resolve(chrome.notifications.clear(WATCH_NOTIFICATION + id)).catch(() => {});
+    }
+  }
+});
+function runDueWatches() {
+  watchRun ||= checkDueWatches().then(watchesLooked).catch(() => {}).finally(() => { watchRun = null; scheduleWatchesSoon(0); });
+  return watchRun;
+}
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === WATCH_ALARM) runDueWatches(); });
+chrome.runtime.onStartup.addListener(() => scheduleWatchesSoon(0));
+chrome.runtime.onInstalled.addListener(() => scheduleWatchesSoon(0));
+
+// What the looks found: each change a watch alerts on is said.
+async function watchesLooked(looked) {
+  for (const { watch, result } of looked) if (result && result.alert) await alertWatch(watch, result).catch(() => {});
+  return looked;
+}
+const formatNumber = (number) => { try { return new Intl.NumberFormat(uiLang()).format(number); } catch { return String(number); } };
+async function alertWatch(watch, result) {
+  await loadLang();
+  const name = watchName(watch);
+  const [shown] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+  if (shown && !shown.incognito && INJECTABLE.test(shown.url || '')) pageToast(shown.id, translate('watchToast', { name }));
+  if (!watch.notify || !chrome.notifications || !(await chrome.permissions.contains({ permissions: ['notifications'] }).catch(() => false))) return;
+  const numbers = result.number !== null && result.previousNumber !== null && result.number !== result.previousNumber;
+  const message = numbers ? translate('watchNotificationNumber', { before: formatNumber(result.previousNumber), after: formatNumber(result.number) })
+    : changeSummary(result.diff) || translate('watchNotificationChanged');
+  let host = '';
+  try { host = new URL(watch.url).host; } catch {}
+  await Promise.resolve(chrome.notifications.create(WATCH_NOTIFICATION + watch.id, {
+    type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon128.png'), title: translate('watchNotificationTitle', { name }), message, contextMessage: host, priority: 1,
+  })).catch(() => {});
+}
+// A notification clicked: its page shown (the open tab, else a new one), its changes seen.
+async function watchNotificationClicked(notificationId) {
+  if (typeof notificationId !== 'string' || !notificationId.startsWith(WATCH_NOTIFICATION)) return;
+  const id = notificationId.slice(WATCH_NOTIFICATION.length);
+  Promise.resolve(chrome.notifications.clear(notificationId)).catch(() => {});
+  const watch = (await getWatches()).find((x) => x.id === id);
+  if (!watch) return;
+  await showWatchedPage(watch.url);
+  await markWatchesSeen([id]);
+}
+async function showWatchedPage(url) {
+  const tabs = await chrome.tabs.query({}).catch(() => []);
+  const open = tabs.find((tab) => !tab.incognito && samePageWatched(tab.url, url));
+  const tab = open ? await chrome.tabs.update(open.id, { active: true }) : await chrome.tabs.create({ url, active: true });
+  if (tab) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  return tab;
+}
+// (The notifications API is there only once its permission is: listened to from then on.)
+function listenToNotifications() {
+  if (notificationsHeard || !chrome.notifications || !chrome.notifications.onClicked) return;
+  notificationsHeard = true;
+  chrome.notifications.onClicked.addListener((id) => { watchNotificationClicked(id).catch(() => {}); });
+}
+listenToNotifications();
+chrome.permissions.onAdded.addListener((permissions) => { if (permissions.permissions && permissions.permissions.includes('notifications')) listenToNotifications(); });
+
+// A watch to add (or one being changed), as the switcher's form opens with it: only what the form has, checked.
+function cleanDraft(draft) {
+  const out = {};
+  for (const key of ['id', 'name', 'url', 'title', 'favIconUrl', 'selector', 'label']) if (typeof draft[key] === 'string') out[key] = draft[key].slice(0, 2000);
+  if (typeof draft.text === 'string') out.text = normalizeText(draft.text);
+  for (const key of ['ignoreCase', 'ignoreWhitespace', 'ignoreNumbers', 'notify', 'reopen']) if (typeof draft[key] === 'boolean') out[key] = draft[key];
+  for (const key of ['minimumChange', 'interval']) if (Number.isFinite(draft[key])) out[key] = draft[key];
+  if (draft.condition && typeof draft.condition === 'object') {
+    out.condition = { kind: String(draft.condition.kind || 'any').slice(0, 20), text: String(draft.condition.text || '').slice(0, 500), value: Number(draft.condition.value) || 0 };
+  }
+  return out;
+}
+// The switcher over `tab`, showing the watch form with `draft` (launch show 'watch:draft').
+async function openWatchDraft(tab, draft) {
+  await chrome.storage.session.set({ [KEY.WATCH_DRAFT]: cleanDraft(draft) });
+  trigger(0, tab, 'icon', false, false, '', 'watch:draft');
+}
+// The page's menu: "Watch this page for changes…": the form, with the whole page as it shows now.
+async function watchFromPage(tab, shown) {
+  if (!INJECTABLE.test(tab.url || '')) return null;
+  const read = await readTab(tab, '');
+  await openWatchDraft(shown.id === tab.id ? tab : shown, { url: tab.url, title: tab.title || '', favIconUrl: tab.favIconUrl || '', selector: '', label: '', ...(read && read.ok ? { text: read.text } : {}) });
+  return null;
+}
+// The element picker in `tab`, for the watch `draft` (what the form had: it opens again with the part picked, or as it
+// was if the picker is cancelled and `draft.reopen`). Resolves to whether it could be shown.
+async function pickInPage(tab, draft = {}) {
+  if (!tab || tab.incognito || !INJECTABLE.test(tab.url || '')) return false;
+  await loadLang();
+  const now = Date.now();
+  const picking = (await chrome.storage.session.get(KEY.WATCH_PICKING).catch(() => ({})))[KEY.WATCH_PICKING] || {};
+  for (const id of Object.keys(picking)) if (!(now - picking[id].t < PICK_MILLISECONDS)) delete picking[id];
+  picking[tab.id] = { draft: cleanDraft({ ...draft, url: tab.url, title: draft.title || tab.title || '', favIconUrl: tab.favIconUrl || draft.favIconUrl || '' }), t: now };
+  await chrome.storage.session.set({ [KEY.WATCH_PICKING]: picking });
+  await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  const texts = {
+    title: translate('watchPickerTitle'), hint: translate('watchPickerHint', { up: '{up}', down: '{down}', escape: '{escape}' }),
+    watch: translate('watchPickerWatch'), again: translate('watchPickerAgain'), cancel: translate('cancel'), empty: translate('watchPickerEmpty'), ...pageDirection(),
+  };
+  const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: watchPicker, args: [texts, MESSAGE.WATCH_PICKED] }).catch(() => []);
+  return !!injection;
+}
+// The picker said what was picked (or that it was given up): the form again, with that part and what it says now.
+async function watchPicked(tab, message) {
+  const stored = (await chrome.storage.session.get(KEY.WATCH_PICKING).catch(() => ({})))[KEY.WATCH_PICKING] || {};
+  const picking = stored[tab.id];
+  if (!picking || !(Date.now() - picking.t < PICK_MILLISECONDS)) return;
+  delete stored[tab.id];
+  await chrome.storage.session.set({ [KEY.WATCH_PICKING]: stored });
+  if (message.cancel === true) { if (picking.draft.reopen) await openWatchDraft(tab, picking.draft); return; }
+  if (typeof message.selector !== 'string' || !message.selector || message.selector.length > 2000) return;
+  const read = await readTab(tab, message.selector);
+  await openWatchDraft(tab, {
+    ...picking.draft, url: tab.url, title: picking.draft.title || tab.title || '', selector: message.selector,
+    label: typeof message.label === 'string' ? message.label.replace(/\s+/g, ' ').trim().slice(0, 200) : '', ...(read && read.ok ? { text: read.text } : {}),
+  });
+}
+// The tab to pick a part of `url` in: the one given (`tabId`), else one showing it, else a new one; loaded (not asleep).
+async function pageForPicking(tabId, url) {
+  let tab = Number.isInteger(tabId) ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  if (!tab && typeof url === 'string') tab = (await chrome.tabs.query({}).catch(() => [])).find((x) => !x.incognito && samePageWatched(x.url, url)) || null;
+  if (!tab && typeof url === 'string' && INJECTABLE.test(url)) tab = await chrome.tabs.create({ url, active: true }).catch(() => null);
+  if (!tab) return null;
+  if (tab.discarded) await chrome.tabs.reload(tab.id).catch(() => {});
+  if (tab.discarded || tab.status !== 'complete') await tabLoaded(tab.id);
+  return chrome.tabs.get(tab.id).catch(() => null);
+}
+function tabLoaded(tabId, timeout = 20000) {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); chrome.tabs.onUpdated.removeListener(listen); resolve(); };
+    const listen = (id, changes) => { if (id === tabId && changes.status === 'complete') done(); };
+    const timer = setTimeout(done, timeout);
+    chrome.tabs.onUpdated.addListener(listen);
+  });
+}
+// What the switcher asks of the watched pages (MESSAGE.WATCH).
+async function watchFromSwitcher(message) {
+  switch (message.action) {
+    case 'read': // (the form's preview: what the part says now)
+      if (typeof message.url !== 'string' || !INJECTABLE.test(message.url)) return { ok: false, error: 'url' };
+      return readWatched(message.url, typeof message.selector === 'string' ? message.selector.slice(0, 2000) : '');
+    case 'check': {
+      if (typeof message.id !== 'string') return { ok: false };
+      const looked = await watchesLooked(await checkWatches([message.id]));
+      return looked.length ? { ok: true, watch: looked[0].watch } : { ok: false };
+    }
+    case 'check-all': {
+      const ids = (await getWatches()).filter((watch) => !watch.paused).map((watch) => watch.id);
+      const looked = await watchesLooked(await checkWatches(ids));
+      return { ok: true, count: looked.length };
+    }
+    case 'pick': {
+      const url = typeof message.url === 'string' && INJECTABLE.test(message.url) ? message.url : null;
+      if (!Number.isInteger(message.tabId) && !url) return { ok: false };
+      const draft = message.draft && typeof message.draft === 'object' ? message.draft : {};
+      setTimeout(() => pageForPicking(message.tabId, url).then((tab) => (tab ? pickInPage(tab, { reopen: true, ...draft }) : false)).catch(() => {}), PICK_DELAY_MILLISECONDS);
+      return { ok: true };
+    }
+    default: return { ok: false };
+  }
+}
+scheduleWatchesSoon();
 
 // For the unit tests (tests/): everything above, by name. Nothing in the extension imports this file.
 export {
@@ -2554,4 +2772,6 @@ export {
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,
   startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,
   networkFromPage,
+  watchUnseen, BADGE_WATCH_COLORS, WATCH_NOTIFICATION, scheduleWatchesSoon, noteWatchUnseen, runDueWatches, watchesLooked, alertWatch, watchNotificationClicked, showWatchedPage,
+  listenToNotifications, cleanDraft, openWatchDraft, watchFromPage, pickInPage, watchPicked, pageForPicking, tabLoaded, watchFromSwitcher,
 };

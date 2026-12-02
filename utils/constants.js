@@ -46,6 +46,11 @@ export const MESSAGE = Object.freeze({
   // Time on sites (utils/usage.js): the switcher -> background { action: 'flush' | 'focus-start' (minutes) | 'focus-end' | 'delete-site' (site) |
   // 'delete-all' }; the "Time’s up" page (limit.js) -> background { action: 'limit-state' | 'limit-more' | 'limit-ignore' | 'focus-end', site }
   USAGE: 'tabazing:usage',
+  // switcher -> background: the watched pages (utils/page-watch.js): { action: 'read', url, selector } (what the part says now:
+  // { ok, text, found, via }), { action: 'check', id }, { action: 'check-all' }, { action: 'pick', tabId?, url?, draft } (pick a part in the page)
+  WATCH: 'tabazing:watch',
+  WATCH_PICKED: 'tabazing:watch-picked', // the element picker in a page (utils/watch-picker.js) -> background: { selector, label, preview } or { cancel: true }
+  WATCH_PARSE: 'tabazing:watch-parse', // background -> its offscreen document (offscreen.js): the text of this HTML ({ html, selector }), answered { text, title }
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -122,6 +127,9 @@ export const KEY = Object.freeze({
   USAGE_LIMIT_DAY: 'usageLimitDay', // storage.local: { day, more: { [rule]: count }, ignore: [rules] } today's "5 more minutes" and "Ignore the limit today"
   FOCUS: 'focus',             // storage.local: { phase: 'focus'|'break', start, end, round, rounds, focusMinutes, breakMinutes } the focus session running
   NETWORK: 'network',         // storage.local: { columns, widths, sort, preserveLog, openIn, maxRequests, timeFormat, sizeUnits, bodies, detailSize } the network inspector's settings (utils/network-open.js)
+  WATCHES: 'watches',         // storage.local: [{ id, url, title, name, selector, label, condition, interval, text, history, values, unseen, ... }] the watched pages (utils/watch-store.js makeWatch)
+  WATCH_DRAFT: 'watchDraft',  // storage.session: { url, title, favIconUrl, selector, label, text, preview, id? } a watch to add (or edit) that the switcher's form opens with (launch show 'watch:draft')
+  WATCH_PICKING: 'watchPicking', // storage.session: { [tabId]: { draft, t } } the pages the element picker runs in, and the watch it picks for; background only
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -130,6 +138,7 @@ export const MENUS_ALARM = 'tabazing:menus'; // chrome.alarms name: at 17:00 and
 export const USAGE_ALARM = 'tabazing:usage'; // chrome.alarms name: every minute the time on the active site is counted (Time on sites)
 export const USAGE_LIMIT_ALARM = 'tabazing:usage-limit'; // chrome.alarms name: the active site's daily limit is about to be reached, or is
 export const FOCUS_ALARM = 'tabazing:focus'; // chrome.alarms name: the focus session's phase ends (focus -> break -> …)
+export const WATCH_ALARM = 'tabazing:watch'; // chrome.alarms name: when the next watched page is due a look
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
@@ -150,8 +159,9 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu), and the media
 // downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…'); the page tools'
 // QR code dialog, of the page ('qr') or of a text ('qr:https://…', a link or a selected text, up to LAUNCH_LINK_MAX), and
-// their colour dialog ('color', on a colour just picked: 'color:ff8800'); Time on sites ('usage').
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage']);
+// their colour dialog ('color', on a colour just picked: 'color:ff8800'); Time on sites ('usage'); the watched
+// pages: 'watch', or the form of a watch to add ('watch:draft', KEY.WATCH_DRAFT).
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch']);
 /** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
@@ -163,6 +173,7 @@ export function launchShow(show) {
   const valid = kind === 'workspace' ? /^[a-z0-9]{1,24}$/.test(detail) // (a workspace's id: utils/workspaces.js)
     : kind === 'downloads' ? at < 0 || (LAUNCH_DOWNLOADS.test(detail) && detail.length <= LAUNCH_LINK_MAX + 5)
     : kind === 'qr' ? detail.length <= LAUNCH_LINK_MAX
+    : kind === 'watch' ? at < 0 || detail === 'draft'
     : kind === 'color' ? at < 0 || /^[0-9a-f]{6}$/i.test(detail)
     : at < 0;
   return valid ? { kind, detail } : null;
@@ -303,3 +314,4 @@ export const SWEEP_PAGE = 'markup/sweep.html';
 export const DOWNLOAD_PAGE = 'markup/download.html';
 export const LIMIT_PAGE = 'markup/limit.html'; // "Time’s up": a site's daily limit reached, or blocked while focusing
 export const NETWORK_PAGE = 'markup/network.html';
+export const OFFSCREEN_PAGE = 'markup/offscreen.html'; // Chrome only: where the background reads watched pages' HTML (its worker has no DOMParser)

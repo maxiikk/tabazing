@@ -57,7 +57,7 @@ describe('the dashboard', () => {
     await seed();
     const switcher = await boot({ tabs });
     const order = [...byTestId('drawer').querySelectorAll('[data-testid$="-button-item"]')].map((item) => item.dataset.testid);
-    expect(order.indexOf('usage-button-item')).toBe(order.indexOf('backup-button-item') - 1);
+    expect(order.indexOf('usage-button-item')).toBe(order.indexOf('archive-button-item') + 1);
     expect(byTestId('drawer').contains(byTestId('usage-button'))).toBe(true);
     switcher.openDrawer();
     const overlay = await openDashboard(switcher);

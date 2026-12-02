@@ -21,6 +21,7 @@ describe('the Firefox manifest', () => {
   it('leaves out what only Chrome knows', () => {
     expect(firefox.minimum_chrome_version).toBe(undefined);
     expect(firefox.permissions).not.toContain('favicon');
+    expect(firefox.permissions).not.toContain('offscreen');
     expect(firefox.content_scripts.every((script) => !('match_origin_as_fallback' in script))).toBe(true);
     expect(firefox.web_accessible_resources.every((resource) => !('use_dynamic_url' in resource))).toBe(true);
   });
@@ -37,7 +38,7 @@ describe('the Firefox manifest', () => {
     const { 'toggle-picture-in-picture': picture, ...commands } = MANIFEST.commands;
     expect(picture).toBeTruthy();
     expect(firefox.commands).toEqual(commands);
-    expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => permission !== 'favicon').map((permission) => (permission === 'contextMenus' ? 'menus' : permission)));
+    expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => permission !== 'favicon' && permission !== 'offscreen').map((permission) => (permission === 'contextMenus' ? 'menus' : permission)));
     expect(MANIFEST.background).toEqual({ service_worker: 'background.js', type: 'module' }); // (Chrome's is left as it was)
   });
 });
