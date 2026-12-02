@@ -1018,6 +1018,13 @@ function cleanPreferences(raw) {
     animations: on(raw.animations), // off: nothing moves or fades (Lite mode without leaving out the previews)
     showNumbers: on(raw.showNumbers), // the 1-9 on the first cards (Alt+1-9 work either way)
     showPlayer: on(raw.showPlayer), // the media player in the header
+    // Picture in picture (utils/picture-in-picture.js; Chrome only): a video kept playing in its own window when
+    // the switcher leaves its tab, closed again when you come back; Chrome's automatic picture in picture for any
+    // other way of switching (media-hook.js); and the 10 s skip buttons in its window
+    pictureInPictureOnSwitch: raw.pictureInPictureOnSwitch === true,
+    pictureInPictureCloseOnReturn: on(raw.pictureInPictureCloseOnReturn),
+    pictureInPictureEverywhere: raw.pictureInPictureEverywhere === true,
+    pictureInPictureSkipButtons: on(raw.pictureInPictureSkipButtons),
     showWindowList: on(raw.showWindowList), // the window list on the left, with the tabs of every window shown
     cardButtons: CARD_BUTTON_CHOICES.includes(raw.cardButtons) ? raw.cardButtons : 'hover', // a card's buttons: on hover, always, only ×, none (its menu has everything)
     cardPicture: CARD_PICTURE_CHOICES.includes(raw.cardPicture) ? raw.cardPicture : 'shot', // a card's picture: the page's screenshot, the site's icon (no screenshots read), none
@@ -1164,7 +1171,12 @@ function cleanMediaState(raw) {
   if (!raw.media) return { media: false };
   const flags = ['playing', 'canPrevious', 'canNext', 'muted'];
   if (flags.some((flag) => typeof raw[flag] !== 'boolean') || !['video', 'audio'].includes(raw.kind) || typeof raw.title !== 'string' || typeof raw.artist !== 'string') return null;
-  return { media: true, playing: raw.playing, kind: raw.kind, title: mediaText(raw.title), artist: mediaText(raw.artist), canPrevious: raw.canPrevious, canNext: raw.canNext, muted: raw.muted };
+  return {
+    media: true, playing: raw.playing, kind: raw.kind, title: mediaText(raw.title), artist: mediaText(raw.artist), canPrevious: raw.canPrevious, canNext: raw.canNext, muted: raw.muted,
+    // in picture in picture (only said while it is), and whether Windowful tabs opened it as the tab was left
+    ...(raw.pictureInPicture === true ? { pictureInPicture: true } : {}),
+    ...(raw.pictureInPicture === true && raw.pictureInPictureAuto === true ? { pictureInPictureAuto: true } : {}),
+  };
 }
 // A page's report (JSON text, at most LIMITS.MEDIA_STATE_MAX characters) -> a clean state, or null.
 export function parseMedia(json) {

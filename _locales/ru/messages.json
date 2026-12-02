@@ -14,6 +14,9 @@
    "commandPalette": {
       "message": "Открыть палитру команд Windowful tabs: действия, вычисления, перевод единиц и поиск"
    },
+   "commandPictureInPicture": {
+      "message": "Картинка в картинке для видео текущей вкладки"
+   },
    "commandReverse": {
       "message": "Открыть Windowful tabs на следующей карточке списка (по кругу); отпустите Alt, чтобы переключиться"
    },

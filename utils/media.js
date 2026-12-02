@@ -45,13 +45,15 @@ export function mediaEntries(stored, tabs, now = Date.now()) {
   for (const tab of tabs) {
     const frames = stored[tab.id];
     if (!frames || tab.incognito || tab.discarded) continue;
-    const live = Object.entries(frames).filter(([, frameState]) => frameState.playing || now - frameState.t < LIMITS.MEDIA_PAUSED_MILLISECONDS);
+    const live = Object.entries(frames).filter(([, frameState]) => frameState.playing || frameState.pictureInPicture || now - frameState.t < LIMITS.MEDIA_PAUSED_MILLISECONDS);
     if (!live.length) continue;
+    // A frame whose video is in picture in picture is the tab's, playing or not: its window is open.
     const [frameId, frameState] = live
-      .sort(([firstFrameId, firstState], [secondFrameId, secondState]) => (secondState.playing - firstState.playing) || ((secondFrameId === '0') - (firstFrameId === '0')) || (secondState.t - firstState.t))[0];
+      .sort(([firstFrameId, firstState], [secondFrameId, secondState]) => (!!secondState.pictureInPicture - !!firstState.pictureInPicture) || (secondState.playing - firstState.playing) || ((secondFrameId === '0') - (firstFrameId === '0')) || (secondState.t - firstState.t))[0];
     out.push({
       tabId: tab.id, frameId: Number(frameId), title: frameState.title || tab.title || '', artist: frameState.artist, site: siteOf(tab.url || tab.pendingUrl),
       playing: frameState.playing, canPrevious: frameState.canPrevious, canNext: frameState.canNext, kind: frameState.kind, t: frameState.t, tab,
+      pictureInPicture: !!frameState.pictureInPicture, pictureInPictureAuto: !!frameState.pictureInPictureAuto,
     });
   }
   return out.sort((firstEntry, secondEntry) => (secondEntry.playing - firstEntry.playing) || (secondEntry.t - firstEntry.t));

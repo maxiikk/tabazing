@@ -48,6 +48,7 @@ import { IS_FIREFOX, EXTENSION_ORIGIN } from './utils/browser.js';
 import { keepFavicon } from './utils/favicons.js';
 import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.js';
 import { pageMediaAction } from './utils/media.js';
+import { pictureInPicture, pagePictureInPicture, PICTURE_IN_PICTURE_DONE } from './utils/picture-in-picture.js';
 import { exchangeRates, weatherNow } from './utils/lookups.js';
 import { GROUP_COLORS, groupOf, putInGroup } from './utils/groups.js';
 import { cleanPageText, findInPages } from './utils/page-text.js';
@@ -163,6 +164,7 @@ chrome.permissions.onAdded.addListener((permissions) => {
 // ---------------------------------------------------------------- tab events
 chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   if (isSweeping()) return; // "Capture all previews" is visiting tabs: that is not the user's order of use
+  closePictureInPictureOnReturn(tabId).catch(() => {});
   clearOverlayTab();
   forgetWoken(tabId).catch(() => {}); // a tab back from snooze has now been seen
   forgetChanged(tabId).catch(() => {}); // ...and one that changed in the background
@@ -985,6 +987,59 @@ async function pageToastSoon(tabId, text) {
   }
 }
 
+// ---------------------------------------------------------------- picture in picture (Chrome)
+// A tab's video in a window of its own (utils/picture-in-picture.js), from the right-click menu on a video and from the
+// shortcut (which has no key until you give it one). Chrome opens it only inside the click or key press: the page's
+// script is started at once, in the listener. What went wrong is said on the page.
+function pictureInPictureProblem(result) {
+  switch (result) {
+    case 'none': return translate('pictureInPictureNoVideo');
+    case 'not-ready': return translate('pictureInPictureNotReady');
+    case 'blocked': return translate('pictureInPictureBlocked');
+    case 'denied': return translate('pictureInPictureDenied');
+    case 'failed': return translate('pictureInPictureFailed');
+    default: return '';
+  }
+}
+async function sayPictureInPicture(tabId, result) {
+  if (!PICTURE_IN_PICTURE_DONE.includes(result)) { await loadLang(); pageToast(tabId, pictureInPictureProblem(result)); }
+  return result;
+}
+// The video right-clicked (in its own frame).
+function pictureInPictureFromMenu(info, tab) {
+  if (IS_FIREFOX || !tab || !Number.isInteger(tab.id) || tab.id < 0 || tab.incognito) return Promise.resolve(null);
+  const frameId = Number.isInteger(info.frameId) && info.frameId >= 0 ? info.frameId : 0;
+  return pictureInPicture(tab.id, 'toggle', { frameId, srcUrl: typeof info.srcUrl === 'string' ? info.srcUrl : '' }).then((result) => sayPictureInPicture(tab.id, result));
+}
+// The shortcut: the best video of the tab shown in or out of picture in picture; with no video there, the window open
+// (another tab's) closes.
+function pictureInPictureShortcut(tab) {
+  if (IS_FIREFOX || !tab || !Number.isInteger(tab.id) || tab.id < 0 || tab.incognito) return Promise.resolve(null);
+  return pictureInPicture(tab.id, 'toggle', { topFirst: true }).then(async (result) => {
+    if (result === 'none' || result === 'blocked') {
+      const floating = await pictureInPictureFrame();
+      if (floating && floating.tabId !== tab.id) return pictureInPicture(floating.tabId, 'exit', { frameId: floating.frameId });
+    }
+    return sayPictureInPicture(tab.id, result);
+  });
+}
+// The frame whose video is in picture in picture ({ tabId, frameId }), or null.
+async function pictureInPictureFrame() {
+  for (const [tabId, frames] of Object.entries(await getMedia())) {
+    for (const [frameId, state] of Object.entries(frames)) if (state.pictureInPicture) return { tabId: Number(tabId), frameId: Number(frameId) };
+  }
+  return null;
+}
+// Back on the tab whose video the switcher put in picture in picture as you left it: its window closes (Settings ->
+// Behaviour; one you opened yourself stays).
+async function closePictureInPictureOnReturn(tabId) {
+  if (IS_FIREFOX) return null;
+  const frames = (await getMedia())[tabId];
+  const frameId = frames ? Object.keys(frames).find((frame) => frames[frame].pictureInPictureAuto) : undefined;
+  if (frameId === undefined || (await currentPreferences()).pictureInPictureCloseOnReturn === false) return null;
+  return pictureInPicture(tabId, 'exit', { frameId: Number(frameId), auto: true });
+}
+
 // ---------------------------------------------------------------- shortcuts on web pages
 // Alt+Shift with a letter or a digit on a page (hotkey.js), done here for the page's own tab and said on it.
 const markdownLink = (tab) => '[' + String(tab.title || siteScope(tab.url).name).replace(/([[\]])/g, '\\$1') + '](' + tab.url + ')';
@@ -1138,7 +1193,7 @@ async function menuTexts() {
     snoozes: { hour: translate('snoozeOneHour'), evening: translate('snoozeEvening'), tomorrow: translate('snoozeTomorrow'), 'tomorrow-evening': translate('snoozeTomorrowEvening'), week: translate('snoozeWeek') },
     addLink: translate('menuAddLink'), openLink: translate('menuOpenLink'),
     media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
-    mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'),
+    mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'), pictureInPicture: translate('pictureInPicture'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
     highlight: translate('menuHighlight'), highlightNote: translate('menuHighlightNote'), highlightsPanel: translate('menuHighlightsPanel'),
   };
@@ -1150,7 +1205,7 @@ async function updateMenus(tab = undefined) {
   const [[workspaces, stars, bindings], texts, shown, preferences] = await Promise.all([menuData(), menuTexts(), tab === undefined ? menuTab() : tab, currentPreferences()]);
   const page = shown && !shown.incognito && !ownPage(shown.url) ? shown : null;
   const states = menuStates(workspaces, page, { starred: !!(page && stars[normalizeUrl(page.url)]), bindings });
-  const changed = await applyMenus(menus, menuItems(workspaces, texts, { tabStrip: IS_FIREFOX, pages: preferences.browserMenus !== false }), states);
+  const changed = await applyMenus(menus, menuItems(workspaces, texts, { tabStrip: IS_FIREFOX, pages: preferences.browserMenus !== false, pictureInPicture: !IS_FIREFOX }), states);
   // At 17:00 "This evening" gives way to "Tomorrow evening", and comes back at midnight: an alarm wakes this worker then
   // (a timer would be lost as it sleeps).
   const next = nextSnoozeChange() + 1000;
@@ -1166,6 +1221,7 @@ function menusSoon(delay = MENUS_MILLISECONDS) {
 if (menus) {
   menus.onClicked.addListener((info, tab) => {
     menusInTurn(() => forgetMenuStates()); // (the browser has moved the checkmark it showed: they are all given again)
+    if (info.menuItemId === 'picture-in-picture') { pictureInPictureFromMenu(info, tab).catch(() => {}); return; } // (at once: inside the click)
     menuClicked(info, tab).catch(() => {}).finally(() => menusSoon());
   });
   // (Firefox: what they show is read anew for it, as a star or a workspace changed a moment ago elsewhere may not have been
@@ -1572,6 +1628,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
     // (no key of their own until one is set at chrome://extensions/shortcuts: Alt+Shift+H and L do it on pages, highlight-hook.js)
     Promise.resolve(tab || menuTab()).then((shown) => highlightInPage(shown, command === 'highlights-panel' ? 'panel' : 'highlight')).catch(() => {});
   }
+  else if (command === 'toggle-picture-in-picture') pictureInPictureShortcut(tab).catch(() => {}); // (no key until you give it one)
 });
 
 chrome.action.onClicked.addListener((tab) => trigger(1, tab, 'icon'));
@@ -1771,7 +1828,7 @@ const fromSwitcher = (sender) => isOwnUrl(sender.url, SWITCHER_PAGE);
 // it what the switcher in a window hears as a message (MESSAGE.CYCLE).
 const bridgePorts = new Set();
 // The functions the switcher has run in pages (a function can't go by message: it is named).
-const INJECTED = { pageMediaAction };
+const INJECTED = { pageMediaAction, pagePictureInPicture };
 async function callBridged(path, args) {
   const dot = path.lastIndexOf('.');
   const namespacePath = path.slice(0, dot), method = path.slice(dot + 1);
@@ -2026,4 +2083,5 @@ export {
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
+  pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
 };

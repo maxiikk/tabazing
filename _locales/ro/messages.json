@@ -14,6 +14,9 @@
    "commandPalette": {
       "message": "Deschide paleta de comenzi Windowful tabs: acțiuni, calcule, conversii și căutare"
    },
+   "commandPictureInPicture": {
+      "message": "Picture-in-picture pentru videoclipul filei curente"
+   },
    "commandReverse": {
       "message": "Deschide Windowful tabs pe cardul următor din listă (o ia de la capăt); eliberează Alt pentru a comuta"
    },

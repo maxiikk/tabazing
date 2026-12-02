@@ -14,6 +14,9 @@
    "commandPalette": {
       "message": "فتح لوحة أوامر Windowful tabs: إجراءات وعمليات حسابية وتحويلات وبحث"
    },
+   "commandPictureInPicture": {
+      "message": "صورة داخل صورة لفيديو علامة التبويب الحالية"
+   },
    "commandReverse": {
       "message": "فتح Windowful tabs على البطاقة التالية في القائمة (مع الالتفاف)؛ اترك Alt للتبديل"
    },

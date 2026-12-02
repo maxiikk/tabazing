@@ -37,6 +37,14 @@ describe('menuItems', () => {
     ]);
   });
 
+  it('on a video, picture in picture before its download, only where the browser has it', () => {
+    expect(ids(menuItems({ list: [] }, TEXTS))).not.toContain('picture-in-picture');
+    const items = menuItems({ list: [] }, { ...TEXTS, pictureInPicture: 'Picture in picture' }, { pictureInPicture: true });
+    expect(ids(items).slice(ids(items).indexOf('picture-in-picture'), ids(items).indexOf('picture-in-picture') + 2)).toEqual(['picture-in-picture', 'media-video']);
+    expect(byId(items).get('picture-in-picture')).toMatchObject({ title: 'Picture in picture', contexts: ['video'], documentUrlPatterns: MENU_PAGES });
+    expect(ids(menuItems({ list: [] }, TEXTS, { pages: false, pictureInPicture: true }))).not.toContain('picture-in-picture');
+  });
+
   it('with workspaces: a checkmark item each to add the page to, a radio group to switch (All tabs first), the same for links and the toolbar button', () => {
     const items = menuItems({ list: [SHOP, DOCS] }, TEXTS);
     expect(ids(items)).toEqual([

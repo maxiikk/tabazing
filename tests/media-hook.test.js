@@ -85,7 +85,7 @@ describe('reports', () => {
     settle();
     expect(reports).toHaveLength(1);
     expect(typeof reports[0]).toBe('string');
-    expect(last()).toEqual({ v: 4, media: true, playing: true, kind: 'video', title: 'Page title', artist: '', canPrevious: false, canNext: false, muted: false });
+    expect(last()).toEqual({ v: 5, media: true, playing: true, kind: 'video', title: 'Page title', artist: '', canPrevious: false, canNext: false, muted: false });
   });
 
   it('injected into a page that is already playing (install, update), it says so without waiting for an event', () => {
@@ -129,7 +129,7 @@ describe('reports', () => {
     video.remove();
     video.pause();
     settle();
-    expect(last()).toEqual({ v: 4, media: false });
+    expect(last()).toEqual({ v: 5, media: false });
     expect(reports).toHaveLength(2);
   });
 
@@ -138,7 +138,7 @@ describe('reports', () => {
     video.play();
     settle();
     window.dispatchEvent(new Event('pagehide'));
-    expect(last()).toEqual({ v: 4, media: false });
+    expect(last()).toEqual({ v: 5, media: false });
     window.dispatchEvent(new Event('pagehide'));
     expect(reports).toHaveLength(2); // said once
     const back = new Event('pageshow');
@@ -482,7 +482,7 @@ describe('keeping the background up to date', () => {
     document.dispatchEvent(new CustomEvent('tabazing:media-sync'));
     settle();
     expect(reports).toHaveLength(count + 1);
-    expect(last()).toMatchObject({ v: 4, media: true, playing: true });
+    expect(last()).toMatchObject({ v: 5, media: true, playing: true });
     window[KEY].sync(); // the background's way in, after a tab loaded
     settle();
     expect(reports).toHaveLength(count + 2);
@@ -505,7 +505,7 @@ describe('keeping the background up to date', () => {
     Object.defineProperty(window, KEY, { value: old, configurable: true, enumerable: false, writable: false });
     load();
     expect(window[KEY]).not.toBe(old);
-    expect(window[KEY].version).toBe(4);
+    expect(window[KEY].version).toBe(5);
     const current = window[KEY];
     load();
     expect(window[KEY]).toBe(current);
@@ -548,7 +548,7 @@ describe('edge cases', () => {
     video.remove();
     fire(video, 'pause'); // Chrome pauses media taken out of the page
     settle();
-    expect(last()).toEqual({ v: 4, media: false });
+    expect(last()).toEqual({ v: 5, media: false });
     box.append(video); // put back (a page restoring its player)
     fire(video, 'loadedmetadata');
     fire(video, 'pause');
@@ -639,8 +639,107 @@ describe('edge cases', () => {
   });
 
   it('state() says what this frame plays now, for the background to check', () => {
-    expect(JSON.parse(window[KEY].state())).toEqual({ v: 4, media: false });
+    expect(JSON.parse(window[KEY].state())).toEqual({ v: 5, media: false });
     media('audio').play();
-    expect(JSON.parse(window[KEY].state())).toMatchObject({ v: 4, media: true, playing: true, kind: 'audio' });
+    expect(JSON.parse(window[KEY].state())).toMatchObject({ v: 5, media: true, playing: true, kind: 'audio' });
+  });
+});
+
+describe('picture in picture', () => {
+  const PICTURE = Symbol.for('tabazing.pictureInPicture');
+  const CONFIG_REQUEST = 'tabazing:picture-in-picture-config-request';
+  const ACTIONS_WITH_PICTURE = [...KNOWN_ACTIONS, 'seekbackward', 'seekforward', 'enterpictureinpicture'];
+  let pictureElement;
+  let requests;
+  const onRequest = () => { requests += 1; };
+  const configure = (config) => document.dispatchEvent(new CustomEvent('tabazing:picture-in-picture-config', { detail: JSON.stringify(config) }));
+  const handlerSet = (action) => setHandler.mock.calls.filter((call) => call[0] === action).map((call) => call[1]);
+  const playingVideo = () => { const video = media('video'); Object.defineProperty(video, 'currentTime', { value: 30, writable: true, configurable: true }); video.play(); settle(); return video; };
+
+  // A copy there from the page's start (it knows which Media Session actions are the page's), in a browser
+  // with picture in picture and the skip / automatic picture in picture actions.
+  beforeEach(() => {
+    window[KEY].retire();
+    delete window[KEY];
+    setHandler = vi.fn(function (action) { if (!ACTIONS_WITH_PICTURE.includes(action)) throw new TypeError(`'${action}' is not a valid MediaSessionAction`); });
+    MediaSession.prototype.setActionHandler = setHandler;
+    pictureElement = null;
+    Object.defineProperty(document, 'pictureInPictureElement', { get: () => pictureElement, configurable: true });
+    HTMLVideoElement.prototype.requestPictureInPicture = vi.fn(function () { pictureElement = this; fire(this, 'enterpictureinpicture'); return Promise.resolve({}); });
+    requests = 0;
+    document.addEventListener(CONFIG_REQUEST, onRequest);
+    Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true });
+    load();
+    delete document.readyState;
+  });
+  afterEach(() => {
+    document.removeEventListener(CONFIG_REQUEST, onRequest);
+    delete document.pictureInPictureElement;
+    delete HTMLVideoElement.prototype.requestPictureInPicture;
+    delete window[PICTURE];
+  });
+
+  it('reports a video entering and leaving picture in picture', () => {
+    const video = playingVideo();
+    expect(last().pictureInPicture).toBeUndefined();
+    video.requestPictureInPicture();
+    settle();
+    expect(last()).toMatchObject({ kind: 'video', pictureInPicture: true });
+    expect(last().pictureInPictureAuto).toBeUndefined();
+    pictureElement = null;
+    fire(video, 'leavepictureinpicture');
+    settle();
+    expect(last().pictureInPicture).toBeUndefined();
+  });
+
+  it('a muted, paused video put in picture in picture joins: the user chose it', () => {
+    const video = media('video', { muted: true });
+    video.requestPictureInPicture();
+    settle();
+    expect(last()).toMatchObject({ media: true, playing: false, kind: 'video', pictureInPicture: true });
+  });
+
+  it('asks for the settings once a video plays, then sets the skip buttons and automatic picture in picture they ask for', () => {
+    const video = playingVideo();
+    expect(requests).toBe(1);
+    expect(handlerSet('seekforward')).toEqual([]);
+    configure({ skipButtons: true, everywhere: false });
+    const [forward] = handlerSet('seekforward');
+    const [backward] = handlerSet('seekbackward');
+    expect(typeof forward).toBe('function');
+    expect(handlerSet('enterpictureinpicture')).toEqual([]);
+    forward({});
+    expect(video.currentTime).toBe(40);
+    backward({ seekOffset: 5 });
+    expect(video.currentTime).toBe(35);
+
+    configure({ skipButtons: false, everywhere: true });
+    expect(handlerSet('seekforward').at(-1)).toBeNull();
+    const [enter] = handlerSet('enterpictureinpicture');
+    enter();
+    expect(video.requestPictureInPicture).toHaveBeenCalled();
+    expect(window[PICTURE]).toBe(video);
+    settle();
+    expect(last()).toMatchObject({ pictureInPicture: true, pictureInPictureAuto: true });
+    pictureElement = null;
+    fire(video, 'leavepictureinpicture');
+    expect(window[PICTURE]).toBeUndefined();
+  });
+
+  it('keeps the page\'s own skip button: ours never takes its place', () => {
+    const own = () => {};
+    navigator.mediaSession.setActionHandler('seekforward', own);
+    playingVideo();
+    configure({ skipButtons: true, everywhere: false });
+    expect(handlerSet('seekforward')).toEqual([own]);
+    expect(handlerSet('seekbackward')).toHaveLength(1);
+  });
+
+  it('sets nothing for a page with only sound', () => {
+    media('audio').play();
+    settle();
+    configure({ skipButtons: true, everywhere: true });
+    expect(requests).toBe(0);
+    expect(handlerSet('seekforward')).toEqual([]);
   });
 });

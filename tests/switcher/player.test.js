@@ -1,7 +1,7 @@
 // The media player beside the search box, and its list of everything that plays in the tabs (the chevron).
 import { describe, it, expect, vi } from 'vitest';
 import { tick, waitFor, key } from '../helpers/switcher.js';
-import { boot, byTestId, allByTestId, toastText, closedMessage } from '../helpers/quiet-boot.js';
+import { boot, byTestId, allByTestId, toastText, closedMessage, cardOf, tabByTitle } from '../helpers/quiet-boot.js';
 import { translate } from '../../utils/translations.js';
 import { KEY, MESSAGE } from '../../utils/constants.js';
 
@@ -370,5 +370,127 @@ describe('the list (chevron)', () => {
     });
     await openList();
     expect(rowTitles()).toContain('Far away');
+  });
+});
+
+describe('picture in picture', () => {
+  const VIDEO = { 'Tube video': { 2: stateOf({ playing: true, title: 'Cats' }) } };
+  const FLOATING = { 'Tube video': { 2: stateOf({ playing: false, title: 'Cats', pictureInPicture: true }) } };
+  const pageCall = (mode, { tabId = idOf('Tube video'), frameId = 2, auto = false } = {}) => ({ target: { tabId, frameIds: [frameId] }, world: 'MAIN', func: expect.any(Function), args: [mode, { srcUrl: '', auto }] });
+  const pageCalls = () => scriptCalls().filter((options) => options.world === 'MAIN' && Array.isArray(options.args) && typeof options.args[1] === 'object' && 'auto' in options.args[1]);
+  const answer = (result) => chrome.scripting.executeScript.mockResolvedValueOnce([{ frameId: 2, result }]);
+  const menuItemOf = (label) => allByTestId('menu-item').find((item) => item.textContent.includes(label));
+
+  it('the player’s button: only for a video; a press starts the page’s script at once (inside the click), then shows it pressed, and the card its mark', async () => {
+    await bootWith(VIDEO);
+    const button = byTestId('player-picture-in-picture');
+    expect(button.hidden).toBe(false);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.getAttribute('aria-label')).toBe(translate('pictureInPicture'));
+    expect(button.querySelector('svg')).not.toBe(null);
+    expect(byTestId('card-picture-in-picture', cardOf('Tube video'))).toBe(null);
+    answer('entered');
+    button.click();
+    expect(pageCalls()).toEqual([pageCall('toggle')]);
+    await waitFor(() => button.getAttribute('aria-pressed') === 'true');
+    expect(button.classList.contains('on')).toBe(true);
+    expect(button.title).toBe(translate('pictureInPictureLeave'));
+    await waitFor(() => byTestId('card-picture-in-picture', cardOf('Tube video')));
+  });
+
+  it('...hidden for sound', async () => {
+    await bootWith({ Radio: { 0: stateOf({ playing: true, kind: 'audio' }) } });
+    expect(byTestId('player').hidden).toBe(false);
+    expect(byTestId('player-picture-in-picture').hidden).toBe(true);
+  });
+
+  it('...what went wrong is said', async () => {
+    await bootWith(VIDEO);
+    answer('blocked');
+    byTestId('player-picture-in-picture').click();
+    await waitFor(() => toastText() === translate('pictureInPictureBlocked'));
+    expect(byTestId('player-picture-in-picture').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a video in picture in picture: the button pressed, a mark on its card that closes it', async () => {
+    await bootWith(FLOATING);
+    expect(byTestId('player-picture-in-picture').getAttribute('aria-pressed')).toBe('true');
+    const mark = byTestId('card-picture-in-picture', cardOf('Tube video'));
+    expect(mark.title).toBe(translate('pictureInPictureLeave'));
+    expect(byTestId('card-picture-in-picture', cardOf('Alpha'))).toBe(null);
+    answer('exited');
+    mark.click();
+    expect(pageCalls()).toEqual([pageCall('exit')]);
+    await waitFor(() => !byTestId('card-picture-in-picture', cardOf('Tube video')));
+    expect(byTestId('player-picture-in-picture').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('a card playing a video has a quick button and a menu item for it; others don’t', async () => {
+    await bootWith(VIDEO);
+    expect(byTestId('quick-pictureInPicture', cardOf('Alpha'))).toBe(null);
+    const quick = byTestId('quick-pictureInPicture', cardOf('Tube video'));
+    expect(quick.nextElementSibling).toBe(byTestId('quick-more', cardOf('Tube video')));
+    expect(quick.title).toBe(translate('pictureInPicture'));
+    answer('entered');
+    quick.click();
+    expect(pageCalls()).toEqual([pageCall('toggle')]);
+    await waitFor(() => byTestId('quick-pictureInPicture', cardOf('Tube video')).classList.contains('on'));
+
+    byTestId('quick-more', cardOf('Alpha')).click();
+    await waitFor(() => byTestId('menu'));
+    expect(menuItemOf(translate('pictureInPicture'))).toBeUndefined();
+    key('Escape');
+    await tick();
+    byTestId('quick-more', cardOf('Tube video')).click();
+    await waitFor(() => menuItemOf(translate('pictureInPictureLeave')));
+    answer('exited');
+    menuItemOf(translate('pictureInPictureLeave')).click();
+    await tick();
+    expect(pageCalls().at(-1)).toEqual(pageCall('toggle'));
+  });
+
+  it('the palette: for the video that plays, and to leave the one in picture in picture from another tab', async () => {
+    const switcher = await bootWith(VIDEO, { context: { palette: true, direction: 0 } });
+    const ids = () => switcher.state.palette.items.filter((item) => item.kind === 'action').map((item) => item.action.id);
+    expect(ids()).toContain('picture-in-picture');
+    expect(ids()).not.toContain('picture-in-picture-leave');
+    const at = switcher.state.palette.items.findIndex((item) => item.kind === 'action' && item.action.id === 'picture-in-picture');
+    switcher.state.palette.highlighted = at;
+    switcher.paletteHighlight();
+    answer('entered');
+    key('Enter');
+    expect(pageCalls()).toEqual([pageCall('toggle')]);
+
+    const other = await bootWith(FLOATING, { context: { palette: true, direction: 0 } });
+    const otherIds = other.state.palette.items.filter((item) => item.kind === 'action').map((item) => item.action.id);
+    expect(otherIds).toEqual(expect.arrayContaining(['picture-in-picture', 'picture-in-picture-leave']));
+  });
+
+  it('Settings → Behaviour: the picture in picture settings, as stored', async () => {
+    await boot({ tabs: TABS, beforeImport: () => chrome.storage.local.set({ view: { settingsTab: 'behave' } }) });
+    byTestId('settings-button').click();
+    await waitFor(() => byTestId('settings-picture-in-picture'));
+    const section = byTestId('settings-picture-in-picture');
+    const box = (name) => byTestId('settings-picture-in-picture-' + name, section);
+    expect(['on-switch', 'close-on-return', 'everywhere', 'skip-buttons'].map((name) => box(name).checked)).toEqual([false, true, false, true]);
+    box('on-switch').checked = true;
+    box('on-switch').dispatchEvent(new Event('change'));
+    await tick(20);
+    expect((await chrome.storage.local.get('prefs')).prefs.pictureInPictureOnSwitch).toBe(true);
+  });
+
+  it('switching away from a tab whose video plays: on in picture in picture first, inside the key press (a setting)', async () => {
+    const onTube = TABS.map((tab) => (tab.title === 'Tube video' ? { ...tab, active: true } : tab));
+    const switcher = await bootWith(VIDEO, { tabs: onTube, preferences: { pictureInPictureOnSwitch: true } });
+    answer('entered');
+    const switching = switcher.switchToTab(tabByTitle(switcher, 'Alpha'));
+    expect(pageCalls()).toEqual([pageCall('enter', { auto: true })]);
+    await switching;
+    expect(chrome.tabs.update).toHaveBeenCalledWith(idOf('Alpha'), { active: true });
+
+    const off = await bootWith(VIDEO, { tabs: onTube });
+    chrome.scripting.executeScript.mockClear();
+    await off.switchToTab(tabByTitle(off, 'Radio'));
+    expect(pageCalls()).toEqual([]);
   });
 });

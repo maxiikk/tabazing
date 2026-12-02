@@ -45,6 +45,9 @@
     },
     "highlights-panel": {
       "description": "__MSG_commandHighlightsPanel__"
+    },
+    "toggle-picture-in-picture": {
+      "description": "__MSG_commandPictureInPicture__"
     }
   },
   "content_scripts": [

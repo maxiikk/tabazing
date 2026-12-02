@@ -747,13 +747,13 @@ describe('Settings -> Shortcuts', () => {
   it('lists every command of manifest.json with the key Chrome has for it; an unassigned one says "Not set"', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     expect(switcher.COMMANDS.map((command) => command.name)).toEqual(Object.keys(MANIFEST.commands));
-    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Q', 'open-switcher-reverse': '', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Ctrl+Shift+Y' }));
+    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Q', 'open-switcher-reverse': '', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Ctrl+Shift+Y', 'toggle-picture-in-picture': '' }));
     const pane = await open();
     expect(byTestId('settings-keys-chrome-title', pane).textContent).toBe(translate('settingsKeysChrome'));
     expect(byTestId('settings-keys-chrome-note', pane).textContent).toBe(translate('settingsKeysChromeNote'));
-    expect(allByTestId('settings-command-name').map((x) => x.textContent)).toEqual([translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel')]);
-    expect(allByTestId('settings-command-description').map((x) => x.textContent)).toEqual([translate('commandOpen'), translate('commandReverse'), translate('commandStay'), translate('commandPalette'), translate('commandHighlight'), translate('commandHighlightsPanel')]);
-    const [previousRow, next, stay, palette, highlight] = rows();
+    expect(allByTestId('settings-command-name').map((x) => x.textContent)).toEqual([translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel'), translate('pictureInPicture')]);
+    expect(allByTestId('settings-command-description').map((x) => x.textContent)).toEqual([translate('commandOpen'), translate('commandReverse'), translate('commandStay'), translate('commandPalette'), translate('commandHighlight'), translate('commandHighlightsPanel'), translate('commandPictureInPicture')]);
+    const [previousRow, next, stay, palette, highlight, , picture] = rows();
     expect(keysOf(previousRow)).toEqual(['Alt', 'Q']);
     expect(keysOf(stay)).toEqual(['Alt', 'E']);
     expect(keysOf(palette)).toEqual(['Ctrl', 'Shift', 'Y']);
@@ -762,8 +762,11 @@ describe('Settings -> Shortcuts', () => {
     expect(byTestId('settings-command-unset-note', next).textContent).toBe(translate('settingsKeysUnsetNote', { key: 'Alt+W' }));
     expect(byTestId('settings-command-unset-note', highlight).textContent).toBe(translate('settingsKeysUnsetNote', { key: 'Alt+Shift+H' })); // (no key suggested: the page's own Alt+Shift+H)
     expect(byTestId('settings-command-unset', previousRow)).toBe(null);
+    // Picture in picture has no key of its own, nor an in-page Alt fallback: only Chrome's page sets one.
+    expect(byTestId('settings-command-unset', picture).textContent).toBe(translate('settingsKeysUnset'));
+    expect(byTestId('settings-command-unset-note', picture)).toBe(null);
     expect(allByTestId('settings-command-change').map((button) => button.getAttribute('aria-label'))).toEqual(
-      [translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel')].map((name) => translate('settingsKeysChangeAria', { name })));
+      [translate('settingsKeyPrevious'), translate('settingsKeyNext'), translate('settingsKeyStay'), translate('settingsKeyPalette'), translate('menuHighlight'), translate('menuHighlightsPanel'), translate('pictureInPicture')].map((name) => translate('settingsKeysChangeAria', { name })));
   });
 
   it('Chrome\'s Mac form ("⌥Q") gets one keycap per key; a failed read shows them all as not set', async () => {
@@ -772,7 +775,7 @@ describe('Settings -> Shortcuts', () => {
     expect(switcher.keyCaps('Ctrl+Shift+Y')).toEqual(['Ctrl', 'Shift', 'Y']);
     chrome.commands.getAll.mockImplementation(async () => { throw new Error('no'); });
     await open();
-    expect(allByTestId('settings-command-unset')).toHaveLength(6);
+    expect(allByTestId('settings-command-unset')).toHaveLength(7);
   });
 
   it('"Change" on a row and "Change in Chrome" open Chrome\'s shortcuts page', async () => {
@@ -789,10 +792,10 @@ describe('Settings -> Shortcuts', () => {
 
   it('reads the keys again when the window gets the focus back (from Chrome\'s page), only while open', async () => {
     await boot({ tabs: defaultTabs });
-    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': '', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R' }));
+    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': '', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R', 'toggle-picture-in-picture': 'Alt+Shift+P' }));
     await open();
     expect(byTestId('settings-command-unset', rows()[0])).not.toBe(null);
-    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Z', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R', 'highlight-selection': 'Alt+Shift+H', 'highlights-panel': 'Alt+Shift+L' }));
+    chrome.commands.getAll.mockImplementation(async () => commands({ 'open-switcher': 'Alt+Z', 'open-switcher-reverse': 'Alt+W', 'open-switcher-stay': 'Alt+E', 'open-palette': 'Alt+R', 'highlight-selection': 'Alt+Shift+H', 'highlights-panel': 'Alt+Shift+L', 'toggle-picture-in-picture': 'Alt+Shift+P' }));
     window.dispatchEvent(new Event('focus'));
     await waitFor(() => keysOf(rows()[0]).join('+') === 'Alt+Z');
     expect(allByTestId('settings-command-unset')).toHaveLength(0);

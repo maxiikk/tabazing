@@ -13,7 +13,7 @@ const PLAYING = JSON.stringify({ v: 2, media: true, playing: true, kind: 'video'
 
 function unload() {
   const relay = window.__tabazingMedia;
-  if (relay) { document.removeEventListener('tabazing:media', relay.onMedia, true); document.removeEventListener('tabazing:media-sync', relay.onSync, true); document.removeEventListener('tabazing:found', relay.onFound, true); }
+  if (relay) { document.removeEventListener('tabazing:media', relay.onMedia, true); document.removeEventListener('tabazing:media-sync', relay.onSync, true); document.removeEventListener('tabazing:found', relay.onFound, true); document.removeEventListener('tabazing:picture-in-picture-config-request', relay.onConfigRequest, true); chrome.storage.onChanged.removeListener(relay.onStorage); }
   delete window.__tabazingMedia;
 }
 beforeEach(() => load());
@@ -126,5 +126,31 @@ describe('media-relay.js and media-hook.js versions', () => {
     load();
     document.removeEventListener('tabazing:media-sync', asked);
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('media-relay.js and the picture in picture settings', () => {
+  const answers = [];
+  const onAnswer = (event) => answers.push(JSON.parse(event.detail));
+  const ask = () => document.dispatchEvent(new CustomEvent('tabazing:picture-in-picture-config-request'));
+  beforeEach(() => { answers.length = 0; document.addEventListener('tabazing:picture-in-picture-config', onAnswer); });
+  afterEach(() => document.removeEventListener('tabazing:picture-in-picture-config', onAnswer));
+
+  it('answers the hook with the settings (skip buttons on, automatic picture in picture off by default), then follows them', async () => {
+    ask();
+    await vi.waitFor(() => expect(answers).toEqual([{ skipButtons: true, everywhere: false }]));
+    await chrome.storage.local.set({ prefs: { pictureInPictureSkipButtons: false, pictureInPictureEverywhere: true } });
+    expect(answers.at(-1)).toEqual({ skipButtons: false, everywhere: true });
+    await chrome.storage.local.set({ prefs: { pictureInPictureSkipButtons: false, pictureInPictureEverywhere: true, theme: 'dark' } });
+    expect(answers).toHaveLength(2); // unchanged for the hook: nothing said
+    ask();
+    expect(answers.at(-1)).toEqual({ skipButtons: false, everywhere: true }); // known: said at once
+  });
+
+  it('reads the stored settings, and says nothing before the hook asks', async () => {
+    await chrome.storage.local.set({ prefs: { pictureInPictureEverywhere: true } });
+    expect(answers).toEqual([]);
+    ask();
+    await vi.waitFor(() => expect(answers).toEqual([{ skipButtons: true, everywhere: true }]));
   });
 });

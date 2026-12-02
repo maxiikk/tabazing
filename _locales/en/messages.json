@@ -14,6 +14,9 @@
    "commandPalette": {
       "message": "Open the Windowful tabs command palette: actions, calculations, conversions and search"
    },
+   "commandPictureInPicture": {
+      "message": "Picture in picture for the current tab’s video"
+   },
    "commandReverse": {
       "message": "Open Windowful tabs on the next card in the list (wraps around); let go of Alt to switch"
    },

@@ -14,6 +14,9 @@
    "commandPalette": {
       "message": "Apri la palette dei comandi di Windowful tabs: azioni, calcoli, conversioni e ricerca"
    },
+   "commandPictureInPicture": {
+      "message": "Picture in picture per il video della scheda attuale"
+   },
    "commandReverse": {
       "message": "Apri Windowful tabs sul riquadro successivo dell’elenco (a ciclo); rilascia Alt per cambiare scheda"
    },
