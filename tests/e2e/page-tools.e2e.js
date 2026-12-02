@@ -4,7 +4,7 @@
 // inspector covers the page and Esc takes it all away, leaving the page as it was.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
-import { Scenario, waitFor, switcherFrame, shownSwitcher, clickFor } from './helpers/scenario.js';
+import { Scenario, waitFor, switcherFrame, shownSwitcher, clickFor, settled } from './helpers/scenario.js';
 
 const SWATCH = '#12AB34';
 let server, browser, extension, scenario;
@@ -33,6 +33,7 @@ async function startTool(page, id) {
   const frame = await scenario.openSwitcher(page);
   expect(await clickFor(() => frame.$('[data-testid="page-tools-button"]'), () => frame.$('[data-testid="page-tools-popover"]'))).toBeTruthy();
   const tile = await frame.$(`[data-testid="page-tool"][data-tool="${id}"]`);
+  await settled(tile); // (the popover drops in: a press on a part not yet uncovered goes to the card under it)
   await tile.click();
   expect(await waitFor(() => toolsHost(page))).toBe(true);
   expect(await scenario.switcherClosed(page)).toBe(true);
@@ -53,7 +54,8 @@ describe('the page tools', () => {
     expect(shown).toBeTruthy();
     expect(await shown.evaluate(() => document.querySelector('[data-testid="color-input"]').value)).toBe(SWATCH);
     expect(await shown.evaluate(() => document.querySelector('[data-testid="color-format-hex"] [data-testid="color-format-value"]').textContent)).toBe(SWATCH);
-    expect(await toolsHost(page)).toBe(false);
+    // (it stays a moment to say the colour was copied)
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
     const stored = await extension.run(() => chrome.storage.local.get('pickedColors').then((found) => found.pickedColors));
     expect(stored[0]).toBe(SWATCH);
     await page.close();

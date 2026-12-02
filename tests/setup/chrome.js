@@ -157,7 +157,7 @@ const chrome = {
     reload: vi.fn(),
     onMessage: event(), onInstalled: event(), onStartup: event(), onConnect: event(),
   },
-  extension: { isAllowedFileSchemeAccess: vi.fn(async () => false) }, // ("Allow access to file URLs": off, as Chrome installs it)
+  extension: { isAllowedFileSchemeAccess: vi.fn(async () => false), isAllowedIncognitoAccess: vi.fn(async () => false) }, // ("Allow access to file URLs", "Allow in Incognito": off, as Chrome installs it)
   storage: { local: area('local'), session: area('session'), sync: area('sync'), onChanged },
   tabs: {
     TAB_ID_NONE: -1,

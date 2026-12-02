@@ -490,13 +490,16 @@ describe('on a page', () => {
     expect(chrome._data.tabs.find((x) => x.url === url).active).toBe(true);
   });
 
-  it('a click without a tab (the browser didn’t say): the tab shown; on a private tab or one of Windowful tabs’ own pages: nothing', async () => {
+  it('a click without a tab (the browser didn’t say): the tab shown; on one of Windowful tabs’ own pages: nothing; on a private tab: only what keeps nothing', async () => {
     const { tab } = seed('https://news.example/');
     await click('star', undefined);
     expect(Object.keys(await getStars())).toEqual(['https://news.example/']);
-    await click('star', { ...now(tab), incognito: true });
+    await click('star', { ...now(tab), url: 'https://secret.example/', incognito: true });
     await click('star', { ...now(tab), url: background().SWITCHER_URL });
     expect(Object.keys(await getStars())).toEqual(['https://news.example/']);
+    expect(toasts().at(-1)).toEqual([tab.id, 'Not in a private window: it would keep something of what you browse there']);
+    await click('settings', { ...now(tab), url: 'https://secret.example/', incognito: true }); // (keeps nothing: the switcher, showing Settings)
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'settings' });
   });
 
   it('after a click every state is given again (the browser moved the checkmark it showed itself)', async () => {

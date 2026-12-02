@@ -2,6 +2,7 @@
 // background (its right-click menus), the switcher (a card's menu, the palette, the drawer) and the page itself
 // (network.js). What the page does with what it captures is utils/network.js.
 import { KEY, NETWORK_PAGE } from './constants.js';
+import { opensOutsidePrivate } from './browser.js';
 
 /** Every column of the request list, in their default order. */
 export const NETWORK_COLUMNS = Object.freeze(['name', 'status', 'method', 'type', 'initiator', 'protocol', 'remote', 'size', 'time', 'speed', 'priority', 'cookies', 'setCookies', 'cache', 'waterfall']);
@@ -88,7 +89,7 @@ export async function openNetworkInspector(tab) {
     return open;
   }
   const { openIn } = await getNetworkSettings();
-  if (openIn === 'window') {
+  if (openIn === 'window' || opensOutsidePrivate(url, tab.incognito)) {
     const window = await chrome.windows.create({ url, type: 'popup', width: 1200, height: 800, focused: true });
     return (window.tabs && window.tabs[0]) || null;
   }

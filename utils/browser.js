@@ -12,6 +12,11 @@ export const BROWSER_NAME = IS_FIREFOX ? 'Firefox' : 'Chrome';
 export const EXTENSION_ORIGIN = IS_FIREFOX ? chrome.runtime.getURL('').replace(/\/+$/, '') // (moz-extension://<uuid>: a URL object may not say)
   : typeof chrome !== 'undefined' && chrome.runtime ? `chrome-extension://${chrome.runtime.id}` : '';
 
+/** Chrome shows none of the extension's own pages in a private window (manifest "incognito": "spanning"): one opened for a
+ * private window (`isPrivate`) goes in a window of its own. Firefox shows them there. */
+export const opensOutsidePrivate = (url, isPrivate) => !IS_FIREFOX && !!isPrivate && typeof url === 'string'
+  && (url.startsWith(EXTENSION_ORIGIN + '/') || url.startsWith(chrome.runtime.getURL('')));
+
 /** When a recently closed tab or window was closed, in milliseconds (0: unknown). Chrome gives seconds, Firefox milliseconds. */
 export function closedTime(session) {
   const value = session && session.lastModified;

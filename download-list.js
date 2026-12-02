@@ -254,13 +254,15 @@ elements.display.addEventListener('click', () => {
 });
 
 // -------------------------------------------------------------------------------------------------- the downloads
+// A private window's downloads show only in a private window, the others' only outside one (as the browser keeps them apart).
+const ownProfile = (item) => !!(item && item.incognito) === !!(chrome.extension && chrome.extension.inIncognitoContext);
 async function loadDownloads() {
   const [items, stored] = await Promise.all([
     chrome.downloads.search({ orderBy: ['-startTime'], limit: SEARCH_LIMIT }).catch(() => []),
     chrome.storage.local.get(KEY.DOWNLOAD_SOURCES).catch(() => ({})),
   ]);
   state.sources = stored[KEY.DOWNLOAD_SOURCES] && typeof stored[KEY.DOWNLOAD_SOURCES] === 'object' ? stored[KEY.DOWNLOAD_SOURCES] : {};
-  for (const item of items) state.items.set(item.id, item);
+  for (const item of items) if (ownProfile(item)) state.items.set(item.id, item);
   state.loaded = true;
   syncPolling();
   invalidate();
@@ -279,6 +281,7 @@ function changed(id) {
   invalidate();
 }
 chrome.downloads.onCreated.addListener((item) => {
+  if (!ownProfile(item)) return;
   state.items.set(item.id, item);
   syncPolling();
   changed(item.id);
@@ -295,7 +298,7 @@ chrome.downloads.onChanged.addListener(async (delta) => {
   let item = state.items.get(delta.id);
   if (!item) {
     [item] = await chrome.downloads.search({ id: delta.id }).catch(() => []);
-    if (!item) return;
+    if (!item || !ownProfile(item)) return;
     state.items.set(item.id, item);
   } else {
     for (const [key, value] of Object.entries(delta)) if (key !== 'id' && value && typeof value === 'object' && 'current' in value) item[key] = value.current;
@@ -338,7 +341,7 @@ function syncPolling() {
 async function poll() {
   const fresh = await chrome.downloads.search({ state: 'in_progress' }).catch(() => []);
   const now = Date.now();
-  for (const item of fresh) {
+  for (const item of fresh.filter(ownProfile)) {
     const known = state.items.get(item.id);
     if (known) Object.assign(known, item); else state.items.set(item.id, item);
     if (item.paused) speeds.forget(item.id); else speeds.sample(item.id, item.bytesReceived || 0, now);

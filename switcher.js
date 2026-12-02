@@ -28,7 +28,7 @@ import { translate, getLocale, setLocale } from './utils/translations.js';
 import { isOwnUrl, normalizeUrl, isWorthReopening, isCapturableUrl } from './utils/extension.js';
 import { applyAccent, ACCENTS } from './utils/accent.js';
 import { faviconHost } from './utils/favicons.js';
-import { IS_FIREFOX, closedTime, folderTypeOf, topFolder } from './utils/browser.js';
+import { IS_FIREFOX, closedTime, folderTypeOf, topFolder, opensOutsidePrivate } from './utils/browser.js';
 // What each of ACCENTS is called (Settings reads it out): settingsAccentName's choices, in the same order.
 const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'lavender'];
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
@@ -146,6 +146,7 @@ const state = {
   highlightCounts: {}, // normalized URL -> how many highlights its page has (utils/highlights.js), for the cards' mark
   highlightsView: null, // the Highlights dialog while it is open (openHighlights)
   allWindows: false, // Settings: show the tabs of every window (else only the one Windowful tabs was opened in)
+  private: false, // opened in a private window: it lists only private windows' tabs (sameProfile)
   otherWindows: [], // ids of the other normal windows ("Merge" pulls their tabs in)
   windowNames: {},  // window id -> the name it was given (utils/window-names.js), for those that have one
   filter: null,    // quick filter: null | 'audio' | 'pinned' | 'asleep' | 'note'
@@ -221,6 +222,9 @@ const state = {
                         // to be in use again once open again: endClosedLook), while the one in use is still `current`
   inWorkspace: null,    // derived: the id of the workspace whose view shows (its tabs in the other windows too), or null
 };
+// Private windows and the others are kept apart, as the browser keeps them: opened in a private window, Windowful tabs
+// lists only private windows and their tabs; opened in any other, none of them.
+const sameProfile = (item) => !!(item && item.incognito) === state.private;
 
 // ---------------------------------------------------------------- icons
 const ICON = {
@@ -395,12 +399,17 @@ async function load(preferences = null, { previews = true } = {}) {
   const workspacesKnown = haveWorkspaces().catch(() => null);
   const everyWindow = preferencesRead.then((read) => !!read.allWindows || workspacesKnown.then((known) => known === true));
   const tabsRead = everyWindow.then((every) => chrome.tabs.query(every ? { windowType: 'normal' } : { windowId: CONTEXT.sourceWindow }));
-  const shownRead = Promise.all([tabsRead, preferencesRead]).then(([all, read]) => {
-    if (read.allWindows) return all;
+  // Private windows and the others are kept apart, as the browser keeps them (sameProfile): is this one private?
+  const privateRead = tabsRead.then(async (all) => {
+    const own = all.find((tab) => tab.windowId === CONTEXT.sourceWindow) || await chrome.windows.get(CONTEXT.sourceWindow).catch(() => null);
+    state.private = !!(own && own.incognito);
+  }).catch(() => {});
+  const shownRead = Promise.all([tabsRead, preferencesRead, privateRead]).then(([all, read]) => {
+    if (read.allWindows) return all.filter(sameProfile);
     const own = all.filter((tab) => tab.windowId === CONTEXT.sourceWindow);
     return own.length ? own : chrome.tabs.query({ windowId: CONTEXT.sourceWindow }); // (not a normal window: asked on its own)
   });
-  const othersRead = Promise.all([tabsRead, preferencesRead, everyWindow]).then(async ([all, read, every]) => {
+  const othersRead = Promise.all([tabsRead, preferencesRead, everyWindow, privateRead]).then(async ([all, read, every]) => {
     if (read.allWindows) return [];
     if (every) return all;
     return (await workspacesRead).list.length ? chrome.tabs.query({ windowType: 'normal' }) : [];
@@ -429,7 +438,7 @@ async function load(preferences = null, { previews = true } = {}) {
   [state.unseen, state.titles, state.highlightCounts] = await marksRead;
   takeWorkspaces(workspaces);
   state.workspaceTabs = workspaceTabs;
-  state.workspaceOthers = workspaces.list.length ? sortByUse((await othersRead).filter((tab) => tab.windowId !== CONTEXT.sourceWindow && !tab.incognito && !isOwnUrl(urlOf(tab))), mru) : [];
+  state.workspaceOthers = workspaces.list.length ? sortByUse((await othersRead).filter((tab) => tab.windowId !== CONTEXT.sourceWindow && sameProfile(tab) && !isOwnUrl(urlOf(tab))), mru) : [];
   preferences = { ...PREFERENCES_FALLBACK, ...(await preferencesRead) };
   state.groups = new Map(groups.map((tabGroup) => [tabGroup.id, tabGroup]));
   // Inside a group that is gone (its last tab closed, or ungrouped): out of it for good.
@@ -441,7 +450,7 @@ async function load(preferences = null, { previews = true } = {}) {
   state.cardSize = preferences.cardSize;
   applyLines();
   state.allWindows = preferences.allWindows;
-  state.otherWindows = browserWindows.filter((browserWindow) => browserWindow.id !== CONTEXT.sourceWindow && !browserWindow.incognito).map((browserWindow) => browserWindow.id);
+  state.otherWindows = browserWindows.filter((browserWindow) => browserWindow.id !== CONTEXT.sourceWindow && sameProfile(browserWindow)).map((browserWindow) => browserWindow.id);
   state.snoozed = snoozed;
   state.slept = new Set(slept);
   state.noCapture = noCapture;
@@ -570,7 +579,7 @@ const hashOf = (text) => { let x = 5381; for (let i = 0; i < text.length; i++) x
 // `before`: a read to wait for before using state.archived (loadExtras reads the archive alongside).
 async function loadClosed(before) {
   const [sessions, closedLog, hidden] = await Promise.all([
-    (async () => { try { return await chrome.sessions.getRecentlyClosed({ maxResults: 25 }); } catch { return []; } })(),
+    (async () => { try { return (await chrome.sessions.getRecentlyClosed({ maxResults: 25 })).filter((session) => state.private || !(session.tab || session.window || {}).incognito); } catch { return []; } })(),
     getClosedLog().catch(() => []),
     getClosedHidden().catch(() => ({})),
     Promise.resolve(before).catch(() => {}),
@@ -4780,7 +4789,7 @@ function cycleSearchSource(direction) {
 async function dropdownActivate(row, text = state.query.trim()) {
   if (!row || state.done) return;
   // The search learns what was chosen for these words. Told to the background, which keeps it: this page may close now.
-  if (row.key && row.kind !== 'url' && row.kind !== 'google' && preference('learnSearch')) chrome.runtime.sendMessage({ type: MESSAGE.CHOICE, typed: parseQuery(text).text, key: row.key }).catch(() => {});
+  if (row.key && row.kind !== 'url' && row.kind !== 'google' && preference('learnSearch') && !state.private) chrome.runtime.sendMessage({ type: MESSAGE.CHOICE, typed: parseQuery(text).text, key: row.key }).catch(() => {});
   if (row.kind === 'closed') return restoreClosed(row.closed);
   if (row.kind === 'member') return openMembers(row.workspace.id, [row.member.id]); // (in its workspace's window, as from its card)
   if (row.kind === 'group') { if (state.palette) exitPalette(); return enterGroup(row.group.id); }
@@ -4838,6 +4847,8 @@ async function openPage(url) {
     if (tab) {
       await chrome.tabs.update(tab.id, { active: true });
       if (CONTEXT.mode === 'window' || tab.windowId !== CONTEXT.sourceWindow) await chrome.windows.update(tab.windowId, { focused: true });
+    } else if (opensOutsidePrivate(url, state.private)) {
+      await chrome.windows.create({ url, focused: true });
     } else {
       if (CONTEXT.mode === 'window') await chrome.windows.update(CONTEXT.sourceWindow, { focused: true }).catch(() => {});
       await chrome.tabs.create({ url, windowId: CONTEXT.sourceWindow, active: true });
@@ -4886,7 +4897,7 @@ function windowChoices() {
   if (windowChoicesMemo.tabs === state.tabs && (windowChoicesMemo.list || windowChoicesMemo.reading)) return windowChoicesMemo.list ? Promise.resolve(windowChoicesMemo.list) : windowChoicesMemo.reading;
   const tabs = state.tabs;
   const reading = chrome.windows.getAll({ populate: true, windowTypes: ['normal'] }).catch(() => []).then((browserWindows) => {
-    const list = browserWindows.filter((browserWindow) => !browserWindow.incognito).map((browserWindow) => {
+    const list = browserWindows.filter(sameProfile).map((browserWindow) => {
       const own = (browserWindow.tabs || []).filter((tab) => !isOwnUrl(urlOf(tab)));
       const active = own.find((tab) => tab.active) || own[0];
       return { id: browserWindow.id, count: own.length, activeId: active ? active.id : null, activePage: active ? { url: urlOf(active), title: active.title || '' } : null };
@@ -5314,7 +5325,7 @@ async function copyWindowLinks(windowId, format) {
   return copyLinks(linkTabs(await windowStrip(windowId)), format);
 }
 async function copyAllLinks() {
-  const tabs = linkTabs((await chrome.tabs.query({ windowType: 'normal' })).sort((first, second) => (second.windowId === CONTEXT.sourceWindow) - (first.windowId === CONTEXT.sourceWindow) || byIndex(first, second)));
+  const tabs = linkTabs((await chrome.tabs.query({ windowType: 'normal' })).filter(sameProfile).sort((first, second) => (second.windowId === CONTEXT.sourceWindow) - (first.windowId === CONTEXT.sourceWindow) || byIndex(first, second)));
   const text = tabs.map((x, i) => (i && x.windowId !== tabs[i - 1].windowId ? '\n' : '') + urlOf(x)).join('\n');
   toast((await copyText(text)) ? translate('copiedCount', { count: tabs.length }) : translate('copyFailed'));
 }
@@ -5914,7 +5925,7 @@ async function muteTabs(tabs) {
 // ---- the other tabs (a card's menu, the palette): every tab in every window but this one, put to sleep or muted at once.
 // Asleep: never the tab a window shows, nor one playing sound or pinned; they sleep as Windowful tabs closes, as "Put to
 // sleep" does. Muted: those playing sound now. Undo takes either back.
-const everyTab = async () => (await chrome.tabs.query({ windowType: 'normal' })).filter((x) => !x.incognito && !isOwnUrl(urlOf(x)));
+const everyTab = async () => (await chrome.tabs.query({ windowType: 'normal' })).filter((x) => sameProfile(x) && !isOwnUrl(urlOf(x)));
 async function sleepOthers(tab) {
   const others = (await everyTab()).filter((x) => x.id !== tab.id && !x.active && !x.discarded && !x.audible && !x.pinned && !state.toSleep.has(x.id));
   if (state.done) return;
@@ -14583,7 +14594,7 @@ async function runAction(action, { keep = false } = {}) {
 }
 function rememberPaletteQuery() {
   const text = elements.paletteInput.value.trim();
-  if (text) notePaletteQuery(text).then((queries) => { state.paletteQueries = queries; }).catch(() => {});
+  if (text && !state.private) notePaletteQuery(text).then((queries) => { state.paletteQueries = queries; }).catch(() => {}); // (nothing typed in a private window is kept)
 }
 
 // ---- your pins and shortcuts (prefs.palettePinned, prefs.paletteKeys)
@@ -15944,6 +15955,7 @@ function settingsPanes(preferences, anchor) {
       check('highlightToolbar', translate('settingsHighlightToolbar'), 'highlight-toolbar'), fine(translate('settingsHighlightToolbarNote', { alt: IS_MAC ? '⌥' : 'Alt' }), 'settings-highlight-toolbar-note'),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); }),
+      privateWindowsSection(section, fine),
       // Picture in picture: Chrome's only (Firefox lets no extension open it, and shows its own button on videos).
       ...(IS_FIREFOX ? [] : [section('settings-picture-in-picture', translate('settingsPictureInPicture'),
         check('pictureInPictureOnSwitch', translate('settingsPictureInPictureOnSwitch'), 'picture-in-picture-on-switch'), fine(translate('settingsPictureInPictureOnSwitchNote'), 'settings-picture-in-picture-on-switch-note'),
@@ -15957,6 +15969,25 @@ function settingsPanes(preferences, anchor) {
     preview: pane('preview', ...previewSettings(preferences, { select, field, check, fine, section })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
   };
+}
+
+// Settings -> Behaviour -> Private windows: whether the browser lets Windowful tabs in them, and where that is changed.
+// Chrome says whether (isAllowedIncognitoAccess) and its extension page, where "Allow in Incognito" is, can be opened;
+// Firefox lets no extension open about:addons, so its note says where to go. Opened in a private window, it is let in.
+// (Never asked in Firefox: no bridge needed.)
+function privateWindowsSection(section, fine) {
+  const status = fine('', 'settings-private-windows-status');
+  status.setAttribute('aria-live', 'polite');
+  status.hidden = true;
+  const canAsk = !IS_FIREFOX && !!chrome.extension && typeof chrome.extension.isAllowedIncognitoAccess === 'function';
+  const allowedRead = state.private ? Promise.resolve(true) : canAsk ? chrome.extension.isAllowedIncognitoAccess() : Promise.resolve(null);
+  allowedRead.then((allowed) => {
+    if (typeof allowed !== 'boolean') return;
+    status.textContent = translate('settingsPrivateWindowsStatus', { allowed: String(allowed) });
+    status.hidden = false;
+  }, () => {});
+  const open = browserPage('extension') ? [button('settings-private-windows-open', translate('settingsPrivateWindowsOpen'), 'settings-button', chromePage(browserPage('extension')))] : [];
+  return section('settings-private-windows', translate('settingsPrivateWindows'), status, ...open, fine(translate('settingsPrivateWindowsNote'), 'settings-private-windows-note'));
 }
 
 // Settings -> Command palette: how it looks, what it lists, and your own pins and shortcuts (set from a row's menu).
@@ -17064,7 +17095,7 @@ function listen() {
   downloadIndicator = createDownloadIndicator({
     button: byId('download-indicator'), ring: byId('download-indicator').querySelector('.download-ring-value'), count: byId('download-indicator-count'), app: elements.app,
     makeElement, svgOf, icons: { pause: ICON.pause, play: ICON.play, close: ICON.close, goto: ICON.goto, folder: ICON.folder, download: ICON.download },
-    closePops, dropFrom, openManager: openDownloadManager, toast: (text) => toast(text), enabled: () => preference('downloadIndicator') !== false, lang: uiLang,
+    closePops, dropFrom, openManager: openDownloadManager, toast: (text) => toast(text), enabled: () => preference('downloadIndicator') !== false, lang: uiLang, ownProfile: sameProfile,
   });
   on(byId('download-indicator'), () => downloadIndicator.toggle());
   downloadIndicator.refresh();

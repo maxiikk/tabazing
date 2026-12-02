@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.30.0] - 2026-12-02
+
+### Added
+
+- **Private (Incognito) windows:** Windowful tabs can now run in them too. Turn on **Allow in Incognito** on its page in `chrome://extensions` (Settings → Behaviour → **Private windows** says whether it is on and takes you there), or in Firefox **Run in Private Windows** in its add-on page.
+  - Opened in a private window, it lists only the private windows and their tabs; opened in any other, none of them, as the browser keeps the two apart.
+  - Nothing of a private window is kept: no previews, closed tabs, time on sites, or what you typed in the command palette.
+  - The switcher, the command palette, the media downloader, page tools, QR codes, snippets and the network inspector all work there. Stars, workspaces, highlights, snoozing, archiving and watching say they are not for private windows.
+  - Chrome shows no extension page inside a private window, so the download manager and the network inspector open in a window of their own; Firefox keeps a private window’s downloads with its private downloads.
+- **Highlights:** select text on any page to highlight it in one of five colours, with a note if you like. Highlights come back when you open the page again, even after it changed a little. **Alt+Shift+L** shows the page’s highlights at its side, and **Highlights** in the menu (☰) lists all of them, grouped by page, to search, copy or save as Markdown.
+- **Picture in picture:** float the video of a page in a small window from the media player, a tab’s card, the command palette or the right-click menu. It can keep playing as you switch away from its tab with Windowful tabs, and gets 10-second skip buttons.
+- **Page tools:** a **QR code** maker (for the page, any text, a Wi‑Fi network or a contact) that also reads the QR codes in a picture; a **colour picker** with a magnifier, your recent colours and the page’s own; **Inspect fonts & styles**; and a **ruler** to measure anything on the page.
+- **Time on sites:** see how long you spend on each site today, yesterday, this week or this month, with charts. Set **daily limits** per site, and start **focus mode** (with breaks and rounds) to keep distracting sites away while it runs.
+- **Network inspector:** the developer tools’ network list for any tab, easier to read: filter as in the developer tools, sort by any column, and see each request’s headers, payload, preview, response and timing. Tick headers to copy just those (as lines, JSON or a table), copy a request as `cURL` or `fetch`, and export or import HAR files.
+- **Watched pages:** watch a page, or a part of it you pick, for any change, a text appearing or going, or a number crossing a value. Checks run in the background; a change shows on the toolbar button, as a note on the page and, if you like, as a system notification, with what changed.
+- **Download manager:** every browser download in one place, as a list or a grid with pictures. Search, filter, sort and group them; pause, resume, retry, open or delete them, also many at once; and set rules for where each kind of file is saved and how it is named. The toolbar button can show how far running downloads are.
+- **Snippets:** save texts you type often and insert them anywhere by typing an abbreviation (`;sig`), from a picker (**Alt+Shift+Space**), the right-click menu or the command palette. Snippets can fill in the date, the page, the selected text, the clipboard, and fields or choices you fill in as they go in.
+- **Link preview:** **Shift+click** a link (or the gesture you choose in Settings) to peek at the page in a popup over the one you are on, without leaving it. Drag it, resize it, open it in a tab when you want to stay; pictures, videos and sounds open in a viewer of their own.
+
+### Fixed
+
+- A snippet edited and closed right away no longer loses the last thing typed.
+- In a short window the menu (?) scrolls, so **Settings** and **What?s new** at its end stay in reach.
+
 ## [6.29.2] - 2026-12-02
 
 ### Fixed
@@ -1117,7 +1141,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.29.2]: https://github.com/maxiikk/tabazing/compare/1d10f9a...HEAD
+[6.30.0]: https://github.com/maxiikk/tabazing/compare/8d3baed...HEAD
+[6.29.2]: https://github.com/maxiikk/tabazing/compare/1d10f9a...8d3baed
 [6.29.1]: https://github.com/maxiikk/tabazing/compare/88bd8c2...1d10f9a
 [6.29.0]: https://github.com/maxiikk/tabazing/compare/593fb8d...88bd8c2
 [6.28.0]: https://github.com/maxiikk/tabazing/compare/8c92492...593fb8d

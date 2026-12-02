@@ -124,7 +124,7 @@ describe('the lists', () => {
   }
   // What a framed switcher has of its own (a content script's APIs), and what it never calls in Firefox.
   const OWN = /^(runtime|i18n|storage\.local|storage\.onChanged)\./;
-  const NEVER_IN_FIREFOX = new Set(['extension.isAllowedFileSchemeAccess']); // (fileLinksOpen: Firefox opens no file: link)
+  const NEVER_IN_FIREFOX = new Set(['extension.isAllowedFileSchemeAccess', 'extension.isAllowedIncognitoAccess']); // (fileLinksOpen: Firefox opens no file: link; privateWindowsSection: Chrome's only)
 
   it('every chrome.* call the switcher makes (and the modules it imports) is bridged, and every event it listens to; nothing else is', () => {
     const files = sources('switcher.js');

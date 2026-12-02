@@ -139,7 +139,7 @@
     "32": "icons/icon32.png",
     "48": "icons/icon48.png"
   },
-  "incognito": "not_allowed",
+  "incognito": "spanning",
   "manifest_version": 3,
   "minimum_chrome_version": "123",
   "name": "__MSG_extensionName__",
@@ -168,7 +168,7 @@
     "declarativeNetRequestWithHostAccess"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.29.2",
+  "version": "6.30.0",
   "web_accessible_resources": [
     {
       "matches": [

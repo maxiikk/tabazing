@@ -81,7 +81,7 @@ async function chime() {
   await withOffscreen(() => chrome.runtime.sendMessage({ type: MESSAGE.OFFSCREEN_CHIME })).catch(() => {});
 }
 async function autoOpen(item, preferences) {
-  if (IS_FIREFOX || !preferences.downloadAutoOpen || !preferences.downloadAutoOpen.includes(typeOf(item)) || !opensInBrowser(fileNameOf(item.filename))) return;
+  if (IS_FIREFOX || item.incognito || !preferences.downloadAutoOpen || !preferences.downloadAutoOpen.includes(typeOf(item)) || !opensInBrowser(fileNameOf(item.filename))) return;
   if (!(await chrome.extension.isAllowedFileSchemeAccess())) return; // (Chrome lets it open files only with "Allow access to file URLs")
   await chrome.tabs.create({ url: fileUrlOf(item.filename), active: false });
 }

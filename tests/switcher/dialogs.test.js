@@ -529,7 +529,7 @@ describe('Settings', () => {
     for (const part of ['size', 'shows', 'buttons', 'lists']) expect(byTestId('settings-cards-' + part).getAttribute('aria-labelledby')).toBe(byTestId('settings-cards-' + part + '-title').id);
     has('search', 'settings-search-history', 'settings-search-bookmarks');
     has('palette', 'settings-palette-look', 'settings-palette-results', 'settings-palette-mine', 'select-settings-palette-theme', 'settings-palette-remember', 'settings-palette-open');
-    has('behave', 'settings-own-window', 'settings-browser-menus', 'settings-browser-menus-note', 'settings-startup', 'settings-tour');
+    has('behave', 'settings-own-window', 'settings-browser-menus', 'settings-browser-menus-note', 'settings-startup', 'settings-tour', 'settings-private-windows', 'settings-private-windows-open');
     has('keys', 'settings-keys-chrome', 'settings-keys-inside', 'settings-keys-change-all');
     expect(byTestId('settings-shortcut')).toBe(null); // the old links are gone: Shortcuts replaces them
     expect(byTestId('settings-keys')).toBe(null);
@@ -729,6 +729,19 @@ describe('Settings', () => {
     expect(byTestId('settings')).toBe(null);
     expect(switcher.state.modal).toBe('tour');
     expect(byTestId('tour-step-number').textContent).toBe('1');
+  });
+
+  it('Private windows: says whether Chrome lets Windowful tabs in them, and opens its extension page to change it', async () => {
+    await boot({ tabs: defaultTabs });
+    await open();
+    byTestId('settings-tab-behave').click();
+    await waitFor(() => !byTestId('settings-private-windows-status').hidden);
+    expect(byTestId('settings-private-windows-status').textContent).toBe('Off: Chrome keeps Windowful tabs out of private windows.');
+    expect(byTestId('settings-private-windows').getAttribute('aria-labelledby')).toBe(byTestId('settings-private-windows-title').id);
+    expect(byTestId('settings-private-windows-note').textContent).toContain('“Allow in Incognito”');
+    byTestId('settings-private-windows-open').click();
+    await waitFor(() => chrome.tabs.create.mock.calls.length);
+    expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: 'chrome://extensions/?id=' + chrome.runtime.id }));
   });
 });
 

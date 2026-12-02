@@ -927,6 +927,17 @@ describe('web search keywords', () => {
     await waitFor(async () => ((await chrome.storage.local.get(KEY.PALETTE_QUERIES))[KEY.PALETTE_QUERIES] || [])[0] === 'yt cats');
   });
 
+  it('...in a private window, what was typed is not remembered', async () => {
+    const switcher = await boot({ tabs: defaultTabs.map((openTab) => ({ ...openTab, incognito: true })) });
+    expect(switcher.state.private).toBe(true);
+    switcher.openPalette({ from: 'switcher' });
+    await type('yt cats');
+    key('Enter');
+    await waitFor(() => chrome.tabs.create.mock.calls.length);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await chrome.storage.local.get(KEY.PALETTE_QUERIES))[KEY.PALETTE_QUERIES]).toBeUndefined();
+  });
+
   it('only a known keyword followed by words; off in Settings, none at all', async () => {
     let switcher = await boot({ tabs: defaultTabs });
     expect(switcher.paletteWebItem('yt')).toBe(null);

@@ -331,7 +331,7 @@ async function downloadFinished(item, ok) {
   await loadLang();
   const tab = await menuTab();
   const name = downloadName(item);
-  if (tab && INJECTABLE.test(tab.url || '')) pageToast(tab.id, ok ? translate('pageToastDownloaded', { name }) : translate('pageToastDownloadFailed', { name }));
+  if (tab && !!tab.incognito === !!item.incognito && INJECTABLE.test(tab.url || '')) pageToast(tab.id, ok ? translate('pageToastDownloaded', { name }) : translate('pageToastDownloadFailed', { name }));
 }
 // A group renamed or recoloured: its tabs' entries follow.
 if (chrome.tabGroups) chrome.tabGroups.onUpdated.addListener((group) => {
@@ -684,7 +684,7 @@ async function openSwitcher(direction, fromTab, via = 'key', hold = false, palet
 
   let tab = fromTab;
   if (!tab || !tab.active) [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab || tab.incognito) { opening = null; return; }
+  if (!tab) { opening = null; return; }
 
   // 3. Refresh the current tab's screenshot, alongside opening. Usually it is already taken, or under way: started
   //    as Alt went down (grabOnAlt). Over a page, the switcher stays unseen until it is taken (MESSAGE.SHOT), and no
@@ -867,7 +867,7 @@ function dropOverlay(tabId) {
 // already has one, or where Chrome lets no extension in (those open the popup window).
 const standbyTimers = new Map(); // tabId -> timeout (bursts of tab events become one)
 function prepareSwitcher(tab, delay = 0) {
-  if (!tab || !tab.active || tab.incognito || !INJECTABLE.test(tab.url || '')) return;
+  if (!tab || !tab.active || !INJECTABLE.test(tab.url || '')) return;
   clearTimeout(standbyTimers.get(tab.id));
   standbyTimers.set(tab.id, setTimeout(async () => {
     standbyTimers.delete(tab.id);
@@ -1059,14 +1059,14 @@ async function sayPictureInPicture(tabId, result) {
 }
 // The video right-clicked (in its own frame).
 function pictureInPictureFromMenu(info, tab) {
-  if (IS_FIREFOX || !tab || !Number.isInteger(tab.id) || tab.id < 0 || tab.incognito) return Promise.resolve(null);
+  if (IS_FIREFOX || !tab || !Number.isInteger(tab.id) || tab.id < 0) return Promise.resolve(null);
   const frameId = Number.isInteger(info.frameId) && info.frameId >= 0 ? info.frameId : 0;
   return pictureInPicture(tab.id, 'toggle', { frameId, srcUrl: typeof info.srcUrl === 'string' ? info.srcUrl : '' }).then((result) => sayPictureInPicture(tab.id, result));
 }
 // The shortcut: the best video of the tab shown in or out of picture in picture; with no video there, the window open
 // (another tab's) closes.
 function pictureInPictureShortcut(tab) {
-  if (IS_FIREFOX || !tab || !Number.isInteger(tab.id) || tab.id < 0 || tab.incognito) return Promise.resolve(null);
+  if (IS_FIREFOX || !tab || !Number.isInteger(tab.id) || tab.id < 0) return Promise.resolve(null);
   return pictureInPicture(tab.id, 'toggle', { topFirst: true }).then(async (result) => {
     if (result === 'none' || result === 'blocked') {
       const floating = await pictureInPictureFrame();
@@ -1450,7 +1450,7 @@ async function goToLastTab(tab) {
   for (const id of await getMru()) {
     if (id === tab.id) continue;
     const other = await chrome.tabs.get(id).catch(() => null);
-    if (!other || ownPage(other.url) || other.incognito) continue;
+    if (!other || ownPage(other.url) || !!other.incognito !== !!tab.incognito) continue; // (private windows and the others stay apart)
     await chrome.tabs.update(other.id, { active: true });
     await chrome.windows.update(other.windowId, { focused: true }).catch(() => {});
     return null;
@@ -1634,15 +1634,19 @@ if (menus) menusInTurn(async () => ((await menusKnown()) ? false : updateMenus()
 
 // What a click on an item does, to the tab it was on (the toolbar button's: the tab shown in its window). Said on the page on
 // screen: a tab of Firefox's tab strip that isn't the one shown (`shown`) can't show it.
+const PRIVATE_MENU_ITEMS = ['copy', 'site', 'settings', 'whats-new', 'duplicates', 'downloader', 'download-manager', 'media', 'media-video', 'media-audio',
+  'link-media', 'page-tools', 'qr-image', 'qr-link', 'qr-text', 'network', 'toolbar-network', 'snippet', 'snippets'];
 async function menuClicked(info, clicked) {
   const tab = clicked && Number.isInteger(clicked.id) && clicked.id >= 0 ? clicked : await menuTab();
   if (info.menuItemId === 'usage:focus-start') return usageInTurn(() => startFocus());
   if (info.menuItemId === 'usage:focus-end') return usageInTurn(endFocus);
-  if (!tab || tab.incognito || ownPage(tab.url)) return null;
+  if (!tab || ownPage(tab.url)) return null;
   await loadLang();
   const shown = tab.active ? tab : (await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []))[0] || tab;
   const say = (text) => pageToast(shown.id, text);
   const { item, detail } = menuChoice(info.menuItemId);
+  // In a private window, only what keeps nothing of it: the rest (stars, workspaces, highlights, watches...) would.
+  if (tab.incognito && !PRIVATE_MENU_ITEMS.includes(item)) { say(translate('pageToastPrivateWindow')); return null; }
   const workspace = detail && detail !== 'all' && ['add', 'switch', 'workspaces', 'link-add', 'link-open'].includes(item) ? (await getWorkspaces()).list.find((x) => x.id === detail) : null;
   const linkTitle = typeof info.linkText === 'string' ? info.linkText : ''; // (Firefox says what the link reads)
   // A checkmark's item does what its checkmark says now (null: not one), not the other way round from how things are: one
@@ -2717,7 +2721,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return true;
     case MESSAGE.MEDIA_FOUND:
       // What a page's deep search found (media-relay.js): only about its own tab, and only while that tab's search is on.
-      if (fromContentScript(sender) && !sender.tab.incognito && Number.isInteger(sender.frameId)) noteFoundReport(sender.tab.id, sender.frameId, message.report).catch(() => {});
+      if (fromContentScript(sender) && Number.isInteger(sender.frameId)) noteFoundReport(sender.tab.id, sender.frameId, message.report).catch(() => {});
       return;
     case MESSAGE.MEDIA_CHECK:
       if (fromSwitcher(sender)) checkMedia().catch(() => {});

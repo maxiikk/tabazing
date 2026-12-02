@@ -14,11 +14,13 @@ const RECENT_LIMIT = 6; // the finished ones the card lists under the running on
 /**
  * host: { button, ring (the circle that fills), count, app (where the card goes), makeElement, svgOf, icons ({ pause, play,
  * close, goto, folder, download }), closePops, dropFrom, openManager (opens the manager page, says when it can't), toast
- * (text), enabled () -> whether the setting is on, lang () -> the language numbers are written in }.
+ * (text), enabled () -> whether the setting is on, lang () -> the language numbers are written in, ownProfile (item) -> whether
+ * a download is listed (private windows' and the others' kept apart; all when not given) }.
  * Returns { refresh, toggle }.
  */
 export function createDownloadIndicator(host) {
   const { button, ring, count, makeElement } = host;
+  const ownProfile = host.ownProfile || (() => true); // (a private window's downloads only in one, the others' only outside)
   const speeds = createSpeedTracker();
   let active = []; // the running, paused and held-back downloads, as describeDownload makes them
   let timer = 0;
@@ -35,7 +37,7 @@ export function createDownloadIndicator(host) {
     if (!chrome.downloads) return;
     const items = await chrome.downloads.search({ state: 'in_progress' }).catch(() => []);
     const now = Date.now();
-    active = items.map((item) => describeDownload(item)).filter((record) => ACTIVE_STATES.includes(record.state));
+    active = items.filter(ownProfile).map((item) => describeDownload(item)).filter((record) => ACTIVE_STATES.includes(record.state));
     for (const record of active) speeds.sample(record.id, record.received, now);
     for (const id of speeds.ids()) if (!active.some((record) => record.id === id)) speeds.forget(id);
   }
@@ -135,7 +137,7 @@ export function createDownloadIndicator(host) {
     if (!element) return;
     const recent = chrome.downloads ? await chrome.downloads.search({ orderBy: ['-startTime'], limit: RECENT_LIMIT + active.length }).catch(() => []) : [];
     if (popover !== element) return;
-    const ended = recent.map((item) => describeDownload(item)).filter((record) => !ACTIVE_STATES.includes(record.state)).slice(0, RECENT_LIMIT);
+    const ended = recent.filter(ownProfile).map((item) => describeDownload(item)).filter((record) => !ACTIVE_STATES.includes(record.state)).slice(0, RECENT_LIMIT);
     const records = [...active, ...ended];
     const list = element.querySelector('.download-indicator-list');
     const focused = document.activeElement && list.contains(document.activeElement) ? document.activeElement : null;

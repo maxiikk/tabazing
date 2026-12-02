@@ -23,7 +23,7 @@ import { parseM3u8, parseMpd, isM3u8, isMpd, estimatedSize } from './streams.js'
 import { scanPageMedia, mediaSearchHook, mediaRecorderAction } from './media-scan.js';
 import { SITES, MUSIC_PAGE, siteTargets, resolveSite, pickSiteItem } from './media-sites.js';
 import { resolveMatch } from './music.js';
-import { EXTENSION_ORIGIN } from './browser.js';
+import { EXTENSION_ORIGIN, IS_FIREFOX, opensOutsidePrivate } from './browser.js';
 
 const found = new Map();     // tabId -> { page, items: Map(key -> item) }
 const loading = new Map();   // tabId -> the promise of its found media read from storage.session
@@ -642,16 +642,16 @@ export async function downloadMedia(tabId, files, rawOptions) {
     if (typeof file.key === 'string') keys.push(file.key);
     if (plain(file)) {
       try {
-        const id = await chrome.downloads.download({ url: file.url, filename: options.folder ? `${options.folder}/${fileName}` : fileName, conflictAction: options.conflict, saveAs: options.saveAs });
+        const id = await chrome.downloads.download({ url: file.url, filename: options.folder ? `${options.folder}/${fileName}` : fileName, conflictAction: options.conflict, saveAs: options.saveAs, ...privateDownload(tab) });
         direct++;
         if (options.showWhenDone && Number.isInteger(id)) shown.push(id);
-        if (Number.isInteger(id) && isWebUrl(file.url)) {
+        if (Number.isInteger(id) && isWebUrl(file.url) && !tab.incognito) {
           started[id] = { tabId, file: { url: file.url, name, extension, format: String(file.format || '').slice(0, 8), kind: file.kind, size: Number(file.size) > 0 ? Number(file.size) : 0 }, options: { ...options, referer } };
         }
       } catch { failed++; }
     } else {
       const id = newJobId();
-      jobs[downloadJobKey(id)] = { id, ...managedJob(file, { name, extension, options, convert: convertOf(file), referer, created: Date.now() + index, zip }) };
+      jobs[downloadJobKey(id)] = { id, ...managedJob(file, { name, extension, options, convert: convertOf(file), referer, created: Date.now() + index, zip }), ...(tab.incognito ? { private: true } : {}) };
       managed++;
     }
   }
@@ -673,6 +673,8 @@ export async function downloadMedia(tabId, files, rawOptions) {
 }
 
 const newJobId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+/** What a download from a private window adds: Firefox keeps it with that window's downloads (Chrome can't say). */
+export const privateDownload = (from) => (IS_FIREFOX && from && (from.incognito || from.private) ? { incognito: true } : {});
 
 /** A file as the download manager page's job (download.js). */
 function managedJob(file, { name, extension, options, convert, referer, created, zip = null }) {
@@ -690,7 +692,10 @@ function managedJob(file, { name, extension, options, convert, referer, created,
 export async function openDownloadPage(tab, show = false) {
   const url = chrome.runtime.getURL(DOWNLOAD_PAGE);
   const open = await chrome.tabs.query({ url }).catch(() => []);
-  if (!open.length) return chrome.tabs.create({ url, active: show, ...(tab ? { windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id } : {}) });
+  if (!open.length) {
+    if (opensOutsidePrivate(url, tab && tab.incognito)) return ((await chrome.windows.create({ url, focused: show })).tabs || [])[0] || null;
+    return chrome.tabs.create({ url, active: show, ...(tab ? { windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id } : {}) });
+  }
   if (show) {
     await chrome.tabs.update(open[0].id, { active: true });
     await chrome.windows.update(open[0].windowId, { focused: true }).catch(() => {});

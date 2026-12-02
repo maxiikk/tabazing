@@ -224,15 +224,14 @@ describe('openSwitcher', () => {
     expect(launch().context.sourceTab).toBe(tab.id);
   });
 
-  it('does nothing for incognito tabs, or with no tab at all', async () => {
+  it('does nothing with no tab at all; opens over private windows’ tabs too', async () => {
     await background().openSwitcher(1, null);
     expect(launch()).toBeUndefined();
     expect(background().opening).toBeNull();
     const chromeWindow = chrome._addWindow({ incognito: true });
-    const tab = chrome._addTab({ windowId: chromeWindow.id, active: true, incognito: true });
+    const tab = chrome._addTab({ windowId: chromeWindow.id, active: true, incognito: true, url: 'https://private.example/' });
     await background().openSwitcher(1, tab);
-    expect(launch()).toBeUndefined();
-    expect(background().opening).toBeNull();
+    expect(launch().context.sourceTab).toBe(tab.id);
   });
 
   it('keeps the window state, unless it is one the switcher cannot restore', async () => {
@@ -693,11 +692,16 @@ describe('prepareSwitcher / prepareActiveTabs', () => {
     expect(background().standbyTimers.has(tab.id)).toBe(false);
   });
 
-  it('skips hidden, incognito and non-web tabs', () => {
+  it('skips hidden and non-web tabs; a private window’s get one too', async () => {
     const base = { id: 1, active: true, url: 'https://a.com/', incognito: false };
-    for (const tab of [null, { ...base, active: false }, { ...base, incognito: true }, { ...base, url: 'chrome://newtab/' }, { ...base, url: undefined }]) background().prepareSwitcher(tab);
+    for (const tab of [null, { ...base, active: false }, { ...base, url: 'chrome://newtab/' }, { ...base, url: undefined }]) background().prepareSwitcher(tab);
     vi.advanceTimersByTime(10);
+    await flush();
     expect(standbyCalls()).toHaveLength(0);
+    background().prepareSwitcher({ ...seed().tab, incognito: true });
+    vi.advanceTimersByTime(0);
+    await flush();
+    expect(standbyCalls()).toHaveLength(1);
   });
 
   it('a failed injection is swallowed', async () => {

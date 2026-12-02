@@ -871,8 +871,8 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .settings-close:hover, .note-close:hover { background: var(--fill); border-color: var(--line); color: var(--md-on-surface); }
 .settings-tabs { grid-area: tabs; display: flex; flex-direction: column; gap: 2px; padding: 10px; min-height: 0; overflow-y: auto; scrollbar-width: thin; border-inline-end: 1px solid var(--line); }
 .settings-tab {
-  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius-small);
-  background: none; color: var(--md-on-surface-variant); font-size: 14px; font-weight: 500; text-align: start; cursor: pointer; white-space: nowrap;
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; border: 1px solid transparent; border-radius: var(--radius-small);
+  background: none; color: var(--md-on-surface-variant); font-size: 14px; font-weight: 500; line-height: 18px; text-align: start; cursor: pointer; overflow-wrap: anywhere;
   transition: background-color .15s var(--ease), color .15s;
 }
 .settings-tab:hover { background: var(--fill); color: var(--md-on-surface); }
@@ -890,7 +890,7 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .settings-panel .button.small { min-height: 30px; }
 .settings-panel.narrow { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "head" "tabs" "body"; height: min(600px, 90vh); }
 .settings-panel.narrow .settings-tabs { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 0 10px; gap: 2px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
-.settings-panel.narrow .settings-tab { flex: none; border-radius: 0; border-color: transparent; background: none; }
+.settings-panel.narrow .settings-tab { flex: none; border-radius: 0; border-color: transparent; background: none; white-space: nowrap; }
 .settings-panel.narrow .settings-tab[aria-selected="true"] { background: none; color: var(--md-on-surface); box-shadow: inset 0 -2px 0 var(--md-primary); }
 .settings-panel.narrow .settings-body { padding: 16px 16px 20px; }
 /* Settings -> Shortcuts */
@@ -1084,10 +1084,11 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
   animation: drawer-in .18s var(--ease-out) both;
 }
 @keyframes drawer-in { from { transform: translateX(calc(-104% * var(--direction-sign))); } to { transform: none; } }
-.drawer-head { display: flex; align-items: center; gap: 10px; padding-block: 4px 12px; padding-inline: 8px 2px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.drawer-head { flex: none; display: flex; align-items: center; gap: 10px; padding-block: 4px 12px; padding-inline: 8px 2px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
 .drawer-logo { width: 28px; height: 28px; flex: none; }
 .drawer-head h2 { flex: 1; margin: 0; font-size: 17px; line-height: 24px; font-weight: 600; }
-.drawer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+/* (in a short window it scrolls under the head, so Settings and What's new stay in reach) */
+.drawer-list { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .drawer-item {
   display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--radius-small);
   background: none; color: var(--md-on-surface); font-size: 14px; font-weight: 500; text-align: start; cursor: pointer;

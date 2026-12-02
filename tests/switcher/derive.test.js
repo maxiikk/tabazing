@@ -169,6 +169,17 @@ describe('load', () => {
     expect(switcher.state.otherWindows).toEqual([5, 3]); // not the incognito one
   });
 
+  it('in a private window: only the private windows and their tabs; outside one, none of them', async () => {
+    chrome._addWindow({ id: 1, focused: true, incognito: true });
+    chrome._addWindow({ id: 5 });
+    chrome._addWindow({ id: 9, incognito: true });
+    const tabs = [tab('Here', 'https://h.com/', { active: true, incognito: true }), tab('Regular', 'https://r.com/', { windowId: 5, active: true }), tab('Private', 'https://p.com/', { windowId: 9, active: true, incognito: true })];
+    switcher = await bootSwitcher({ preferences: { allWindows: true }, tabs });
+    expect(switcher.state.private).toBe(true);
+    expect(switcher.state.tabs.map((openTab) => openTab.title).sort()).toEqual(['Here', 'Private']);
+    expect(switcher.state.otherWindows).toEqual([9]);
+  });
+
   it('reads stars, notes, snoozed tabs and the saved sort', async () => {
     await chrome.storage.local.set({
       stars: { 'https://s.com/': { u: 'https://s.com/', ti: 'S', t: 1 } },
