@@ -50,6 +50,8 @@ import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, wo
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
+import { getWatches, updateWatch, addWatch, removeWatch, markWatchesSeen, unseenCount, makeWatch, watchName } from './utils/watch-store.js';
+import { WATCH_INTERVALS, DEFAULT_INTERVAL, WATCH_CONDITIONS, NUMBER_CONDITIONS, isNumeric, parseNumber, samePage as sameWatchedPage } from './utils/page-watch.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -275,6 +277,9 @@ const ICON = {
   filter: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 3.2h11L9.2 8.4v4.4L6.8 11.6V8.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   radar: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2.8" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 8l3.8-3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg>',
   record: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="3" fill="currentColor"/></svg>',
+  // the watched pages': a watch, picking a part of a page
+  eye: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 8S3.9 3.5 8 3.5 14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  crosshair: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="4.6" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 1.5v3.2M8 11.3v3.2M1.5 8h3.2M11.3 8h3.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg>',
 };
 
 // ---------------------------------------------------------------- helpers
@@ -499,6 +504,7 @@ function firstShown() {
 
 async function loadExtras() {
   const archivedPromise = loadArchived(); // archived pages are left out of "Recently closed": loadClosed waits for it
+  getWatches().then(paintWatchCount).catch(() => {}); // the menu's count of unseen changes on watched pages
   await Promise.all([archivedPromise, loadClosed(archivedPromise), loadStarPreviews(), loadSnoozePreviews(), loadMediaPreviews(), loadMemberPreviews()]);
 }
 async function loadSnoozePreviews() {
@@ -7693,6 +7699,934 @@ function archiveKey(event) {
   if (key === 'Home' || key === 'End') return archiveSelect(key === 'Home' ? 0 : cards.length - 1);
 }
 
+// ---- Watched pages (☰ → Watched pages, the palette, the toolbar button's right-click menu): pages, or a part of one (a
+// price, a stock level), that the background looks at every so often (background.js, utils/watch-checks.js) and says when
+// they change (the toolbar button's badge, a note on the page, a system notification when the watch asks). A dialog like
+// the archive's: the watches on one side (each with its part, its condition, how often, when it last looked, how it is
+// and, for a number, a small chart), the selected one on the other (its facts, its buttons, its chart, its changes word by
+// word). Its form (a new watch, an edit) takes their place. ↑ ↓ move, Enter opens the page, F2 edits, Del deletes (Undo).
+const WATCH_SELECTOR = '.archive-dialog.watch-view';
+const watchOpen = () => !!document.querySelector(WATCH_SELECTOR);
+const WATCH_FILTER_LABELS = { all: 'watchFilterAll', changed: 'watchFilterChanged', errors: 'watchFilterErrors', paused: 'watchFilterPaused' };
+const WATCH_CONDITION_LABELS = { any: 'watchConditionAny', appears: 'watchConditionAppears', disappears: 'watchConditionDisappears', below: 'watchConditionBelow', above: 'watchConditionAbove', percent: 'watchConditionPercent' };
+const WATCH_ERROR_LABELS = { network: 'watchErrorNetwork', timeout: 'watchErrorTimeout', type: 'watchErrorType', missing: 'watchErrorMissing', parse: 'watchErrorParse' };
+const WATCH_RECENT_MILLISECONDS = 7 * DAY_MILLISECONDS; // "Changed" shows the watches with a change this week
+const WATCH_PREVIEW_MAX = 1500; // characters of the form's preview
+const WATCH_READ_DELAY_MILLISECONDS = 450; // the form reads the part again after a pause in typing its selector
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+// The open dialog: { back, panel, count, chips, checkAllButton, markSeenButton, addButton, find, body, listPane, list, detailPane,
+// watches, shown, filter, query, selectedId, checking (ids), checkingAll, fresh (id -> the changes that were new when it was opened), form }.
+let watchView = null;
+
+const watchNumber = (number) => { try { return new Intl.NumberFormat(uiLang(), { maximumFractionDigits: 2 }).format(number); } catch { return String(number); } };
+const watchPercent = (share) => { try { return new Intl.NumberFormat(uiLang(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(share); } catch { return Math.round(share * 1000) / 10 + '%'; } };
+const watchDate = (time, withTime = true) => { try { return new Intl.DateTimeFormat(uiLang(), withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' }).format(time); } catch { return new Date(time).toLocaleString(); } };
+const watchPartText = (watch) => (watch.selector ? watch.label || watch.selector : translate('watchWholePage'));
+const watchErrorText = (watch) => (watch.error === 'http' ? translate('watchErrorHttp', { status: String(watch.httpStatus || '?') }) : translate(WATCH_ERROR_LABELS[watch.error] || 'watchErrorNetwork'));
+// Whether a watch's numbers make a chart: a number it alerts on, or a part of a page (a whole page's first number is noise).
+const watchCharted = (watch) => Array.isArray(watch.values) && watch.values.length > 1 && (isNumeric(watch) || !!watch.selector);
+function watchIntervalText(minutes) {
+  if (minutes >= 1440) return translate('watchDaily');
+  return minutes < 60 ? translate('watchEveryMinutes', { count: minutes }) : translate('watchEveryHours', { count: Math.round(minutes / 60) });
+}
+function watchConditionText(watch) {
+  const condition = watch.condition || { kind: 'any' };
+  switch (condition.kind) {
+    case 'appears': return translate('watchWhenAppears', { text: condition.text });
+    case 'disappears': return translate('watchWhenDisappears', { text: condition.text });
+    case 'below': return translate('watchWhenBelow', { value: watchNumber(condition.value) });
+    case 'above': return translate('watchWhenAbove', { value: watchNumber(condition.value) });
+    case 'percent': return translate('watchWhenPercent', { value: watchNumber(condition.value) });
+    default: return watch.minimumChange > 0 ? translate('watchWhenAnyAtLeast', { count: watch.minimumChange }) : translate('watchWhenAny');
+  }
+}
+// How a watch is: being looked at, paused, failing, changed (unseen changes) or fine.
+function watchStatus(watch) {
+  if (watchView && watchView.checking.has(watch.id)) return 'checking';
+  if (watch.paused) return 'paused';
+  if (watch.status === 'error') return 'error';
+  return watch.unseen > 0 ? 'changed' : 'ok';
+}
+function watchStatusText(watch, status) {
+  switch (status) {
+    case 'checking': return translate('watchStatusChecking');
+    case 'paused': return translate('watchStatusPaused');
+    case 'error': return translate('watchStatusError');
+    case 'changed': return translate('watchStatusChanged', { count: watch.unseen });
+    default: return translate('watchStatusOk');
+  }
+}
+// The watches a filter ('all', 'changed', 'errors', 'paused') and a search show: those with unseen changes first, then the
+// latest changed (or made).
+function watchShown(list, filter = 'all', query = '', now = Date.now()) {
+  const words = fold(query.trim()).split(/\s+/).filter(Boolean);
+  const fresh = (watch) => !watch.paused && watch.unseen > 0; // a paused watch's changes are not counted (unseenCount)
+  const kept = (watch) => (filter === 'changed' ? fresh(watch) || (!!watch.changed && now - watch.changed < WATCH_RECENT_MILLISECONDS)
+    : filter === 'errors' ? watch.status === 'error' && !watch.paused : filter === 'paused' ? !!watch.paused : true);
+  const found = (watch) => { const text = fold([watchName(watch), watch.url, watch.label, watch.selector].join(' ')); return words.every((word) => text.includes(word)); };
+  return list.filter((watch) => kept(watch) && found(watch))
+    .sort((first, second) => fresh(second) - fresh(first) || (second.changed || second.created || 0) - (first.changed || first.created || 0));
+}
+
+// A watch's numbers ([[time, number]]) as a line, a step for each change (a price stays what it was until it changes), up to
+// `until` (when it last looked). `large`: the detail's chart, with a dot at each change.
+function watchSparkline(values, until, { large = false } = {}) {
+  const points = values.filter((point) => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]));
+  const width = large ? 600 : 88, height = large ? 140 : 26, pad = large ? 8 : 3;
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.dataset.testid = large ? 'watch-chart' : 'watch-sparkline';
+  if (!points.length) return svg;
+  const numbers = points.map((point) => point[1]);
+  const first = numbers[0], last = numbers[numbers.length - 1], lowest = Math.min(...numbers), highest = Math.max(...numbers);
+  svg.setAttribute('class', 'watch-chart' + (large ? ' large' : '') + (last < first ? ' down' : last > first ? ' up' : ''));
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', translate('watchChartLabel', { first: watchNumber(first), last: watchNumber(last), lowest: watchNumber(lowest), highest: watchNumber(highest) }));
+  const start = points[0][0], end = Math.max(points[points.length - 1][0], Number(until) || 0), span = end - start;
+  const x = (time) => (span > 0 ? pad + ((time - start) / span) * (width - pad * 2) : width / 2);
+  const y = (value) => (highest === lowest ? height / 2 : pad + (1 - (value - lowest) / (highest - lowest)) * (height - pad * 2));
+  const round = (value) => Math.round(value * 10) / 10;
+  let line = `M${round(x(start))} ${round(y(first))}`;
+  points.slice(1).forEach(([time, value]) => { line += `H${round(x(time))}V${round(y(value))}`; });
+  line += `H${round(span > 0 ? width - pad : width / 2)}`;
+  const shape = (tag, attributes) => { const node = document.createElementNS(SVG_NAMESPACE, tag); for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value); return node; };
+  svg.append(shape('path', { d: `${line}V${height}H${round(x(start))}Z`, class: 'watch-chart-area' }), shape('path', { d: line, class: 'watch-chart-line' }));
+  if (large) points.forEach(([time, value]) => svg.append(shape('circle', { cx: round(x(time)), cy: round(y(value)), r: 3, class: 'watch-chart-point' })));
+  svg.append(shape('circle', { cx: round(span > 0 ? width - pad : width / 2), cy: round(y(last)), r: large ? 4.5 : 2.5, class: 'watch-chart-now' }));
+  return svg;
+}
+
+// A change, word by word: what went in <del>, what came in <ins>, each said by a hidden label too (not by colour alone).
+function watchDiff(diff) {
+  const box = makeElement('p', 'watch-diff', null, 'watch-diff');
+  for (const [kind, text] of Array.isArray(diff) ? diff : []) {
+    if (kind === '…') { const gap = makeElement('span', 'watch-diff-gap', ' … ', 'watch-diff-gap'); gap.setAttribute('aria-hidden', 'true'); box.append(gap); continue; }
+    if (kind !== '+' && kind !== '-') { box.append(text); continue; }
+    const mark = makeElement(kind === '+' ? 'ins' : 'del', '', null, kind === '+' ? 'watch-diff-added' : 'watch-diff-removed');
+    mark.append(makeElement('span', 'watch-hidden', translate(kind === '+' ? 'watchDiffAdded' : 'watchDiffRemoved') + ' ', 'watch-diff-label'), text);
+    box.append(mark);
+  }
+  if (!box.childNodes.length) { box.classList.add('quiet'); box.textContent = translate('watchDiffSpacing'); }
+  return box;
+}
+
+// Open the dialog (or, open, show): `select` a watch's id to select, `form` a watch or a draft to open the form with.
+async function openWatches({ select = null, form = null } = {}) {
+  closeDrawer(false);
+  if (settingsOpen()) closeSettings();
+  if (backupOpen()) closeBackup();
+  closePops();
+  closeBig();
+  hideTip();
+  state.dropdown.hidden = true;
+  renderDropdown();
+  if (archiveOpen()) closeArchive();
+  if (historyOpen()) closeHistory();
+  if (bookmarksOpen()) closeBookmarks();
+  const watches = await getWatches().catch(() => []);
+  if (state.done) return;
+  if (!watchView || !watchOpen()) buildWatchDialog();
+  watchView.watches = watches;
+  if (select) watchView.selectedId = select;
+  paintWatchCount(watches);
+  if (form) return openWatchForm(form);
+  if (watchView.form) closeWatchForm(false);
+  renderWatches();
+  (watchView.watches.length ? watchView.list : watchView.panel.querySelector('[data-testid="watch-empty-add"]') || watchView.close).focus({ preventScroll: true });
+}
+function buildWatchDialog() {
+  document.querySelectorAll(WATCH_SELECTOR).forEach((node) => node.remove());
+  const { back, panel } = viewDialog('watch-view', 'watch-overlay', 'watch-heading', closeWatches);
+  const head = makeElement('div', 'archive-head', null, 'watch-header');
+  const title = makeElement('h2', 'archive-title', translate('watchTitle'), 'watch-title');
+  title.id = 'watch-heading';
+  const count = makeElement('span', 'count-badge', '', 'watch-count');
+  title.append(count);
+  const close = makeElement('button', 'archive-close', null, 'watch-close');
+  close.type = 'button';
+  close.append(svgOf(ICON.close));
+  close.title = translate('watchClose') + ' (Esc)';
+  close.setAttribute('aria-label', translate('watchClose'));
+  close.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeWatches(); });
+  head.append(title, dialogSubtitle(translate('watchButtonTitle'), 'watch-subtitle'), close);
+  // the bar: the search box, the filters (each with how many it shows), Check all now, Mark all seen, Watch this tab
+  const tools = makeElement('div', 'bookmarks-view-tools watch-tools', null, 'watch-tools');
+  const find = searchField('watch-search', translate('watchSearch'), translate('watchSearch'));
+  find.input.setAttribute('aria-controls', 'watch-list');
+  find.input.addEventListener('input', () => { if (!watchView) return; watchView.query = find.input.value; renderWatches(); });
+  const filters = makeElement('div', 'watch-filters', null, 'watch-filters');
+  filters.setAttribute('role', 'group');
+  filters.setAttribute('aria-label', translate('watchFilterAria'));
+  const chips = new Map();
+  for (const [filter, label] of Object.entries(WATCH_FILTER_LABELS)) {
+    const chip = makeElement('button', 'chip', null, 'watch-filter');
+    chip.type = 'button';
+    chip.dataset.filter = filter;
+    chip.append(makeElement('span', '', translate(label), 'watch-filter-label'), makeElement('span', 'count-badge', '', 'watch-filter-count'));
+    chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed() && watchView) { watchView.filter = filter; renderWatches(); } });
+    chips.set(filter, chip);
+    filters.append(chip);
+  }
+  const withIcon = (element, icon) => { element.prepend(svgOf(ICON[icon])); return element; };
+  const checkAllButton = withIcon(button('watch-check-all', translate('watchCheckAll'), 'small', () => checkAllWatches().catch((error) => toast(translate('actionFailed'), error))), 'reload');
+  const markSeenButton = withIcon(button('watch-mark-seen', translate('watchMarkSeen'), 'small', () => markAllWatchesSeen().catch((error) => toast(translate('actionFailed'), error))), 'check');
+  const addButton = withIcon(button('watch-add', translate('watchAdd'), 'small primary', () => watchTab(sourceTab()).catch((error) => toast(translate('actionFailed'), error))), 'plus');
+  addButton.title = translate('watchAddTitle');
+  const actions = makeElement('div', 'watch-tool-actions', null, 'watch-tool-actions');
+  actions.append(checkAllButton, markSeenButton, addButton);
+  tools.append(find.box, filters, actions);
+  const body = makeElement('div', 'watch-body', null, 'watch-body');
+  const listPane = makeElement('div', 'archive-body watch-list-pane', null, 'watch-list-pane');
+  const list = makeElement('div', 'watch-list', null, 'watch-list');
+  list.id = 'watch-list';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-labelledby', 'watch-heading');
+  list.tabIndex = 0; // the focus: the keys move its selection
+  const detailPane = makeElement('div', 'archive-body watch-detail-pane', null, 'watch-detail-pane');
+  body.append(listPane, detailPane);
+  panel.append(head, tools, body);
+  elements.app.append(back);
+  watchView = { back, panel, close, count, tools, chips, checkAllButton, markSeenButton, addButton, find: find.input, body, listPane, list, detailPane,
+    watches: [], shown: [], filter: 'all', query: '', selectedId: null, checking: new Set(), checkingAll: false, fresh: new Map(), form: null };
+  updateInert();
+}
+function closeWatches() {
+  closePops();
+  if (watchView && watchView.form) clearTimeout(watchView.form.timer);
+  document.querySelectorAll(WATCH_SELECTOR).forEach((node) => node.remove());
+  watchView = null;
+  updateInert();
+  viewBack(byId('watch-button')).focus({ preventScroll: true }); // back to what opened it
+}
+// The watches changed (storage): the drawer's count, and the dialog unless its form is open (it shows them once it closes).
+function watchesChanged() {
+  getWatches().then((list) => {
+    paintWatchCount(list);
+    if (!watchView || !watchOpen()) return;
+    watchView.watches = list;
+    if (!watchView.form) renderWatches();
+  }).catch(() => {});
+}
+async function refreshWatches() {
+  const list = await getWatches().catch(() => null);
+  if (!list || !watchView) return;
+  watchView.watches = list;
+  paintWatchCount(list);
+  if (!watchView.form) renderWatches();
+}
+// The unseen changes on the menu's Watched pages: a count beside it, said in its name.
+function paintWatchCount(list) {
+  const count = unseenCount(list);
+  const badge = byId('watch-count'), watchButton = byId('watch-button');
+  if (!badge || !watchButton) return;
+  badge.hidden = !count;
+  badge.textContent = count > 99 ? '99+' : String(count);
+  if (count) watchButton.setAttribute('aria-label', translate('watchButtonUnseen', { count }));
+  else watchButton.removeAttribute('aria-label');
+}
+
+function renderWatches() {
+  const view = watchView;
+  if (!view || view.form) return;
+  const active = document.activeElement;
+  const focused = active && view.panel.contains(active) && active !== view.list && active !== view.find ? active.dataset.testid : null;
+  view.count.textContent = String(view.watches.length);
+  for (const [filter, chip] of view.chips) {
+    chip.setAttribute('aria-pressed', String(view.filter === filter));
+    chip.querySelector('.count-badge').textContent = String(watchShown(view.watches, filter).length);
+  }
+  view.shown = watchShown(view.watches, view.filter, view.query);
+  if (!view.shown.some((watch) => watch.id === view.selectedId)) view.selectedId = view.shown.length ? view.shown[0].id : null;
+  view.checkAllButton.disabled = view.checkingAll || !view.watches.some((watch) => !watch.paused);
+  view.markSeenButton.disabled = !unseenCount(view.watches);
+  view.addButton.hidden = !isWeb(sourceTab());
+  view.body.classList.toggle('empty', !view.watches.length);
+  if (!view.watches.length) {
+    const empty = makeElement('div', 'watch-empty', null, 'watch-empty');
+    const art = makeElement('div', 'watch-empty-art', null, 'watch-empty-art');
+    art.append(svgOf(ICON.eye));
+    empty.append(art, makeElement('h3', '', translate('watchEmptyTitle'), 'watch-empty-title'), makeElement('p', '', translate('watchEmpty'), 'watch-empty-text'));
+    if (isWeb(sourceTab())) empty.append(button('watch-empty-add', translate('watchAdd'), 'primary', () => watchTab(sourceTab()).catch((error) => toast(translate('actionFailed'), error))));
+    view.listPane.replaceChildren(empty);
+    view.detailPane.replaceChildren();
+  } else if (!view.shown.length) {
+    view.list.replaceChildren();
+    view.listPane.replaceChildren(makeElement('p', 'empty', translate('watchEmptyFilter'), 'watch-empty-filter'));
+    view.detailPane.replaceChildren();
+  } else {
+    view.list.replaceChildren(...view.shown.map((watch, i) => watchRow(watch, i)));
+    if (view.list.parentNode !== view.listPane || view.listPane.childNodes.length !== 1) view.listPane.replaceChildren(view.list);
+    paintWatchSelection(false);
+    renderWatchDetail();
+  }
+  if (focused && !view.panel.contains(active)) {
+    const again = view.panel.querySelector(`[data-testid="${focused}"]`);
+    (again && !again.disabled ? again : view.shown.length ? view.list : view.find).focus({ preventScroll: true });
+  } else if (active && !active.isConnected) (view.shown.length ? view.list : view.find).focus({ preventScroll: true });
+}
+// A watch as a row: its page's icon, its name, what part, when it alerts and how often; its chart (numbers); how it is and
+// when it last looked.
+function watchRow(watch, i) {
+  const status = watchStatus(watch);
+  const row = makeElement('div', 'bookmarks-view-row watch-row ' + status, null, 'watch-row');
+  row.id = 'watch-' + watch.id;
+  row.setAttribute('role', 'option');
+  const icon = makeElement('img', 'favicon watch-favicon', null, 'watch-favicon');
+  icon.src = favicon(watch.url);
+  icon.alt = '';
+  const text = makeElement('div', 'bookmarks-view-text watch-row-text', null, 'watch-row-text');
+  text.append(makeElement('span', 'bookmarks-view-title', watchName(watch), 'watch-row-name'),
+    makeElement('span', 'bookmarks-view-subtitle', [watchPartText(watch), watchConditionText(watch), watchIntervalText(watch.interval)].join(' · '), 'watch-row-subtitle'));
+  row.append(icon, text);
+  if (watchCharted(watch)) row.append(watchSparkline(watch.values, watch.checked));
+  const side = makeElement('div', 'watch-row-state', null, 'watch-row-state');
+  const pill = makeElement('span', 'watch-status ' + status, watchStatusText(watch, status), 'watch-row-status');
+  if (status === 'error') pill.title = watchErrorText(watch);
+  side.append(pill, makeElement('span', 'watch-row-checked', watch.checked ? translate('watchCheckedAgo', { ago: timeAgo(watch.checked / 1000) }) : translate('watchNeverChecked'), 'watch-row-checked'));
+  row.append(side);
+  row.title = watch.url;
+  row.addEventListener('click', (event) => { event.stopPropagation(); if (!pointerAllowed()) return; watchSelect(i); watchView.list.focus({ preventScroll: true }); });
+  row.addEventListener('dblclick', (event) => { event.stopPropagation(); if (pointerAllowed()) openWatchedPage(watch).catch(() => {}); });
+  return row;
+}
+function paintWatchSelection(scroll = true) {
+  const view = watchView;
+  if (!view) return;
+  const rows = [...view.list.querySelectorAll('[role=option]')];
+  const i = view.shown.findIndex((watch) => watch.id === view.selectedId);
+  rows.forEach((row, index) => row.setAttribute('aria-selected', String(index === i)));
+  if (i < 0) { view.list.removeAttribute('aria-activedescendant'); return; }
+  view.list.setAttribute('aria-activedescendant', rows[i].id);
+  view.find.setAttribute('aria-activedescendant', rows[i].id);
+  if (scroll) rows[i].scrollIntoView({ block: 'nearest' });
+}
+// Select the shown watch `i` (its changes seen, unless `seen` is false), and show it.
+function watchSelect(i, { seen = true } = {}) {
+  const view = watchView;
+  if (!view || !view.shown.length) return;
+  const watch = view.shown[Math.max(0, Math.min(view.shown.length - 1, i))];
+  const moved = view.selectedId !== watch.id;
+  view.selectedId = watch.id;
+  paintWatchSelection();
+  if (seen && watch.unseen > 0) {
+    view.fresh.set(watch.id, Math.max(watch.unseen, view.fresh.get(watch.id) || 0));
+    markWatchesSeen([watch.id]).catch(() => {});
+  }
+  if (moved) { renderWatchDetail(); view.detailPane.scrollTop = 0; }
+}
+
+function renderWatchDetail() {
+  const view = watchView;
+  const watch = view && view.watches.find((x) => x.id === view.selectedId);
+  if (!view) return;
+  if (!watch) { view.detailPane.replaceChildren(); return; }
+  const status = watchStatus(watch);
+  const detail = makeElement('section', 'watch-detail', null, 'watch-detail');
+  detail.setAttribute('aria-labelledby', 'watch-detail-heading');
+  const head = makeElement('div', 'watch-detail-head', null, 'watch-detail-header');
+  const icon = makeElement('img', 'favicon watch-detail-favicon', null, 'watch-detail-favicon');
+  icon.src = favicon(watch.url);
+  icon.alt = '';
+  const titles = makeElement('div', 'watch-detail-titles', null, 'watch-detail-titles');
+  const heading = makeElement('h3', 'watch-detail-title', watchName(watch), 'watch-detail-title');
+  heading.id = 'watch-detail-heading';
+  const address = makeElement('span', 'watch-detail-url', watch.url, 'watch-detail-url');
+  address.title = watch.url;
+  address.dir = 'ltr';
+  titles.append(heading, address);
+  head.append(icon, titles, makeElement('span', 'watch-status ' + status, watchStatusText(watch, status), 'watch-detail-status'));
+  // its buttons
+  const actions = makeElement('div', 'watch-actions', null, 'watch-actions');
+  const withIcon = (element, iconName) => { element.prepend(svgOf(ICON[iconName])); return element; };
+  const checkNow = withIcon(button('watch-check', translate('watchCheckNow'), 'small primary', () => checkWatchNow(watch.id).catch((error) => toast(translate('actionFailed'), error))), 'reload');
+  checkNow.disabled = status === 'checking';
+  actions.append(checkNow,
+    withIcon(button('watch-open', translate('watchOpenPage'), 'small', () => openWatchedPage(watch).catch((error) => toast(translate('actionFailed'), error))), 'goto'),
+    withIcon(button('watch-edit', translate('watchEdit'), 'small', () => openWatchForm(watch)), 'rename'),
+    withIcon(button('watch-pause', translate(watch.paused ? 'watchResume' : 'watchPause'), 'small', () => toggleWatchPause(watch).catch((error) => toast(translate('actionFailed'), error))), watch.paused ? 'play' : 'pause'),
+    withIcon(button('watch-delete', translate('watchDelete'), 'small quiet watch-danger', () => deleteWatch(watch).catch((error) => toast(translate('actionFailed'), error))), 'trash'));
+  actions.querySelector('[data-testid="watch-delete"]').title = translate('watchDelete') + (IS_MAC ? ' (⌘⌫)' : ' (Del)');
+  actions.querySelector('[data-testid="watch-edit"]').title = translate('watchEdit') + ' (F2)';
+  // its facts
+  const facts = makeElement('dl', 'watch-facts', null, 'watch-facts');
+  const fact = (label, value, testid) => {
+    const term = makeElement('dt', '', label, 'watch-fact-label');
+    const description = makeElement('dd', '', null, testid);
+    description.append(value);
+    facts.append(term, description);
+    return description;
+  };
+  const part = fact(translate('watchFactPart'), watchPartText(watch), 'watch-fact-part');
+  if (watch.selector && watch.label) { const code = makeElement('code', 'watch-selector', watch.selector, 'watch-fact-selector'); code.dir = 'ltr'; part.append(code); }
+  fact(translate('watchFactCondition'), watchConditionText(watch), 'watch-fact-condition');
+  fact(translate('watchFactInterval'), watchIntervalText(watch.interval) + (watch.notify ? ' · ' + translate('watchFactNotifies') : ''), 'watch-fact-interval');
+  fact(translate('watchFactChecked'), watch.checked ? translate('watchCheckedWhen', { when: watchDate(watch.checked), ago: timeAgo(watch.checked / 1000) }) + ' · ' + (watch.via === 'tab' ? translate('watchViaTab') : translate('watchViaFetch')) : translate('watchNeverChecked'), 'watch-fact-checked');
+  if (watch.status === 'error' && !watch.paused) fact(translate('watchFactError'), watchErrorText(watch), 'watch-fact-error').classList.add('watch-error-text');
+  detail.append(head, actions, facts);
+  if (watch.paused) detail.append(makeElement('p', 'watch-note', translate('watchPausedNote'), 'watch-paused-note'));
+  // its chart: now, the lowest and the highest, and the line between its first and its last look
+  if (watchCharted(watch)) {
+    const chart = makeElement('section', 'watch-chart-box', null, 'watch-chart-box');
+    chart.setAttribute('aria-labelledby', 'watch-chart-heading');
+    const chartHeading = makeElement('h4', 'watch-section-title', translate('watchChartTitle'), 'watch-chart-title');
+    chartHeading.id = 'watch-chart-heading';
+    const numbers = watch.values.map((point) => point[1]);
+    const stats = makeElement('dl', 'watch-stats', null, 'watch-stats');
+    for (const [label, value, testid] of [[translate('watchChartNow'), typeof watch.number === 'number' ? watch.number : numbers[numbers.length - 1], 'watch-stat-now'],
+      [translate('watchChartLowest'), Math.min(...numbers), 'watch-stat-lowest'], [translate('watchChartHighest'), Math.max(...numbers), 'watch-stat-highest']]) {
+      const stat = makeElement('div', 'watch-stat', null, testid);
+      stat.append(makeElement('dt', '', label, 'watch-stat-label'), makeElement('dd', '', watchNumber(value), 'watch-stat-value'));
+      stats.append(stat);
+    }
+    const axis = makeElement('div', 'watch-chart-axis', null, 'watch-chart-axis');
+    axis.setAttribute('aria-hidden', 'true');
+    axis.append(makeElement('span', '', watchDate(watch.values[0][0], false), 'watch-chart-start'), makeElement('span', '', watchDate(Math.max(watch.values[watch.values.length - 1][0], watch.checked || 0), false), 'watch-chart-end'));
+    chart.append(chartHeading, stats, watchSparkline(watch.values, watch.checked, { large: true }), axis);
+    detail.append(chart);
+  }
+  // its changes, newest first (those that were new when it was opened marked so)
+  const history = Array.isArray(watch.history) ? watch.history : [];
+  const changes = makeElement('section', 'watch-changes', null, 'watch-changes');
+  changes.setAttribute('aria-labelledby', 'watch-changes-heading');
+  const changesHeading = makeElement('h4', 'watch-section-title', translate('watchHistoryTitle'), 'watch-changes-title');
+  changesHeading.id = 'watch-changes-heading';
+  if (history.length) changesHeading.append(makeElement('span', 'count-badge', String(history.length), 'watch-changes-count'));
+  changes.append(changesHeading);
+  if (!history.length) changes.append(makeElement('p', 'watch-note', translate(watch.checked ? 'watchHistoryEmpty' : 'watchHistoryWaiting'), 'watch-changes-empty'));
+  else {
+    let fresh = Math.max(watch.unseen || 0, view.fresh.get(watch.id) || 0);
+    const list = makeElement('ol', 'watch-change-list', null, 'watch-change-list');
+    for (const entry of history) {
+      const isNew = entry.alert && fresh > 0;
+      if (isNew) fresh--;
+      list.append(watchChange(entry, isNew));
+    }
+    changes.append(list);
+  }
+  detail.append(changes);
+  // what it says now
+  if (typeof watch.text === 'string') {
+    const now = makeElement('details', 'watch-now', null, 'watch-now');
+    now.append(makeElement('summary', '', translate('watchNowSays'), 'watch-now-summary'), makeElement('div', 'watch-now-text', watch.text.length > WATCH_PREVIEW_MAX * 2 ? watch.text.slice(0, WATCH_PREVIEW_MAX * 2) + '…' : watch.text, 'watch-now-text'));
+    detail.append(now);
+  }
+  view.detailPane.replaceChildren(detail);
+}
+function watchChange(entry, isNew) {
+  const item = makeElement('li', 'watch-change' + (entry.alert ? ' alert' : '') + (isNew ? ' new' : ''), null, 'watch-change');
+  const top = makeElement('div', 'watch-change-head', null, 'watch-change-head');
+  const time = makeElement('time', 'watch-change-time', watchDate(entry.t), 'watch-change-time');
+  time.dateTime = new Date(entry.t).toISOString();
+  time.title = timeAgo(entry.t / 1000);
+  top.append(time);
+  if (isNew) top.append(makeElement('span', 'watch-tag new', translate('watchNew'), 'watch-change-new'));
+  else if (entry.alert) top.append(makeElement('span', 'watch-tag', translate('watchAlerted'), 'watch-change-alerted'));
+  if (typeof entry.number === 'number' && typeof entry.previousNumber === 'number' && entry.number !== entry.previousNumber) {
+    const down = entry.number < entry.previousNumber;
+    const numbers = makeElement('span', 'watch-change-numbers ' + (down ? 'down' : 'up'), null, 'watch-change-numbers');
+    const seen = makeElement('span', '', null, 'watch-change-numbers-shown');
+    seen.setAttribute('aria-hidden', 'true');
+    seen.append(makeElement('span', 'before', watchNumber(entry.previousNumber), 'watch-change-before'), makeElement('span', 'arrow', isRtl() ? ' ← ' : ' → ', 'watch-change-arrow'), makeElement('span', 'after', watchNumber(entry.number), 'watch-change-after'));
+    if (entry.previousNumber !== 0) seen.append(makeElement('span', 'watch-change-share', watchPercent((entry.number - entry.previousNumber) / Math.abs(entry.previousNumber)), 'watch-change-share'));
+    numbers.append(makeElement('span', 'watch-hidden', translate('watchNumberFromTo', { before: watchNumber(entry.previousNumber), after: watchNumber(entry.number) }), 'watch-change-numbers-said'), seen);
+    top.append(numbers);
+  }
+  item.append(top, watchDiff(entry.diff));
+  return item;
+}
+
+// Look at the watch `id` now (the background reads it), then say what it found.
+async function checkWatchNow(id) {
+  const view = watchView;
+  if (!view || view.checking.has(id)) return;
+  view.checking.add(id);
+  renderWatches();
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.WATCH, action: 'check', id }).catch(() => null);
+  if (watchView !== view) return;
+  view.checking.delete(id);
+  await refreshWatches();
+  if (!answer || !answer.ok || !answer.watch) return toast(translate('actionFailed'));
+  const watch = answer.watch;
+  toast(watch.status === 'error' ? watchErrorText(watch) : translate(watch.changed && watch.changed === watch.checked ? 'watchCheckChanged' : 'watchCheckSame'));
+}
+async function checkAllWatches() {
+  const view = watchView;
+  if (!view || view.checkingAll) return;
+  const ids = view.watches.filter((watch) => !watch.paused).map((watch) => watch.id);
+  if (!ids.length) return;
+  view.checkingAll = true;
+  ids.forEach((id) => view.checking.add(id));
+  renderWatches();
+  elements.live.textContent = translate('watchCheckingAll', { count: ids.length });
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.WATCH, action: 'check-all' }).catch(() => null);
+  if (watchView !== view) return;
+  view.checkingAll = false;
+  view.checking.clear();
+  await refreshWatches();
+  toast(answer && answer.ok ? translate('watchCheckedAll', { count: answer.count }) : translate('actionFailed'));
+}
+async function markAllWatchesSeen() {
+  if (watchView) for (const watch of watchView.watches) if (watch.unseen > 0) watchView.fresh.set(watch.id, Math.max(watch.unseen, watchView.fresh.get(watch.id) || 0));
+  await markWatchesSeen();
+  toast(translate('watchMarkedSeen'));
+}
+async function toggleWatchPause(watch) {
+  const kept = await updateWatch(watch.id, (current) => ({ ...current, paused: !current.paused, ...(current.paused ? { next: Date.now() } : {}) }));
+  if (!kept) return;
+  await refreshWatches();
+  toast(translate(kept.paused ? 'watchPausedToast' : 'watchResumedToast', { name: watchName(kept) }));
+}
+// Delete a watch; Undo puts it back where it was, with all it had.
+async function deleteWatch(watch) {
+  const removed = await removeWatch(watch.id);
+  if (!removed) return;
+  await refreshWatches();
+  if (watchView && !watchView.form) (watchView.shown.length ? watchView.list : watchView.find).focus({ preventScroll: true });
+  toast(translate('watchDeleted', { name: watchName(watch) }), null, { label: translate('undo'), run: async () => {
+    await addWatch(removed.watch, removed.index);
+    if (watchView) { watchView.selectedId = removed.watch.id; await refreshWatches(); }
+  } });
+}
+// Its page: its tab if open, else a new one (its changes seen).
+async function openWatchedPage(watch) {
+  if (watch.unseen > 0) await markWatchesSeen([watch.id]).catch(() => {});
+  await openPage(watch.url);
+}
+
+// "Watch for changes…" (a tab's menu, the palette, + in the dialog): the form, for the whole page (or the watch of that page
+// there is already, selected).
+async function watchTab(tab) {
+  if (!isWeb(tab)) return;
+  const url = urlOf(tab);
+  const same = (await getWatches().catch(() => [])).find((watch) => !watch.selector && sameWatchedPage(watch.url, url));
+  if (same) { await openWatches({ select: same.id }); toast(translate('watchAlready')); return; }
+  await openWatches({ form: { url, title: tab.title || '', favIconUrl: tab.favIconUrl || '', selector: '', label: '' } });
+}
+// The element picker on the page of `tab` (or, with no tab, on `draft.url`: an open tab showing it, else a new one). `draft`:
+// the form as it was, which opens again with the part picked (or as it was, if the picker is cancelled); none: a new watch
+// with what is picked. The switcher closes after (the background waits for it).
+async function pickWatchPart(tab, draft = null) {
+  const url = draft ? draft.url : urlOf(tab);
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.WATCH, action: 'pick', ...(tab ? { tabId: tab.id } : {}), url, draft: draft || { reopen: false } }).catch(() => null);
+  if (!answer || !answer.ok) throw new Error('The picker could not be shown');
+}
+// A launch's "watch" (the toolbar button's menu: the dialog), or "watch:draft" (a page's menu, the picker: the form, with
+// the draft the background left in storage.session).
+async function showWatchesAtLaunch(detail) {
+  if (detail !== 'draft') return openWatches();
+  const stored = await chrome.storage.session.get(KEY.WATCH_DRAFT).catch(() => ({}));
+  const draft = stored && stored[KEY.WATCH_DRAFT];
+  await chrome.storage.session.remove(KEY.WATCH_DRAFT).catch(() => {});
+  return openWatches(draft && typeof draft === 'object' && typeof draft.url === 'string' ? { form: draft } : {});
+}
+
+// ---- the watch's form (a new watch, or `source` a watch to edit; or a draft: what the form had, back from the picker with
+// the part picked, or from a page's menu). Its preview says what the part says now (read live from an open tab, else fetched).
+function openWatchForm(source) {
+  const view = watchView;
+  if (!view) return;
+  closePops();
+  const editing = source.id ? view.watches.find((watch) => watch.id === source.id) || null : null;
+  const base = editing ? { ...editing, ...source } : source;
+  const condition = base.condition && WATCH_CONDITIONS.includes(base.condition.kind) ? base.condition : { kind: 'any', text: '', value: 0 };
+  const form = {
+    editing, url: base.url, title: base.title || '', favIconUrl: base.favIconUrl || '', label: base.label || '', labelFor: base.selector || '',
+    preview: typeof source.text === 'string' ? { selector: source.selector || '', text: source.text, via: 'tab' } : editing && typeof editing.text === 'string' && !('selector' in source && source.selector !== editing.selector) ? { selector: editing.selector, text: editing.text, via: editing.via } : null,
+    reading: 0, timer: 0, saving: false, parts: {},
+  };
+  view.form = form;
+  view.tools.hidden = true;
+  view.body.classList.remove('empty');
+  const parts = form.parts;
+  const element = makeElement('form', 'watch-form', null, 'watch-form');
+  element.noValidate = true;
+  element.setAttribute('aria-labelledby', 'watch-form-heading');
+  element.addEventListener('submit', (event) => { event.preventDefault(); saveWatchForm().catch((error) => toast(translate('actionFailed'), error)); });
+  const heading = makeElement('h3', 'watch-form-title', translate(editing ? 'watchFormEdit' : 'watchFormNew'), 'watch-form-title');
+  heading.id = 'watch-form-heading';
+  // the page
+  const page = makeElement('div', 'watch-form-page', null, 'watch-form-page');
+  const icon = makeElement('img', 'favicon', null, 'watch-form-favicon');
+  icon.src = favicon(form.url);
+  icon.alt = '';
+  const pageText = makeElement('div', 'watch-form-page-text', null, 'watch-form-page-text');
+  const address = makeElement('span', 'watch-detail-url', form.url, 'watch-form-url');
+  address.dir = 'ltr';
+  pageText.append(makeElement('strong', '', form.title || hostOf(form.url), 'watch-form-page-title'), address);
+  page.append(icon, pageText);
+  const field = (labelText, control, testid, hint = null) => {
+    const wrapper = makeElement('div', 'watch-field', null, testid);
+    const label = makeElement('label', 'watch-label', labelText, testid + '-label');
+    control.id ||= 'watch-form-' + testid.replace(/^watch-form-/, '');
+    label.htmlFor = control.id;
+    wrapper.append(label, control);
+    if (hint) wrapper.append(hint);
+    return wrapper;
+  };
+  const input = (testid, value, type = 'text') => { const node = makeElement('input', 'watch-input', null, testid); node.type = type; node.value = value; node.autocomplete = 'off'; return node; };
+  // its name
+  parts.name = input('watch-form-name', base.name || '');
+  parts.name.placeholder = form.title || hostOf(form.url);
+  parts.name.maxLength = 200;
+  // what: the whole page, or a part of it (a CSS selector, picked on the page)
+  const what = makeElement('fieldset', 'watch-fieldset', null, 'watch-form-what');
+  what.append(makeElement('legend', 'watch-label', translate('watchFormWhat'), 'watch-form-what-label'));
+  const segments = makeElement('div', 'watch-segments', null, 'watch-form-segments');
+  const radio = (value, text, testid) => {
+    const label = makeElement('label', 'watch-segment', null, testid + '-option');
+    const node = makeElement('input', '', null, testid);
+    node.type = 'radio';
+    node.name = 'watch-what';
+    node.value = value;
+    label.append(node, makeElement('span', '', text, testid + '-label'));
+    segments.append(label);
+    return node;
+  };
+  parts.whole = radio('whole', translate('watchFormWhole'), 'watch-form-whole');
+  parts.part = radio('part', translate('watchFormPart'), 'watch-form-part');
+  parts.whole.checked = !base.selector;
+  parts.part.checked = !!base.selector;
+  const partBox = makeElement('div', 'watch-part-box', null, 'watch-form-part-box');
+  parts.selector = input('watch-form-selector', base.selector || '');
+  parts.selector.dir = 'ltr';
+  parts.selector.spellcheck = false;
+  parts.selector.placeholder = '#price, .stock-level';
+  parts.selector.maxLength = 2000;
+  const pick = makeElement('button', 'button small', null, 'watch-form-pick');
+  pick.type = 'button';
+  pick.append(svgOf(ICON.crosshair), makeElement('span', '', translate('watchFormPick'), 'watch-form-pick-label'));
+  pick.title = translate('watchFormPickTitle');
+  pick.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) pickFromForm().catch((error) => toast(translate('actionFailed'), error)); });
+  const selectorRow = makeElement('div', 'watch-selector-row', null, 'watch-form-selector-row');
+  selectorRow.append(parts.selector, pick);
+  parts.labelNote = makeElement('p', 'watch-hint', '', 'watch-form-picked');
+  partBox.append(field(translate('watchFormSelector'), selectorRow, 'watch-form-selector-field', parts.labelNote));
+  partBox.querySelector('label').htmlFor = parts.selector.id = 'watch-form-selector';
+  what.append(segments, partBox);
+  // the preview
+  const preview = makeElement('div', 'watch-preview', null, 'watch-form-preview');
+  preview.setAttribute('aria-labelledby', 'watch-preview-heading');
+  const previewHeading = makeElement('div', 'watch-preview-head', null, 'watch-form-preview-head');
+  const previewTitle = makeElement('span', 'watch-label', translate('watchFormPreview'), 'watch-form-preview-title');
+  previewTitle.id = 'watch-preview-heading';
+  parts.previewVia = makeElement('span', 'watch-hint', '', 'watch-form-preview-via');
+  previewHeading.append(previewTitle, parts.previewVia);
+  parts.previewStatus = makeElement('p', 'watch-preview-status', '', 'watch-form-preview-status');
+  parts.previewStatus.setAttribute('aria-live', 'polite');
+  parts.previewText = makeElement('div', 'watch-preview-text', '', 'watch-form-preview-text');
+  parts.previewNumber = makeElement('p', 'watch-preview-number', '', 'watch-form-preview-number');
+  preview.append(previewHeading, parts.previewStatus, parts.previewText, parts.previewNumber);
+  // when to alert
+  const alert = makeElement('fieldset', 'watch-fieldset', null, 'watch-form-alert');
+  alert.append(makeElement('legend', 'watch-label', translate('watchFormAlert'), 'watch-form-alert-label'));
+  parts.condition = makeElement('select', '', null, 'watch-form-condition');
+  parts.condition.setAttribute('aria-label', translate('watchFormAlert'));
+  for (const kind of WATCH_CONDITIONS) {
+    const option = makeElement('option', '', translate(WATCH_CONDITION_LABELS[kind]), 'watch-form-condition-option');
+    option.value = kind;
+    parts.condition.append(option);
+  }
+  parts.condition.value = condition.kind;
+  parts.conditionText = input('watch-form-condition-text', condition.text || '');
+  parts.conditionText.maxLength = 500;
+  parts.conditionValue = input('watch-form-condition-value', NUMBER_CONDITIONS.includes(condition.kind) && condition.value ? String(condition.value) : '');
+  parts.conditionValue.inputMode = 'decimal';
+  parts.conditionValue.dir = 'ltr';
+  parts.conditionTextField = field(translate('watchFormText'), parts.conditionText, 'watch-form-condition-text-field');
+  parts.conditionValueLabel = makeElement('span', '', '', 'watch-form-condition-value-name');
+  parts.conditionValueField = field('', parts.conditionValue, 'watch-form-condition-value-field');
+  parts.conditionValueField.querySelector('label').append(parts.conditionValueLabel);
+  const conditionRow = makeElement('div', 'watch-condition-row', null, 'watch-form-condition-row');
+  conditionRow.append(parts.condition, parts.conditionTextField, parts.conditionValueField);
+  const check = (testid, text, on) => {
+    const label = makeElement('label', 'check', null, testid + '-option');
+    const node = makeElement('input', '', null, testid);
+    node.type = 'checkbox';
+    node.checked = !!on;
+    label.append(node, makeElement('span', '', text, testid + '-label'));
+    return { label, node };
+  };
+  const ignoreCase = check('watch-form-ignore-case', translate('watchFormIgnoreCase'), base.ignoreCase);
+  const ignoreWhitespace = check('watch-form-ignore-whitespace', translate('watchFormIgnoreWhitespace'), base.ignoreWhitespace);
+  const ignoreNumbers = check('watch-form-ignore-numbers', translate('watchFormIgnoreNumbers'), base.ignoreNumbers);
+  parts.ignoreCase = ignoreCase.node;
+  parts.ignoreWhitespace = ignoreWhitespace.node;
+  parts.ignoreNumbers = ignoreNumbers.node;
+  parts.ignoreNumbersOption = ignoreNumbers.label;
+  parts.minimum = input('watch-form-minimum', base.minimumChange ? String(base.minimumChange) : '', 'number');
+  parts.minimum.min = '0';
+  parts.minimum.max = '10000';
+  parts.minimum.placeholder = '0';
+  parts.minimumField = field(translate('watchFormMinimum'), parts.minimum, 'watch-form-minimum-field');
+  const options = makeElement('div', 'watch-options', null, 'watch-form-options');
+  options.append(ignoreCase.label, ignoreWhitespace.label, ignoreNumbers.label, parts.minimumField);
+  alert.append(conditionRow, options);
+  // how often, and whether it notifies
+  parts.interval = makeElement('select', '', null, 'watch-form-interval');
+  parts.interval.setAttribute('aria-label', translate('watchFormInterval'));
+  for (const minutes of WATCH_INTERVALS) {
+    const option = makeElement('option', '', watchIntervalText(minutes), 'watch-form-interval-option');
+    option.value = String(minutes);
+    parts.interval.append(option);
+  }
+  parts.interval.value = String(WATCH_INTERVALS.includes(Number(base.interval)) ? Number(base.interval) : DEFAULT_INTERVAL);
+  const intervalField = field(translate('watchFormInterval'), parts.interval, 'watch-form-interval-field');
+  const notify = check('watch-form-notify', translate('watchFormNotify'), base.notify);
+  notify.label.classList.add('switch');
+  parts.notify = notify.node;
+  parts.notify.setAttribute('role', 'switch');
+  parts.notify.addEventListener('change', () => { if (parts.notify.checked) askForNotifications(parts.notify).catch(() => {}); });
+  const schedule = makeElement('div', 'watch-schedule', null, 'watch-form-schedule');
+  schedule.append(intervalField, notify.label);
+  const note = makeElement('p', 'watch-hint watch-form-note', translate('watchFormNote'), 'watch-form-note');
+  parts.error = makeElement('p', 'watch-error-text', '', 'watch-form-error');
+  parts.error.setAttribute('role', 'alert');
+  parts.error.hidden = true;
+  const buttons = makeElement('div', 'watch-form-actions', null, 'watch-form-actions');
+  const cancel = button('watch-form-cancel', translate('cancel'), '', () => closeWatchForm());
+  const save = makeElement('button', 'button primary', translate(editing ? 'watchFormSave' : 'watchFormCreate'), 'watch-form-save');
+  save.type = 'submit';
+  save.addEventListener('click', (event) => event.stopPropagation());
+  buttons.append(cancel, save);
+  const columns = makeElement('div', 'watch-form-columns', null, 'watch-form-columns');
+  const main = makeElement('div', 'watch-form-main', null, 'watch-form-main');
+  main.append(field(translate('watchFormName'), parts.name, 'watch-form-name-field'), what, alert, schedule, note);
+  columns.append(main, preview);
+  element.append(heading, page, columns, parts.error, buttons);
+  const pane = makeElement('div', 'archive-body watch-form-pane', null, 'watch-form-pane');
+  pane.append(element);
+  view.body.replaceChildren(pane);
+  fancySelect(parts.condition);
+  fancySelect(parts.interval);
+  const sync = () => {
+    const whole = parts.whole.checked, kind = parts.condition.value;
+    partBox.hidden = whole;
+    parts.conditionTextField.hidden = kind !== 'appears' && kind !== 'disappears';
+    parts.conditionValueField.hidden = !NUMBER_CONDITIONS.includes(kind);
+    parts.conditionValueLabel.textContent = kind === 'percent' ? translate('watchFormPercent') : translate('watchFormValue');
+    parts.ignoreNumbersOption.hidden = NUMBER_CONDITIONS.includes(kind);
+    parts.minimumField.hidden = kind !== 'any';
+    const selector = parts.selector.value.trim();
+    parts.labelNote.textContent = !whole && form.label && selector === form.labelFor ? translate('watchFormPicked', { label: form.label }) : '';
+    parts.labelNote.hidden = !parts.labelNote.textContent;
+    paintWatchPreview();
+  };
+  form.sync = sync;
+  for (const node of [parts.whole, parts.part]) node.addEventListener('change', () => { sync(); readWatchPreview(); if (parts.part.checked && !parts.selector.value.trim()) parts.selector.focus(); });
+  parts.condition.addEventListener('change', sync);
+  parts.selector.addEventListener('input', () => { sync(); clearTimeout(form.timer); form.timer = setTimeout(readWatchPreview, WATCH_READ_DELAY_MILLISECONDS); });
+  for (const node of [parts.name, parts.selector, parts.conditionText, parts.conditionValue, parts.minimum]) node.addEventListener('input', () => { parts.error.hidden = true; });
+  updateInert();
+  sync();
+  readWatchPreview();
+  parts.name.focus({ preventScroll: true });
+}
+// The form's fields as they are (what the picker hands back): a draft.
+function watchFormDraft() {
+  const form = watchView.form, parts = form.parts;
+  const selector = parts.whole.checked ? '' : parts.selector.value.trim();
+  return {
+    ...(form.editing ? { id: form.editing.id } : {}), name: parts.name.value, url: form.url, title: form.title, favIconUrl: form.favIconUrl, selector, label: selector === form.labelFor ? form.label : '',
+    condition: { kind: parts.condition.value, text: parts.conditionText.value, value: parseNumber(parts.conditionValue.value) || 0 },
+    ignoreCase: parts.ignoreCase.checked, ignoreWhitespace: parts.ignoreWhitespace.checked, ignoreNumbers: parts.ignoreNumbers.checked,
+    minimumChange: Math.max(0, Math.round(Number(parts.minimum.value) || 0)), interval: Number(parts.interval.value), notify: parts.notify.checked,
+  };
+}
+// "Pick on the page…": the picker on the watch's page (its tab, the one Windowful tabs was opened over first), the form
+// coming back with what is picked.
+async function pickFromForm() {
+  const draft = { ...watchFormDraft(), reopen: true };
+  const source = sourceTab();
+  const tab = isWeb(source) && sameWatchedPage(urlOf(source), draft.url) ? source : state.tabs.find((x) => !x.incognito && sameWatchedPage(urlOf(x), draft.url)) || null;
+  await pickWatchPart(tab, draft);
+  finish('cancel');
+}
+// System notifications for a watch: the browser's permission, asked for once (the switch is a click: the gesture it needs).
+async function askForNotifications(toggle) {
+  asking = true;
+  let ok = false;
+  try { ok = await chrome.permissions.request({ permissions: ['notifications'] }); } catch {}
+  asking = false;
+  window.focus();
+  if (ok || state.done) return;
+  toggle.checked = false;
+  toast(translate('watchFormNotifyDenied'));
+}
+// Whether `selector` is one the browser can use.
+function validSelector(selector) {
+  try { document.createDocumentFragment().querySelector(selector); return true; } catch { return false; }
+}
+// Read what the form's part says now (unless it was read already).
+async function readWatchPreview() {
+  const form = watchView && watchView.form;
+  if (!form) return;
+  clearTimeout(form.timer);
+  const parts = form.parts;
+  const selector = parts.whole.checked ? '' : parts.selector.value.trim();
+  if ((form.preview && form.preview.selector === selector) || (!parts.whole.checked && (!selector || !validSelector(selector)))) return paintWatchPreview();
+  const reading = ++form.reading;
+  form.loading = true;
+  paintWatchPreview();
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.WATCH, action: 'read', url: form.url, selector }).catch(() => null);
+  if (!watchView || watchView.form !== form || reading !== form.reading) return;
+  form.loading = false;
+  form.preview = answer && answer.ok ? { selector, text: answer.text, via: answer.via } : { selector, text: null, error: (answer && answer.error) || 'network', status: answer && answer.status };
+  paintWatchPreview();
+}
+function paintWatchPreview() {
+  const form = watchView && watchView.form;
+  if (!form) return;
+  const parts = form.parts;
+  const selector = parts.whole.checked ? '' : parts.selector.value.trim();
+  const preview = form.preview && form.preview.selector === selector ? form.preview : null;
+  let status = '';
+  if (!parts.whole.checked && !selector) status = translate('watchFormNeedSelector');
+  else if (!parts.whole.checked && !validSelector(selector)) status = translate('watchFormBadSelector');
+  else if (!preview) status = form.loading ? translate('watchFormReading') : '';
+  else if (typeof preview.text !== 'string') status = watchErrorText({ error: preview.error, httpStatus: preview.status });
+  else if (!preview.text) status = translate('watchFormPreviewEmpty');
+  parts.previewStatus.textContent = status;
+  parts.previewStatus.hidden = !status;
+  parts.previewStatus.classList.toggle('problem', !!preview && typeof preview.text !== 'string');
+  const text = preview && typeof preview.text === 'string' ? preview.text : '';
+  parts.previewText.textContent = text.length > WATCH_PREVIEW_MAX ? text.slice(0, WATCH_PREVIEW_MAX) + '…' : text;
+  parts.previewText.hidden = !text;
+  parts.previewVia.textContent = text ? (preview.via === 'tab' ? translate('watchFormViaTab') : translate('watchFormViaFetch')) : '';
+  const number = text ? parseNumber(text) : null;
+  const numeric = NUMBER_CONDITIONS.includes(parts.condition.value);
+  parts.previewNumber.textContent = number !== null ? translate('watchFormNumber', { value: watchNumber(number) }) : text && numeric ? translate('watchFormNoNumber') : '';
+  parts.previewNumber.classList.toggle('problem', number === null);
+  parts.previewNumber.hidden = !parts.previewNumber.textContent;
+}
+// The form's fields checked: { fields } (makeWatch's), or { error, focus } (what is wrong, and where).
+function readWatchForm() {
+  const parts = watchView.form.parts;
+  const draft = watchFormDraft();
+  if (!parts.whole.checked) {
+    if (!draft.selector) return { error: translate('watchFormNeedSelector'), focus: parts.selector };
+    if (!validSelector(draft.selector)) return { error: translate('watchFormBadSelector'), focus: parts.selector };
+  }
+  const kind = draft.condition.kind;
+  if ((kind === 'appears' || kind === 'disappears') && !draft.condition.text.trim()) return { error: translate('watchFormNeedText'), focus: parts.conditionText };
+  if (NUMBER_CONDITIONS.includes(kind)) {
+    const value = parseNumber(parts.conditionValue.value);
+    if (value === null || (kind === 'percent' && value <= 0)) return { error: translate('watchFormNeedValue'), focus: parts.conditionValue };
+    draft.condition.value = value;
+  }
+  draft.condition.text = draft.condition.text.trim();
+  draft.name = draft.name.trim();
+  delete draft.id;
+  return { fields: draft };
+}
+async function saveWatchForm() {
+  const view = watchView, form = view && view.form;
+  if (!form || form.saving) return;
+  const read = readWatchForm();
+  if (read.error) {
+    form.parts.error.textContent = read.error;
+    form.parts.error.hidden = false;
+    read.focus.focus({ preventScroll: false });
+    return;
+  }
+  form.saving = true;
+  const fields = read.fields;
+  const baseline = form.preview && form.preview.selector === fields.selector && typeof form.preview.text === 'string' ? form.preview.text : null;
+  let id;
+  try {
+    if (!form.editing) {
+      const watch = makeWatch({ ...fields, ...(baseline !== null ? { text: baseline } : {}) });
+      await addWatch(watch);
+      id = watch.id;
+      toast(translate('watchSaved', { name: watchName(watch) }));
+    } else {
+      const moved = fields.selector !== form.editing.selector;
+      id = form.editing.id;
+      await updateWatch(id, (current) => {
+        if (moved) { // another part: it starts again, from what it says now
+          const fresh = makeWatch({ ...fields, id: current.id, ...(baseline !== null ? { text: baseline } : {}) });
+          return { ...fresh, created: current.created, paused: current.paused };
+        }
+        const interval = fields.interval;
+        return { ...current, ...fields, next: interval !== current.interval ? Math.min(current.next || 0, Date.now() + interval * 60000) : current.next };
+      });
+      toast(translate('watchUpdated'));
+    }
+    // no baseline yet (the part could not be read here): the background reads it now
+    if (baseline === null && (!form.editing || fields.selector !== form.editing.selector)) chrome.runtime.sendMessage({ type: MESSAGE.WATCH, action: 'check', id }).catch(() => {});
+  } finally {
+    form.saving = false;
+  }
+  if (watchView !== view) return;
+  view.selectedId = id;
+  closeWatchForm(false);
+  await refreshWatches();
+  view.list.focus({ preventScroll: true });
+}
+// Close the form (Cancel, Esc): the watches again.
+function closeWatchForm(refocus = true) {
+  const view = watchView;
+  if (!view || !view.form) return;
+  clearTimeout(view.form.timer);
+  closePops();
+  view.form = null;
+  view.tools.hidden = false;
+  view.body.replaceChildren(view.listPane, view.detailPane);
+  renderWatches();
+  updateInert();
+  if (refocus) (view.shown.length ? view.list : view.watches.length ? view.find : view.panel.querySelector('[data-testid="watch-empty-add"]') || view.close).focus({ preventScroll: true });
+}
+
+// While the dialog is open it has the keyboard. In its form, Esc cancels and Enter in a field saves. In the search box the
+// keys type, except ↑ ↓ PgUp PgDn, Enter (and Home / End while it is empty) and Esc (which empties it first). On the list:
+// ↑ ↓ Home End PgUp PgDn select, Enter opens the page, F2 edits, Del deletes; typing goes to the box. Ctrl+Z: Undo.
+function watchKey(event) {
+  const key = event.key, view = watchView;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!view || (target && target.closest('.menu, .popover'))) return;
+  if (MODIFIERS.has(key)) return;
+  const ctrlPressed = event.ctrlKey || event.metaKey;
+  const stop = () => { event.preventDefault(); event.stopPropagation(); };
+  if (view.form) {
+    if (key === 'Escape') { stop(); return closeWatchForm(); }
+    if (key === 'Enter' && target && target.matches('input:not([type=checkbox]):not([type=radio])')) { stop(); if (!event.repeat) saveWatchForm().catch((error) => toast(translate('actionFailed'), error)); }
+    return; // its fields and buttons
+  }
+  if (key === 'Escape') {
+    stop();
+    if (view.find.value) { view.find.value = ''; view.query = ''; renderWatches(); view.find.focus({ preventScroll: true }); return; }
+    return closeWatches();
+  }
+  if ((key === 'Enter' || key === ' ') && target && target.closest('button, summary')) return; // a focused button does what it says
+  if (ctrlPressed && !event.shiftKey && !event.altKey && event.code === 'KeyZ') { stop(); if (!event.repeat) toastUndo(); return; }
+  const inBox = target === view.find;
+  if (!inBox && target !== view.list) { // the detail's and the bar's buttons: their own keys; typing goes to the box
+    if (key.length === 1 && key !== ' ' && !ctrlPressed && !event.altKey) view.find.focus({ preventScroll: true });
+    return;
+  }
+  const empty = !view.find.value;
+  const navigation = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Enter'].includes(key) || ((key === 'Home' || key === 'End') && (!inBox || empty)) || (!inBox && (key === 'Delete' || key === 'F2' || (IS_MAC && event.metaKey && key === 'Backspace')));
+  if (inBox && !navigation) return; // typing
+  if (!inBox && key.length === 1 && key !== ' ' && !ctrlPressed && !event.altKey) { view.find.focus({ preventScroll: true }); return; } // typing goes to the box
+  if (!navigation) return;
+  stop();
+  if (!view.shown.length) return;
+  const i = Math.max(0, view.shown.findIndex((watch) => watch.id === view.selectedId));
+  const watch = view.shown[i];
+  if (key === 'Enter') {
+    if (!keysAllowed()) return finish('cancel');
+    return openWatchedPage(watch).catch((error) => toast(translate('actionFailed'), error));
+  }
+  if (key === 'F2') return openWatchForm(watch);
+  if (key === 'Delete' || key === 'Backspace') {
+    if (event.repeat) return;
+    if (!keysAllowed()) return finish('cancel');
+    return deleteWatch(watch).catch((error) => toast(translate('actionFailed'), error));
+  }
+  if (key === 'Home' || key === 'End') return watchSelect(key === 'Home' ? 0 : view.shown.length - 1);
+  if (key === 'PageUp' || key === 'PageDown') return watchSelect(i + (key === 'PageDown' ? 5 : -5));
+  return watchSelect(i + (key === 'ArrowDown' ? 1 : -1));
+}
+
 // ---- the menu (☰, top left): a drawer from the left, over the dimmed switcher, with History, Bookmarks, Archive and
 // Settings. A press on one closes it and opens that dialog; Esc, × or a press beside it close it (back to ☰). ↑ ↓ move
 // between its buttons. A dialog opened from it gives the focus back to ☰ when it closes.
@@ -9490,6 +10424,7 @@ function tabMenuItems(entry, card, anchor) {
       { icon: 'goto', label: translate('relatedShow'), hint: 'Alt+L', run: () => showRelated(entry) },
       !entry.preview && canCapture(tab) && !state.previewPending.has(tab.id) && { icon: 'camera', label: translate('capturePreview'), hint: 'Alt+P', error: translate('captureFailed'), run: () => captureOne(entry) },
       isWorthReopening(entry.url) && { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog([pageOf(tab)]) },
+      isWeb(tab) && { icon: 'eye', label: translate('watchTabMenu'), error: translate('actionFailed'), run: () => watchTab(tab) },
       { icon: 'check', label: translate(state.picked.has(tab.id) ? 'menuUnselect' : 'menuSelect'), hint: 'Control+Space', run: () => pick(entry) },
     ], [
       site.length > 1 && { icon: 'plus', label: translate('siteGroup', { count: site.length, site: siteName }), error: translate('actionFailed'), run: () => groupSite(tab) },
@@ -10376,6 +11311,9 @@ const PALETTE_ACTIONS = [
   { id: 'close-group', group: 'tabazing', icon: 'close', after: 'switcher', when: () => !!sourceGroup(), title: () => translate('paletteCloseGroup'), keywords: () => translate('paletteKeywordsGroup'),
     subtitle: () => groupName(sourceGroup()), error: () => translate('errorClose'), run: () => closeMany(groupEntry(sourceGroup()).tabs) },
   { id: 'open-archive', group: 'tabazing', icon: 'archive', opensView: true, title: () => translate('paletteOpenArchive'), keywords: () => translate('paletteKeywordsOpenArchive'), error: () => translate('errorArchiveOpen'), run: () => openArchive() },
+  { id: 'open-watches', group: 'tabazing', icon: 'eye', opensView: true, title: () => translate('paletteOpenWatches'), keywords: () => translate('paletteKeywordsWatch'), error: () => translate('actionFailed'), run: () => openWatches() },
+  { id: 'watch-page', group: 'tab', icon: 'eye', opensView: true, tab: true, when: () => isWeb(sourceTab()), title: () => translate('paletteWatchPage'), keywords: () => translate('paletteKeywordsWatch'), error: () => translate('actionFailed'), run: (tab) => watchTab(tab) },
+  { id: 'watch-part', group: 'tab', icon: 'crosshair', after: 'close', tab: true, when: () => isWeb(sourceTab()), title: () => translate('paletteWatchPart'), keywords: () => translate('paletteKeywordsWatch'), error: () => translate('actionFailed'), run: (tab) => pickWatchPart(tab) },
   { id: 'open-history', group: 'tabazing', icon: 'history', opensView: true, when: () => !!chrome.history, title: () => translate('paletteOpenHistory'), keywords: () => translate('paletteKeywordsOpenHistory'), shortcut: () => (IS_MAC ? 'Control+Y' : 'Control+H'), error: () => translate('actionFailed'), run: () => openHistory() },
   { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), shortcut: () => (IS_MAC ? 'Control+Alt+B' : 'Control+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
   { id: 'settings', group: 'tabazing', icon: 'gear', opensView: true, title: () => translate('paletteSettings'), keywords: () => translate('paletteKeywordsSettings'), run: () => openSettings(elements.menuButton) },
@@ -10922,6 +11860,7 @@ function openPalette({ from = 'switcher', text = '', saved = elements.search.val
   if (bookmarksOpen()) closeBookmarks();
   if (backupOpen()) closeBackup();
   if (settingsOpen()) closeSettings();
+  if (watchOpen()) closeWatches();
   closeDrawer(false);
   if (state.modal) closeDialog();
   stopHolding();
@@ -11602,6 +12541,7 @@ const SHOWN_AT_LAUNCH = {
   'save-window': () => saveWindowAsWorkspace(),
   workspace: (id) => nameNewWorkspace(id).catch((error) => toast(translate('actionFailed'), error)),
   downloads: (detail) => showDownloadsAtLaunch(detail),
+  watch: (detail) => showWatchesAtLaunch(detail).catch((error) => toast(translate('actionFailed'), error)),
 };
 // The media downloader, from a right-click menu: open (if it isn't), on a kind ('video'), or looking up a link ('link:https://…')
 // once the page's own media is found.
@@ -12960,6 +13900,7 @@ function onKeyDown(event) {
     return;
   }
   if (state.modal) return dialogKey(event);
+  if (watchOpen() && !drawerOpen() && !settingsOpen() && !backupOpen()) return watchKey(event);
   if (viewKey(event)) return;
   if (drawerOpen()) return drawerKey(event);
   if (backupOpen()) return backupKey(event);
@@ -13165,7 +14106,7 @@ function altReleased() {
   if (!handedOver) { releaseWaiting = true; return; }
   // (a workspace's closed tab selected, its only cards being those: letting go doesn't open one, Windowful tabs stays; nor
   // with a menu or a small card open meanwhile: it is for using first)
-  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || settingsOpen() || document.querySelector('.menu, .popover')
+  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || settingsOpen() || watchOpen() || document.querySelector('.menu, .popover')
     || elements.search.value || !state.entries.length || (state.entries[state.selected] || {}).kind === 'member') return stopHolding();
   state.holding = false;
   keysAllowed() ? choose(state.selected) : finish('cancel');
@@ -13317,6 +14258,8 @@ function listen() {
   on(byId('whats-new-button'), () => { closeDrawer(); showWhatsNew().catch((error) => toast(translate('actionFailed'), error)); }); // (closed first: ☰ gets the focus back)
   on(byId('backup-button'), () => openBackup());
   on(byId('archive-button'), () => openArchive().catch((error) => toast(translate('errorArchiveOpen'), error)));
+  on(byId('watch-button'), () => openWatches().catch((error) => toast(translate('actionFailed'), error)));
+  getWatches().then(paintWatchCount).catch(() => {});
   on(byId('history-button'), () => openHistory().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
   on(elements.keysButton, () => openShortcuts());
@@ -13431,6 +14374,7 @@ function listen() {
     // The background bound a tab to a workspace, opened or closed one's tabs, changed the one in use; Settings changed one.
     if ((area === 'session' && changes[KEY.WORKSPACE_TABS]) || (area === 'local' && changes[KEY.WORKSPACES])) workspacesLater();
     if (area === 'local' && changes[KEY.FAVICONS] && IS_FIREFOX) getFavicons().then((favicons) => { state.favicons = favicons; }).catch(() => {}); // (Firefox: a site's icon kept)
+    if (area === 'local' && changes[KEY.WATCHES] && !state.done) watchesChanged(); // a watched page looked at, changed, or a watch edited
     if (area !== 'local' || state.done) return;
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
@@ -13889,4 +14833,8 @@ export {
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,
   pageOf, markFolders, bookmarkDialog, noteBits, groupTag, groupMenu, newGroup, editGroup, groupEditor, ungroupTabs, groupToWindow, collapseGroup, sourceGroup, groupEntry, openBigGroup, nextColor,
+  watchOpen, openWatches, closeWatches, watchesChanged, paintWatchCount, showWatchesAtLaunch, watchTab, pickWatchPart, watchKey, watchSelect, watchShown, watchStatus, watchIntervalText,
+  watchConditionText, watchSparkline, watchDiff, openWatchForm, closeWatchForm, saveWatchForm, readWatchForm, checkWatchNow, checkAllWatches, toggleWatchPause, deleteWatch, openWatchedPage,
+    watchStatusText, buildWatchDialog, refreshWatches, renderWatches, watchRow, paintWatchSelection, renderWatchDetail, watchChange, markAllWatchesSeen, watchFormDraft, pickFromForm,
+    askForNotifications, validSelector, readWatchPreview, paintWatchPreview,
 };

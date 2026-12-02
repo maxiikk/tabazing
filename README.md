@@ -2,7 +2,7 @@
 
 **Alt+Tab for your browser tabs, in Chrome and Firefox.** Windowful tabs shows every open tab as a card with a live preview of the page, so you can see where you are going before you get there. Hold Alt and tap Q to flick between tabs, or open it and type to find any tab, a tab you closed earlier, a bookmark or a page from your history. Workspaces keep each project's tabs together, also after you close them. It also stars, notes, renames, snoozes, archives, sleeps, mutes, moves, sorts and tidies tabs, one at a time or many at once, and the browser's own right-click menus have its most used actions too.
 
-Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. Windowful tabs fetches from the internet only when you ask: today's exchange rates and the weather from the command palette, and the media you download with the media downloader, read from the site it is on ([Privacy](#privacy-and-permissions)).
+Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. Windowful tabs fetches from the internet only when you ask: today's exchange rates and the weather from the command palette, the media you download with the media downloader, read from the site it is on, and the pages you asked it to watch for changes ([Privacy](#privacy-and-permissions)).
 
 Current version: **6.27.1** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
@@ -221,10 +221,10 @@ The browser's own right-click menus have a **Windowful tabs** entry too, so the 
 
 | Right-click | What it offers |
 |---|---|
-| **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). **Media downloader ▸** **Show this page's media…** (the [media downloader](#media-downloader) opens), **Download the best video**, **Download the best audio** (a page with no sound of its own: its best video's sound, as M4A) and **Download all pictures (ZIP)**, at once, without opening the list. |
+| **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Watch this page for changes…** and **Watch a part of this page…** (see [Watched pages](#watched-pages)). **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). **Media downloader ▸** **Show this page's media…** (the [media downloader](#media-downloader) opens), **Download the best video**, **Download the best audio** (a page with no sound of its own: its best video's sound, as M4A) and **Download all pictures (ZIP)**, at once, without opening the list. |
 | **A video or a sound** on a page | **Download this video** / **Download this audio**: its file, as it is. One the page builds itself as it plays (a stream, as YouTube's) opens the media downloader on its kind instead, where the site's own files are. |
 | **A link** | **Find media at this link**: the media downloader opens and looks up what is at the address. While you have a workspace: **Add link to workspace ▸**: the page it leads to becomes one of the workspace's tabs, closed until you open it. **Open link in workspace ▸**: it becomes one of its tabs and opens in the workspace's window (or this one), and you are in that workspace. |
-| **The toolbar button** | **Workspaces ▸** to switch (while you have one), **Save this window as a workspace** (Windowful tabs asks its name, icon and colour, as its palette does; the window's tabs are its tabs, and it is the one in use), **Close duplicate tabs** (Windowful tabs opens on the pages that are open more than once, each copy marked **Stays** or **Closes**, as its own **N duplicates** button shows them; one more click closes them, with Undo), **Media downloader**, **Settings**, **What's new**. |
+| **The toolbar button** | **Workspaces ▸** to switch (while you have one), **Save this window as a workspace** (Windowful tabs asks its name, icon and colour, as its palette does; the window's tabs are its tabs, and it is the one in use), **Close duplicate tabs** (Windowful tabs opens on the pages that are open more than once, each copy marked **Stays** or **Closes**, as its own **N duplicates** button shows them; one more click closes them, with Undo), **Media downloader**, **Watched pages**, **Settings**, **What's new**. |
 | **A tab in the tab strip** (Firefox) | The web page's items, for that tab (copying, which only the page itself can do, is on the page's menu). What they did is said on the page on screen, and **Switch to workspace ▸** one that tab is in shows that tab. |
 
 Each one says on the page what it did, as the shortcuts on web pages do ("Added to Shop", "Snoozed 1 tab until 18:00"). A snoozed or archived tab closes, and the note shows on the tab the window shows in its place. A checkmark does what it shows once you click it: ticking **Add to workspace ▸** Shop or **Star this page** adds or stars, unticking takes out or takes the star off, even when the checkmark you saw was still that of the page you were on a moment before.
@@ -597,6 +597,54 @@ The archive is for tabs you want to keep but not have open. Archiving a tab save
 - Archived pages also show up in [search](#search) with an Archived icon.
 - Because the archive is a normal bookmarks folder, it **syncs with your Chrome account** like any bookmark and **is kept if you remove Windowful tabs**. You can also manage it in Chrome's bookmark manager.
 
+### Watched pages
+
+Windowful tabs can keep an eye on a page for you and tell you when it changes: a price that drops, a product back in stock, a new post, an exam result. Watch the whole page or just one part of it.
+
+- **Watch a page:** right-click it and choose **Watch this page for changes…**, choose **More ▸ Watch for changes…** in a tab card's menu, run **Watch this page for changes…** from the command palette, or press **Watch this tab** in the Watched pages dialog. A form opens with the page filled in.
+- **Watch a part of a page:** right-click it and choose **Watch a part of this page…** (or **Watch a part of this page…** in the palette, or **Pick on the page** in the form). The page shows a picker:
+  - Hover over the page: the part under the pointer is outlined, with its size and what it is.
+  - **↑** or the wheel up widens the pick to the element around it, **↓** or the wheel down narrows it back.
+  - Click to pick it. You see the text it holds before you confirm with **Watch this part** (or **Pick another**). **Esc** cancels.
+  - Windowful tabs remembers the part as a CSS selector (an id or stable classes where it can). You can also type a selector yourself in the form.
+- **The form:**
+  - **Name** (the page's title if you leave it empty), **Whole page** or **A part of it**, and a live preview of what the part says now. When the page is open in a tab, the preview and every check read that tab as it is shown, which is more accurate for pages built by scripts. Otherwise the page is downloaded with your cookies for that site, as your browser would load it, but without running its scripts.
+  - **Alert me when:**
+    - **anything changes** (optionally only changes of at least a number of characters: **Smallest change**)
+    - **this text appears** / **this text disappears**
+    - **the number goes below** / **goes above** a value
+    - **the number changes by** a percentage
+    Numbers are read in any format: `1.299,00 €`, `$1,299.00` and `1 299,00 zł` are all 1299, `CHF 1'299.95` is 1299.95 and `₹1,29,999` is 129999.
+  - **Ignore upper and lower case**, **Ignore spacing**, and **Ignore numbers** (so dates, counters and timers alone don't count as a change).
+  - **Check every** 5, 15 or 30 minutes, every 1, 3, 6 or 12 hours, or daily.
+  - **Show a system notification** (off by default). The first time you switch them on, the browser asks for permission.
+  - What the part says when you save becomes the starting point.
+- **When a watched page changes the way you asked:**
+  - The toolbar button shows how many changes you haven't looked at.
+  - The page you are on shows a short note.
+  - With notifications on, the system shows one. Clicking it opens the page.
+  - **Watched pages** in the menu (☰) shows a count too.
+- **The Watched pages dialog:** open it from the menu (☰) under Archive, from the command palette, or from the toolbar button's right-click menu.
+  - The list shows each watch's icon and name, what it watches, its alert, how often it checks, when it last checked, and its status: **OK**, **N changes**, **Error** (with the reason, such as "The site answered with error 404" or "The part wasn't found on the page") or **Paused**. Numbers get a small chart.
+  - Filter by **All / Changed / Errors / Paused**, or search by name, address or part.
+  - **Check all now** and **Mark all seen** apply to every watch.
+  - Select a watch to see:
+    - its last 30 changes, word by word: what was removed is struck through in red and what was added is underlined in green, each also announced as "removed" / "added" for screen readers
+    - for numbers, the change ("90 → 80, −11%") and a chart with now, the lowest and the highest
+  - Its buttons: **Check now**, **Open page**, **Edit**, **Pause / Resume** and **Delete** (with Undo).
+  - **Keys:**
+    - **↑ / ↓ / Home / End / PgUp / PgDn** select.
+    - **Enter** opens the page.
+    - **F2** edits.
+    - **Del** (⌘⌫) deletes.
+    - **Ctrl+Z** undoes.
+    - Typing searches.
+    - **Esc** clears the search, then closes the dialog.
+- **Checks run in the background**, also while Windowful tabs is closed, as long as the browser is open:
+  - Their times are spread out so pages aren't all fetched at once.
+  - At most three pages are fetched at a time.
+  - A page that fails is tried again later and later, up to every two days, until it works again.
+
 ### History
 
 **History** in the menu (☰; or **Ctrl+H**, ⌘Y on a Mac, or the command palette's **Open the History view**) opens your Chrome browsing history as a dialog, like Settings, newest first, under a heading for each day; a press beside it closes it.
@@ -888,6 +936,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 - **Nothing about your tabs leaves your computer.** Windowful tabs contacts other addresses only when you ask it to:
   - The command palette's money and weather answers, when you type such a question: `open.er-api.com` for today's exchange rates (nothing is sent but the request), and Open-Meteo's `geocoding-api.open-meteo.com` and `api.open-meteo.com` for the weather (the place you typed, and then that place's coordinates). No cookies go with them.
   - The **media downloader**, when you open it on a page: it asks that page's site (and the player it embeds) for its media, as the page itself would, with your cookies for that site, and downloads the files you choose from where they are. For a song found on YouTube Music, it searches YouTube Music for the song's title and artist. Converting, joining and zipping happen on your computer.
+  - **Watched pages**, only the ones you chose to watch: each is downloaded from its own site at the interval you set, with your cookies for that site, as your browser would load it (or read from its open tab, without downloading it). What it says is compared on your computer.
 - Even the pages' font (Roboto) comes with the extension. The only web pages Windowful tabs ever opens are the ones you click, such as the review link.
 - **What is stored, and for how long** (all in Chrome's local extension storage, on this device):
   - **Page previews** are kept by page address. A preview no open tab uses is deleted **7 days** after it was last captured or used. Storage is capped at 300 previews (plus up to 80 sharp copies for the big preview).
@@ -906,6 +955,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Which tabs changed in the background**, and which opened behind and are **New**, kept only in memory until you look at them.
   - **Which open tab is which workspace's**, which window is a workspace's own, and what the browser's right-click menus show: kept only in memory, cleared when the browser closes.
   - **The media downloader**: its settings (folder, name pattern, connections, speed limit, sort, conversion…) and which rows you downloaded (their addresses, the last 3000, until **Forget what I downloaded**) on this device; the media a tab was seen to load, what sites answered (for five minutes) and the downloads waiting for the download manager, only in memory.
+  - **Watched pages**: each watch's page (address, title), name, part (its CSS selector), alert and options, what the part said when last checked (up to 20,000 characters), its last 30 changes (the changed words, with a few words around them), its last 60 numbers for the chart, and when it was checked; until you delete the watch. A watch being added while you pick its part, and the tabs the picker is open in, are kept only in memory.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |
@@ -917,7 +967,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |
 | `favicon` | Show each site's icon on its card and in search results. |
 | `sessions` | List recently closed tabs and windows, and restore them with their history. |
-| `alarms` | Wake up at the right time to reopen snoozed tabs, to look for tabs to tidy (when Settings asks for it), and to swap the right-click menu's "This evening" and "Tomorrow evening". |
+| `alarms` | Wake up at the right time to reopen snoozed tabs, to look for tabs to tidy (when Settings asks for it), to swap the right-click menu's "This evening" and "Tomorrow evening", and to check watched pages. |
 | `bookmarks` | Keep the "Tabs Archive" folder, search your bookmarks, and show, add, edit and delete them in the Bookmarks view when you ask. |
 | `history` | Search your browsing history from the search box, show it in the History view, and remove a page from it when you ask. |
 | `tabGroups` | Show your tab groups (their names and colours) as tiles, make the groups you ask for (a site's tabs, links opened together), and keep a tab in its group when Undo reopens it. |
@@ -925,6 +975,8 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `downloads` | Save the files you choose in the media downloader to your Downloads folder, and show one in its folder when you ask. |
 | `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide. It only watches; it changes nothing. |
 | `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. |
+| `offscreen` (Chrome only) | Read the text of a watched page that was downloaded in the background: Chrome's background has no HTML reader of its own, so a hidden page does it. It shows nothing and adds no warning when you install. |
+| `notifications` (optional) | Show a system notification when a watched page changes. Asked for only when you switch notifications on for a watch. |
 
 ---
 

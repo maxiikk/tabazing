@@ -21,6 +21,7 @@ describe('the Firefox manifest', () => {
   it('leaves out what only Chrome knows', () => {
     expect(firefox.minimum_chrome_version).toBe(undefined);
     expect(firefox.permissions).not.toContain('favicon');
+    expect(firefox.permissions).not.toContain('offscreen');
     expect(firefox.content_scripts.every((script) => !('match_origin_as_fallback' in script))).toBe(true);
     expect(firefox.web_accessible_resources.every((resource) => !('use_dynamic_url' in resource))).toBe(true);
   });
@@ -33,7 +34,7 @@ describe('the Firefox manifest', () => {
 
   it('keeps the rest as Chrome has it: version, shortcuts, permissions, pages, policy', () => {
     for (const key of ['version', 'name', 'commands', 'host_permissions', 'content_security_policy', 'action', 'icons', 'default_locale', 'incognito']) expect(firefox[key], key).toEqual(MANIFEST[key]);
-    expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => permission !== 'favicon').map((permission) => (permission === 'contextMenus' ? 'menus' : permission)));
+    expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => permission !== 'favicon' && permission !== 'offscreen').map((permission) => (permission === 'contextMenus' ? 'menus' : permission)));
     expect(MANIFEST.background).toEqual({ service_worker: 'background.js', type: 'module' }); // (Chrome's is left as it was)
   });
 });

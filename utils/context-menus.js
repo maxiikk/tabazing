@@ -1,9 +1,10 @@
 // The browser's own right-click menus (chrome.contextMenus, which Firefox also calls `menus`): what they hold, and keeping
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
-// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
+// one, switch workspaces, star it, snooze it, archive it, watch it (or a part of it) for changes, copy its title and link as Markdown, show its site's tabs, its media
 // (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
 // link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
-// as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
+// as a workspace, closing duplicate tabs, the media downloader, the watched pages, Settings, What's new (the last ones under
+// "More" when they are more than the browser shows). In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
 // and what a click does is background.js's (menuClicked).
@@ -17,6 +18,8 @@ export const MENU_PAGES = Object.freeze(['http://*/*', 'https://*/*', 'file:///*
 export const MENU_SNOOZES = Object.freeze(['hour', 'evening', 'tomorrow', 'tomorrow-evening', 'week']);
 /** The page's media items that download at once, by the end of their ids: its best video, its sound, all its pictures. */
 export const MENU_MEDIA = Object.freeze(['video', 'audio', 'image']);
+// How many items the browser shows at the top of the toolbar button's menu (chrome.contextMenus.ACTION_MENU_TOP_LEVEL_LIMIT).
+const ACTION_MENU_LIMIT = 6;
 
 // A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".
 const plain = (title) => String(title).replace(/&/g, '&&');
@@ -55,6 +58,8 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
     add('snooze', texts.snooze, page);
     for (const when of MENU_SNOOZES) add('snooze:' + when, texts.snoozes[when], page, { parentId: 'snooze' });
     add('archive', texts.archive, page);
+    add('watch-page', texts.watchPage, page);
+    add('watch-part', texts.watchPart, inPage);
     // ...and what it is.
     separator('copy-separator', page);
     add('copy', texts.copy, inPage);
@@ -86,8 +91,16 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
   add('save-window', texts.saveWindow, button);
   add('duplicates', texts.duplicates, button);
   add('downloader', texts.media, button);
+  add('watched', texts.watched, button);
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
+  // More than the browser shows at the top of the toolbar button's menu (ACTION_MENU_TOP_LEVEL_LIMIT): the last ones go under "More".
+  const top = items.filter((item) => item.contexts === button.contexts && !item.parentId);
+  if (top.length > ACTION_MENU_LIMIT) {
+    const moved = top.slice(ACTION_MENU_LIMIT - 1);
+    for (const item of moved) item.parentId = 'more-button';
+    items.splice(items.indexOf(moved[0]), 0, { id: 'more-button', title: plain(texts.more), ...button });
+  }
   return items;
 }
 

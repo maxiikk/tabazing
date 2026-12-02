@@ -220,7 +220,7 @@ describe("the card's menu (Shift+F10, the menu key)", () => {
     await openSubmenu(translate('actionMore'));
     expect(menuLabels()).toEqual([
       translate('tabReload'), translate('tabDuplicate'), translate('tabMute'),
-      translate('relatedShow'), translate('capturePreview'), translate('markMenu'), translate('menuSelect'),
+      translate('relatedShow'), translate('capturePreview'), translate('markMenu'), translate('watchTabMenu'), translate('menuSelect'),
       translate('sleepOthers'), translate('muteOthers'),
     ]);
     key('Escape');
@@ -649,7 +649,7 @@ describe('where menus and small cards open (switcher.js dropFrom)', () => {
 
 describe('the menu (☰)', () => {
   const items = () => [...byTestId('drawer').querySelectorAll('button.drawer-item')];
-  it('a drawer from the left with History, Bookmarks, Archive, Backup, Settings and What’s new, each with its icon and name', async () => {
+  it('a drawer from the left with History, Bookmarks, Archive, Watched pages, Backup, Settings and What’s new, each with its icon and name', async () => {
     await boot({ tabs: defaultTabs });
     expect(byTestId('header').firstElementChild).toBe(byTestId('menu-button'));
     for (const id of ['settings-button', 'archive-button', 'history-button', 'bookmarks-button']) expect(byTestId('header').contains(byTestId(id)), id).toBe(false);
@@ -658,7 +658,7 @@ describe('the menu (☰)', () => {
     byTestId('menu-button').click();
     expect(byTestId('drawer-back').hidden).toBe(false);
     expect(byTestId('menu-button').getAttribute('aria-expanded')).toBe('true');
-    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'archive-button', 'backup-button', 'settings-button', 'whats-new-button']);
+    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'archive-button', 'watch-button', 'backup-button', 'settings-button', 'whats-new-button']);
     expect(items().every((button) => button.querySelector('svg') && button.querySelector('.drawer-label').textContent)).toBe(true);
     expect(focused()).toBe(byTestId('history-button'));
     for (const id of REST) expect(byTestId(id).hasAttribute('inert'), id).toBe(true);

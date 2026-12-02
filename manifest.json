@@ -97,6 +97,9 @@
   "manifest_version": 3,
   "minimum_chrome_version": "123",
   "name": "__MSG_extensionName__",
+  "optional_permissions": [
+    "notifications"
+  ],
   "permissions": [
     "tabs",
     "storage",
@@ -111,7 +114,8 @@
     "contextMenus",
     "downloads",
     "webRequest",
-    "declarativeNetRequestWithHostAccess"
+    "declarativeNetRequestWithHostAccess",
+    "offscreen"
   ],
   "short_name": "__MSG_extensionShortName__",
   "version": "6.29.0",
