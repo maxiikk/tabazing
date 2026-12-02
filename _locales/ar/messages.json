@@ -2,6 +2,12 @@
    "actionTitle": {
       "message": "Windowful tabs (Alt+Q)"
    },
+   "commandHighlight": {
+      "message": "تمييز النص المحدد"
+   },
+   "commandHighlightsPanel": {
+      "message": "عرض تمييزات الصفحة"
+   },
    "commandOpen": {
       "message": "فتح Windowful tabs على البطاقة السابقة في القائمة (مع الالتفاف)؛ اترك Alt للتبديل"
    },

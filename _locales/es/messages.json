@@ -2,6 +2,12 @@
    "actionTitle": {
       "message": "Windowful tabs (Alt+Q)"
    },
+   "commandHighlight": {
+      "message": "Resaltar el texto seleccionado"
+   },
+   "commandHighlightsPanel": {
+      "message": "Mostrar los resaltados de la página"
+   },
    "commandOpen": {
       "message": "Abrir Windowful tabs en la tarjeta anterior de la lista (da la vuelta); suelta Alt para cambiar"
    },

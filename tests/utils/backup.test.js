@@ -55,7 +55,7 @@ describe('making a backup', () => {
     expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
-      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json']);
+      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
   });
@@ -420,5 +420,20 @@ describe('workspaces and the newer settings', () => {
     freshProfile();
     await backup.restoreBackup({ ...data, settings: { ...data.settings, autoSleep: 7 } }, { settings: true });
     expect(await store.getPreferences()).toMatchObject({ searchPages: false, searchLimit: 24, autoArchive: 14, noDuplicates: true, pageKeys: false, showSiteTags: false, autoSleep: 0 });
+  });
+  it('highlights on pages: in the backup by page; a restore adds them, once, and gives one there the backup’s colour and note', async () => {
+    const { addHighlight, editHighlight, getHighlights } = await import('../../utils/highlights.js');
+    const kept = await addHighlight('https://read.example/post', 'Post', { exact: 'worth keeping', prefix: 'is ', suffix: '.', start: 3, end: 16, color: 'green', note: 'quote it' });
+    const { files, counts } = await backup.makeBackup({ version: '9.9.9' });
+    expect(counts.highlights).toBe(1);
+    const data = backup.readBackup(asFiles(files));
+    expect(data.highlights).toEqual([{ url: 'https://read.example/post', title: 'Post', items: [kept] }]);
+    freshProfile();
+    expect((await backup.restoreBackup(data)).highlights).toEqual({ added: 1, updated: 0, skipped: 0 });
+    expect(Object.values(await getHighlights())).toEqual([{ url: 'https://read.example/post', title: 'Post', t: expect.any(Number), items: [kept] }]);
+    expect((await backup.restoreBackup(data)).highlights).toEqual({ added: 0, updated: 0, skipped: 1 });
+    await editHighlight('https://read.example/post', kept.id, { color: 'pink' });
+    expect((await backup.restoreBackup(data)).highlights).toEqual({ added: 0, updated: 1, skipped: 0 });
+    expect(Object.values(await getHighlights())[0].items[0].color).toBe('green');
   });
 });

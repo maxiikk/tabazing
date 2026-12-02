@@ -658,7 +658,7 @@ describe('the menu (☰)', () => {
     byTestId('menu-button').click();
     expect(byTestId('drawer-back').hidden).toBe(false);
     expect(byTestId('menu-button').getAttribute('aria-expanded')).toBe('true');
-    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'archive-button', 'backup-button', 'settings-button', 'whats-new-button']);
+    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'highlights-button', 'archive-button', 'backup-button', 'settings-button', 'whats-new-button']);
     expect(items().every((button) => button.querySelector('svg') && button.querySelector('.drawer-label').textContent)).toBe(true);
     expect(focused()).toBe(byTestId('history-button'));
     for (const id of REST) expect(byTestId(id).hasAttribute('inert'), id).toBe(true);

@@ -2,6 +2,12 @@
    "actionTitle": {
       "message": "Windowful tabs (Alt+Q)"
    },
+   "commandHighlight": {
+      "message": "Surligner le texte sélectionné"
+   },
+   "commandHighlightsPanel": {
+      "message": "Afficher les surlignages de la page"
+   },
    "commandOpen": {
       "message": "Ouvrir Windowful tabs sur la carte précédente de la liste (en boucle) ; relâchez Alt pour basculer"
    },

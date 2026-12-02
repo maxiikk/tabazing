@@ -12,6 +12,7 @@ const TEXTS = {
   workspaces: 'Workspaces', saveWindow: 'Save this window as a workspace', duplicates: 'Close duplicate tabs', settings: 'Settings', whatsNew: 'What’s new',
   media: 'Media downloader', mediaItems: { show: 'Show this page’s media…', video: 'Download the best video', audio: 'Download the best audio', image: 'Download all pictures (ZIP)' },
   mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link',
+  highlight: 'Highlight', highlightNote: 'Highlight with note', highlightsPanel: 'Page highlights',
 };
 const workspace = (id, name, more = {}) => cleanWorkspace({ id, name, tabs: [], ...more });
 const SHOP = workspace('shop', 'Shop', { icon: '🛒', key: 1, tabs: [{ id: 'cart', url: 'https://shop.example/cart', title: 'Cart' }] });
@@ -26,13 +27,13 @@ describe('menuItems', () => {
     expect(ids(items)).toEqual([
       'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
-      'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
+      'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
     ]);
     expect(items.map((item) => item.title).filter(Boolean)).toEqual([
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
       'Archive this tab', 'Copy title and link (Markdown)', 'Show this site’s tabs',
       'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Find media at this link',
-      'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Settings', 'What’s new',
+      'Highlight', 'Highlight with note', 'Page highlights', 'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Settings', 'What’s new',
     ]);
   });
 
@@ -43,6 +44,7 @@ describe('menuItems', () => {
       'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
       'link-add', 'link-add:shop', 'link-add:docs', 'link-open', 'link-open:shop', 'link-open:docs',
+      'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel',
       'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
     ]);
     const item = byId(items);

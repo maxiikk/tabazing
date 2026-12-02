@@ -1052,6 +1052,7 @@ function cleanPreferences(raw) {
     paletteKeys: paletteKeys(raw.paletteKeys),
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
+    highlightToolbar: on(raw.highlightToolbar), // selecting text on a page shows the highlight toolbar (off: only the right-click menu and Alt+Shift+H)
   };
 }
 export function updatePreferences(patch) {

@@ -2,6 +2,12 @@
    "actionTitle": {
       "message": "Windowful tabs (Alt+Q)"
    },
+   "commandHighlight": {
+      "message": "הדגשת הטקסט שנבחר"
+   },
+   "commandHighlightsPanel": {
+      "message": "הצגת ההדגשות בדף"
+   },
    "commandOpen": {
       "message": "פתיחת Windowful tabs על הכרטיס הקודם ברשימה (במעגל); שחרור Alt מעביר אליו"
    },

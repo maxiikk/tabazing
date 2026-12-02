@@ -1,0 +1,262 @@
+// highlighter.js (the page's highlights, the selection's toolbar, a highlight's popover, the panel) and highlight-hook.js
+// (on every page: waits for a selection or Alt+Shift+H / L). Both are classic content scripts: their sources run in the
+// jsdom window, the highlighter after highlightAnchoring() as the background injects it. jsdom has no CSS Custom Highlight
+// API, so the highlights are drawn as elements (as in a browser without it); one test stands one in.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { MESSAGE } from '../utils/constants.js';
+import { highlightAnchoring } from '../utils/highlights.js';
+
+const SOURCE = readFileSync(resolve(process.cwd(), 'highlighter.js'), 'utf8');
+const HOOK_SOURCE = readFileSync(resolve(process.cwd(), 'highlight-hook.js'), 'utf8');
+const TEXTS = { toolbar: 'Highlight', addNote: 'Add a note', copy: 'Copy', copyLink: 'Copy with link', removed: 'Highlight deleted', undo: 'Undo', panel: 'Page highlights', colors: {} };
+const item = (more) => ({ id: 'first001', color: 'yellow', exact: 'brown fox', prefix: 'The quick ', suffix: ' jumps', start: 10, end: 19, note: '', t: 1, ...more });
+
+let state; // what the background answers to 'state'
+let root; // the highlighter's closed shadow root
+const sent = () => chrome.runtime.sendMessage.mock.calls.map(([message]) => message);
+const actions = () => sent().map((message) => message.action);
+const find = (testid) => root.querySelector(`[data-testid="${testid}"]`);
+const findAll = (testid) => [...root.querySelectorAll(`[data-testid="${testid}"]`)];
+const marks = () => [...document.querySelectorAll('windowful-highlight')];
+const settle = async (milliseconds = 0) => { await vi.advanceTimersByTimeAsync(milliseconds); };
+async function load() {
+  const attach = Element.prototype.attachShadow;
+  const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (options) { root = attach.call(this, options); return root; });
+  highlightAnchoring(true);
+  try { new Function(SOURCE)(); } finally { spy.mockRestore(); }
+  await settle();
+}
+function select(text) {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.data.indexOf(text);
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + text.length);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    return range;
+  }
+  throw new Error('not on the page: ' + text);
+}
+const mouseUp = async () => { document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 })); await settle(); };
+const click = async (element) => { element.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, button: 0 })); await settle(); };
+const keyDown = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }));
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  document.body.innerHTML = '<p>The quick <b>brown</b> fox jumps over the lazy dog.</p><p>Second paragraph here.</p>';
+  state = { items: [], texts: TEXTS, toolbar: true, dir: 'ltr', lang: 'en', note: '', watch: 5000 };
+  chrome.runtime.sendMessage.mockImplementation(async (message) => {
+    if (message.action === 'state') return structuredClone(state);
+    if (message.action === 'add') return { item: message.item };
+    if (message.action === 'remove') return { removed: state.items.filter((x) => message.ids.includes(x.id)) };
+    return {};
+  });
+});
+afterEach(() => {
+  if (window.__tabazingHighlighter) window.__tabazingHighlighter.stop();
+  if (window.__tabazingHighlightHook) { window.__tabazingHighlightHook.stop(); delete window.__tabazingHighlightHook; }
+  window.getSelection().removeAllRanges();
+  vi.useRealTimers();
+});
+
+it('both scripts send the message type the background listens for', () => {
+  for (const source of [SOURCE, HOOK_SOURCE]) expect(source).toContain(`const HIGHLIGHT = '${MESSAGE.HIGHLIGHT}';`);
+});
+
+describe('restored', () => {
+  it('draws the page’s highlights as it starts, across elements, without changing its text; a second copy does nothing', async () => {
+    state.items = [item({ note: 'mine' })];
+    await load();
+    expect(actions()).toEqual(['state']);
+    expect(marks().map((mark) => [mark.textContent, mark.dataset.id, mark.dataset.color, 'note' in mark.dataset])).toEqual([['brown', 'first001', 'yellow', true], [' fox', 'first001', 'yellow', true]]);
+    expect(document.body.textContent).toBe('The quick brown fox jumps over the lazy dog.Second paragraph here.');
+    new Function(SOURCE)();
+    expect(marks()).toHaveLength(2);
+    expect(actions()).toEqual(['state']);
+  });
+
+  it('finds one that moved, and one whose text the page brings in late (for a while)', async () => {
+    document.body.innerHTML = '<p>Intro. The quick brown fox jumps.</p>';
+    state.items = [item(), item({ id: 'late0001', exact: 'loaded later', prefix: '', suffix: '', start: 200, end: 212 })];
+    await load();
+    expect(marks().map((mark) => mark.textContent)).toEqual(['brown fox']);
+    document.body.append(Object.assign(document.createElement('p'), { textContent: 'Some text loaded later on.' }));
+    await settle(500);
+    expect(marks().map((mark) => mark.textContent)).toEqual(['brown fox', 'loaded later']);
+  });
+
+  it('with the CSS Custom Highlight API: painted without touching the page’s elements', async () => {
+    const highlights = new Map();
+    vi.stubGlobal('CSS', { highlights });
+    vi.stubGlobal('Highlight', class extends Set { priority = 0; });
+    try {
+      state.items = [item({ color: 'blue' })];
+      await load();
+      expect(marks()).toEqual([]);
+      expect([...highlights.get('windowful-blue')].map((range) => range.toString())).toEqual(['brown fox']);
+      window.__tabazingHighlighter.stop();
+      expect(highlights.size).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('a change to the page’s highlights elsewhere (the switcher) is drawn; stop() takes all of it away', async () => {
+    state.items = [item()];
+    await load();
+    state.items = [item({ color: 'green' }), item({ id: 'second01', exact: 'lazy dog', prefix: 'over the ', suffix: '.', start: 35, end: 43 })];
+    chrome.storage.onChanged._emit({ highlights: { newValue: {} } }, 'local');
+    await settle(200);
+    expect(marks().map((mark) => [mark.textContent, mark.dataset.color])).toEqual([['brown', 'green'], [' fox', 'green'], ['lazy dog', 'yellow']]);
+    state.items = [];
+    chrome.storage.onChanged._emit({ highlights: { newValue: {} } }, 'local');
+    await settle(200);
+    expect(marks()).toEqual([]);
+    window.__tabazingHighlighter.stop();
+    expect(document.querySelector('windowful-highlighter')).toBe(null);
+    expect(window.__tabazingHighlighter).toBeUndefined();
+    expect(document.body.innerHTML).toBe('<p>The quick <b>brown</b> fox jumps over the lazy dog.</p><p>Second paragraph here.</p>');
+  });
+});
+
+describe('the toolbar', () => {
+  it('shows as text is selected; a colour highlights it and keeps it with the quote and the text around it', async () => {
+    await load();
+    select('lazy dog');
+    await mouseUp();
+    expect(find('highlight-toolbar').getAttribute('role')).toBe('toolbar');
+    expect(findAll('highlight-toolbar-color').map((button) => button.dataset.color)).toEqual(['yellow', 'green', 'blue', 'pink', 'purple']);
+    await click(findAll('highlight-toolbar-color')[2]);
+    expect(find('highlight-toolbar')).toBe(null);
+    expect(marks().map((mark) => [mark.textContent, mark.dataset.color])).toEqual([['lazy dog', 'blue']]);
+    expect(window.getSelection().isCollapsed).toBe(true);
+    const added = sent().find((message) => message.action === 'add');
+    expect(added).toMatchObject({ type: MESSAGE.HIGHLIGHT, title: document.title, item: { color: 'blue', exact: 'lazy dog', prefix: ' quick brown fox jumps over the ', suffix: '.Second paragraph here.', start: 35, end: 43, note: '' } });
+  });
+
+  it('Esc hides it; ← → Home End move along its buttons; it doesn’t show when Settings say so', async () => {
+    await load();
+    select('quick');
+    await mouseUp();
+    const buttons = [...find('highlight-toolbar').querySelectorAll('button')];
+    buttons[0].focus();
+    keyDown(buttons[0], 'ArrowRight');
+    expect(root.activeElement).toBe(buttons[1]);
+    keyDown(buttons[1], 'End');
+    expect(root.activeElement).toBe(buttons.at(-1));
+    keyDown(buttons.at(-1), 'ArrowRight');
+    expect(root.activeElement).toBe(buttons[0]);
+    keyDown(document, 'Escape');
+    expect(find('highlight-toolbar')).toBe(null);
+    window.__tabazingHighlighter.stop();
+    state.toolbar = false;
+    await load();
+    select('quick');
+    await mouseUp();
+    expect(find('highlight-toolbar')).toBe(null);
+  });
+
+  it('a page whose highlights are full: what was drawn goes again and a toast says why', async () => {
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message.action === 'state' ? structuredClone(state) : message.action === 'add' ? { full: true } : {}));
+    state.texts = { ...TEXTS, full: 'This page has as many highlights as it can keep' };
+    await load();
+    select('lazy dog');
+    await mouseUp();
+    await click(findAll('highlight-toolbar-color')[0]);
+    expect(marks()).toEqual([]);
+    expect(find('highlight-toast').textContent).toBe('This page has as many highlights as it can keep');
+  });
+});
+
+describe('a highlight’s popover', () => {
+  it('opens on a click on it: another colour; delete, then Undo puts it back', async () => {
+    state.items = [item()];
+    await load();
+    await click(marks()[0]);
+    expect(find('highlight-popover')).not.toBe(null);
+    await click(findAll('highlight-popover-color')[4]);
+    expect(marks().map((mark) => mark.dataset.color)).toEqual(['purple', 'purple']);
+    expect(sent().find((message) => message.action === 'update')).toMatchObject({ id: 'first001', color: 'purple' });
+    await click(find('highlight-popover-delete'));
+    expect(marks()).toEqual([]);
+    expect(sent().find((message) => message.action === 'remove')).toMatchObject({ ids: ['first001'] });
+    expect(find('highlight-toast').textContent).toContain('Highlight deleted');
+    await click(find('highlight-toast-undo'));
+    expect(marks().map((mark) => mark.textContent)).toEqual(['brown', ' fox']);
+    expect(sent().find((message) => message.action === 'restore')).toMatchObject({ items: [{ id: 'first001' }] });
+  });
+
+  it('its note: written in the popover, saved with Enter', async () => {
+    state.items = [item()];
+    await load();
+    await click(marks()[0]);
+    await click(find('highlight-popover-note'));
+    const box = find('highlight-popover-note-box');
+    box.value = '  worth a look  ';
+    keyDown(box, 'Enter');
+    expect(find('highlight-popover')).toBe(null);
+    expect(sent().find((message) => message.action === 'update')).toMatchObject({ id: 'first001', note: 'worth a look' });
+    expect('note' in marks()[0].dataset).toBe(true);
+  });
+});
+
+it('the panel: the page’s highlights in their order and its note; a lost one listed as such', async () => {
+  state.items = [item({ id: 'second01', exact: 'lazy dog', prefix: 'over the ', suffix: '.', start: 35, end: 43, note: 'a dog' }), item(), item({ id: 'gone0001', exact: 'not on this page any more', start: 0, end: 25 })];
+  state.note = 'Read again';
+  state.watch = 0;
+  await load();
+  window.__tabazingHighlighter.run('panel');
+  await settle();
+  expect(find('highlights-panel-count').textContent).toBe('3');
+  expect(find('highlights-panel-note').value).toBe('Read again');
+  expect(findAll('highlights-panel-item').map((row) => row.dataset.id)).toEqual(['first001', 'second01']);
+  expect(findAll('highlights-panel-orphan').map((row) => row.textContent)).toEqual(['not on this page any more']);
+  find('highlights-panel-note').value = 'Read twice';
+  find('highlights-panel-note').dispatchEvent(new Event('input'));
+  await settle(800);
+  expect(sent().find((message) => message.action === 'note')).toMatchObject({ text: 'Read twice' });
+});
+
+describe('highlight-hook.js', () => {
+  // jsdom's events are untrusted and isTrusted can't be redefined on them: the hook's listeners get a view saying true.
+  const trusted = (event, path) => new Proxy({}, {
+    get: (unused, property) => (property === 'isTrusted' ? true : property === 'composedPath' && path ? () => path : typeof event[property] === 'function' ? event[property].bind(event) : event[property]),
+  });
+  const hook = () => window.__tabazingHighlightHook;
+  beforeEach(() => { new Function(HOOK_SOURCE)(); });
+
+  it('text selected with the mouse asks for the highlighter and its toolbar, unless Settings say only when asked', async () => {
+    select('quick');
+    hook().onSelect(trusted(new MouseEvent('mouseup', { button: 0 })));
+    await settle();
+    expect(sent()).toEqual([{ type: MESSAGE.HIGHLIGHT, action: 'load', then: 'toolbar' }]);
+    chrome.runtime.sendMessage.mockClear();
+    hook().onSelect(new MouseEvent('mouseup', { button: 0 })); // (the page's own: not real input)
+    await chrome.storage.local.set({ prefs: { highlightToolbar: false } });
+    hook().onSelect(trusted(new MouseEvent('mouseup', { button: 0 })));
+    await settle();
+    expect(sent()).toEqual([]);
+  });
+
+  it('Alt+Shift+H highlights what is selected, Alt+Shift+L the panel; not while typing, nor with the page keys off', async () => {
+    const press = (code, target) => {
+      const event = new KeyboardEvent('keydown', { code, altKey: true, shiftKey: true, cancelable: true });
+      hook().onKey(trusted(event, target && [target]));
+      return event;
+    };
+    expect(press('KeyH').defaultPrevented).toBe(false); // (nothing selected)
+    select('quick');
+    expect(press('KeyH').defaultPrevented).toBe(true);
+    press('KeyL');
+    press('KeyL', document.createElement('textarea'));
+    await settle();
+    expect(sent().map((message) => message.then)).toEqual(['highlight', 'panel']);
+    await chrome.storage.local.set({ prefs: { pageKeys: false } });
+    hook().onKey(trusted(new KeyboardEvent('keydown', { key: 'Alt' })));
+    await settle();
+    expect(press('KeyL').defaultPrevented).toBe(false);
+  });
+});
