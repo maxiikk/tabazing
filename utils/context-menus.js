@@ -3,7 +3,8 @@
 // one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
 // (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
 // link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
-// as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
+// as a workspace, closing duplicate tabs, the media downloader, Time on sites (and starting or ending a focus session),
+// Settings, What's new (the last ones under "More" past the browser's limit). In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
 // and what a click does is background.js's (menuClicked).
@@ -86,9 +87,24 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
   add('save-window', texts.saveWindow, button);
   add('duplicates', texts.duplicates, button);
   add('downloader', texts.media, button);
+  add('usage', texts.usage, button);
+  add('usage:show', texts.usageItems.show, button, { parentId: 'usage' });
+  add('usage:focus-start', texts.usageItems.focusStart, button, { parentId: 'usage' });
+  add('usage:focus-end', texts.usageItems.focusEnd, button, { parentId: 'usage' });
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
-  return items;
+  return withMore(items, texts.more);
+}
+
+/** The toolbar button's menu takes at most ACTION_TOP_ITEMS items at its top: past that, the last ones go in a "More" item, the last at its top. */
+export const ACTION_TOP_ITEMS = 6;
+function withMore(items, title) {
+  const top = items.filter((item) => item.contexts.includes('action') && !item.parentId);
+  if (top.length <= ACTION_TOP_ITEMS) return items;
+  const moved = new Set(top.slice(ACTION_TOP_ITEMS - 1).map((item) => item.id));
+  const result = items.map((item) => (moved.has(item.id) ? { ...item, parentId: 'more' } : item));
+  result.splice(result.findIndex((item) => moved.has(item.id)), 0, { id: 'more', title: plain(title), contexts: ['action'] });
+  return result;
 }
 
 /** The member of `workspace` the open `tab` is: the one it is bound to (KEY.WORKSPACE_TABS: `bindings`), else the one at its address; or null. */
@@ -100,11 +116,15 @@ export function pageMember(workspace, tab, bindings = {}) {
 /**
  * What changes as you go, by item id ({ checked } or { visible }): which workspace is in use; for the page shown (`tab`; null:
  * none known, those are left as they are) whether it is starred (`starred`) and which workspaces it is one of the tabs of;
- * whether it is too late to snooze until this evening (tomorrow evening instead, as in the switcher).
+ * whether it is too late to snooze until this evening (tomorrow evening instead, as in the switcher); whether a focus session
+ * runs (`focusing`: End focus instead of Start focus).
  */
-export function menuStates({ list, current }, tab, { starred = false, bindings = {}, now = new Date() } = {}) {
+export function menuStates({ list, current }, tab, { starred = false, bindings = {}, now = new Date(), focusing = false } = {}) {
   const late = snoozeTimes(now).lateForEvening;
-  const states = { 'snooze:evening': { visible: !late }, 'snooze:tomorrow-evening': { visible: late } };
+  const states = {
+    'snooze:evening': { visible: !late }, 'snooze:tomorrow-evening': { visible: late },
+    'usage:focus-start': { visible: !focusing }, 'usage:focus-end': { visible: !!focusing },
+  };
   if (list.length) {
     for (const prefix of ['switch', 'workspaces']) {
       states[prefix + ':all'] = { checked: !current };

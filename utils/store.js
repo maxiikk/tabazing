@@ -18,6 +18,7 @@ import { getArchived } from './archive.js';
 import { cleanGroup } from './groups.js';
 import { LANGS } from './i18n.js';
 import { isVersion } from './releases.js';
+import { cleanSite } from './usage.js';
 
 const sessionArea = chrome.storage.session;
 const localArea = chrome.storage.local;
@@ -870,7 +871,7 @@ function changeStar(url, title, wanted) {
 
 // ---------- switcher layout (storage.local) ----------
 export const SORTS = Object.freeze(['recent', 'order', 'name', 'site']);
-export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'keys']); // Settings' categories
+export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'keys']); // Settings' categories
 // Names the view's fields had before 6.16.6; read once more so the history's look and range and the open folders
 // survive the update (the next updateView() writes the new names only).
 const OLD_VIEW_NAMES = { histLayout: 'historyLayout', histRange: 'historyRange', bmvOpen: 'bookmarksViewOpen', bmvSel: 'bookmarksViewSelected' };
@@ -962,6 +963,27 @@ export const PALETTE_SCOPE_CHOICES = Object.freeze(['all', 'actions', 'tabs', 'b
 // A shortcut given to a palette action, as aria-keyshortcuts writes it: Control and / or Alt (Shift may come too), then a
 // letter, a digit or F1-F12 ('Control+Shift+D', 'Alt+F2'). Control is ⌘ on a Mac.
 export const isPaletteCombo = (value) => typeof value === 'string' && /^(?=(Control|Alt)\+)(Control\+)?(Alt\+)?(Shift\+)?([A-Z0-9]|F[1-9]|F1[0-2])$/.test(value);
+// Settings -> Time on sites (utils/usage.js): after how many minutes without input the time stops counting, how many days
+// are kept, the day weeks start on (auto: the language's region's), and how many times a day "5 more minutes" is offered.
+export const USAGE_IDLE_CHOICES = Object.freeze([1, 2, 5, 10, 15]);
+export const USAGE_DAYS_CHOICES = Object.freeze([30, 90, 180, 365]);
+export const WEEK_START_CHOICES = Object.freeze(['auto', 'monday', 'sunday', 'saturday']);
+export const LIMIT_MORE_CHOICES = Object.freeze([0, 1, 2]);
+export const USAGE_SITES_MAX = 200; // the sites a list (focus blocks, hidden, limits) holds at most
+const wholeIn = (value, low, high, fallback) => (Number.isInteger(value) && value >= low && value <= high ? value : fallback);
+const siteList = (value) => (Array.isArray(value) ? [...new Set(value.map(cleanSite).filter(Boolean))].slice(0, USAGE_SITES_MAX) : []);
+// { [site]: { minutes, days: weekdays (0 Sunday … 6 Saturday; none: every day) } }
+function usageLimits(value) {
+  const out = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [rule, limit] of Object.entries(value).slice(0, USAGE_SITES_MAX)) {
+    const site = cleanSite(rule);
+    if (!site || !limit || !Number.isInteger(limit.minutes) || limit.minutes < 1 || limit.minutes > 1440) continue;
+    const days = Array.isArray(limit.days) ? [...new Set(limit.days.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))].sort() : [];
+    out[site] = { minutes: limit.minutes, days: days.length === 7 ? [] : days };
+  }
+  return out;
+}
 const isActionId = (value) => typeof value === 'string' && /^[a-z][a-z0-9-]{0,40}$/.test(value);
 const palettePins = (value) => (Array.isArray(value) ? [...new Set(value.filter(isActionId))].slice(0, LIMITS.PALETTE_PINNED) : []);
 // { actionId: combo }, one action per combo (the first one kept).
@@ -1050,6 +1072,21 @@ function cleanPreferences(raw) {
     // ...and what you made of it: actions pinned first, and shortcuts given to actions (used inside the palette)
     palettePinned: palettePins(raw.palettePinned),
     paletteKeys: paletteKeys(raw.paletteKeys),
+    // Time on sites: whether it is counted (with the user away after usageIdle minutes, unless a tab plays sound and
+    // usageAudible), the days kept, the week's first day; focus mode's lengths, rounds and the sites it blocks; the daily
+    // limits, "5 more minutes" a day, and the sites left out of the dashboard
+    usageTracking: on(raw.usageTracking),
+    usageIdle: USAGE_IDLE_CHOICES.includes(raw.usageIdle) ? raw.usageIdle : 2,
+    usageAudible: on(raw.usageAudible),
+    usageDays: USAGE_DAYS_CHOICES.includes(raw.usageDays) ? raw.usageDays : 90,
+    weekStart: WEEK_START_CHOICES.includes(raw.weekStart) ? raw.weekStart : 'auto',
+    focusMinutes: wholeIn(raw.focusMinutes, 1, 240, 25),
+    breakMinutes: wholeIn(raw.breakMinutes, 0, 60, 5),
+    focusRounds: wholeIn(raw.focusRounds, 1, 8, 1),
+    focusSites: siteList(raw.focusSites),
+    usageLimits: usageLimits(raw.usageLimits),
+    limitMore: LIMIT_MORE_CHOICES.includes(raw.limitMore) ? raw.limitMore : 1,
+    usageHidden: siteList(raw.usageHidden),
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
   };

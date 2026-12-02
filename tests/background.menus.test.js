@@ -647,7 +647,7 @@ describe('Settings -> Behaviour: Show Windowful tabs in the browser’s right-cl
     expect(menu('star')).toBeDefined();
     await chrome.storage.local.set({ [KEY.PREFERENCES]: { browserMenus: false } });
     await settle();
-    expect([...chrome._data.menus.keys()]).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new']);
+    expect([...chrome._data.menus.keys()]).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'settings', 'whats-new']);
     vi.clearAllMocks();
     await chrome.storage.local.set({ [KEY.PREFERENCES]: { browserMenus: false, animations: false } }); // (another setting: nothing made again)
     await settle();

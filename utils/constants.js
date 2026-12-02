@@ -36,6 +36,9 @@ export const MESSAGE = Object.freeze({
   // switcher -> background: the media downloader (utils/media-downloads.js): { action: 'find' | 'probe' | 'download' | 'search' | 'record', tabId, ... }
   MEDIA_FILES: 'tabazing:media-files',
   MEDIA_FOUND: 'tabazing:media-found', // content script (media-relay.js) -> background: what a page's deep search found ({ report: JSON string })
+  // Time on sites (utils/usage.js): the switcher -> background { action: 'flush' | 'focus-start' (minutes) | 'focus-end' | 'delete-site' (site) |
+  // 'delete-all' }; the "Time’s up" page (limit.js) -> background { action: 'limit-state' | 'limit-more' | 'limit-ignore' | 'focus-end', site }
+  USAGE: 'tabazing:usage',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -104,11 +107,18 @@ export const KEY = Object.freeze({
   DOWNLOAD_SETTINGS: 'downloadSettings', // storage.local: { folder, conflict, saveAs, connections, speedLimit, retries, showWhenDone, audio, pattern, sort, convert, tags, subtitles, zip } the media downloader's advanced options and order as last used
   DOWNLOADED: 'downloaded',   // storage.local: string[] the media downloader's rows downloaded (their keys), newest last (LIMITS.DOWNLOADED_MAX)
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
+  USAGE_DAYS: 'usageDays',    // storage.local: string[] the days whose time on sites is kept ('YYYY-MM-DD', each under usageDayKey); background only writes
+  USAGE_SEGMENT: 'usageSegment', // storage.session: { site, tabId, start, last, since } the time on the active site not counted yet, and { previous: { site, endedAt } }
+  USAGE_LIMIT_DAY: 'usageLimitDay', // storage.local: { day, more: { [rule]: count }, ignore: [rules] } today's "5 more minutes" and "Ignore the limit today"
+  FOCUS: 'focus',             // storage.local: { phase: 'focus'|'break', start, end, round, rounds, focusMinutes, breakMinutes } the focus session running
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
 export const TIDY_ALARM = 'tabazing:tidy'; // chrome.alarms name: every quarter of an hour, tabs not used for long go to sleep or into the archive (Settings)
 export const MENUS_ALARM = 'tabazing:menus'; // chrome.alarms name: at 17:00 and at midnight the right-click menu's "This evening" and "Tomorrow evening" change places
+export const USAGE_ALARM = 'tabazing:usage'; // chrome.alarms name: every minute the time on the active site is counted (Time on sites)
+export const USAGE_LIMIT_ALARM = 'tabazing:usage-limit'; // chrome.alarms name: the active site's daily limit is about to be reached, or is
+export const FOCUS_ALARM = 'tabazing:focus'; // chrome.alarms name: the focus session's phase ends (focus -> break -> …)
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
@@ -127,8 +137,8 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // What a launch can ask the switcher to show at once (its `show`): “What’s new”, Settings, the jump letters, the duplicate
 // tabs (before they close), a new workspace of the window's tabs to name (the toolbar button's menu), one workspace's
 // card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu), and the media
-// downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…').
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads']);
+// downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…'), and Time on sites ('usage').
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'usage']);
 /** The longest link a launch may ask the downloader to look up. */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
@@ -268,3 +278,4 @@ export const siteUrl = (path, from, extra = '') => `${SITE_URL}${path}?from=${fr
 export const SWITCHER_PAGE = 'markup/switcher.html';
 export const SWEEP_PAGE = 'markup/sweep.html';
 export const DOWNLOAD_PAGE = 'markup/download.html';
+export const LIMIT_PAGE = 'markup/limit.html'; // "Time’s up": a site's daily limit reached, or blocked while focusing

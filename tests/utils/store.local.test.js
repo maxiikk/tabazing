@@ -350,7 +350,7 @@ describe('view', () => {
   });
 
   it('SETTINGS_TABS lists the categories of Settings', () => {
-    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'keys']);
+    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'keys']);
     expect(Object.isFrozen(store.SETTINGS_TABS)).toBe(true);
   });
 
@@ -400,9 +400,12 @@ describe('prefs', () => {
     paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
     paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true,
     palettePinned: [], paletteKeys: {},
+    usageTracking: true, usageIdle: 2, usageAudible: true, usageDays: 90, weekStart: 'auto', focusMinutes: 25, breakMinutes: 5, focusRounds: 1,
+    focusSites: [], usageLimits: {}, limitMore: 1, usageHidden: [],
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
-    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords']; // on unless set to false
+    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords',
+    'usageTracking', 'usageAudible']; // on unless set to false
   // Settings -> Cards: each choice list, its first the default.
   const CARD_CHOICES = { cardSize: 'CARD_SIZE_CHOICES', cardButtons: 'CARD_BUTTON_CHOICES', cardPicture: 'CARD_PICTURE_CHOICES', pictureHeight: 'PICTURE_HEIGHT_CHOICES', cardSpacing: 'CARD_SPACING_CHOICES', textSize: 'TEXT_SIZE_CHOICES', showHost: 'SHOW_HOST_CHOICES' };
 
@@ -452,6 +455,17 @@ describe('prefs', () => {
     expect(await store.getPreferences()).toMatchObject({ workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep' });
     localArea._data.set(KEY.PREFERENCES, { cardButtons: 'never', cardPicture: 'SHOT', pictureHeight: 2, cardSpacing: null, textSize: 'huge', showHost: true, showUsedTime: 'true', cardSize: 'medium' });
     expect(await store.getPreferences()).toEqual(defaults);
+  });
+
+  it('Time on sites’: its choices, the site lists (cleaned, once) and the daily limits (a whole number of minutes, weekdays)', async () => {
+    localArea._data.set(KEY.PREFERENCES, { usageIdle: 5, usageDays: 365, weekStart: 'sunday', focusMinutes: 50, breakMinutes: 0, focusRounds: 4, limitMore: 2 });
+    expect(await store.getPreferences()).toMatchObject({ usageIdle: 5, usageDays: 365, weekStart: 'sunday', focusMinutes: 50, breakMinutes: 0, focusRounds: 4, limitMore: 2 });
+    localArea._data.set(KEY.PREFERENCES, { usageIdle: 3, usageDays: '90', weekStart: 'friday', focusMinutes: 0, breakMinutes: 61, focusRounds: 1.5, limitMore: 5 });
+    expect(await store.getPreferences()).toEqual(defaults);
+    localArea._data.set(KEY.PREFERENCES, { focusSites: ['WWW.YouTube.com', 'https://youtube.com/watch', 'not a site', 7], usageHidden: 'x.com' });
+    expect(await store.getPreferences()).toMatchObject({ focusSites: ['youtube.com'], usageHidden: [] });
+    localArea._data.set(KEY.PREFERENCES, { usageLimits: { 'www.reddit.com': { minutes: 30, days: [5, 1, 1, 9] }, 'x.com': { minutes: 20, days: [0, 1, 2, 3, 4, 5, 6] }, 'a.com': { minutes: 0 }, 'b.com': { minutes: 1.5 }, '???': { minutes: 5 } } });
+    expect((await store.getPreferences()).usageLimits).toEqual({ 'reddit.com': { minutes: 30, days: [1, 5] }, 'x.com': { minutes: 20, days: [] } });
   });
 
   it('updatePrefs merges a patch; reads validate it', async () => {

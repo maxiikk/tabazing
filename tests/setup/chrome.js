@@ -368,6 +368,8 @@ const chrome = {
     getAll: vi.fn(async () => clone([...data.alarms.values()])),
     onAlarm: event(),
   },
+  // Whether the user is at the computer: always 'active' here (a test says otherwise with mockResolvedValue, or emits onStateChanged).
+  idle: { queryState: vi.fn(async () => 'active'), setDetectionInterval: vi.fn(), onStateChanged: event() },
   commands: {
     getAll: vi.fn(async () => Object.entries(MANIFEST.commands || {}).map(([name, command]) => ({ name, description: command.description, shortcut: (command.suggested_key && command.suggested_key.default) || '' }))),
     onCommand: event(),

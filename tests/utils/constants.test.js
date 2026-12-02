@@ -48,7 +48,7 @@ describe('message and storage names', () => {
     for (const name of names) expect(name).toMatch(/^tabazing:[a-z]+$/);
   });
   it('lists what a launch can show at once', () => {
-    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads']);
+    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'usage']);
   });
   it('launchShow: the media downloader with nothing, a kind, or a web link to look up', () => {
     expect(C.launchShow('downloads')).toEqual({ kind: 'downloads', detail: '' });

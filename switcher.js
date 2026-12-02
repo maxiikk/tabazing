@@ -50,6 +50,8 @@ import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, wo
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
+import { USAGE_IDLE_CHOICES, USAGE_DAYS_CHOICES, WEEK_START_CHOICES, LIMIT_MORE_CHOICES } from './utils/store.js';
+import { RANGES as USAGE_RANGES, MINUTE_MILLISECONDS, MORE_MINUTES, periodOf, summarize, weekStartOf, usageDayKey, addDays, dateOfDay, dayOf as usageDayOf, formatDuration as formatSpent, formatClock, limitFor, ruleTime, matchingRule, cleanSite } from './utils/usage.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -267,6 +269,9 @@ const ICON = {
   brush: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.6 2.4c-1.6.4-4.6 3-6.3 5.2l1.1 1.1c2.2-1.7 4.8-4.7 5.2-6.3ZM6.4 8.6c-1.5 0-2.6 1.1-2.6 2.5 0 .9-.6 1.6-1.4 1.9 2.6 1.3 5.5.2 5.4-2.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   cards: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2.5" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="9" y="2.5" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="2" y="9" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="9" y="9" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   sort: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5 2.5v11M2.8 11.2 5 13.5l2.2-2.3M11 13.5v-11M8.8 4.8 11 2.5l2.2 2.3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  // Time on sites: its bars, and focus mode's timer
+  chart: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 13.5h11M4 13.5V9M7 13.5V5.5M10 13.5V7.5M13 13.5V3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
+  focus: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8.8" r="5.3" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M8 5.8v3l2 1.2M6.3 1.8h3.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   // the media downloader's: the kinds, its filters, Deep search and recording
   mediaVideo: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.6 6v4l3.4-2z" fill="currentColor"/></svg>',
   mediaAudio: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6 12V3.5l7-1.3v8.3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="4.3" cy="12" r="1.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="11.3" cy="10.5" r="1.8" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
@@ -7693,6 +7698,768 @@ function archiveKey(event) {
   if (key === 'Home' || key === 'End') return archiveSelect(key === 'Home' ? 0 : cards.length - 1);
 }
 
+// ---- Time on sites (in the menu, the palette, the toolbar button's menu): how long the active tab was on each site
+// (background.js counts it, utils/usage.js adds it up), over a day, a week or a month: the total and how it compares,
+// a chart by hour or by day, and the sites, most time first. A site opens to its own trend, its daily limit, whether
+// focus mode blocks it, hiding it and deleting its time. Focus mode starts here too; while it runs the switcher's
+// header shows a small pill with the time left (focusPill).
+const USAGE_FALLBACK = { usageTracking: true, usageIdle: 2, usageAudible: true, usageDays: 90, weekStart: 'auto', focusMinutes: 25, breakMinutes: 5, focusRounds: 1, focusSites: [], usageLimits: {}, limitMore: 1, usageHidden: [] };
+const usagePreference = (key) => { const value = (state.preferences || {})[key]; return value === undefined ? USAGE_FALLBACK[key] : value; };
+function setUsagePreferences(patch) {
+  state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
+  return updatePreferences(patch).catch(() => {});
+}
+const sendUsage = (message) => Promise.race([chrome.runtime.sendMessage({ type: MESSAGE.USAGE, ...message }).catch(() => null), new Promise((resolve) => setTimeout(() => resolve(null), 2000))]);
+const USAGE_TREND_DAYS = 14; // a site's trend
+const FOCUS_LENGTHS = [15, 25, 50]; // the focus card's lengths (any other typed in)
+// What focus mode's list suggests first, before the sites you spent most time on.
+const DISTRACTING_SITES = ['youtube.com', 'facebook.com', 'instagram.com', 'x.com', 'reddit.com', 'tiktok.com', 'netflix.com', 'twitch.tv'];
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+let usage = null; // the dashboard open: { range, site, query, selected, focusMinutes, records, back, panel }
+let usageRange = 'today'; // the period last shown (kept while the switcher is open)
+let focusNow = null; // the focus session running (KEY.FOCUS), or null
+let focusTicker = 0;
+const usageOpen = () => !!document.querySelector('#app > .usage-view');
+const spentText = (milliseconds) => formatSpent(milliseconds, uiLang());
+const minutesText = (minutes, display = 'long') => new Intl.NumberFormat(uiLang(), { style: 'unit', unit: 'minute', unitDisplay: display }).format(minutes);
+const percentText = (fraction) => new Intl.NumberFormat(uiLang(), { style: 'percent', maximumFractionDigits: 0 }).format(fraction);
+const weekdayName = (weekday, style) => new Date(2024, 0, 7 + weekday).toLocaleDateString(uiLang(), { weekday: style }); // (7 January 2024 was a Sunday)
+const siteFavicon = (site) => favicon('https://' + site + '/');
+const usageWeekStart = () => weekStartOf(usagePreference('weekStart'), uiLang());
+const focusRunning = (now = Date.now()) => !!focusNow && now < focusNow.end;
+async function readFocus() { return (await chrome.storage.local.get(KEY.FOCUS).catch(() => ({})))[KEY.FOCUS] || null; }
+// The days kept, counted up to now (the background adds the open stretch first): { [day]: record }.
+async function loadUsage({ flush = true } = {}) {
+  if (flush) await sendUsage({ action: 'flush' });
+  const days = (await chrome.storage.local.get(KEY.USAGE_DAYS).catch(() => ({})))[KEY.USAGE_DAYS] || [];
+  const stored = days.length ? await chrome.storage.local.get(days.map(usageDayKey)).catch(() => ({})) : {};
+  const records = {};
+  for (const day of days) if (stored[usageDayKey(day)]) records[day] = stored[usageDayKey(day)];
+  return records;
+}
+async function openUsage(site = '') {
+  closeDrawer(false);
+  if (settingsOpen()) closeSettings();
+  if (backupOpen()) closeBackup();
+  if (archiveOpen()) closeArchive();
+  if (historyOpen()) closeHistory();
+  if (bookmarksOpen()) closeBookmarks();
+  closePops();
+  closeBig();
+  hideTip();
+  state.dropdown.hidden = true;
+  renderDropdown();
+  const [records, focus] = await Promise.all([loadUsage(), readFocus()]);
+  if (state.done) return;
+  focusNow = focus;
+  document.querySelectorAll('#app > .usage-view').forEach((node) => node.remove());
+  const { back, panel } = viewDialog('usage-view', 'usage-overlay', 'usage-heading', closeUsage);
+  usage = { range: usageRange, site, query: '', selected: 0, focusMinutes: usagePreference('focusMinutes'), records, back, panel };
+  elements.app.append(back);
+  drawUsage({ fresh: true });
+  updateInert();
+  renderFocusPill();
+}
+function closeUsage() {
+  document.querySelectorAll('#app > .usage-view').forEach((node) => node.remove());
+  usage = null;
+  updateInert();
+  viewBack(byId('usage-button')).focus({ preventScroll: true });
+}
+// Drawn again (another period, a site opened, a limit changed): the focus where it was, else on what the view begins with.
+function drawUsage({ fresh = false } = {}) {
+  if (!usage) return;
+  const mark = fresh ? null : settingsFocusMark(usage.back);
+  const oldBody = usage.panel.querySelector('.usage-body');
+  const scroll = !fresh && oldBody && oldBody.dataset.site === usage.site ? oldBody.scrollTop : 0;
+  const head = makeElement('div', 'archive-head', null, 'usage-header');
+  const title = makeElement('h2', 'archive-title', translate('usageTitle'), 'usage-title');
+  title.id = 'usage-heading';
+  const x = makeElement('button', 'archive-close', null, 'usage-close');
+  x.type = 'button';
+  x.append(svgOf(ICON.close));
+  x.title = translate('usageClose') + ' (Esc)';
+  x.setAttribute('aria-label', translate('usageClose'));
+  x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeUsage(); });
+  head.append(title, dialogSubtitle(translate('usageSubtitle'), 'usage-subtitle'), x);
+  const body = makeElement('div', 'archive-body usage-body', null, 'usage-body');
+  body.dataset.site = usage.site;
+  if (!usagePreference('usageTracking')) {
+    const banner = makeElement('div', 'usage-off', null, 'usage-off');
+    banner.append(makeElement('span', '', translate('usageOff'), 'usage-off-text'), button('usage-turn-on', translate('usageTurnOn'), 'small', async () => { await setUsagePreferences({ usageTracking: true }); drawUsage(); }));
+    body.append(banner);
+  }
+  body.append(...(usage.site ? usageDetail(usage.site) : usageOverview()));
+  usage.panel.replaceChildren(head, body);
+  body.scrollTop = scroll;
+  const start = usage.site ? body.querySelector('[data-testid="usage-back"]') : body.querySelector('[role=radio][aria-checked="true"]');
+  (settingsFocusFind(usage.panel, mark) || start || x).focus({ preventScroll: true });
+}
+// The period's numbers: this one's, the one before's (as far into it), and its days.
+function usagePeriod(range = usage.range) {
+  const hidden = usagePreference('usageHidden');
+  const period = periodOf(range, Date.now(), usageWeekStart());
+  return { period, summary: summarize(usage.records, period.elapsed, { hidden }), previous: summarize(usage.records, period.previous, { hidden, hours: period.previousHours ?? 24 }) };
+}
+function usageOverview() {
+  const { period, summary, previous } = usagePeriod();
+  // the periods: a row of radio buttons (← → move and choose)
+  const ranges = makeElement('div', 'usage-ranges', null, 'usage-ranges');
+  ranges.setAttribute('role', 'radiogroup');
+  ranges.setAttribute('aria-label', translate('usageRanges'));
+  for (const range of USAGE_RANGES) {
+    const radio = makeElement('button', 'usage-range', translate('usageRange', { range }), 'usage-range');
+    radio.type = 'button';
+    radio.dataset.range = range;
+    radio.setAttribute('role', 'radio');
+    radio.setAttribute('aria-checked', String(range === usage.range));
+    radio.tabIndex = range === usage.range ? 0 : -1;
+    radio.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) usageChooseRange(range); });
+    ranges.append(radio);
+  }
+  // the tiles: the total (and how it compares), the most used site, the time focused
+  const tiles = makeElement('div', 'usage-tiles', null, 'usage-tiles');
+  const total = usageTile('usage-total', translate('usageTotal'), spentText(summary.total));
+  if (summary.total || previous.total) {
+    const difference = summary.total - previous.total;
+    const direction = Math.abs(difference) < MINUTE_MILLISECONDS ? 'same' : difference > 0 ? 'up' : 'down';
+    total.append(makeElement('span', 'usage-change ' + direction, translate('usageChange', { direction, difference: spentText(Math.abs(difference)), previous: translate('usagePrevious', { range: usage.range }) }), 'usage-change'));
+  }
+  const top = summary.sites[0];
+  const topTile = usageTile('usage-top-site', translate('usageTopSite'), top ? top.site : '—');
+  if (top) {
+    const icon = makeElement('img', 'favicon', null, 'usage-top-site-favicon');
+    icon.src = siteFavicon(top.site);
+    icon.alt = '';
+    topTile.querySelector('.usage-tile-value').prepend(icon);
+    topTile.append(makeElement('span', 'usage-tile-note', spentText(top.time), 'usage-top-site-time'));
+  }
+  const focused = usageTile('usage-focused', translate('usageFocused'), spentText(summary.focus));
+  focused.append(makeElement('span', 'usage-tile-note', translate('usageRounds', { count: summary.rounds }), 'usage-focused-rounds'));
+  tiles.append(total, topTile, focused);
+  // the chart: by hour for a day, by day for a week or a month
+  const today = usageDayOf(Date.now());
+  const hourly = period.days.length === 1;
+  const bars = hourly
+    ? summary.hours.map((value, hour) => ({ value, label: hour % 6 ? '' : hourLabel(hour), when: hourRange(hour), future: period.days[0] === today && hour > new Date().getHours(), current: period.days[0] === today && hour === new Date().getHours() }))
+    : period.days.map((day, i) => ({ value: summary.perDay[day] || 0, label: dayAxisLabel(day, period.days.length, i), when: dateOfDay(day).toLocaleDateString(uiLang(), { weekday: 'long', day: 'numeric', month: 'long' }), future: day > today, current: day === today }));
+  const chart = usageChart(bars, translate('usageChart', { kind: hourly ? 'hours' : 'days' }), 'usage-chart');
+  // the sites
+  const sites = makeElement('section', 'usage-sites', null, 'usage-sites');
+  const heading = makeElement('h3', 'usage-heading', translate('usageSites'), 'usage-sites-title');
+  heading.id = 'usage-sites-heading';
+  heading.append(makeElement('span', 'count-badge', String(summary.sites.length), 'usage-sites-count'));
+  const { box, input } = searchField('usage-search', translate('usageSearch'), translate('usageSearch'));
+  input.value = usage.query;
+  const list = makeElement('div', 'usage-list', null, 'usage-list');
+  input.addEventListener('input', () => { usage.query = input.value; usage.selected = 0; usageFillList(list, summary); });
+  const bar = makeElement('div', 'usage-sites-bar', null, 'usage-sites-bar');
+  bar.append(heading, box);
+  sites.append(bar, list);
+  usageFillList(list, summary);
+  return [ranges, tiles, chart, usageFocusCard(), sites];
+}
+function usageTile(testid, label, value) {
+  const tile = makeElement('div', 'usage-tile', null, testid);
+  tile.append(makeElement('span', 'usage-tile-label', label, testid + '-label'), makeElement('span', 'usage-tile-value', value, testid + '-value'));
+  return tile;
+}
+const hourLabel = (hour) => new Date(2024, 0, 1, hour).toLocaleTimeString(uiLang(), { hour: 'numeric' });
+function hourRange(hour) {
+  const from = new Date(2024, 0, 1, hour), to = new Date(2024, 0, 1, hour + 1);
+  try { return new Intl.DateTimeFormat(uiLang(), { hour: 'numeric', minute: '2-digit' }).formatRange(from, to); } catch { return hourLabel(hour); }
+}
+// A week's days by their short name, a month's every seventh by its date.
+const dayAxisLabel = (day, count, i) => (count <= 7 ? dateOfDay(day).toLocaleDateString(uiLang(), { weekday: 'short' }) : i % 7 ? '' : String(dateOfDay(day).getDate()));
+function usageChooseRange(range) {
+  if (!usage || range === usage.range) return;
+  usage.range = usageRange = range;
+  usage.selected = 0;
+  drawUsage();
+  const radio = usage.panel.querySelector(`[role=radio][data-range="${range}"]`);
+  if (radio) radio.focus({ preventScroll: true });
+}
+// A bar chart (SVG): one bar per hour or day, each a focusable image saying its time; hovering or focusing one shows its
+// time above the chart, else the busiest one's. `bars`: [{ value, label (under it, or ''), when, future, current }].
+function usageChart(bars, label, testid) {
+  const figure = makeElement('figure', 'usage-chart', null, testid);
+  const readout = makeElement('figcaption', 'usage-readout', null, testid + '-readout');
+  const max = Math.max(0, ...bars.map((bar) => bar.value));
+  const busiest = max ? bars.findIndex((bar) => bar.value === max) : -1;
+  const show = (i) => {
+    if (i < 0) return readout.replaceChildren(makeElement('span', 'usage-readout-when', '—', testid + '-readout-when'));
+    const bar = bars[i];
+    readout.replaceChildren(i === busiest && !readout.dataset.hover ? makeElement('span', 'usage-readout-when', translate('usageBusiest', { when: bar.when, time: spentText(bar.value) }), testid + '-readout-when')
+      : makeElement('span', 'usage-readout-when', translate('usageBar', { when: bar.when, time: spentText(bar.value) }), testid + '-readout-when'));
+  };
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${bars.length * 10} 100`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('role', 'group');
+  svg.setAttribute('aria-label', label);
+  svg.setAttribute('class', 'usage-chart-bars');
+  svg.dataset.testid = testid + '-bars';
+  const start = Math.max(0, bars.findIndex((bar) => bar.current), busiest);
+  bars.forEach((bar, i) => {
+    const group = document.createElementNS(SVG_NAMESPACE, 'g');
+    const text = translate('usageBar', { when: bar.when, time: spentText(bar.value) });
+    group.setAttribute('class', 'usage-bar' + (bar.future ? ' future' : '') + (bar.current ? ' current' : '') + (i === busiest ? ' busiest' : ''));
+    group.setAttribute('role', 'img');
+    group.setAttribute('aria-label', text);
+    group.setAttribute('tabindex', i === start ? '0' : '-1');
+    group.dataset.testid = testid + '-bar';
+    group.dataset.index = String(i);
+    const tooltip = document.createElementNS(SVG_NAMESPACE, 'title');
+    tooltip.textContent = text;
+    const hit = document.createElementNS(SVG_NAMESPACE, 'rect');
+    for (const [name, value] of [['x', i * 10], ['y', 0], ['width', 10], ['height', 100], ['class', 'usage-bar-hit']]) hit.setAttribute(name, String(value));
+    const height = bar.value && max ? Math.max(1.5, (bar.value / max) * 94) : 0;
+    const fill = document.createElementNS(SVG_NAMESPACE, 'rect');
+    for (const [name, value] of [['x', i * 10 + 1.5], ['y', 100 - height], ['width', 7], ['height', height], ['class', 'usage-bar-fill']]) fill.setAttribute(name, String(value));
+    group.append(tooltip, hit, fill);
+    const point = () => { readout.dataset.hover = '1'; show(i); };
+    group.addEventListener('mouseenter', point);
+    group.addEventListener('focus', point);
+    svg.append(group);
+  });
+  const rest = () => { delete readout.dataset.hover; show(busiest); };
+  svg.addEventListener('mouseleave', () => { if (!svg.contains(document.activeElement)) rest(); });
+  svg.addEventListener('focusout', (event) => { if (!svg.contains(event.relatedTarget)) rest(); });
+  rest();
+  const axis = makeElement('div', 'usage-axis', null, testid + '-axis');
+  axis.setAttribute('aria-hidden', 'true');
+  axis.append(...bars.map((bar) => makeElement('span', '', bar.label, testid + '-axis-label')));
+  const plot = makeElement('div', 'usage-plot', null, testid + '-plot');
+  if (max) plot.append(makeElement('span', 'usage-chart-max', spentText(max), testid + '-max'));
+  plot.append(svg);
+  figure.append(readout, plot, axis);
+  return figure;
+}
+// The sites the search finds, as a list box (↑ ↓ choose, Enter opens the site, Space or → its details).
+function usageFillList(list, summary) {
+  const query = usage.query.trim().toLowerCase();
+  const found = summary.sites.filter((entry) => !query || entry.site.includes(query));
+  list.replaceChildren();
+  list.removeAttribute('role');
+  list.removeAttribute('tabindex');
+  list.removeAttribute('aria-activedescendant');
+  if (!found.length) {
+    list.append(makeElement('p', 'empty', query ? translate('usageNoMatch', { query: usage.query.trim() }) : translate('usageNothing'), query ? 'usage-no-match' : 'usage-nothing'));
+    return;
+  }
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-labelledby', 'usage-sites-heading');
+  list.tabIndex = 0;
+  const most = found[0].time || 1;
+  const limits = usagePreference('usageLimits'), blocked = usagePreference('focusSites');
+  found.forEach((entry, i) => {
+    const row = makeElement('div', 'usage-row', null, 'usage-row');
+    row.id = 'usage-row-' + i;
+    row.dataset.site = entry.site;
+    row.setAttribute('role', 'option');
+    row.title = translate('usageRowTip', { site: entry.site });
+    const icon = makeElement('img', 'favicon', null, 'usage-row-favicon');
+    icon.src = siteFavicon(entry.site);
+    icon.alt = '';
+    const main = makeElement('div', 'usage-row-main', null, 'usage-row-main');
+    const name = makeElement('span', 'usage-row-site', entry.site, 'usage-row-site');
+    if (matchingRule(entry.site, Object.keys(limits))) { const chip = makeElement('span', 'usage-chip', null, 'usage-row-limit'); chip.append(svgOf(ICON.clock)); chip.title = translate('usageLimit'); name.append(chip); }
+    if (matchingRule(entry.site, blocked)) { const chip = makeElement('span', 'usage-chip', null, 'usage-row-focus'); chip.append(svgOf(ICON.focus)); chip.title = translate('usageFocusBlock'); name.append(chip); }
+    const track = makeElement('span', 'usage-row-track', null, 'usage-row-track');
+    const fill = makeElement('span', 'usage-row-fill', null, 'usage-row-fill');
+    fill.style.inlineSize = Math.max(1, Math.round((entry.time / most) * 100)) + '%';
+    track.append(fill);
+    main.append(name, track);
+    const numbers = makeElement('div', 'usage-row-numbers', null, 'usage-row-numbers');
+    numbers.append(makeElement('span', 'usage-row-time', spentText(entry.time), 'usage-row-time'),
+      makeElement('span', 'usage-row-share', summary.total ? percentText(entry.time / summary.total) : '', 'usage-row-share'),
+      makeElement('span', 'usage-row-visits', translate('usageVisits', { count: entry.visits }), 'usage-row-visits'));
+    const open = makeElement('button', 'quick-button usage-row-open', null, 'usage-row-open');
+    open.type = 'button';
+    open.append(svgOf(ICON.goto));
+    open.title = translate('usageOpenSite', { site: entry.site });
+    open.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openUrl('https://' + entry.site); });
+    row.append(icon, main, numbers, open);
+    mouseOnly(row); // (Enter opens the site)
+    row.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) usageShowSite(entry.site); });
+    list.append(row);
+  });
+  usageSelect(Math.min(usage.selected, found.length - 1), false);
+}
+function usageSelect(i, scroll = true) {
+  const rows = [...usage.panel.querySelectorAll('.usage-row')];
+  if (!rows.length) return;
+  usage.selected = Math.max(0, Math.min(rows.length - 1, i));
+  rows.forEach((row, index) => row.setAttribute('aria-selected', String(index === usage.selected)));
+  rows[usage.selected].closest('[role=listbox]').setAttribute('aria-activedescendant', rows[usage.selected].id);
+  if (scroll) rows[usage.selected].scrollIntoView({ block: 'nearest' });
+}
+function usageShowSite(site) {
+  if (!usage) return;
+  usage.site = site;
+  drawUsage({ fresh: true });
+}
+// Back from a site to the list, on that site.
+function usageShowAll() {
+  const site = usage.site;
+  usage.site = '';
+  drawUsage({ fresh: true });
+  const rows = [...usage.panel.querySelectorAll('.usage-row')];
+  const i = rows.findIndex((row) => row.dataset.site === site);
+  const list = usage.panel.querySelector('[data-testid="usage-list"][role=listbox]');
+  if (i >= 0 && list) { usageSelect(i); list.focus({ preventScroll: true }); }
+}
+
+// A site's own page in the dashboard: its time in the period, its trend, its limit and what else can be done with it.
+function usageDetail(site) {
+  const { summary } = usagePeriod();
+  const own = summarize(usage.records, periodOf(usage.range, Date.now(), usageWeekStart()).elapsed, { site });
+  const today = usageDayOf(Date.now());
+  const trendDays = Array.from({ length: USAGE_TREND_DAYS }, (_, i) => addDays(today, i - USAGE_TREND_DAYS + 1));
+  const trend = summarize(usage.records, trendDays, { site });
+  const counted = trendDays.filter((day) => usage.records[day]).length;
+  const head = makeElement('div', 'usage-detail-head', null, 'usage-detail-head');
+  const back = makeElement('button', 'quick-button usage-back', null, 'usage-back');
+  back.type = 'button';
+  back.append(svgOf(ICON.arrowLeft));
+  back.title = translate('usageBack') + ' (Esc)';
+  back.setAttribute('aria-label', translate('usageBack'));
+  back.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) usageShowAll(); });
+  const icon = makeElement('img', 'favicon', null, 'usage-detail-favicon');
+  icon.src = siteFavicon(site);
+  icon.alt = '';
+  const name = makeElement('h3', 'usage-detail-site', site, 'usage-detail-site');
+  head.append(back, icon, name, button('usage-open-site', translate('usageOpenSite', { site }), 'small', () => openUrl('https://' + site)));
+  const tiles = makeElement('div', 'usage-tiles', null, 'usage-detail-tiles');
+  const time = usageTile('usage-detail-time', translate('usageRange', { range: usage.range }), spentText(own.total));
+  if (summary.total) time.append(makeElement('span', 'usage-tile-note', percentText(own.total / summary.total), 'usage-detail-share'));
+  tiles.append(time, usageTile('usage-detail-visits', translate('usageVisitsLabel'), String(own.sites[0] ? own.sites[0].visits : 0)), usageTile('usage-detail-average', translate('usageAverage'), spentText(counted ? trend.total / counted : 0)));
+  const trendBars = trendDays.map((day) => ({ value: trend.perDay[day] || 0, label: day === today || dateOfDay(day).getDay() === usageWeekStart() ? dateOfDay(day).toLocaleDateString(uiLang(), { day: 'numeric', month: 'short' }) : '', when: dateOfDay(day).toLocaleDateString(uiLang(), { weekday: 'long', day: 'numeric', month: 'long' }), current: day === today }));
+  const trendSection = makeElement('section', 'usage-section', null, 'usage-trend');
+  trendSection.append(makeElement('h3', 'usage-heading', translate('usageTrend'), 'usage-trend-title'), usageChart(trendBars, translate('usageTrend'), 'usage-trend-chart'));
+  return [head, tiles, trendSection, usageLimitEditor(site), usageSiteActions(site)];
+}
+// Its daily limit: on or off, the minutes, the days of the week it holds on (all: every day), and today against it.
+function usageLimitEditor(site) {
+  const limits = usagePreference('usageLimits');
+  const rule = matchingRule(site, Object.keys(limits)) || site;
+  const limit = limits[rule] || null;
+  const section = makeElement('section', 'usage-section usage-limit', null, 'usage-limit');
+  const heading = makeElement('h3', 'usage-heading', translate('usageLimit'), 'usage-limit-title');
+  heading.id = 'usage-limit-heading';
+  section.setAttribute('aria-labelledby', heading.id);
+  const save = async (next) => {
+    const all = { ...usagePreference('usageLimits') };
+    if (next) all[rule] = next; else delete all[rule];
+    await setUsagePreferences({ usageLimits: all });
+    drawUsage();
+  };
+  const switchLabel = makeElement('label', 'check', null, 'usage-limit-switch');
+  const box = makeElement('input', '', null, 'usage-limit-check');
+  box.type = 'checkbox';
+  box.checked = !!limit;
+  box.addEventListener('change', () => save(box.checked ? { minutes: 60, days: [] } : null));
+  switchLabel.append(box, makeElement('span', '', translate('usageLimitOn', { site: rule }), 'usage-limit-switch-text'));
+  section.append(heading, switchLabel);
+  if (limit) {
+    const row = makeElement('div', 'usage-limit-row', null, 'usage-limit-row');
+    const minutesLabel = makeElement('label', 'usage-limit-minutes', null, 'usage-limit-minutes-label');
+    const minutes = makeElement('input', '', null, 'usage-limit-minutes');
+    minutes.type = 'number';
+    minutes.min = '1';
+    minutes.max = '1440';
+    minutes.step = '5';
+    minutes.value = String(limit.minutes);
+    minutes.addEventListener('change', () => {
+      const value = Math.round(Number(minutes.value));
+      if (!(value >= 1 && value <= 1440)) { minutes.value = String(limit.minutes); return; }
+      save({ ...limit, minutes: value });
+    });
+    minutesLabel.append(makeElement('span', '', translate('usageLimitMinutes'), 'usage-limit-minutes-text'), minutes);
+    const days = makeElement('div', 'usage-weekdays', null, 'usage-weekdays');
+    days.setAttribute('role', 'group');
+    days.setAttribute('aria-label', translate('usageLimitDays'));
+    const first = usageWeekStart();
+    for (let i = 0; i < 7; i++) {
+      const weekday = (first + i) % 7;
+      const on = !limit.days.length || limit.days.includes(weekday);
+      const toggle = makeElement('button', 'usage-weekday', weekdayName(weekday, 'narrow'), 'usage-weekday');
+      toggle.type = 'button';
+      toggle.title = weekdayName(weekday, 'long');
+      toggle.setAttribute('aria-label', weekdayName(weekday, 'long'));
+      toggle.setAttribute('aria-pressed', String(on));
+      toggle.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!pointerAllowed() && event.detail !== 0) return;
+        const chosen = new Set(limit.days.length ? limit.days : [0, 1, 2, 3, 4, 5, 6]);
+        if (on) chosen.delete(weekday); else chosen.add(weekday);
+        if (!chosen.size) return; // (at least one day)
+        save({ ...limit, days: chosen.size === 7 ? [] : [...chosen].sort() });
+      });
+      days.append(toggle);
+    }
+    row.append(minutesLabel, makeElement('span', 'usage-limit-days-label', translate('usageLimitDays'), 'usage-limit-days-label'), days);
+    section.append(row);
+    const status = limitFor(site, { [rule]: limit }, new Date().getDay());
+    if (status) {
+      const used = ruleTime(usage.records[usageDayOf(Date.now())], rule), allowed = status.minutes * MINUTE_MILLISECONDS;
+      const meter = makeElement('div', 'usage-meter' + (used >= allowed ? ' over' : ''), null, 'usage-limit-meter');
+      meter.setAttribute('role', 'meter');
+      meter.setAttribute('aria-valuemin', '0');
+      meter.setAttribute('aria-valuemax', String(allowed));
+      meter.setAttribute('aria-valuenow', String(Math.min(used, allowed)));
+      const text = translate('usageLimitToday', { spent: spentText(used), limit: spentText(allowed) });
+      meter.setAttribute('aria-valuetext', text);
+      const fill = makeElement('span', 'usage-meter-fill', null, 'usage-limit-meter-fill');
+      fill.style.inlineSize = Math.min(100, Math.round((used / allowed) * 100)) + '%';
+      meter.append(fill);
+      section.append(meter, makeElement('p', 'usage-limit-today', text, 'usage-limit-today'));
+    }
+  }
+  return section;
+}
+// Blocked while focusing, hidden from the stats, its time deleted.
+function usageSiteActions(site) {
+  const section = makeElement('section', 'usage-section', null, 'usage-site-actions');
+  const blockRule = matchingRule(site, usagePreference('focusSites'));
+  const blockLabel = makeElement('label', 'check', null, 'usage-focus-block-label');
+  const block = makeElement('input', '', null, 'usage-focus-block');
+  block.type = 'checkbox';
+  block.checked = !!blockRule;
+  block.addEventListener('change', async () => {
+    const list = usagePreference('focusSites').filter((rule) => rule !== blockRule);
+    await setUsagePreferences({ focusSites: block.checked ? [...list, site] : list });
+    drawUsage();
+  });
+  blockLabel.append(block, makeElement('span', '', translate('usageFocusBlock'), 'usage-focus-block-text'));
+  const buttons = makeElement('div', 'row usage-site-buttons', null, 'usage-site-buttons');
+  buttons.append(button('usage-hide', translate('usageHide'), 'small', () => usageHide(site)), button('usage-delete-site', translate('usageDeleteSite'), 'small danger', () => confirmDialog({
+    title: translate('usageDeleteSiteTitle', { site }), text: translate('usageDeleteSiteText', { site }), testid: 'usage-delete-confirm',
+    actions: [{ label: translate('usageDelete'), className: 'danger', testid: 'usage-delete-confirm-ok', run: () => usageDeleteSite(site) }],
+  })));
+  section.append(blockLabel, buttons);
+  return section;
+}
+async function usageHide(site) {
+  const before = usagePreference('usageHidden');
+  await setUsagePreferences({ usageHidden: [...before.filter((rule) => rule !== site), site] });
+  if (usage) usageShowAll();
+  toast(translate('usageHidden', { site }), null, { label: translate('undo'), run: async () => { await setUsagePreferences({ usageHidden: before }); if (usage) drawUsage(); } });
+}
+async function usageDeleteSite(site) {
+  await sendUsage({ action: 'delete-site', site });
+  if (!usage) return;
+  usage.records = await loadUsage({ flush: false });
+  usage.site = '';
+  drawUsage({ fresh: true });
+  toast(translate('usageSiteDeleted', { site }));
+}
+
+// The focus card: a length (15, 25, 50 minutes, or typed) and Start; while a session runs, its clock, its round and End.
+// Under it, the time focused today and this week.
+function usageFocusCard() {
+  const card = makeElement('section', 'usage-section usage-focus', null, 'usage-focus');
+  const heading = makeElement('h3', 'usage-heading', translate('usageFocusTitle'), 'usage-focus-title');
+  heading.id = 'usage-focus-heading';
+  card.setAttribute('aria-labelledby', heading.id);
+  const icon = makeElement('span', 'usage-focus-icon', null, 'usage-focus-icon');
+  icon.append(svgOf(ICON.focus));
+  heading.prepend(icon);
+  card.append(heading);
+  const now = Date.now();
+  if (focusRunning(now)) {
+    card.classList.add('running');
+    if (focusNow.phase === 'break') card.classList.add('break');
+    const status = makeElement('div', 'usage-focus-status', null, 'usage-focus-status');
+    status.append(makeElement('span', 'usage-focus-phase', translate('usageFocusRunning', { phase: focusNow.phase }), 'usage-focus-phase'),
+      makeElement('span', 'usage-focus-clock', formatClock(focusNow.end - now), 'usage-focus-clock'));
+    if (focusNow.rounds > 1) status.append(makeElement('span', 'usage-tile-note', translate('usageFocusRound', { round: focusNow.round, rounds: focusNow.rounds }), 'usage-focus-round'));
+    card.append(status, button('usage-focus-end', translate('focusEnd'), 'small', () => endFocusFromSwitcher()));
+  } else {
+    const lengths = makeElement('div', 'usage-focus-lengths', null, 'usage-focus-lengths');
+    lengths.setAttribute('role', 'group');
+    lengths.setAttribute('aria-label', translate('usageFocusLength'));
+    for (const minutes of FOCUS_LENGTHS) {
+      const chip = makeElement('button', 'usage-length', minutesText(minutes, 'short'), 'usage-focus-length');
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(usage.focusMinutes === minutes));
+      chip.addEventListener('click', (event) => { event.stopPropagation(); if (!pointerAllowed() && event.detail !== 0) return; usage.focusMinutes = minutes; drawUsage(); });
+      lengths.append(chip);
+    }
+    const custom = makeElement('input', 'usage-length-custom', null, 'usage-focus-custom');
+    custom.type = 'number';
+    custom.min = '1';
+    custom.max = '240';
+    custom.value = FOCUS_LENGTHS.includes(usage.focusMinutes) ? '' : String(usage.focusMinutes);
+    custom.placeholder = translate('usageFocusCustom');
+    custom.setAttribute('aria-label', translate('usageFocusCustom'));
+    custom.addEventListener('change', () => { const value = Math.round(Number(custom.value)); if (value >= 1 && value <= 240) usage.focusMinutes = value; });
+    custom.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); custom.dispatchEvent(new Event('change')); startFocusFromSwitcher(usage.focusMinutes); } });
+    lengths.append(custom);
+    card.append(lengths, button('usage-focus-start', translate('focusStart'), 'primary small', () => startFocusFromSwitcher(usage.focusMinutes)));
+  }
+  const count = usagePreference('focusSites').length;
+  const blocks = makeElement('p', 'usage-focus-blocks', translate('usageFocusBlocks', { count }), 'usage-focus-blocks');
+  blocks.append(button('usage-focus-edit', translate('usageFocusEdit'), 'quiet small', () => openUsageSettings()));
+  const today = usageDayOf(now);
+  const week = summarize(usage.records, periodOf('week', now, usageWeekStart()).elapsed);
+  const todayFocus = (usage.records[today] && usage.records[today].f) || 0;
+  card.append(blocks, makeElement('p', 'usage-tile-note', translate('usageFocusSummary', { today: spentText(todayFocus), week: spentText(week.focus) }), 'usage-focus-summary'));
+  return card;
+}
+// Settings -> Time on sites, from the dashboard (in its place).
+async function openUsageSettings() {
+  if (usageOpen()) closeUsage();
+  await updateView({ settingsTab: 'usage' }).catch(() => {});
+  await openSettings(elements.menuButton);
+}
+async function startFocusFromSwitcher(minutes) {
+  const reply = await sendUsage({ action: 'focus-start', minutes });
+  if (!reply || !reply.ok) return toast(translate('actionFailed'));
+  focusChanged(reply.focus);
+}
+async function endFocusFromSwitcher() {
+  await sendUsage({ action: 'focus-end' });
+  focusChanged(null);
+  toast(translate('usageFocusEnded'));
+}
+// A focus session began, moved on (focus -> break -> …) or ended: the pill, and the dashboard's card.
+function focusChanged(focus) {
+  focusNow = focus;
+  renderFocusPill();
+  if (usage && !usage.site) drawUsage();
+}
+async function loadFocusPill() {
+  focusNow = await readFocus();
+  renderFocusPill();
+}
+// The header's pill while a session runs: the time left, ticking each second (and the dashboard's clock with it).
+function renderFocusPill() {
+  clearTimeout(focusTicker);
+  const pill = byId('focus-pill');
+  if (!pill || state.done) return;
+  const now = Date.now();
+  pill.hidden = !focusRunning(now);
+  if (pill.hidden) return;
+  const left = focusNow.end - now;
+  const time = formatClock(left);
+  byId('focus-pill-time').textContent = time;
+  pill.classList.toggle('break', focusNow.phase === 'break');
+  const label = translate('focusPillLabel', { phase: focusNow.phase, time });
+  pill.title = label;
+  pill.setAttribute('aria-label', label);
+  const clock = document.querySelector('#app > .usage-view [data-testid="usage-focus-clock"]');
+  if (clock) clock.textContent = time;
+  focusTicker = setTimeout(renderFocusPill, (left % 1000) + 20);
+}
+// While the dashboard is open it has the keyboard: Esc goes back from a site, else closes it; ← → choose the period and
+// move along the chart; ↑ ↓ move in the sites, Enter opens one in a tab, Space or → shows its details.
+function usageKey(event) {
+  const key = event.key;
+  if (MODIFIERS.has(key) || !usage) return;
+  const target = event.target instanceof Element ? event.target : null;
+  const arrows = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
+  if (key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    if (target && target.matches('[data-testid="usage-search"]') && target.value) { target.value = ''; target.dispatchEvent(new Event('input')); return; }
+    return usage.site ? usageShowAll() : closeUsage();
+  }
+  if (key === 'Tab') return;
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyZ' && !(target && target.matches('input'))) { event.preventDefault(); if (!event.repeat) toastUndo(); return; }
+  if (target && target.matches('input:not([type=checkbox])')) {
+    if (key === 'ArrowDown' && target.matches('[data-testid="usage-search"]')) {
+      const list = usage.panel.querySelector('[data-testid="usage-list"][role=listbox]');
+      if (list) { event.preventDefault(); list.focus({ preventScroll: true }); usageSelect(0); }
+    }
+    return; // typing
+  }
+  // the periods, the chart's bars: one at a time, with the focus
+  const across = target && (target.matches('[role=radio]') ? [...usage.panel.querySelectorAll('[role=radio]')] : target.matches('.usage-bar') ? [...target.parentNode.querySelectorAll('.usage-bar')] : null);
+  if (across && arrows.includes(key)) {
+    event.preventDefault();
+    const i = across.indexOf(target), count = across.length;
+    const j = key === 'Home' ? 0 : key === 'End' ? count - 1 : (i + (key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : ahead(key)) + count) % count;
+    if (target.matches('[role=radio]')) return usageChooseRange(across[j].dataset.range);
+    across.forEach((element, index) => element.setAttribute('tabindex', index === j ? '0' : '-1'));
+    return across[j].focus({ preventScroll: true });
+  }
+  if (target && target.matches('[data-testid="usage-list"]')) {
+    const rows = [...usage.panel.querySelectorAll('.usage-row')];
+    const row = rows[usage.selected];
+    if (key === 'ArrowDown' || key === 'ArrowUp') { event.preventDefault(); return usageSelect(usage.selected + (key === 'ArrowDown' ? 1 : -1)); }
+    if (key === 'Home' || key === 'End') { event.preventDefault(); return usageSelect(key === 'Home' ? 0 : rows.length - 1); }
+    if (!row) return;
+    if (key === 'Enter') {
+      event.preventDefault();
+      if (!keysAllowed()) return finish('cancel');
+      return openUrl('https://' + row.dataset.site);
+    }
+    if (key === ' ' || ((key === 'ArrowRight' || key === 'ArrowLeft') && ahead(key) > 0)) { event.preventDefault(); return usageShowSite(row.dataset.site); }
+  }
+  if ((key === 'Enter' || key === ' ') && target && target.matches('button, input')) return; // a button does what it says, a box ticks
+  event.preventDefault(); // (nothing reaches the switcher behind it)
+}
+
+// Settings -> Time on sites: counting (on or off, when you count as away, how long it is kept, the week's first day,
+// the sites hidden), focus mode (its lengths and the sites it blocks), and the daily limits.
+function usageSettings(preferences, { select, field, check, fine, section, numberSetting }) {
+  const deleteAll = () => confirmDialog({
+    title: translate('usageDeleteAllTitle'), text: translate('usageDeleteAllText'), testid: 'usage-delete-all-confirm',
+    actions: [{ label: translate('usageDelete'), className: 'danger', testid: 'usage-delete-all-ok', run: async () => { await sendUsage({ action: 'delete-all' }); toast(translate('usageAllDeleted')); } }],
+  });
+  const tracking = check('usageTracking', translate('settingsUsageTracking'), 'usage-tracking', () => {
+    if (usagePreference('usageTracking')) return;
+    confirmDialog({
+      title: translate('usageTrackingOffTitle'), text: translate('usageTrackingOffText'), testid: 'usage-tracking-off',
+      actions: [{ label: translate('usageDelete'), className: 'danger', testid: 'usage-tracking-off-delete', run: async () => { await sendUsage({ action: 'delete-all' }); toast(translate('usageAllDeleted')); } }],
+    });
+  });
+  const idle = numberSetting('usageIdle', 'usage-idle', translate('settingsUsageIdle'), USAGE_IDLE_CHOICES, (minutes) => minutesText(minutes));
+  const kept = numberSetting('usageDays', 'usage-days', translate('settingsUsageDays'), USAGE_DAYS_CHOICES, (days) => new Intl.NumberFormat(uiLang(), { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(days));
+  const weekdayOf = { monday: 1, sunday: 0, saturday: 6 };
+  const weekStart = select('usage-week-start', translate('settingsWeekStart'), WEEK_START_CHOICES.map((choice) => [choice, choice === 'auto' ? translate('settingsWeekStartAuto', { day: weekdayName(weekStartOf('auto', uiLang()), 'long') }) : weekdayName(weekdayOf[choice], 'long')]), preferences.weekStart);
+  weekStart.addEventListener('change', () => setUsagePreferences({ weekStart: weekStart.value }));
+  const counting = section('settings-usage-counting', translate('settingsUsageCounting'),
+    tracking, fine(translate('settingsUsageTrackingNote'), 'settings-usage-tracking-note'),
+    field(translate('settingsUsageIdle'), 'settings-usage-idle-label', idle),
+    check('usageAudible', translate('settingsUsageAudible'), 'usage-audible'),
+    field(translate('settingsUsageDays'), 'settings-usage-days-label', kept),
+    field(translate('settingsWeekStart'), 'settings-usage-week-start-label', weekStart),
+    usageSiteList('usageHidden', 'settings-usage-hidden', translate('settingsUsageHidden'), { fine }),
+    button('settings-usage-open', translate('settingsUsageOpen'), 'settings-button', () => { closeSettings(); openUsage().catch((error) => toast(translate('actionFailed'), error)); }),
+    button('settings-usage-delete-all', translate('settingsUsageDeleteAll'), 'settings-button danger', deleteAll));
+  const lengthChoices = (values, current) => [...new Set([...values, current])].sort((first, second) => first - second);
+  const focusMinutes = numberSetting('focusMinutes', 'focus-minutes', translate('settingsFocusMinutes'), lengthChoices([15, 25, 30, 45, 50, 60, 90], preferences.focusMinutes), (minutes) => minutesText(minutes));
+  const breakMinutes = numberSetting('breakMinutes', 'break-minutes', translate('settingsBreakMinutes'), lengthChoices([0, 5, 10, 15, 20], preferences.breakMinutes), (minutes) => (minutes ? minutesText(minutes) : translate('settingsBreakNone')));
+  const rounds = numberSetting('focusRounds', 'focus-rounds', translate('settingsFocusRounds'), [1, 2, 3, 4, 5, 6, 7, 8], (count) => translate('settingsFocusRoundsChoice', { count }));
+  const focus = section('settings-usage-focus', translate('settingsFocus'),
+    field(translate('settingsFocusMinutes'), 'settings-focus-minutes-label', focusMinutes),
+    field(translate('settingsBreakMinutes'), 'settings-break-minutes-label', breakMinutes),
+    field(translate('settingsFocusRounds'), 'settings-focus-rounds-label', rounds),
+    usageSiteList('focusSites', 'settings-focus-sites', translate('settingsFocusSites'), { fine, suggest: true }));
+  const more = numberSetting('limitMore', 'limit-more', translate('settingsLimitMore', { minutes: MORE_MINUTES }), LIMIT_MORE_CHOICES, (count) => translate('settingsLimitMoreChoice', { count }));
+  const limitList = makeElement('div', 'usage-settings-limits', null, 'settings-usage-limits-list');
+  const drawLimits = () => {
+    const limits = usagePreference('usageLimits');
+    const rules = Object.keys(limits).sort();
+    if (!rules.length) return limitList.replaceChildren(fine(translate('settingsLimitsNone'), 'settings-limits-none'));
+    const list = makeElement('ul', 'usage-site-chips usage-limit-list', null, 'settings-limits');
+    for (const rule of rules) {
+      const limit = limits[rule];
+      const item = makeElement('li', 'usage-limit-item', null, 'settings-limit');
+      const icon = makeElement('img', 'favicon', null, 'settings-limit-favicon');
+      icon.src = siteFavicon(rule);
+      icon.alt = '';
+      const days = limit.days.length ? new Intl.ListFormat(uiLang(), { style: 'short', type: 'unit' }).format(limit.days.map((day) => weekdayName(day, 'short'))) : 'all';
+      const text = makeElement('span', 'usage-limit-text', null, 'settings-limit-text');
+      text.append(makeElement('strong', '', rule, 'settings-limit-site'), makeElement('span', '', translate('settingsLimitRow', { limit: spentText(limit.minutes * MINUTE_MILLISECONDS), days }), 'settings-limit-amount'));
+      const edit = button('settings-limit-edit', translate('settingsLimitEdit'), 'quiet small', () => { closeSettings(); openUsage(rule).catch((error) => toast(translate('actionFailed'), error)); });
+      edit.setAttribute('aria-label', translate('settingsLimitEditLabel', { site: rule }));
+      const remove = usageRemoveButton(rule, 'settings-limit-remove', async () => {
+        const all = { ...usagePreference('usageLimits') };
+        delete all[rule];
+        await setUsagePreferences({ usageLimits: all });
+        drawLimits();
+        (limitList.querySelector('button') || more).focus({ preventScroll: true });
+        toast(translate('settingsLimitRemoved', { site: rule }), null, { label: translate('undo'), run: async () => { await setUsagePreferences({ usageLimits: { ...usagePreference('usageLimits'), [rule]: limit } }); if (limitList.isConnected) drawLimits(); } });
+      });
+      item.append(icon, text, edit, remove);
+      list.append(item);
+    }
+    limitList.replaceChildren(list);
+  };
+  drawLimits();
+  const limits = section('settings-usage-limits', translate('settingsLimits'),
+    field(translate('settingsLimitMore', { minutes: MORE_MINUTES }), 'settings-limit-more-label', more),
+    limitList, fine(translate('settingsLimitsNote'), 'settings-limits-note'));
+  return [counting, focus, limits];
+}
+// The × that takes a site off a list.
+function usageRemoveButton(site, testid, run) {
+  const remove = makeElement('button', 'palette-key-remove', null, testid);
+  remove.type = 'button';
+  remove.title = translate('settingsSiteRemove', { site });
+  remove.setAttribute('aria-label', remove.title);
+  remove.append(svgOf(ICON.close));
+  remove.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed() || event.detail === 0) run(); });
+  return remove;
+}
+// A list of sites (prefs[key]) to edit: each as a chip with ×, a box to add one ("youtube.com", or its address), and
+// (`suggest`) the sites likely wanted: those you spent most time on lately, and the usual distractions.
+function usageSiteList(key, testid, label, { fine, suggest = false }) {
+  const box = makeElement('div', 'usage-site-list', null, testid);
+  const heading = makeElement('span', 'usage-site-list-label', label, testid + '-label');
+  heading.id = testid + '-label';
+  const chips = makeElement('ul', 'usage-site-chips', null, testid + '-chips');
+  chips.setAttribute('aria-labelledby', heading.id);
+  const form = makeElement('div', 'usage-site-add', null, testid + '-add');
+  const input = makeElement('input', '', null, testid + '-input');
+  input.type = 'text';
+  input.placeholder = 'example.com';
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', translate('settingsSiteAdd', { list: label }));
+  const suggestions = makeElement('div', 'usage-suggestions', null, testid + '-suggestions');
+  let lately = [];
+  const add = async (text) => {
+    const site = cleanSite(text);
+    if (!site) { toast(translate('settingsSiteInvalid', { text: text.trim() })); return false; }
+    const list = usagePreference(key);
+    if (!list.includes(site)) await setUsagePreferences({ [key]: [...list, site] });
+    draw();
+    return true;
+  };
+  const draw = () => {
+    const list = usagePreference(key);
+    chips.replaceChildren(...list.map((site) => {
+      const chip = makeElement('li', 'usage-site-chip', null, testid + '-chip');
+      const icon = makeElement('img', 'favicon', null, testid + '-chip-favicon');
+      icon.src = siteFavicon(site);
+      icon.alt = '';
+      chip.append(icon, makeElement('span', '', site, testid + '-chip-site'), usageRemoveButton(site, testid + '-remove', async () => {
+        await setUsagePreferences({ [key]: usagePreference(key).filter((rule) => rule !== site) });
+        draw();
+        (chips.querySelector('button') || input).focus({ preventScroll: true });
+      }));
+      return chip;
+    }));
+    chips.hidden = !list.length;
+    const empty = box.querySelector('.usage-site-list-empty');
+    if (empty) empty.hidden = !!list.length;
+    if (!suggest) return;
+    const offered = [...new Set([...lately, ...DISTRACTING_SITES])].filter((site) => !matchingRule(site, list)).slice(0, 8);
+    suggestions.replaceChildren(...(offered.length ? [makeElement('span', 'usage-suggestions-label', translate('settingsSiteSuggestions'), testid + '-suggestions-label')] : []), ...offered.map((site) => {
+      const chip = makeElement('button', 'usage-suggestion', site, testid + '-suggestion');
+      chip.type = 'button';
+      chip.setAttribute('aria-label', translate('settingsSiteAddOne', { site }));
+      chip.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        if (!pointerAllowed() && event.detail !== 0) return;
+        const next = chip.nextElementSibling || chip.previousElementSibling;
+        await add(site);
+        ((next && next.isConnected && next.matches('button') ? next : null) || input).focus({ preventScroll: true });
+      });
+      return chip;
+    }));
+  };
+  const addButton = button(testid + '-add-button', translate('settingsSiteAddButton'), 'settings-button', async () => { if (input.value.trim() && (await add(input.value))) input.value = ''; input.focus({ preventScroll: true }); });
+  input.addEventListener('keydown', async (event) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (input.value.trim() && (await add(input.value))) input.value = ''; } });
+  form.append(input, addButton);
+  const empty = fine(translate('settingsSitesNone'), testid + '-empty');
+  empty.classList.add('usage-site-list-empty');
+  box.append(heading, chips, empty, form, ...(suggest ? [suggestions] : []));
+  draw();
+  if (suggest) {
+    loadUsage({ flush: false }).then((records) => {
+      const today = usageDayOf(Date.now());
+      lately = summarize(records, Array.from({ length: 7 }, (_, i) => addDays(today, -i))).sites.slice(0, 6).map((entry) => entry.site);
+      if (box.isConnected) draw();
+    }).catch(() => {});
+  }
+  return box;
+}
+
 // ---- the menu (☰, top left): a drawer from the left, over the dimmed switcher, with History, Bookmarks, Archive and
 // Settings. A press on one closes it and opens that dialog; Esc, × or a press beside it close it (back to ☰). ↑ ↓ move
 // between its buttons. A dialog opened from it gives the focus back to ☰ when it closes.
@@ -10376,6 +11143,11 @@ const PALETTE_ACTIONS = [
   { id: 'close-group', group: 'tabazing', icon: 'close', after: 'switcher', when: () => !!sourceGroup(), title: () => translate('paletteCloseGroup'), keywords: () => translate('paletteKeywordsGroup'),
     subtitle: () => groupName(sourceGroup()), error: () => translate('errorClose'), run: () => closeMany(groupEntry(sourceGroup()).tabs) },
   { id: 'open-archive', group: 'tabazing', icon: 'archive', opensView: true, title: () => translate('paletteOpenArchive'), keywords: () => translate('paletteKeywordsOpenArchive'), error: () => translate('errorArchiveOpen'), run: () => openArchive() },
+  { id: 'open-usage', group: 'tabazing', icon: 'chart', opensView: true, title: () => translate('usageTitle'), keywords: () => translate('paletteKeywordsUsage'), error: () => translate('actionFailed'), run: () => openUsage() },
+  { id: 'focus-start', group: 'tabazing', icon: 'focus', after: 'close', when: () => !focusRunning(), title: () => translate('focusStart'), keywords: () => translate('paletteKeywordsFocus'),
+    subtitle: () => minutesText(usagePreference('focusMinutes')), error: () => translate('actionFailed'), run: () => startFocusFromSwitcher(usagePreference('focusMinutes')) },
+  { id: 'focus-end', group: 'tabazing', icon: 'focus', after: 'switcher', when: () => focusRunning(), title: () => translate('focusEnd'), keywords: () => translate('paletteKeywordsFocus'),
+    subtitle: () => translate('focusPillLabel', { phase: focusNow.phase, time: formatClock(focusNow.end - Date.now()) }), error: () => translate('actionFailed'), run: () => endFocusFromSwitcher() },
   { id: 'open-history', group: 'tabazing', icon: 'history', opensView: true, when: () => !!chrome.history, title: () => translate('paletteOpenHistory'), keywords: () => translate('paletteKeywordsOpenHistory'), shortcut: () => (IS_MAC ? 'Control+Y' : 'Control+H'), error: () => translate('actionFailed'), run: () => openHistory() },
   { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), shortcut: () => (IS_MAC ? 'Control+Alt+B' : 'Control+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
   { id: 'settings', group: 'tabazing', icon: 'gear', opensView: true, title: () => translate('paletteSettings'), keywords: () => translate('paletteKeywordsSettings'), run: () => openSettings(elements.menuButton) },
@@ -10921,6 +11693,7 @@ function openPalette({ from = 'switcher', text = '', saved = elements.search.val
   if (historyOpen()) closeHistory();
   if (bookmarksOpen()) closeBookmarks();
   if (backupOpen()) closeBackup();
+  if (usageOpen()) closeUsage();
   if (settingsOpen()) closeSettings();
   closeDrawer(false);
   if (state.modal) closeDialog();
@@ -11602,6 +12375,7 @@ const SHOWN_AT_LAUNCH = {
   'save-window': () => saveWindowAsWorkspace(),
   workspace: (id) => nameNewWorkspace(id).catch((error) => toast(translate('actionFailed'), error)),
   downloads: (detail) => showDownloadsAtLaunch(detail),
+  usage: () => openUsage().catch((error) => toast(translate('actionFailed'), error)),
 };
 // The media downloader, from a right-click menu: open (if it isn't), on a kind ('video'), or looking up a link ('link:https://…')
 // once the page's own media is found.
@@ -11924,7 +12698,7 @@ function searchPlaceholder() {
 const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'look', label: 'settingsGroupLook', icon: 'brush' }, { id: 'cards', label: 'settingsGroupCards', icon: 'cards' },
   { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'palette', label: 'keysGroupPalette', icon: 'bolt' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
-  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
+  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'usage', label: 'usageTitle', icon: 'chart' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
 // fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command.
@@ -12339,6 +13113,7 @@ function settingsPanes(preferences, anchor) {
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
     workspaces: pane('workspaces', ...workspaceSettings(preferences, { select, field, check, fine, section })),
+    usage: pane('usage', ...usageSettings(preferences, { select, field, check, fine, section, numberSetting })),
     palette: pane('palette', ...paletteSettings(preferences, { select, field, check, fine, section })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
   };
@@ -12963,6 +13738,7 @@ function onKeyDown(event) {
   if (viewKey(event)) return;
   if (drawerOpen()) return drawerKey(event);
   if (backupOpen()) return backupKey(event);
+  if (usageOpen()) return usageKey(event);
   if (bookmarksOpen()) return bookmarksViewKey(event);
   if (historyOpen()) return historyKey(event);
   if (archiveOpen()) return archiveKey(event);
@@ -13165,7 +13941,7 @@ function altReleased() {
   if (!handedOver) { releaseWaiting = true; return; }
   // (a workspace's closed tab selected, its only cards being those: letting go doesn't open one, Windowful tabs stays; nor
   // with a menu or a small card open meanwhile: it is for using first)
-  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || settingsOpen() || document.querySelector('.menu, .popover')
+  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || drawerOpen() || backupOpen() || usageOpen() || settingsOpen() || document.querySelector('.menu, .popover')
     || elements.search.value || !state.entries.length || (state.entries[state.selected] || {}).kind === 'member') return stopHolding();
   state.holding = false;
   keysAllowed() ? choose(state.selected) : finish('cancel');
@@ -13264,6 +14040,7 @@ let listening = false;
 function listen() {
   if (listening) return; // (a prepared frame listens from then on)
   listening = true;
+  loadFocusPill().catch(() => {}); // (a focus session running: the header's pill)
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   // Alt still held from the shortcut, a character into the empty box is a slip (as in onKeyDown); one typed with
@@ -13316,6 +14093,8 @@ function listen() {
   on(byId('settings-button'), () => openSettings(elements.menuButton));
   on(byId('whats-new-button'), () => { closeDrawer(); showWhatsNew().catch((error) => toast(translate('actionFailed'), error)); }); // (closed first: ☰ gets the focus back)
   on(byId('backup-button'), () => openBackup());
+  on(byId('usage-button'), () => openUsage().catch((error) => toast(translate('actionFailed'), error)));
+  on(byId('focus-pill'), () => openUsage().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('archive-button'), () => openArchive().catch((error) => toast(translate('errorArchiveOpen'), error)));
   on(byId('history-button'), () => openHistory().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
@@ -13431,6 +14210,7 @@ function listen() {
     // The background bound a tab to a workspace, opened or closed one's tabs, changed the one in use; Settings changed one.
     if ((area === 'session' && changes[KEY.WORKSPACE_TABS]) || (area === 'local' && changes[KEY.WORKSPACES])) workspacesLater();
     if (area === 'local' && changes[KEY.FAVICONS] && IS_FIREFOX) getFavicons().then((favicons) => { state.favicons = favicons; }).catch(() => {}); // (Firefox: a site's icon kept)
+    if (area === 'local' && changes[KEY.FOCUS] && !state.done) focusChanged(changes[KEY.FOCUS].newValue || null); // focus mode began, moved on or ended (the header's pill)
     if (area !== 'local' || state.done) return;
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
@@ -13889,4 +14669,7 @@ export {
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,
   pageOf, markFolders, bookmarkDialog, noteBits, groupTag, groupMenu, newGroup, editGroup, groupEditor, ungroupTabs, groupToWindow, collapseGroup, sourceGroup, groupEntry, openBigGroup, nextColor,
+  usageOpen, openUsage, closeUsage, drawUsage, loadUsage, usageKey, usageChart, usageSelect, usageShowSite, usageShowAll, usageSettings, usageSiteList, usageHide, usageDeleteSite,
+  startFocusFromSwitcher, endFocusFromSwitcher, focusChanged, loadFocusPill, renderFocusPill, openUsageSettings,
+  setUsagePreferences, readFocus, usagePeriod, usageOverview, usageTile, hourRange, usageChooseRange, usageFillList, usageDetail, usageLimitEditor, usageSiteActions, usageFocusCard, usageRemoveButton,
 };

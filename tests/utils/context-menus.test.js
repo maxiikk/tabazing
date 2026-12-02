@@ -12,6 +12,7 @@ const TEXTS = {
   workspaces: 'Workspaces', saveWindow: 'Save this window as a workspace', duplicates: 'Close duplicate tabs', settings: 'Settings', whatsNew: 'What’s new',
   media: 'Media downloader', mediaItems: { show: 'Show this page’s media…', video: 'Download the best video', audio: 'Download the best audio', image: 'Download all pictures (ZIP)' },
   mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link',
+  usage: 'Time on sites', usageItems: { show: 'Show time on sites', focusStart: 'Start focus', focusEnd: 'End focus' }, more: 'More',
 };
 const workspace = (id, name, more = {}) => cleanWorkspace({ id, name, tabs: [], ...more });
 const SHOP = workspace('shop', 'Shop', { icon: '🛒', key: 1, tabs: [{ id: 'cart', url: 'https://shop.example/cart', title: 'Cart' }] });
@@ -26,13 +27,13 @@ describe('menuItems', () => {
     expect(ids(items)).toEqual([
       'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
-      'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
+      'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'settings', 'whats-new',
     ]);
     expect(items.map((item) => item.title).filter(Boolean)).toEqual([
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
       'Archive this tab', 'Copy title and link (Markdown)', 'Show this site’s tabs',
       'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Find media at this link',
-      'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Settings', 'What’s new',
+      'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Time on sites', 'Show time on sites', 'Start focus', 'End focus', 'Settings', 'What’s new',
     ]);
   });
 
@@ -43,7 +44,7 @@ describe('menuItems', () => {
       'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
       'link-add', 'link-add:shop', 'link-add:docs', 'link-open', 'link-open:shop', 'link-open:docs',
-      'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new',
+      'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'settings', 'whats-new',
     ]);
     const item = byId(items);
     expect(item.get('add:shop')).toMatchObject({ parentId: 'add', type: 'checkbox', title: '🛒 Shop' });
@@ -79,6 +80,15 @@ describe('menuItems', () => {
     expect(top.length).toBeLessThanOrEqual(chrome.contextMenus.ACTION_MENU_TOP_LEVEL_LIMIT);
   });
 
+  it('past the limit, the toolbar button’s last items go under More, the last at its top', () => {
+    const item = byId(menuItems({ list: [SHOP] }, TEXTS, { pages: false }));
+    expect(ids(menuItems({ list: [SHOP] }, TEXTS, { pages: false }).filter((x) => !x.parentId))).toEqual(['workspaces', 'save-window', 'duplicates', 'downloader', 'usage', 'more']);
+    expect(item.get('more')).toEqual({ id: 'more', title: 'More', contexts: ['action'] });
+    for (const id of ['settings', 'whats-new']) expect(item.get(id).parentId, id).toBe('more');
+    expect(item.get('usage:focus-end').parentId).toBe('usage');
+    expect(menuItems({ list: [] }, TEXTS).some((x) => x.id === 'more')).toBe(false);
+  });
+
   it('every id once, each parent before its items', () => {
     const items = menuItems({ list: [SHOP, DOCS] }, TEXTS, { tabStrip: true });
     expect(new Set(ids(items)).size).toBe(items.length);
@@ -86,8 +96,8 @@ describe('menuItems', () => {
   });
 
   it('Settings -> Behaviour turned them off (pages: false): none on pages, links or tabs; the toolbar button keeps its own', () => {
-    expect(ids(menuItems({ list: [SHOP] }, TEXTS, { tabStrip: true, pages: false }))).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'settings', 'whats-new']);
-    expect(ids(menuItems({ list: [] }, TEXTS, { pages: false }))).toEqual(['save-window', 'duplicates', 'downloader', 'settings', 'whats-new']);
+    expect(ids(menuItems({ list: [SHOP] }, TEXTS, { tabStrip: true, pages: false }))).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'settings', 'whats-new']);
+    expect(ids(menuItems({ list: [] }, TEXTS, { pages: false }))).toEqual(['save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'settings', 'whats-new']);
   });
 
   it('a tab strip with a menu (Firefox): the page’s items show on its tabs too, but copying (only the page can)', () => {
@@ -127,7 +137,11 @@ describe('menuStates', () => {
     expect(states['add:shop']).toBeUndefined();
   });
   it('no workspace: no switch states', () => {
-    expect(Object.keys(menuStates({ list: [], current: null }, { id: 1, url: 'https://a.example/' }, { now: at(10) })).sort()).toEqual(['snooze:evening', 'snooze:tomorrow-evening', 'star']);
+    expect(Object.keys(menuStates({ list: [], current: null }, { id: 1, url: 'https://a.example/' }, { now: at(10) })).sort()).toEqual(['snooze:evening', 'snooze:tomorrow-evening', 'star', 'usage:focus-end', 'usage:focus-start']);
+  });
+  it('Start focus, or End focus while a focus session runs', () => {
+    expect(menuStates(state, null, { now: at(10) })).toMatchObject({ 'usage:focus-start': { visible: true }, 'usage:focus-end': { visible: false } });
+    expect(menuStates(state, null, { now: at(10), focusing: true })).toMatchObject({ 'usage:focus-start': { visible: false }, 'usage:focus-end': { visible: true } });
   });
   it('this evening until 17:00, tomorrow evening from then (as the switcher offers them)', () => {
     expect(menuStates(state, null, { now: at(16, 59) })).toMatchObject({ 'snooze:evening': { visible: true }, 'snooze:tomorrow-evening': { visible: false } });
