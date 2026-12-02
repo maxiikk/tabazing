@@ -1,0 +1,114 @@
+// page-tools.js: what the in-page tools work out (the fonts of a stack, the one shown, an element's selector, the distances
+// between two boxes, the styles C copies), and the tools put on a page and taken off it.
+import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+let tools;
+beforeAll(() => {
+  delete window.__tabazingPageTools;
+  new Function(readFileSync(resolve(process.cwd(), 'page-tools.js'), 'utf8'))();
+  tools = window.__tabazingPageTools;
+});
+afterEach(() => { tools.stop(); document.body.replaceChildren(); });
+const byTestId = (testid) => document.querySelector('[data-testid="' + testid + '"]');
+const host = () => byTestId('page-tools-host');
+
+describe('parseFontStack', () => {
+  it('the families in order, unquoted, with their spaces tidied; commas inside quotes kept', () => {
+    expect(tools.parseFontStack('"Helvetica Neue", Arial,  sans-serif')).toEqual(['Helvetica Neue', 'Arial', 'sans-serif']);
+    expect(tools.parseFontStack("'Odd, Name' ,  Segoe   UI")).toEqual(['Odd, Name', 'Segoe UI']);
+    expect(tools.parseFontStack('')).toEqual([]);
+    expect(tools.parseFontStack(undefined)).toEqual([]);
+  });
+});
+
+describe('renderedFont', () => {
+  // A browser that has only these fonts: text set in any other comes out in the generic font.
+  const browserWith = (installed) => (font) => {
+    const family = /"([^"]+)"/.exec(font);
+    return family && installed.includes(family[1]) ? 100 + family[1].length : 50;
+  };
+  it('the first family of the stack the browser has (WhatFont’s way)', () => {
+    expect(tools.renderedFont('"Fancy Missing", Arial, sans-serif', browserWith(['Arial']))).toBe('Arial');
+    expect(tools.renderedFont('Inter, Arial', browserWith(['Inter', 'Arial']))).toBe('Inter');
+  });
+  it('none of them: the generic one the stack ends with, else nothing', () => {
+    expect(tools.renderedFont('"Fancy Missing", monospace', browserWith([]))).toBe('monospace');
+    expect(tools.renderedFont('"Fancy Missing"', browserWith([]))).toBe('');
+  });
+});
+
+describe('cssSelector', () => {
+  it('an element’s id when no other has it', () => {
+    document.body.innerHTML = '<main><p id="intro" data-testid="intro">Hi</p></main>';
+    expect(tools.cssSelector(byTestId('intro'))).toBe('#intro');
+  });
+  it('else the path down to it, from the nearest unique id, as short as finds just it', () => {
+    document.body.innerHTML = '<div id="app"><ul class="list"><li class="item">a</li><li class="item" data-testid="second">b</li></ul></div><div><ul class="list"><li class="item">c</li><li class="item">d</li></ul></div>';
+    const second = byTestId('second');
+    const selector = tools.cssSelector(second);
+    expect(selector).toBe('#app > ul.list > li.item:nth-of-type(2)');
+    expect(document.querySelectorAll(selector)).toHaveLength(1);
+    expect(document.querySelector(selector)).toBe(second);
+  });
+  it('leaves out classes made up by build tools and states', () => {
+    document.body.innerHTML = '<section><button class="css-1x2y3z is-active primary" data-testid="go">Go</button></section><div><button class="primary">Stop</button></div>';
+    expect(tools.cssSelector(byTestId('go'))).toBe('section > button.primary');
+  });
+  it('a selector every element it makes finds', () => {
+    document.body.innerHTML = '<div data-testid="a"><span data-testid="b">1</span><span class="x" data-testid="c">2</span><span class="x" data-testid="d">3</span><a data-testid="e"><b data-testid="f">4</b></a></div><div data-testid="g"><b data-testid="h">5</b></div>';
+    for (const element of document.body.querySelectorAll('[data-testid]')) expect(document.querySelectorAll(tools.cssSelector(element)), tools.cssSelector(element)).toEqual(expect.objectContaining({ length: 1, 0: element }));
+  });
+  it('nothing for what isn’t an element', () => {
+    expect(tools.cssSelector(null)).toBe('');
+    expect(tools.cssSelector(document.createTextNode('x'))).toBe('');
+  });
+});
+
+describe('distancesBetween', () => {
+  const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height });
+  it('apart: the gap across and the gap down, drawn where they face each other', () => {
+    expect(tools.distancesBetween(box(0, 0, 100, 50), box(140, 0, 60, 50))).toEqual([{ axis: 'x', from: 100, to: 140, at: 25, length: 40 }]);
+    expect(tools.distancesBetween(box(0, 0, 100, 50), box(0, 80, 100, 20))).toEqual([{ axis: 'y', from: 50, to: 80, at: 50, length: 30 }]);
+    expect(tools.distancesBetween(box(150, 100, 50, 50), box(0, 0, 100, 40)).map(({ axis, length }) => [axis, length])).toEqual([['x', 50], ['y', 60]]);
+  });
+  it('one inside the other: how far in each edge is', () => {
+    const lines = tools.distancesBetween(box(0, 0, 200, 100), box(20, 10, 100, 50));
+    expect(lines.map(({ axis, from, to, length }) => [axis, from, to, length])).toEqual([['x', 0, 20, 20], ['x', 120, 200, 80], ['y', 0, 10, 10], ['y', 60, 100, 40]]);
+  });
+  it('edges that meet: no line of nothing', () => {
+    expect(tools.distancesBetween(box(0, 0, 100, 50), box(0, 0, 100, 50))).toEqual([]);
+  });
+});
+
+describe('stylesText, hexOf, contrastOf', () => {
+  it('the CSS C copies: what has a value, under the selector', () => {
+    expect(tools.stylesText('#intro', { fontFamily: 'Inter, sans-serif', fontSize: '16px', fontWeight: '400', color: '#112233', padding: '', margin: undefined }))
+      .toBe('#intro {\n  font-family: Inter, sans-serif;\n  font-size: 16px;\n  font-weight: 400;\n  color: #112233;\n}');
+  });
+  it('colours as HEX, the alpha when see-through; WCAG contrast', () => {
+    expect(tools.hexOf({ r: 255, g: 0, b: 10 })).toBe('#FF000A');
+    expect(tools.hexOf({ r: 0, g: 0, b: 0, a: 0.5 })).toBe('#00000080');
+    expect(tools.contrastOf({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 })).toBeCloseTo(21, 5);
+    expect(tools.contrastOf({ r: 119, g: 119, b: 119 }, { r: 255, g: 255, b: 255 })).toBeCloseTo(4.48, 2);
+  });
+});
+
+describe('on a page', () => {
+  it('in a closed shadow root, over everything; Esc takes it off', () => {
+    tools.start({ tool: 'inspect', texts: { inspect: 'Inspect', close: 'Close (Esc)' } });
+    expect(host()).not.toBeNull();
+    expect(host().shadowRoot).toBeNull();
+    expect(host().style.zIndex).toBe('2147483647');
+    expect(tools.running()).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(host()).toBeNull();
+    expect(tools.running()).toBe(false);
+  });
+  it('started again: one at a time', () => {
+    tools.start({ tool: 'measure' });
+    tools.start({ tool: 'inspect' });
+    expect(document.querySelectorAll('[data-testid="page-tools-host"]')).toHaveLength(1);
+  });
+});

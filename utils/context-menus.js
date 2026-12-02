@@ -1,8 +1,9 @@
 // The browser's own right-click menus (chrome.contextMenus, which Firefox also calls `menus`): what they hold, and keeping
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
 // one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
-// (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
-// link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
+// (the downloader's list, or its best video, its sound, its pictures at once), its page tools. On a video or a sound: download
+// it. On a picture: the QR code in it. On a link: the media at it; a QR code of it; add it to a workspace, or open it in one.
+// On a selected text: a QR code of it. On the toolbar button: the workspaces, saving the window
 // as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
@@ -17,6 +18,8 @@ export const MENU_PAGES = Object.freeze(['http://*/*', 'https://*/*', 'file:///*
 export const MENU_SNOOZES = Object.freeze(['hour', 'evening', 'tomorrow', 'tomorrow-evening', 'week']);
 /** The page's media items that download at once, by the end of their ids: its best video, its sound, all its pictures. */
 export const MENU_MEDIA = Object.freeze(['video', 'audio', 'image']);
+/** The page tools' items, by the end of their ids: as the switcher's Page tools (QR code, Scan QR codes, Pick a colour, Inspect, Measure). */
+export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure']);
 
 // A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".
 const plain = (title) => String(title).replace(/&/g, '&&');
@@ -69,6 +72,14 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
     add('media-audio', texts.mediaAudio, { contexts: ['audio'], documentUrlPatterns: MENU_PAGES });
     // On a link: the media at it (a video's page, a playlist, a file), in the downloader.
     add('link-media', texts.linkMedia, link);
+    // Its page tools (a QR code of it, the codes on it, a colour, its fonts and styles, measuring); on a picture, the QR code
+    // in it; on a link or a selected text, a QR code of it.
+    separator('page-tools-separator', inPage);
+    add('page-tools', texts.pageTools, inPage);
+    for (const tool of MENU_PAGE_TOOLS) add('page-tools:' + tool, texts.pageToolItems[tool], inPage, { parentId: 'page-tools' });
+    add('qr-image', texts.qrImage, { contexts: ['image'], documentUrlPatterns: MENU_PAGES });
+    add('qr-link', texts.qrLink, link);
+    add('qr-text', texts.qrText, { contexts: ['selection'], documentUrlPatterns: MENU_PAGES });
     // On a link (while there is a workspace).
     if (list.length) {
       add('link-add', texts.addLink, link);

@@ -50,6 +50,9 @@ import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, wo
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
+import { encodeQr, qrSvg, ECC_LEVELS } from './utils/qr.js';
+import { parseColor, toHex, colorTexts, relativeLuminance, contrastRatio, contrastGrades, nearestName, variableName, codeFormats, paletteOf } from './utils/colors.js';
+import { WIFI_SECURITIES, wifiText, contactText, describeCode } from './utils/qr-presets.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -82,6 +85,7 @@ const elements = {
   openGrid: byId('open-grid'), openEmpty: byId('open-empty'),
   closedSection: byId('closed-section'), closedGrid: byId('closed-grid'),
   keysButton: byId('keys-button'), closedMore: byId('closed-more'), downloadsButton: byId('downloads-button'), downloadsCount: byId('downloads-count'),
+    pageToolsButton: byId('page-tools-button'),
   sweepButton: byId('sweep-button'),
   duplicatesButton: byId('duplicates-button'), duplicatesText: byId('duplicates-text'),
   alert: byId('alert'), alertText: byId('alert-text'), alertButton: byId('alert-button'),
@@ -275,6 +279,18 @@ const ICON = {
   filter: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 3.2h11L9.2 8.4v4.4L6.8 11.6V8.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   radar: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2.8" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 8l3.8-3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg>',
   record: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="3" fill="currentColor"/></svg>',
+  // the page tools': their button, the tools, the QR code dialog's presets
+  pageTools: '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path d="M10.4 2.1a3.4 3.4 0 0 0-3.8 4.5L2.3 10.9a1.5 1.5 0 0 0 2.1 2.1l4.3-4.3a3.4 3.4 0 0 0 4.5-3.8l-2 2-1.9-.4-.4-1.9z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
+  qr: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="4" y="4" width="1" height="1" fill="currentColor"/><rect x="11" y="4" width="1" height="1" fill="currentColor"/><rect x="4" y="11" width="1" height="1" fill="currentColor"/><path d="M9.5 9.5h1.6v1.6M13.5 9.5v.1M9.5 13.5h1.4M12.6 12v1.5h1" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  qrScan: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 5.2V3a1 1 0 0 1 1-1h2.2M10.8 2H13a1 1 0 0 1 1 1v2.2M14 10.8V13a1 1 0 0 1-1 1h-2.2M5.2 14H3a1 1 0 0 1-1-1v-2.2M2.5 8h11" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  eyedropper: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M11.2 2.6a1.9 1.9 0 0 1 2.7 2.7l-1.6 1.6.6.6-1.2 1.2-3.8-3.8 1.2-1.2.6.6zM8.6 5.9l-5.4 5.4-.6 2.1 2.1-.6 5.4-5.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+  swatches: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2a6 6 0 1 0 0 12c.9 0 1.4-.6 1.4-1.3 0-.8-.6-1-.6-1.7 0-.6.5-1.1 1.1-1.1h1.2A2.9 2.9 0 0 0 14 7C14 4.2 11.3 2 8 2Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="4.9" cy="7.4" r=".95" fill="currentColor"/><circle cx="7.2" cy="4.8" r=".95" fill="currentColor"/><circle cx="10.5" cy="5.4" r=".95" fill="currentColor"/></svg>',
+  inspect: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.5 6.5V3.5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-dasharray="2.2 1.6" stroke-linecap="round"/><path d="M8.2 8.2l5.6 2.1-2.5 1-1 2.5z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>',
+  ruler: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g transform="rotate(-45 8 8)"><rect x="1.2" y="5.4" width="13.6" height="5.2" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M4 5.6v2.1M6.6 5.6v1.4M9.2 5.6v2.1M11.8 5.6v1.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></g></svg>',
+  swap: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  upload: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 13V5.4M4.8 8.4 8 5.2l3.2 3.2M3 2.8h10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  wifi: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.8 6.3a8.8 8.8 0 0 1 12.4 0M4 8.7a5.6 5.6 0 0 1 8 0M6.2 11a2.5 2.5 0 0 1 3.6 0" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1" fill="currentColor"/></svg>',
+  contact: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="5.8" r="2.7" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M2.8 13.6c.6-2.5 2.7-3.9 5.2-3.9s4.6 1.4 5.2 3.9" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
 };
 
 // ---------------------------------------------------------------- helpers
@@ -10236,6 +10252,660 @@ function fancySelect(select, { inPop = false } = {}) {
   return select._fancy;
 }
 
+// ---------------------------------------------------------------- page tools
+// The header's Page tools (its button, the palette, the page's right-click menu "Page tools ▸"): the QR code dialog (a code
+// for the page, a text, a Wi-Fi network or a contact; and reading codes from a picture), the colour dialog (formats,
+// contrast, the colours picked last, the page's palette) and the tools that run in the page itself, page-tools.js, started
+// by the background (the colour picker, the inspector, measuring, the QR codes on screen). One row per tool: another tool is
+// one row more. `inPage`: it runs in the page (only a web page), and Windowful tabs gives the page back for it; `group`: the
+// palette's (about the page, or Windowful tabs' own).
+const PAGE_TOOLS = [
+  { id: 'qr', icon: 'qr', label: 'pageToolQr', group: 'tab', run: () => openQrDialog() },
+  { id: 'scan', icon: 'qrScan', label: 'pageToolScan', group: 'tab', inPage: true },
+  { id: 'color', icon: 'eyedropper', label: 'pageToolColor', group: 'tab', inPage: true },
+  { id: 'colors', icon: 'swatches', label: 'pageToolColors', group: 'tabazing', run: () => openColorDialog() },
+  { id: 'inspect', icon: 'inspect', label: 'pageToolInspect', group: 'tab', inPage: true },
+  { id: 'measure', icon: 'ruler', label: 'pageToolMeasure', group: 'tab', inPage: true },
+];
+// Each tool's second line, under its name.
+const PAGE_TOOL_HINT_LABELS = { qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure' };
+// The in-page tools need a web page (not the browser's own pages, nor another extension's).
+const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };
+// Ask the background to start one on the page Windowful tabs was opened over; it throws when the page won't have it.
+async function startPageTool(tool) {
+  const tab = sourceTab();
+  const answer = tab ? await chrome.runtime.sendMessage({ type: MESSAGE.PAGE_TOOLS, action: 'start', tool, tabId: tab.id }).catch(() => null) : null;
+  if (!answer || !answer.ok) throw new Error('the page tools can’t run on this page');
+}
+// A tool chosen in the popover: an in-page one gives the page back (Windowful tabs closes), the others open here.
+async function runPageTool(tool) {
+  if (!tool.inPage) { closePops(); return tool.run(); }
+  if (!pageToolsAllowed()) return toast(translate('pageToolsCantRun'));
+  try { await startPageTool(tool.id); } catch (error) { return toast(translate('pageToolsCantRun'), error); }
+  finish('cancel');
+}
+// A value copied (the note says which), the focus left where it was (copyText's fallback moves it).
+async function copyValue(text, note) {
+  const focused = document.activeElement;
+  const copied = await copyText(text);
+  if (focused && focused.isConnected && focused !== document.activeElement) focused.focus({ preventScroll: true });
+  const shown = text.length > 48 ? text.slice(0, 47) + '…' : text;
+  toast(copied ? note || translate('pageToolsCopiedValue', { value: shown }) : translate('copyFailed'));
+  return copied;
+}
+
+// ---- the popover: a grid of tiles (icon, name, what it does, its digit), ←/→/↑/↓ move, 1–9 run, Esc closes.
+function openPageTools() {
+  const anchor = elements.pageToolsButton;
+  const open = document.querySelector('.popover.page-tools-popover');
+  closePops();
+  if (open) return;
+  const allowed = pageToolsAllowed(), tab = sourceTab();
+  const popover = makeElement('div', 'popover page-tools-popover', null, 'page-tools-popover');
+  popover.id = 'page-tools-popover';
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-modal', 'true'); // Tab stays in it (keepFocusIn) until it closes
+  popover.setAttribute('aria-labelledby', 'page-tools-heading');
+  const head = makeElement('div', 'page-tools-head', null, 'page-tools-head');
+  const heading = makeElement('h4', '', translate('pageToolsTitle'), 'page-tools-heading');
+  heading.id = 'page-tools-heading';
+  const site = makeElement('span', 'page-tools-site' + (allowed ? '' : ' off'), allowed ? siteOf(urlOf(tab)) : translate('pageToolsCantRun'), 'page-tools-site');
+  if (allowed) {
+    const icon = makeElement('img', 'page-tools-favicon', null, 'page-tools-favicon');
+    icon.alt = '';
+    icon.src = favicon(urlOf(tab));
+    site.prepend(icon);
+  }
+  head.append(heading, site);
+  const grid = makeElement('div', 'page-tools-grid', null, 'page-tools-grid');
+  PAGE_TOOLS.forEach((tool, i) => {
+    const tile = makeElement('button', 'page-tool', null, 'page-tool');
+    tile.type = 'button';
+    tile.dataset.tool = tool.id;
+    const icon = makeElement('span', 'page-tool-icon', null, 'page-tool-icon');
+    icon.append(svgOf(ICON[tool.icon]));
+    const text = makeElement('span', 'page-tool-text', null, 'page-tool-text');
+    text.append(makeElement('span', 'page-tool-label', translate(tool.label), 'page-tool-label'), makeElement('span', 'page-tool-hint', translate(PAGE_TOOL_HINT_LABELS[tool.id]), 'page-tool-hint'));
+    tile.append(icon, text);
+    if (i < 9) {
+      const key = makeElement('kbd', 'page-tool-key', String(i + 1), 'page-tool-key');
+      key.setAttribute('aria-hidden', 'true');
+      tile.append(key);
+      tile.setAttribute('aria-keyshortcuts', String(i + 1));
+    }
+    if (tool.inPage && !allowed) { tile.setAttribute('aria-disabled', 'true'); tile.classList.add('disabled'); }
+    tile.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) runPageTool(tool); });
+    grid.append(tile);
+  });
+  popover.append(head, grid);
+  popover.addEventListener('click', (event) => event.stopPropagation());
+  popover.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); return popover.close(); }
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const tiles = [...grid.children], at = tiles.indexOf(document.activeElement);
+    if (/^[1-9]$/.test(event.key) && tiles[Number(event.key) - 1]) {
+      event.preventDefault();
+      if (keysAllowed()) runPageTool(PAGE_TOOLS[Number(event.key) - 1]);
+      return;
+    }
+    const columns = 2;
+    const to = event.key === 'ArrowRight' || event.key === 'ArrowLeft' ? at + ahead(event.key)
+      : event.key === 'ArrowDown' ? at + columns : event.key === 'ArrowUp' ? at - columns
+        : event.key === 'Home' ? 0 : event.key === 'End' ? tiles.length - 1 : null;
+    if (to === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    tiles[at < 0 ? 0 : Math.max(0, Math.min(tiles.length - 1, to))].focus({ preventScroll: true });
+  });
+  const outside = (event) => { if (!popover.contains(event.target) && !anchor.contains(event.target)) popover.close(); };
+  popover.close = () => {
+    if (!popover.isConnected) return;
+    popover.remove();
+    document.removeEventListener('mousedown', outside, true);
+    anchor.setAttribute('aria-expanded', 'false');
+    anchor.focus({ preventScroll: true });
+  };
+  elements.app.append(popover);
+  anchor.setAttribute('aria-expanded', 'true');
+  dropFrom(popover, anchor.getBoundingClientRect(), { fit: true });
+  setTimeout(() => { if (popover.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
+  (grid.querySelector('.page-tool:not(.disabled)') || grid.firstChild).focus({ preventScroll: true });
+}
+
+// ---- the QR code dialog: Create (a code for the page, a text, a Wi-Fi network or a contact, drawn here as it is typed,
+// copied or saved as PNG or SVG) and Scan (the codes in a picture: dropped, pasted or chosen; or on the page itself).
+const QR_SIZE = { min: 128, max: 2048, step: 64, start: 512 };
+const QR_RECOVERY = { L: 7, M: 15, Q: 25, H: 30 }; // per cent of the code that may be lost and still read, by level
+const QR_LOW_CONTRAST = 3; // below this the phones' cameras miss it
+const QR_PRESETS = [
+  { id: 'text', icon: 'title', label: 'qrPresetText' },
+  { id: 'wifi', icon: 'wifi', label: 'qrPresetWifi' },
+  { id: 'contact', icon: 'contact', label: 'qrPresetContact' },
+];
+const QR_WIFI_LABELS = { WPA: 'qrWifiWpa', WEP: 'qrWifiWep', nopass: 'qrWifiNone' };
+const QR_CONTACT_FIELDS = [
+  { id: 'name', label: 'qrContactName', type: 'text', autocomplete: 'name' },
+  { id: 'phone', label: 'qrContactPhone', type: 'tel', autocomplete: 'tel' },
+  { id: 'email', label: 'qrContactEmail', type: 'email', autocomplete: 'email' },
+  { id: 'organization', label: 'qrContactOrganization', type: 'text', autocomplete: 'organization' },
+  { id: 'url', label: 'qrContactWebsite', type: 'url', autocomplete: 'url' },
+];
+// A page's icon as a data: URL (an SVG drawn as a picture may only show pictures inside it that way), or '' if there is none.
+async function faviconData(url) {
+  const address = IS_FIREFOX ? favicon(url) : chrome.runtime.getURL('/_favicon/') + '?pageUrl=' + encodeURIComponent(url) + '&size=64';
+  if (/^data:/.test(address)) return address;
+  try {
+    const blob = await (await fetch(address)).blob();
+    return await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(blob); });
+  } catch { return ''; }
+}
+// The code as a PNG, `pixels` wide: its SVG drawn on a canvas.
+async function qrPng(svgText, pixels) {
+  const image = new Image();
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = pixels;
+  const context = canvas.getContext('2d');
+  context.imageSmoothingEnabled = false;
+  context.drawImage(image, 0, 0, pixels, pixels);
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('no PNG'))), 'image/png'));
+}
+// A labelled field of the dialog.
+function qrField(label, control, testid) {
+  const field = makeElement('label', 'qr-field', null, testid);
+  field.append(makeElement('span', 'qr-label', label, testid + '-label'), control);
+  return field;
+}
+// A row of radio chips: [{ value, label, title? }], `value` checked; `onChange(value)`.
+function qrChoices(name, heading, choices, value, onChange) {
+  const group = makeElement('div', 'qr-choices', null, 'qr-' + name);
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-label', heading);
+  for (const choice of choices) {
+    const option = makeElement('label', 'qr-choice', null, 'qr-' + name + '-option');
+    const radio = makeElement('input', '', null, 'qr-' + name + '-' + choice.value);
+    radio.type = 'radio';
+    radio.name = 'qr-' + name;
+    radio.value = choice.value;
+    radio.checked = choice.value === value;
+    radio.addEventListener('change', () => { if (radio.checked) onChange(choice.value); });
+    if (choice.icon) option.append(svgOf(ICON[choice.icon]));
+    option.append(radio, makeElement('span', '', choice.label, 'qr-' + name + '-label'));
+    if (choice.title) option.title = choice.title;
+    group.append(option);
+  }
+  return group;
+}
+
+/** The QR code dialog. `text`: what the code says at first (else the page's address); `mode`: 'create' or 'scan'. */
+function openQrDialog({ text, mode = 'create' } = {}) {
+  closePops();
+  const tab = sourceTab(), pageUrl = tab && isWeb(tab) ? urlOf(tab) : '';
+  const qr = {
+    mode, preset: 'text', text: typeof text === 'string' && text ? text : pageUrl, level: 'M', size: QR_SIZE.start,
+    foreground: '#000000', background: '#FFFFFF', logo: false, logoData: '', code: null, svg: '',
+    wifi: { name: '', password: '', security: 'WPA', hidden: false }, contact: { name: '', phone: '', email: '', organization: '', url: '' },
+  };
+  const form = makeElement('form', 'qr-form', null, 'qr-form');
+  form.noValidate = true;
+  form.addEventListener('submit', (event) => event.preventDefault());
+  const head = makeElement('div', 'qr-head', null, 'qr-head');
+  const title = makeElement('h3', '', translate('pageToolQr'), 'dialog-title');
+  title.id = 'dlg-title';
+  const tabs = makeElement('div', 'qr-tabs', null, 'qr-tabs');
+  tabs.setAttribute('role', 'tablist');
+  const tabButton = (id, label, icon) => {
+    const tabElement = makeElement('button', 'qr-tab', null, 'qr-tab-' + id);
+    tabElement.type = 'button';
+    tabElement.id = 'qr-tab-' + id;
+    tabElement.setAttribute('role', 'tab');
+    tabElement.setAttribute('aria-controls', 'qr-panel-' + id);
+    tabElement.append(svgOf(ICON[icon]), makeElement('span', '', label, 'qr-tab-label'));
+    tabElement.addEventListener('click', (event) => { event.stopPropagation(); showMode(id, true); });
+    tabElement.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      showMode(qr.mode === 'create' ? 'scan' : 'create', true);
+    });
+    return tabElement;
+  };
+  const createTab = tabButton('create', translate('qrCreate'), 'qr'), scanTab = tabButton('scan', translate('qrScan'), 'qrScan');
+  tabs.append(createTab, scanTab);
+  head.append(title, tabs);
+
+  // Create: the code on the start side, what it says and how it looks on the end side, the buttons under both.
+  const createPanel = makeElement('div', 'qr-panel qr-create', null, 'qr-panel-create');
+  createPanel.id = 'qr-panel-create';
+  createPanel.setAttribute('role', 'tabpanel');
+  createPanel.setAttribute('aria-labelledby', 'qr-tab-create');
+  const stage = makeElement('div', 'qr-stage', null, 'qr-stage');
+  const preview = makeElement('div', 'qr-preview', null, 'qr-preview');
+  preview.setAttribute('role', 'img');
+  const information = makeElement('p', 'qr-info', null, 'qr-info');
+  information.setAttribute('aria-live', 'polite');
+  const warning = makeElement('p', 'qr-warning', null, 'qr-warning');
+  warning.hidden = true;
+  stage.append(preview, information, warning);
+
+  const controls = makeElement('div', 'qr-controls', null, 'qr-controls');
+  const presets = qrChoices('preset', translate('pageToolQr'), QR_PRESETS.map((preset) => ({ value: preset.id, label: translate(preset.label), icon: preset.icon })), qr.preset, (value) => { qr.preset = value; showPreset(); update(); });
+  presets.classList.add('qr-presets');
+  // Text or link
+  const textBox = makeElement('textarea', 'qr-text', null, 'qr-text');
+  textBox.value = qr.text;
+  textBox.rows = 3;
+  textBox.spellcheck = false;
+  textBox.addEventListener('input', () => { qr.text = textBox.value; update(); });
+  const textFields = makeElement('div', 'qr-fields', null, 'qr-text-fields');
+  textFields.append(qrField(translate('qrText'), textBox, 'qr-text-field'));
+  // Wi-Fi
+  const input = (type, value, testid, onInput) => {
+    const element = makeElement('input', 'qr-input', null, testid);
+    element.type = type;
+    element.value = value;
+    element.spellcheck = false;
+    element.addEventListener('input', () => { onInput(element.value); update(); });
+    return element;
+  };
+  const wifiFields = makeElement('div', 'qr-fields', null, 'qr-wifi-fields');
+  const hidden = makeElement('label', 'check', null, 'qr-wifi-hidden-field');
+  const hiddenBox = makeElement('input', '', null, 'qr-wifi-hidden');
+  hiddenBox.type = 'checkbox';
+  hiddenBox.addEventListener('change', () => { qr.wifi.hidden = hiddenBox.checked; update(); });
+  hidden.append(hiddenBox, makeElement('span', '', translate('qrWifiHidden'), 'qr-wifi-hidden-label'));
+  const passwordField = qrField(translate('qrWifiPassword'), input('text', '', 'qr-wifi-password', (value) => { qr.wifi.password = value; }), 'qr-wifi-password-field');
+  wifiFields.append(
+    qrField(translate('qrWifiName'), input('text', '', 'qr-wifi-name', (value) => { qr.wifi.name = value; }), 'qr-wifi-name-field'),
+    passwordField,
+    qrField(translate('qrWifiSecurity'), qrChoices('security', translate('qrWifiSecurity'), WIFI_SECURITIES.map((security) => ({ value: security, label: translate(QR_WIFI_LABELS[security]) })), qr.wifi.security,
+      (value) => { qr.wifi.security = value; passwordField.hidden = value === 'nopass'; update(); }), 'qr-wifi-security-field'),
+    hidden);
+  // Contact
+  const contactFields = makeElement('div', 'qr-fields qr-contact', null, 'qr-contact-fields');
+  for (const field of QR_CONTACT_FIELDS) {
+    const element = input(field.type, '', 'qr-contact-' + field.id, (value) => { qr.contact[field.id] = value; });
+    element.autocomplete = field.autocomplete;
+    contactFields.append(qrField(translate(field.label), element, 'qr-contact-' + field.id + '-field'));
+  }
+  // How it looks: error correction, size, colours, the site's icon in the middle
+  const looks = makeElement('div', 'qr-looks', null, 'qr-looks');
+  const levels = qrChoices('level', translate('qrLevel'), ECC_LEVELS.map((level) => ({ value: level, label: level, title: translate('qrLevelHint', { percent: QR_RECOVERY[level] }) })), qr.level, (value) => { qr.level = value; update(); });
+  const size = makeElement('input', 'qr-range', null, 'qr-size');
+  size.type = 'range';
+  Object.assign(size, { min: QR_SIZE.min, max: QR_SIZE.max, step: QR_SIZE.step, value: qr.size });
+  const sizeValue = makeElement('output', 'qr-size-value', null, 'qr-size-value');
+  size.addEventListener('input', () => { qr.size = Number(size.value); sizeValue.textContent = translate('qrSizeValue', { size: qr.size }); });
+  sizeValue.textContent = translate('qrSizeValue', { size: qr.size });
+  const sizeRow = makeElement('span', 'qr-size-row', null, 'qr-size-row');
+  sizeRow.append(size, sizeValue);
+  const colorInput = (value, testid, onInput) => {
+    const element = makeElement('input', 'qr-color', null, testid);
+    element.type = 'color';
+    element.value = value.toLowerCase();
+    // The browser's colour chooser takes the focus a moment: that is not the user leaving Windowful tabs.
+    element.addEventListener('click', () => { asking = true; });
+    element.addEventListener('input', () => { onInput(element.value.toUpperCase()); update(); });
+    element.addEventListener('change', () => { asking = false; window.focus(); });
+    return element;
+  };
+  const foreground = colorInput(qr.foreground, 'qr-foreground', (value) => { qr.foreground = value; });
+  const background = colorInput(qr.background, 'qr-background', (value) => { qr.background = value; });
+  const swap = makeElement('button', 'note-close qr-swap', null, 'qr-swap');
+  swap.type = 'button';
+  swap.title = translate('qrSwapColors');
+  swap.setAttribute('aria-label', swap.title);
+  swap.append(svgOf(ICON.swap));
+  swap.addEventListener('click', (event) => {
+    event.stopPropagation();
+    [qr.foreground, qr.background] = [qr.background, qr.foreground];
+    foreground.value = qr.foreground.toLowerCase();
+    background.value = qr.background.toLowerCase();
+    update();
+  });
+  const colors = makeElement('div', 'qr-colors', null, 'qr-colors');
+  colors.append(qrField(translate('qrForeground'), foreground, 'qr-foreground-field'), swap, qrField(translate('qrBackground'), background, 'qr-background-field'));
+  const logo = makeElement('label', 'check', null, 'qr-logo-field');
+  const logoBox = makeElement('input', '', null, 'qr-logo');
+  logoBox.type = 'checkbox';
+  logoBox.disabled = !pageUrl;
+  logo.append(logoBox, makeElement('span', '', translate('qrLogo'), 'qr-logo-label'));
+  let levelBefore = qr.level;
+  logoBox.addEventListener('change', async () => {
+    qr.logo = logoBox.checked;
+    // The icon hides part of the code: only the highest error correction reads through it.
+    if (qr.logo) { levelBefore = qr.level; qr.level = 'H'; } else qr.level = levelBefore;
+    for (const radio of levels.querySelectorAll('input')) { radio.checked = radio.value === qr.level; radio.disabled = qr.logo && radio.value !== 'H'; }
+    if (qr.logo && !qr.logoData) qr.logoData = await faviconData(pageUrl);
+    update();
+  });
+  looks.append(qrField(translate('qrLevel'), levels, 'qr-level-field'), qrField(translate('qrSize'), sizeRow, 'qr-size-field'), colors, logo);
+  controls.append(presets, textFields, wifiFields, contactFields, looks);
+  const createButtons = makeElement('div', 'row qr-buttons', null, 'qr-create-buttons');
+  const copyTextButton = button('qr-copy-text', translate('qrCopyText'), 'quiet small', () => copyValue(currentText()));
+  const copyImage = button('qr-copy-image', translate('qrCopyImage'), 'small', async () => {
+    try {
+      if (typeof ClipboardItem !== 'function') throw new Error('no ClipboardItem');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': qrPng(qrSvg(qr.code, svgOptions(qr.size)), qr.size) })]);
+      toast(translate('qrImageCopied'));
+    } catch (error) { toast(translate('copyFailed'), error); }
+  });
+  const fileName = (extension) => safeFileName('qr-' + (qr.preset === 'text' && /^https?:\/\//i.test(qr.text.trim()) ? siteOf(qr.text.trim()) : qr.preset)) + '.' + extension;
+  const downloadPng = button('qr-download-png', translate('qrDownloadPng'), 'small', async () => {
+    try { saveFile(await qrPng(qrSvg(qr.code, svgOptions(qr.size)), qr.size), fileName('png')); } catch (error) { toast(translate('actionFailed'), error); }
+  });
+  const downloadSvg = button('qr-download-svg', translate('qrDownloadSvg'), 'primary small', () => saveFile(new Blob([qrSvg(qr.code, svgOptions(qr.size))], { type: 'image/svg+xml' }), fileName('svg')));
+  for (const [element, icon] of [[copyTextButton, 'duplicate'], [copyImage, 'mediaImage'], [downloadPng, 'download'], [downloadSvg, 'download']]) element.prepend(svgOf(ICON[icon]));
+  createButtons.append(copyTextButton, makeElement('span', 'grow', null, 'qr-spacer'), copyImage, downloadPng, downloadSvg);
+  createPanel.append(stage, controls, createButtons);
+
+  // Scan: a picture dropped on the zone, pasted, or chosen; or the page itself.
+  const scanPanel = makeElement('div', 'qr-panel qr-scan', null, 'qr-panel-scan');
+  scanPanel.id = 'qr-panel-scan';
+  scanPanel.setAttribute('role', 'tabpanel');
+  scanPanel.setAttribute('aria-labelledby', 'qr-tab-scan');
+  const zone = makeElement('div', 'qr-drop', null, 'qr-drop');
+  const zoneIcon = makeElement('span', 'qr-drop-icon', null, 'qr-drop-icon');
+  zoneIcon.append(svgOf(ICON.upload));
+  const file = makeElement('input', 'fancy-select-native', null, 'qr-file');
+  file.type = 'file';
+  file.accept = 'image/*';
+  file.tabIndex = -1;
+  file.addEventListener('cancel', () => { asking = false; window.focus(); });
+  file.addEventListener('change', () => { asking = false; window.focus(); if (file.files && file.files[0]) scan(file.files[0]); });
+  const choose = button('qr-choose', translate('qrScanChoose'), 'primary small', () => { asking = true; file.value = ''; file.click(); });
+  const scanPage = button('qr-scan-page', translate('qrScanPage'), 'small', async () => {
+    try { await startPageTool('scan'); finish('cancel'); } catch (error) { toast(translate('pageToolsCantRun'), error); }
+  });
+  scanPage.prepend(svgOf(ICON.qrScan));
+  scanPage.hidden = !pageToolsAllowed();
+  const zoneButtons = makeElement('div', 'qr-drop-buttons', null, 'qr-drop-buttons');
+  zoneButtons.append(choose, scanPage);
+  zone.append(zoneIcon, makeElement('p', 'qr-drop-text', translate('qrScanDrop'), 'qr-drop-text'), zoneButtons, file);
+  const results = makeElement('div', 'qr-results', null, 'qr-results');
+  results.setAttribute('aria-live', 'polite');
+  zone.addEventListener('dragover', (event) => { event.preventDefault(); zone.classList.add('over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    zone.classList.remove('over');
+    const picture = [...(event.dataTransfer ? event.dataTransfer.files : [])].find((item) => /^image\//.test(item.type));
+    if (picture) scan(picture);
+  });
+  form.addEventListener('paste', (event) => {
+    const picture = [...(event.clipboardData ? event.clipboardData.files : [])].find((item) => /^image\//.test(item.type));
+    if (!picture) return;
+    event.preventDefault();
+    showMode('scan');
+    scan(picture);
+  });
+  scanPanel.append(zone, results);
+  let scanned = 0; // the latest scan: one that ends after another began says nothing
+  async function scan(picture) {
+    const turn = ++scanned;
+    results.replaceChildren(makeElement('p', 'qr-scanning', translate('qrScanning'), 'qr-scanning'));
+    let found = null;
+    try { found = await (await import('./utils/qr-scan.js')).detectCodes(picture); } catch {}
+    if (turn !== scanned || !form.isConnected) return;
+    if (!found) return results.replaceChildren(makeElement('p', 'qr-scan-note error', translate('qrScanError'), 'qr-scan-error'));
+    if (!found.length) return results.replaceChildren(makeElement('p', 'qr-scan-note', translate('pageToolsNoCodes', { where: 'image' }), 'qr-scan-none'));
+    results.replaceChildren(makeElement('p', 'qr-scan-note', translate('pageToolsCodesFound', { count: found.length }), 'qr-scan-count'), ...found.map(({ text: codeText }) => qrResult(codeText)));
+  }
+
+  const closeRow = makeElement('div', 'row qr-close-row', null, 'qr-close-row');
+  closeRow.append(makeElement('span', 'grow', null, 'qr-close-spacer'), button('qr-close', translate('keysClose'), 'quiet', closeDialog));
+  form.append(head, createPanel, scanPanel, closeRow);
+
+  const currentText = () => (qr.preset === 'wifi' ? (qr.wifi.name ? wifiText(qr.wifi) : '') : qr.preset === 'contact' ? (Object.values(qr.contact).some((value) => value.trim()) ? contactText(qr.contact) : '') : qr.text);
+  const svgOptions = (pixels) => ({ foreground: qr.foreground, background: qr.background, logo: qr.logo ? qr.logoData : '', pixels });
+  function showPreset() {
+    textFields.hidden = qr.preset !== 'text';
+    wifiFields.hidden = qr.preset !== 'wifi';
+    contactFields.hidden = qr.preset !== 'contact';
+  }
+  function showMode(id, focus = false) {
+    qr.mode = id;
+    for (const [tabElement, panel, on] of [[createTab, createPanel, id === 'create'], [scanTab, scanPanel, id === 'scan']]) {
+      tabElement.setAttribute('aria-selected', String(on));
+      tabElement.tabIndex = on ? 0 : -1;
+      panel.hidden = !on;
+    }
+    if (focus) (id === 'create' ? createTab : scanTab).focus({ preventScroll: true });
+  }
+  function update() {
+    const value = currentText();
+    qr.code = null;
+    warning.hidden = true;
+    if (value) {
+      try { qr.code = encodeQr(value, { level: qr.level }); } catch (error) { if (!error || error.code !== 'too-long') throw error; }
+    }
+    if (qr.code) {
+      qr.svg = qrSvg(qr.code, svgOptions(0));
+      const parsed = new DOMParser().parseFromString(qr.svg, 'image/svg+xml').documentElement;
+      parsed.setAttribute('data-testid', 'qr-code');
+      parsed.setAttribute('aria-hidden', 'true');
+      parsed.removeAttribute('width');
+      parsed.removeAttribute('height');
+      preview.replaceChildren(document.importNode(parsed, true));
+      preview.setAttribute('aria-label', value);
+      information.textContent = translate('qrInfo', { version: qr.code.version, size: qr.code.size, count: [...value].length });
+      const foregroundColor = parseColor(qr.foreground), backgroundColor = parseColor(qr.background);
+      if (contrastRatio(foregroundColor, backgroundColor) < QR_LOW_CONTRAST) { warning.textContent = translate('qrLowContrast'); warning.hidden = false; }
+      else if (relativeLuminance(foregroundColor) > relativeLuminance(backgroundColor)) { warning.textContent = translate('qrInverted'); warning.hidden = false; }
+    } else {
+      preview.replaceChildren(makeElement('span', 'qr-placeholder', null, 'qr-placeholder'));
+      preview.firstChild.append(svgOf(ICON.qr));
+      preview.removeAttribute('aria-label');
+      information.textContent = translate(value ? 'qrTooLong' : 'qrEmpty');
+    }
+    information.classList.toggle('error', !!value && !qr.code);
+    preview.classList.toggle('empty', !qr.code);
+    for (const element of [copyImage, downloadPng, downloadSvg]) element.disabled = !qr.code;
+    copyTextButton.disabled = !value;
+  }
+  showPreset();
+  showMode(qr.mode);
+  update();
+  showDialog('qr', [form]);
+  if (qr.mode === 'scan') choose.focus({ preventScroll: true });
+  else { textBox.focus({ preventScroll: true }); textBox.select(); }
+}
+// One code found by the scanner: what it is, its text (a link in full, its site picked out: a code may lead elsewhere than
+// it seems), and what can be done with it.
+function qrResult(text) {
+  const described = describeCode(text);
+  const row = makeElement('div', 'qr-result', null, 'qr-result');
+  const kind = makeElement('span', 'qr-result-kind', translate('qrKind', { kind: described.kind === 'text' ? 'other' : described.kind }), 'qr-result-kind');
+  const body = makeElement('div', 'qr-result-text', null, 'qr-result-text');
+  const actions = makeElement('div', 'qr-result-actions', null, 'qr-result-actions');
+  if (described.kind === 'link') {
+    let parsed = null;
+    try { parsed = new URL(described.url); } catch {}
+    const start = parsed ? described.url.indexOf(parsed.host) : -1;
+    if (start >= 0 && parsed.host) {
+      body.append(makeElement('span', 'qr-result-dim', described.url.slice(0, start), 'qr-result-scheme'), makeElement('strong', 'qr-result-host', parsed.host, 'qr-result-host'),
+        makeElement('span', 'qr-result-dim', described.url.slice(start + parsed.host.length), 'qr-result-path'));
+    } else body.textContent = described.url;
+    body.dir = 'ltr';
+    actions.append(button('qr-result-open', translate('pageToolsOpenLink'), 'primary small', () => openUrl(described.url)));
+  } else if (described.kind === 'wifi') {
+    body.textContent = described.name;
+    if (described.password) actions.append(button('qr-result-password', translate('qrCopyPassword'), 'small', () => copyValue(described.password, translate('pageToolsCopied'))));
+  } else if (described.kind === 'contact') body.textContent = described.name || text;
+  else body.textContent = text;
+  actions.append(button('qr-result-copy', translate('pageToolsCopy'), 'quiet small', () => copyValue(text, translate('pageToolsCopied'))));
+  row.append(kind, body, actions);
+  return row;
+}
+
+// ---- the colour dialog: a colour (the one picked on the page, else the last one) in every notation, each copied with one
+// click, as code for other places, its contrast on white and on black (WCAG), the colours picked last and the page's own.
+const COLOR_FORMATS = [{ id: 'hex', name: 'HEX' }, { id: 'rgb', name: 'RGB' }, { id: 'hsl', name: 'HSL' }, { id: 'oklch', name: 'OKLCH' }];
+const COLOR_FALLBACK = '#3B82F6';
+const ratioText = (ratio) => { try { return new Intl.NumberFormat(uiLang(), { maximumFractionDigits: 2 }).format(ratio) + ':1'; } catch { return ratio.toFixed(2) + ':1'; } };
+async function readPickedColors() {
+  const stored = await chrome.storage.local.get(KEY.PICKED_COLORS).catch(() => ({}));
+  return Array.isArray(stored[KEY.PICKED_COLORS]) ? stored[KEY.PICKED_COLORS].filter((value) => typeof value === 'string') : [];
+}
+// A small square of a colour, chosen by a click.
+function colorSwatch(hex, testid, onChoose, weight) {
+  const swatch = makeElement('button', 'color-swatch', null, testid);
+  swatch.type = 'button';
+  swatch.style.setProperty('--swatch', hex);
+  swatch.title = hex;
+  swatch.setAttribute('aria-label', hex);
+  if (weight !== undefined) swatch.style.setProperty('--weight', String(weight));
+  swatch.addEventListener('click', (event) => { event.stopPropagation(); onChoose(hex); });
+  return swatch;
+}
+
+/** The colour dialog, on `initial` (a CSS colour), else on the colour picked last. */
+async function openColorDialog(initial = '') {
+  closePops();
+  let recent = await readPickedColors();
+  let color = parseColor(initial) || parseColor(recent[0]) || parseColor(COLOR_FALLBACK);
+  const form = makeElement('form', 'color-form', null, 'color-form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  const title = makeElement('h3', '', translate('pageToolColors'), 'dialog-title');
+  title.id = 'dlg-title';
+
+  const top = makeElement('div', 'color-top', null, 'color-top');
+  const swatch = makeElement('label', 'color-big', null, 'color-big');
+  const native = makeElement('input', 'color-native', null, 'color-native');
+  native.type = 'color';
+  native.setAttribute('aria-label', translate('colorChoose'));
+  native.addEventListener('click', () => { asking = true; });
+  native.addEventListener('input', () => setColor(native.value, false));
+  native.addEventListener('change', () => { asking = false; window.focus(); setColor(native.value); });
+  swatch.append(native);
+  const named = makeElement('div', 'color-named', null, 'color-named');
+  const nameLine = makeElement('p', 'color-name', null, 'color-name');
+  const field = makeElement('input', 'qr-input color-input', null, 'color-input');
+  field.type = 'text';
+  field.spellcheck = false;
+  field.autocomplete = 'off';
+  field.setAttribute('aria-label', translate('colorInput'));
+  const applyField = () => { const parsed = parseColor(field.value); field.setAttribute('aria-invalid', String(!parsed)); if (parsed) setColor(toHex(parsed)); };
+  field.addEventListener('change', applyField);
+  field.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); applyField(); } });
+  const copyAs = makeElement('button', 'button small quiet color-copy-as', null, 'color-copy-as');
+  copyAs.type = 'button';
+  copyAs.id = 'color-copy-as';
+  copyAs.setAttribute('aria-expanded', 'false');
+  copyAs.setAttribute('aria-controls', 'color-code');
+  copyAs.append(svgOf(ICON.duplicate), makeElement('span', '', translate('colorCopyAs'), 'color-copy-as-label'));
+  copyAs.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (!pointerAllowed()) return;
+    codeList.hidden = !codeList.hidden;
+    copyAs.setAttribute('aria-expanded', String(!codeList.hidden));
+  });
+  named.append(nameLine, field, copyAs);
+  top.append(swatch, named);
+
+  const formats = makeElement('div', 'color-formats', null, 'color-formats');
+  // "Copy as…": the colour as code for other places (CSS, SCSS, Tailwind, SwiftUI, Android…), shown on asking.
+  const codeList = makeElement('div', 'color-formats color-code', null, 'color-code');
+  codeList.id = 'color-code';
+  codeList.hidden = true;
+  const contrast = makeElement('div', 'color-contrast', null, 'color-contrast');
+  const contrastHeading = makeElement('h4', 'color-heading', translate('colorContrast'), 'color-contrast-heading');
+
+  const recentHead = makeElement('div', 'color-section-head', null, 'color-recent-head');
+  const clear = button('color-clear-recent', translate('colorClearRecent'), 'quiet small', async () => {
+    recent = [];
+    await chrome.storage.local.remove(KEY.PICKED_COLORS).catch(() => {});
+    drawRecent();
+  });
+  recentHead.append(makeElement('h4', 'color-heading', translate('colorRecent'), 'color-recent-heading'), clear);
+  const recentList = makeElement('div', 'color-swatches', null, 'color-recent');
+  const drawRecent = () => {
+    clear.hidden = !recent.length;
+    recentList.replaceChildren(...(recent.length ? recent.map((hex) => colorSwatch(hex, 'color-recent-swatch', setColor)) : [makeElement('p', 'color-note', translate('colorRecentNone'), 'color-recent-none')]));
+  };
+
+  const paletteSection = makeElement('div', 'color-section', null, 'color-palette-section');
+  const paletteList = makeElement('div', 'color-swatches', null, 'color-palette');
+  paletteSection.append(makeElement('h4', 'color-heading', translate('colorPalette'), 'color-palette-heading'), paletteList);
+  paletteSection.hidden = !pageToolsAllowed();
+
+  const row = makeElement('div', 'row', null, 'color-buttons');
+  const pick = button('color-pick', translate('colorPick'), 'primary', async () => {
+    try { await startPageTool('color'); finish('cancel'); } catch (error) { toast(translate('pageToolsCantRun'), error); }
+  });
+  pick.prepend(svgOf(ICON.eyedropper));
+  pick.hidden = !pageToolsAllowed();
+  row.append(button('color-close', translate('keysClose'), 'quiet', closeDialog), makeElement('span', 'grow', null, 'color-spacer'), pick);
+  const scroll = makeElement('div', 'color-body', null, 'color-body');
+  scroll.append(top, codeList, formats, contrastHeading, contrast, recentHead, recentList, paletteSection);
+  form.append(title, scroll, row);
+
+  function contrastTile(on, label, testid) {
+    const ratio = contrastRatio(color, on), grades = contrastGrades(ratio);
+    const tile = makeElement('div', 'color-contrast-tile', null, testid);
+    const sample = makeElement('span', 'color-sample', 'Aa', testid + '-sample');
+    sample.style.color = toHex(color);
+    sample.style.background = toHex(on);
+    sample.setAttribute('aria-hidden', 'true');
+    const facts = makeElement('div', 'color-contrast-facts', null, testid + '-facts');
+    facts.append(makeElement('span', 'color-contrast-label', label, testid + '-label'), makeElement('strong', 'color-ratio', ratioText(ratio), testid + '-ratio'));
+    const badges = makeElement('div', 'color-badges', null, testid + '-badges');
+    for (const [level, passes, large] of [['AA', grades.aa, false], ['AAA', grades.aaa, false], ['AA', grades.aaLarge, true]]) {
+      const badge = makeElement('span', 'color-badge' + (passes ? ' pass' : ' fail'), null, 'color-badge');
+      const name = large ? translate('colorLargeLevel', { level }) : level;
+      badge.append(svgOf(ICON[passes ? 'check' : 'close']), makeElement('span', '', name, 'color-badge-label'));
+      badge.title = translate(passes ? 'colorPasses' : 'colorFails', { level: name });
+      badges.append(badge);
+    }
+    tile.append(sample, facts, badges);
+    return tile;
+  }
+  // A row that copies its value: its name, the value as code, a copy sign.
+  function formatRow(id, label, value) {
+    const line = makeElement('button', 'color-format', null, 'color-format-' + id);
+    line.type = 'button';
+    const icon = makeElement('span', 'color-format-copy', null, 'color-format-copy');
+    icon.append(svgOf(ICON.duplicate));
+    line.append(makeElement('span', 'color-format-label', label, 'color-format-label'), makeElement('code', 'color-format-value', value, 'color-format-value'), icon);
+    line.title = translate('pageToolsCopy');
+    line.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) copyValue(value); });
+    return line;
+  }
+  function draw() {
+    const hex = toHex(color), texts = colorTexts(color);
+    swatch.style.setProperty('--swatch', hex);
+    native.value = hex.toLowerCase();
+    if (document.activeElement !== field) field.value = hex;
+    field.setAttribute('aria-invalid', 'false');
+    nameLine.textContent = translate('colorNear', { name: nearestName(color) });
+    formats.replaceChildren(...COLOR_FORMATS.map((format) => formatRow(format.id, format.name, texts[format.id])), formatRow('variable', translate('colorVariable'), `${variableName(color)}: ${hex};`));
+    codeList.replaceChildren(...codeFormats(color).map((format) => formatRow(format.id, format.label, format.value)));
+    contrast.replaceChildren(contrastTile({ r: 255, g: 255, b: 255 }, translate('colorOnWhite'), 'color-on-white'), contrastTile({ r: 0, g: 0, b: 0 }, translate('colorOnBlack'), 'color-on-black'));
+    for (const item of form.querySelectorAll('.color-swatch')) item.classList.toggle('on', item.title === hex);
+  }
+  function setColor(value, keep = true) {
+    const parsed = parseColor(value);
+    if (!parsed) return;
+    color = { r: parsed.r, g: parsed.g, b: parsed.b };
+    draw();
+    if (keep && document.activeElement === field) field.value = toHex(color);
+  }
+  drawRecent();
+  draw();
+  showDialog('color', [form]);
+  if (!paletteSection.hidden) {
+    paletteList.replaceChildren(makeElement('p', 'color-note', translate('colorPaletteLoading'), 'color-palette-loading'));
+    const tab = sourceTab();
+    const answer = await chrome.runtime.sendMessage({ type: MESSAGE.PAGE_TOOLS, action: 'palette', tabId: tab.id }).catch(() => null);
+    if (!form.isConnected) return;
+    const palette = answer && answer.ok ? paletteOf(answer.colors) : [];
+    const heaviest = palette.length ? palette[0].weight : 1;
+    paletteList.replaceChildren(...(palette.length ? palette.map((item) => colorSwatch(item.hex, 'color-palette-swatch', setColor, Math.max(0.15, item.weight / heaviest)))
+      : [makeElement('p', 'color-note', translate('colorPaletteNone'), 'color-palette-none')]));
+    draw();
+  }
+}
+
 // ---------------------------------------------------------------- the command palette
 // Alt+R from any page (background.js: the 'open-palette' command), or inside Windowful tabs '>' as the
 // first character in the search box, or Ctrl+K (⌘K). A panel at the top centre (html.palette-open: the rest is
@@ -10405,6 +11075,12 @@ const PALETTE_ACTIONS = [
     subtitle: () => currentMedia().title, error: () => translate('mediaFailed'), run: () => paletteMedia('nexttrack') },
   { id: 'media-prev', group: 'tabazing', icon: 'previous', after: 'close', when: () => !!currentMedia() && currentMedia().canPrevious, title: () => translate('paletteMediaPrevious'), keywords: () => translate('paletteKeywordsMedia'),
     subtitle: () => currentMedia().title, error: () => translate('mediaFailed'), run: () => paletteMedia('previoustrack') },
+  // The page tools (PAGE_TOOLS): those in the page give it back, the dialogs open here.
+  ...PAGE_TOOLS.map((tool) => ({
+    id: 'page-tool-' + tool.id, group: tool.group, icon: tool.icon, tab: tool.group === 'tab',
+    title: () => translate(tool.label), subtitle: () => translate(PAGE_TOOL_HINT_LABELS[tool.id]), keywords: () => translate('paletteKeywordsPageTools'),
+    ...(tool.inPage ? { after: 'close', when: () => pageToolsAllowed(), error: () => translate('pageToolsCantRun'), run: () => startPageTool(tool.id) } : { opensView: true, run: () => tool.run() }),
+  })),
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
 // ---- where it looks: everything, or one kind of thing (the chips under the box, or a sign typed first: "@" tabs, "?" what
@@ -11602,6 +12278,8 @@ const SHOWN_AT_LAUNCH = {
   'save-window': () => saveWindowAsWorkspace(),
   workspace: (id) => nameNewWorkspace(id).catch((error) => toast(translate('actionFailed'), error)),
   downloads: (detail) => showDownloadsAtLaunch(detail),
+  qr: (detail) => openQrDialog({ text: detail }),
+  color: (detail) => openColorDialog(detail ? '#' + detail : '').catch((error) => toast(translate('actionFailed'), error)),
 };
 // The media downloader, from a right-click menu: open (if it isn't), on a kind ('video'), or looking up a link ('link:https://…')
 // once the page's own media is found.
@@ -13321,6 +13999,7 @@ function listen() {
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
   on(elements.keysButton, () => openShortcuts());
   on(elements.downloadsButton, () => openDownloads());
+  on(elements.pageToolsButton, () => openPageTools());
   on(byId('github-button'), () => openUrl(REPO_URL)); // a new tab, beside the page Windowful tabs was opened from
   on(elements.duplicatesButton, closeDuplicates);
   on(elements.mergeButton, () => mergeWindows(state.otherWindows));
@@ -13889,4 +14568,5 @@ export {
   groupTiles, cardKey, stepFrom, stepOutOfGroup, GROUP_COLORS, groupColor, groupName, renderGroupCard, renderGroupBar, showsTab, enterGroup, leaveGroup,
   cardName, cardTabs, tickChanged, regroup, reopenPage, groupFor, closedQuick, reopenInWindow, reopenBehind, snoozeClosed, archiveClosed, forgetClosed, afterClosedChange, ungroup,
   pageOf, markFolders, bookmarkDialog, noteBits, groupTag, groupMenu, newGroup, editGroup, groupEditor, ungroupTabs, groupToWindow, collapseGroup, sourceGroup, groupEntry, openBigGroup, nextColor,
+  PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
 };
