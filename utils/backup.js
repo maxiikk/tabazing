@@ -10,6 +10,7 @@
 //   backup/bookmarks.json       every bookmark and folder: [{ title, type, children: [{ title, url } | { title, children }] }]
 //   backup/archive.json         the archived tabs (also in bookmarks.json, under the archive folder): [{ url, title, t }]
 //   backup/snoozed.json         snoozed tabs: [{ url, title, at, pinned, group }]
+//   backup/highlights.json      text highlighted on pages: [{ url, title, items: [{ id, color, exact, prefix, suffix, start, end, note, t }] }]
 //   backup/workspaces.json      workspaces: [{ name, color, key, icon, tabs: [{ url, title, pinned }], sites, groups, pinned }]
 //                               (utils/workspaces.js; one made before 6.25 has `pages`, its addresses, instead of `tabs`)
 //
@@ -27,6 +28,7 @@
 //     out (it would open at once);
 //   - workspaces: added when none here has the same name (their key kept when no workspace has it); one that has it gets
 //     the backup's tabs it doesn't have;
+//   - highlights: added to their page; one there already (the same id on the same page) takes the backup's colour and note;
 //   - settings: only with `settings: true`, and only the valid ones.
 // The caps on stars, notes, names and snoozed tabs never drop anything that is there: what doesn't fit is left out. An entry
 // that isn't one (no address, a note that isn't text) is counted as left out.
@@ -35,9 +37,10 @@ import { getArchived, addArchived, ARCHIVE_FOLDER } from './archive.js';
 export { zipFiles, unzipFiles } from './zip.js';
 import { folderTypeOf, topFolder } from './browser.js';
 import { getWorkspaces, mergeWorkspaces } from './workspaces.js';
+import { getHighlights, mergeHighlights } from './highlights.js';
 
 export const BACKUP_DIRECTORY = 'backup';
-export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces'];
+export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces', 'highlights'];
 const MAX_FILE = 50 * 1024 * 1024; // a backup file bigger than this isn't one of ours
 const MAX_DEPTH = 100; // folders in folders: deeper than this isn't a real bookmarks tree
 const isUrlAllowed = (url) => typeof url === 'string' && url.length > 0 && url.length <= 8192 && /^[a-z][\w+.-]*:/i.test(url);
@@ -73,9 +76,9 @@ export function readBackup(files) {
 // ---------------------------------------------------------------- export
 /** Everything Windowful tabs keeps, as the backup's files ([{ name, data }], their paths in the zip). */
 export async function makeBackup({ version = '' } = {}) {
-  const [preferences, notes, bookmarkNotes, stars, snoozed, archived, tree, workspaces, titles] = await Promise.all([
+  const [preferences, notes, bookmarkNotes, stars, snoozed, archived, tree, workspaces, titles, highlights] = await Promise.all([
     getPreferences(), getNotes(), getBookmarkNotes(), getStars(), getSnoozed(), chrome.bookmarks ? getArchived().catch(() => []) : [],
-    chrome.bookmarks ? chrome.bookmarks.getTree().catch(() => []) : [], getWorkspaces().catch(() => ({ list: [] })), getTitles(),
+    chrome.bookmarks ? chrome.bookmarks.getTree().catch(() => []) : [], getWorkspaces().catch(() => ({ list: [] })), getTitles(), getHighlights(),
   ]);
   const { iconTips, ...settings } = preferences; // (a counter, not a setting)
   // bookmarks as a tree of titles (ids are this computer's own); the notes on them by their address and folders
@@ -99,11 +102,12 @@ export async function makeBackup({ version = '' } = {}) {
     archive: archived.map((x) => ({ url: x.url, title: x.title, t: x.t })),
     snoozed: snoozed.map((x) => ({ url: x.url, title: x.title, at: x.at, pinned: x.pinned, group: x.group })),
     workspaces: workspaces.list.map(({ name, color, key, icon, tabs, sites, groups, pinned }) => ({ name, color, key, icon, tabs: tabs.map(({ url, title, pinned: tabPinned }) => ({ url, title, pinned: tabPinned })), sites, groups, pinned })), // (ids are this computer's own)
+    highlights: Object.values(highlights).map(({ url, title, items }) => ({ url, title, items })),
   };
   const info = { app: 'Windowful tabs', version, made: new Date().toISOString(), files: Object.keys(data).map((key) => key + '.json') };
   const files = [{ name: `${BACKUP_DIRECTORY}/info.json`, data: JSON.stringify(info, null, 2) }];
   for (const [key, value] of Object.entries(data)) files.push({ name: `${BACKUP_DIRECTORY}/${key}.json`, data: JSON.stringify(value, null, 2) });
-  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, bookmarks: 0 };
+  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, highlights: data.highlights.reduce((total, page) => total + page.items.length, 0), bookmarks: 0 };
   const count = (node) => { for (const child of node.children || []) { if (child.url) counts.bookmarks++; else count(child); } };
   marks.forEach(count);
   return { files, counts };
@@ -126,7 +130,7 @@ export function restoreBackup(backup, options = {}) {
   return run;
 }
 async function restore(backup, { settings = false, now = Date.now() } = {}) {
-  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), settings: false };
+  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), highlights: empty(), settings: false };
   const list = (key) => (Array.isArray(backup[key]) ? backup[key] : []);
   // ---- bookmarks and folders
   // Every bookmark here and each one made, by its address as Chrome keeps it (so "#inbox" and "#sent" are two):
@@ -253,6 +257,8 @@ async function restore(backup, { settings = false, now = Date.now() } = {}) {
     (good) => mergeSnoozed(good.map((x, i) => ({ id: `r${now.toString(36)}-${i}`, url: x.url, title: text(x.title, 300), at: x.at, windowId: null, pinned: x.pinned === true, t: now, group: x.group || null }))));
   // ---- workspaces: those whose name isn't here yet, and the tabs one of the same name doesn't have
   Object.assign(report.workspaces, await mergeWorkspaces(list('workspaces')));
+  // ---- highlights on pages: added to their page (an entry that isn't one counts as left out)
+  Object.assign(report.highlights, await mergeHighlights(list('highlights')));
   // ---- settings, only when asked: the ones the backup has a valid value for (another is left as it is)
   if (settings && backup.settings && typeof backup.settings === 'object' && !Array.isArray(backup.settings)) {
     const patch = validPreferences(backup.settings);

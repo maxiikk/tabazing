@@ -399,10 +399,10 @@ describe('prefs', () => {
     showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
     paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
     paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true,
-    palettePinned: [], paletteKeys: {},
+    palettePinned: [], paletteKeys: {}, highlightToolbar: true,
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
-    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords']; // on unless set to false
+    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords', 'highlightToolbar']; // on unless set to false
   // Settings -> Cards: each choice list, its first the default.
   const CARD_CHOICES = { cardSize: 'CARD_SIZE_CHOICES', cardButtons: 'CARD_BUTTON_CHOICES', cardPicture: 'CARD_PICTURE_CHOICES', pictureHeight: 'PICTURE_HEIGHT_CHOICES', cardSpacing: 'CARD_SPACING_CHOICES', textSize: 'TEXT_SIZE_CHOICES', showHost: 'SHOW_HOST_CHOICES' };
 

@@ -25,7 +25,7 @@ import {
   getNudge, updateNudge, getReview, getPreferences,
   takeDueSnoozed, putBackSnoozed, addSnoozed, removeSnoozed, markWoken, forgetWoken, parseMedia, setMedia, forgetMedia, replaceMedia, getMedia,
   markChanged, forgetChanged, getStars, getNotes, toggleStar, setStar, getMru,
-  markUnseen, forgetUnseen, moveUnseen, getClosedLog,
+  markUnseen, forgetUnseen, moveUnseen, getClosedLog, setNote,
 } from './utils/store.js';
 import { dayOf } from './utils/review.js';
 import { loadLang, isRtl, uiLang } from './utils/i18n.js';
@@ -56,6 +56,7 @@ import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWind
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA } from './utils/context-menus.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
+import { HIGHLIGHT_PAGE_CSS, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -570,6 +571,8 @@ function injectPageScripts(tabs) {
     await chrome.scripting.executeScript({ target, files: ['hotkey.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-relay.js'] }).catch(() => {});
     await chrome.scripting.executeScript({ target, files: ['media-hook.js'], world: 'MAIN' }).catch(() => {});
+    if (INJECTABLE.test(tab.url || '')) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['highlight-hook.js'] }).catch(() => {});
+    await paintHighlights(tab).catch(() => {}); // (a page with highlights: drawn)
   }));
 }
 
@@ -1137,6 +1140,7 @@ async function menuTexts() {
     media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
     mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
+    highlight: translate('menuHighlight'), highlightNote: translate('menuHighlightNote'), highlightsPanel: translate('menuHighlightsPanel'),
   };
 }
 // Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
@@ -1217,6 +1221,12 @@ async function menuClicked(info, clicked) {
     case 'media': return detail === 'show' ? (trigger(0, shown, 'icon', false, false, '', 'downloads'), null) : mediaFromPage(tab, detail, say);
     case 'media-video': case 'media-audio': return mediaElement(tab, shown, item.slice(6), info.srcUrl, say);
     case 'link-media': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'downloads:link:' + info.linkUrl), null) : null;
+    case 'highlight': case 'highlight-note':
+      // (text in a frame of the page: the highlighter is the top frame's only)
+      if (Number.isInteger(info.frameId) && info.frameId > 0) { say(translate('pageToastHighlightFrame')); return null; }
+      await highlightInPage(tab, item === 'highlight' ? 'highlight' : 'note');
+      return null;
+    case 'highlights-panel': await highlightInPage(shown, 'panel'); return null;
     default: return null;
   }
 }
@@ -1558,6 +1568,10 @@ chrome.commands.onCommand.addListener((command, tab) => {
   else if (command === 'open-switcher-reverse') trigger(1, tab, 'key', true);  // Alt+W: the card after it
   else if (command === 'open-switcher-stay') trigger(0, tab);                // Alt+E: open and stay open
   else if (command === 'open-palette') trigger(0, tab, 'key', false, true);  // Alt+R: the command palette
+  else if (command === 'highlight-selection' || command === 'highlights-panel') {
+    // (no key of their own until one is set at chrome://extensions/shortcuts: Alt+Shift+H and L do it on pages, highlight-hook.js)
+    Promise.resolve(tab || menuTab()).then((shown) => highlightInPage(shown, command === 'highlights-panel' ? 'panel' : 'highlight')).catch(() => {});
+  }
 });
 
 chrome.action.onClicked.addListener((tab) => trigger(1, tab, 'icon'));
@@ -1626,6 +1640,126 @@ async function forgetPageTexts() {
   const keys = [...pageTexts.keys()].map(pageTextKey);
   pageTexts.clear();
   if (keys.length) await chrome.storage.session.remove(keys).catch(() => {});
+}
+
+// ---------------------------------------------------------------- page highlights (utils/highlights.js)
+// highlighter.js goes into a page's top frame only when the page has highlights (as it finishes loading) or one is being
+// made (highlight-hook.js asks as text is selected, the right-click menu, a shortcut): every other page runs only the hook,
+// which waits for a selection. What a page changes is about its own tab's page only: this worker knows its address.
+let highlightKeys = null; // a promise of the keys of the pages that have highlights, read again once they change
+const pagesWithHighlights = () => (highlightKeys ||= getHighlights().then((pages) => new Set(Object.keys(pages)), () => { highlightKeys = null; return new Set(); }));
+const paintedTabs = new Set(); // tabs whose page was given highlighter.js (it may have gone since: a page loaded again)
+const highlightFocus = new Map(); // tabId -> the highlight to go to as its page shows it (the switcher's Highlights)
+const HIGHLIGHT_THEN = ['toolbar', 'highlight', 'note', 'panel'];
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.HIGHLIGHTS]) highlightKeys = null; });
+chrome.tabs.onRemoved.addListener((tabId) => { paintedTabs.delete(tabId); highlightFocus.delete(tabId); });
+const canHighlight = (tab) => !!tab && Number.isInteger(tab.id) && !tab.incognito && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
+// Tell the page's highlighter something: resolves to whether one was there to hear it.
+const tellHighlighter = (tabId, message) => chrome.tabs.sendMessage(tabId, { type: MESSAGE.HIGHLIGHT, ...message }, { frameId: 0 }).then((answer) => answer === true, () => false);
+// Its style (which no Content-Security-Policy of the page blocks), the anchoring, then highlighter.js.
+async function injectHighlighter(tab) {
+  if (!canHighlight(tab)) return false;
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    await chrome.scripting.insertCSS({ target, css: HIGHLIGHT_PAGE_CSS });
+    await chrome.scripting.executeScript({ target, func: highlightAnchoring, args: [true, LIMITS.HIGHLIGHT_CONTEXT] });
+    await chrome.scripting.executeScript({ target, files: ['highlighter.js'] });
+  } catch { return false; }
+  paintedTabs.add(tab.id);
+  return true;
+}
+// Do this (HIGHLIGHT_THEN) on the page, its highlighter put in first when it has none.
+async function highlightInPage(tab, action) {
+  if (!canHighlight(tab)) return false;
+  if (paintedTabs.has(tab.id) && await tellHighlighter(tab.id, { action })) return true;
+  return (await injectHighlighter(tab)) && tellHighlighter(tab.id, { action });
+}
+// A page has finished loading (or went to another address without loading): its highlights drawn, those of its new address.
+async function paintHighlights(tab) {
+  if (!canHighlight(tab)) return;
+  if (paintedTabs.has(tab.id) && await tellHighlighter(tab.id, { action: 'refresh' })) return;
+  paintedTabs.delete(tab.id);
+  const key = highlightKey(tab.url);
+  if (key && (await pagesWithHighlights()).has(key)) await injectHighlighter(tab);
+}
+chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
+  if (changes.status === 'complete' || (changes.url && tab.status === 'complete')) paintHighlights(tab).catch(() => {});
+});
+// The texts highlighter.js shows, in the language of Windowful tabs.
+async function highlighterTexts() {
+  await loadLang();
+  return {
+    toolbar: translate('highlightToolbar'), addNote: translate('noteAdd'), editNote: translate('noteEdit'),
+    colors: Object.fromEntries(['yellow', 'green', 'blue', 'pink', 'purple'].map((color) => [color, translate('groupColorName', { color })])),
+    copy: translate('highlightCopy'), copyLink: translate('highlightCopyLink'), copied: translate('highlightCopied'), linkCopied: translate('highlightLinkCopied'),
+    copyFailed: translate('highlightCopyFailed'), remove: translate('highlightDelete'), removed: translate('highlightDeleted'), undo: translate('undo'),
+    notePlaceholder: translate('highlightNotePlaceholder'), cancel: translate('cancel'), save: translate('bookmarksViewSave'),
+    panel: translate('highlightsPanelTitle'), close: translate('noteCloseButton'), pageNote: translate('highlightsPageNote'), pageNotePlaceholder: translate('notePlaceholder'),
+    empty: translate('highlightsPanelEmpty'), onPage: translate('highlightsOnPage'), orphaned: translate('highlightsOrphaned'), orphanedHint: translate('highlightsOrphanedHint'),
+    all: translate('highlightsAll'), full: translate('highlightsFull', { count: LIMITS.HIGHLIGHTS_PER_PAGE_MAX }), failed: translate('highlightFailed'),
+  };
+}
+// What the page's highlighter starts from: its highlights, its note, the texts, and the highlight to go to (the switcher's).
+async function highlightState(tab) {
+  const [pages, notes, preferences, texts] = await Promise.all([getHighlights(), getNotes(), currentPreferences(), highlighterTexts()]);
+  const key = highlightKey(tab.url);
+  const focus = highlightFocus.get(tab.id);
+  highlightFocus.delete(tab.id);
+  return {
+    texts, items: (pages[key] && pages[key].items) || [], note: (notes[key] && notes[key].n) || '', toolbar: preferences.highlightToolbar !== false,
+    ...pageDirection(), watch: LIMITS.HIGHLIGHT_WATCH_MILLISECONDS, ...(typeof focus === 'string' ? { focus } : {}),
+  };
+}
+// What a page's highlight-hook.js or highlighter.js asks, about the page its tab shows.
+async function highlightFromPage(tab, message) {
+  const url = tab.url;
+  switch (message.action) {
+    case 'load':
+      if (HIGHLIGHT_THEN.includes(message.then)) await highlightInPage(tab, message.then);
+      return {};
+    case 'state': return highlightState(tab);
+    case 'add': {
+      if (!message.item || typeof message.item !== 'object') return {};
+      const kept = (await getHighlights())[highlightKey(url)];
+      if (kept && kept.items.length >= LIMITS.HIGHLIGHTS_PER_PAGE_MAX) return { full: true };
+      const item = await addHighlight(url, typeof message.title === 'string' ? message.title : tab.title, message.item);
+      return item ? { item } : {};
+    }
+    case 'update': {
+      if (typeof message.id !== 'string') return {};
+      const change = { ...(typeof message.color === 'string' && { color: message.color }), ...(typeof message.note === 'string' && { note: message.note }) };
+      return { item: await editHighlight(url, message.id, change) };
+    }
+    case 'remove': return { removed: Array.isArray(message.ids) ? await removeHighlights(url, message.ids.filter((id) => typeof id === 'string').slice(0, LIMITS.HIGHLIGHTS_PER_PAGE_MAX)) : [] };
+    case 'restore': return { count: Array.isArray(message.items) ? await restoreHighlights(url, typeof message.title === 'string' ? message.title : tab.title, message.items.slice(0, LIMITS.HIGHLIGHTS_PER_PAGE_MAX)) : 0 };
+    case 'note':
+      if (typeof message.text === 'string') await setNote(url, message.text);
+      return {};
+    case 'all':
+      trigger(0, tab, 'icon', false, false, '', 'highlights'); // (the switcher, showing every page's highlights)
+      return {};
+    default: return {};
+  }
+}
+// The switcher's Highlights: show the page (its tab, else a new one) and go to the highlight there.
+async function openHighlight(url, id) {
+  const key = highlightKey(url);
+  if (!key || !INJECTABLE.test(url)) return { ok: false };
+  const tabs = await chrome.tabs.query({});
+  let tab = tabs.find((other) => !other.incognito && highlightKey(other.url || other.pendingUrl || '') === key);
+  if (!tab) {
+    tab = await chrome.tabs.create({ url });
+    if (typeof id === 'string') highlightFocus.set(tab.id, id);
+    return { ok: true };
+  }
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  if (typeof id !== 'string') return { ok: true };
+  highlightFocus.set(tab.id, id);
+  if (tab.status !== 'complete' || tab.discarded) return { ok: true }; // (its page asks for it as it finishes loading)
+  if (paintedTabs.has(tab.id) && await tellHighlighter(tab.id, { action: 'focus', id })) highlightFocus.delete(tab.id);
+  else await injectHighlighter(tab);
+  return { ok: true };
 }
 
 const fromContentScript = (sender) => !!sender.tab && Number.isInteger(sender.tab.id) && !isOwnUrl(sender.url);
@@ -1861,6 +1995,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         console.warn('[Windowful tabs] unexpected close reason');
       }
       return;
+    case MESSAGE.HIGHLIGHT:
+      // Page highlights: the switcher goes to one; a page's hook or highlighter asks about its own top frame's page only.
+      if (typeof message.action !== 'string') return;
+      if (fromSwitcher(sender)) {
+        if (message.action !== 'open' || typeof message.url !== 'string') return;
+        openHighlight(message.url, message.id).then(respond, () => respond({ ok: false }));
+        return true;
+      }
+      if (!fromContentScript(sender) || sender.frameId !== 0 || sender.tab.incognito || !canHighlight(sender.tab)) return;
+      highlightFromPage(sender.tab, message).then(respond, () => respond({}));
+      return true;
   }
 });
 
@@ -1880,4 +2025,5 @@ export {
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
   forgetMenuData,
+  pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
 };

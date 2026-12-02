@@ -2,7 +2,8 @@
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
 // one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
 // (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
-// link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
+// link: the media at it; add it to a workspace, or open it in one. On selected text: highlight it (with a note); on a page,
+// its highlights in a panel beside it. On the toolbar button: the workspaces, saving the window
 // as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
@@ -76,6 +77,12 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
       add('link-open', texts.openLink, link);
       each('link-open', 'link-open', link);
     }
+    // On text selected in a page: highlight it (with a note); on a page: the list of its highlights and its note beside it.
+    const selection = { contexts: ['selection'], documentUrlPatterns: MENU_PAGES };
+    add('highlight', texts.highlight, selection);
+    add('highlight-note', texts.highlightNote, selection);
+    separator('highlights-separator', inPage);
+    add('highlights-panel', texts.highlightsPanel, inPage);
   }
   // On the toolbar button (at most ACTION_MENU_TOP_LEVEL_LIMIT, 6, at the top).
   if (list.length) {

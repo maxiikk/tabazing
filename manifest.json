@@ -39,6 +39,12 @@
         "default": "Alt+R",
         "mac": "Alt+R"
       }
+    },
+    "highlight-selection": {
+      "description": "__MSG_commandHighlight__"
+    },
+    "highlights-panel": {
+      "description": "__MSG_commandHighlightsPanel__"
     }
   },
   "content_scripts": [
@@ -77,6 +83,17 @@
       ],
       "run_at": "document_start",
       "match_origin_as_fallback": true
+    },
+    {
+      "js": [
+        "highlight-hook.js"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*",
+        "file:///*"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "content_security_policy": {
