@@ -55,6 +55,7 @@ import { isVersion } from './utils/releases.js';
 import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA } from './utils/context-menus.js';
+import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
@@ -1137,6 +1138,7 @@ async function menuTexts() {
     media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
     mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
+    network: translate('networkInspect'),
   };
 }
 // Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
@@ -1217,8 +1219,15 @@ async function menuClicked(info, clicked) {
     case 'media': return detail === 'show' ? (trigger(0, shown, 'icon', false, false, '', 'downloads'), null) : mediaFromPage(tab, detail, say);
     case 'media-video': case 'media-audio': return mediaElement(tab, shown, item.slice(6), info.srcUrl, say);
     case 'link-media': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'downloads:link:' + info.linkUrl), null) : null;
+    case 'network': case 'toolbar-network': return networkFromPage(tab, say);
     default: return null;
   }
+}
+// "Inspect network": the network inspector (network.js) for the tab, beside it or in a window of its own.
+async function networkFromPage(tab, say) {
+  if (!isInspectableUrl(tab.url)) { say(translate('networkCannotInspect')); return null; }
+  await openNetworkInspector(tab).catch(() => say(translate('actionFailed')));
+  return null;
 }
 // "Add to workspace" ▸ a workspace: the tab into it when its checkmark is ticked, out of it when not (`ticked` null: the
 // other way round from now).
@@ -1880,4 +1889,5 @@ export {
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
   forgetMenuData,
+  networkFromPage,
 };

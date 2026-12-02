@@ -1,10 +1,10 @@
 // The browser's own right-click menus (chrome.contextMenus, which Firefox also calls `menus`): what they hold, and keeping
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
-// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
-// (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
+// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, inspect its
+// network, its media (the downloader's list, or its best video, its sound, its pictures at once). On a video or a sound: download it. On a
 // link: the media at it; add it to a workspace, or open it in one. On the toolbar button: the workspaces, saving the window
-// as a workspace, closing duplicate tabs, the media downloader, Settings, What's new. In Firefox, on a tab of its tab strip
-// too: the page's items, for that tab.
+// as a workspace, closing duplicate tabs, the media downloader, the network inspector (while it fits), Settings, What's new.
+// In Firefox, on a tab of its tab strip too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
 // and what a click does is background.js's (menuClicked).
 import { KEY } from './constants.js';
@@ -59,6 +59,7 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
     separator('copy-separator', page);
     add('copy', texts.copy, inPage);
     add('site', texts.site, page);
+    add('network', texts.network, page);
     // Its media (the downloader): the list, or its best video, its sound, its pictures at once; on a video or a sound, that one.
     separator('media-separator', inPage);
     add('media', texts.media, inPage);
@@ -86,6 +87,7 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
   add('save-window', texts.saveWindow, button);
   add('duplicates', texts.duplicates, button);
   add('downloader', texts.media, button);
+  if (!list.length) add('toolbar-network', texts.network, button); // (with the workspaces' item there is no room left: the page's menu has it)
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
   return items;

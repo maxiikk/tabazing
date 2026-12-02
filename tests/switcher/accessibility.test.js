@@ -220,7 +220,7 @@ describe("the card's menu (Shift+F10, the menu key)", () => {
     await openSubmenu(translate('actionMore'));
     expect(menuLabels()).toEqual([
       translate('tabReload'), translate('tabDuplicate'), translate('tabMute'),
-      translate('relatedShow'), translate('capturePreview'), translate('markMenu'), translate('menuSelect'),
+      translate('relatedShow'), translate('capturePreview'), translate('markMenu'), translate('menuSelect'), translate('networkInspect'),
       translate('sleepOthers'), translate('muteOthers'),
     ]);
     key('Escape');
@@ -658,7 +658,7 @@ describe('the menu (☰)', () => {
     byTestId('menu-button').click();
     expect(byTestId('drawer-back').hidden).toBe(false);
     expect(byTestId('menu-button').getAttribute('aria-expanded')).toBe('true');
-    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'archive-button', 'backup-button', 'settings-button', 'whats-new-button']);
+    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'archive-button', 'backup-button', 'network-button', 'settings-button', 'whats-new-button']);
     expect(items().every((button) => button.querySelector('svg') && button.querySelector('.drawer-label').textContent)).toBe(true);
     expect(focused()).toBe(byTestId('history-button'));
     for (const id of REST) expect(byTestId(id).hasAttribute('inert'), id).toBe(true);

@@ -3,6 +3,7 @@
 // read the dictionaries themselves: Chrome can't start a service worker again (after it was idle) when it imports JSON.
 export default {
   "ar": {
+    "actionFailed": "لم ينجح ذلك. حاول مرة أخرى.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "لا يمكن أرشفة هذه الصفحة.",
@@ -34,6 +35,8 @@ export default {
     "menuStar": "تمييز هذه الصفحة بنجمة",
     "menuSwitchWorkspace": "التبديل إلى مساحة عمل",
     "menuWorkspaces": "مساحات العمل",
+    "networkCannotInspect": "لا يسمح المتصفح للإضافات برؤية طلبات هذه الصفحة. اختر صفحة ويب.",
+    "networkInspect": "فحص الشبكة",
     "nudgeBody": "اضغط {key} واستمر في الضغط على Alt: كل علامات التبويب مع معايناتها. اترك Alt للتبديل.",
     "nudgeNever": "عدم الإظهار مجددًا",
     "nudgeOk": "فهمت",
@@ -85,6 +88,7 @@ export default {
     "workspaceTooMany": "وصل عدد مساحات العمل إلى الحد الأقصى ({count})."
   },
   "de": {
+    "actionFailed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "Diese Seite kann nicht archiviert werden.",
@@ -116,6 +120,8 @@ export default {
     "menuStar": "Diese Seite mit Stern markieren",
     "menuSwitchWorkspace": "Zu Arbeitsbereich wechseln",
     "menuWorkspaces": "Arbeitsbereiche",
+    "networkCannotInspect": "Der Browser lässt Erweiterungen die Anfragen dieser Seite nicht sehen. Wähle eine Webseite.",
+    "networkInspect": "Netzwerk untersuchen",
     "nudgeBody": "Drücke {key} und halte Alt gedrückt: alle deine Tabs, mit Vorschau. Lass Alt los zum Wechseln.",
     "nudgeNever": "Nicht mehr anzeigen",
     "nudgeOk": "Verstanden",
@@ -167,6 +173,7 @@ export default {
     "workspaceTooMany": "Es gibt schon so viele Arbeitsbereiche wie möglich ({count})."
   },
   "el": {
+    "actionFailed": "Δεν λειτούργησε. Δοκιμάστε ξανά.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "Αυτή η σελίδα δεν μπορεί να αρχειοθετηθεί.",
@@ -198,6 +205,8 @@ export default {
     "menuStar": "Προσθήκη αστεριού σε αυτήν τη σελίδα",
     "menuSwitchWorkspace": "Μετάβαση σε χώρο εργασίας",
     "menuWorkspaces": "Χώροι εργασίας",
+    "networkCannotInspect": "Ο φυλλομετρητής δεν επιτρέπει στις επεκτάσεις να βλέπουν τα αιτήματα αυτής της σελίδας. Επιλέξτε μια ιστοσελίδα.",
+    "networkInspect": "Επιθεώρηση δικτύου",
     "nudgeBody": "Πατήστε {key} κρατώντας πατημένο το Alt: όλες οι καρτέλες σας, με προεπισκοπήσεις. Αφήστε το Alt για εναλλαγή.",
     "nudgeNever": "Να μην εμφανιστεί ξανά",
     "nudgeOk": "Το κατάλαβα",
@@ -249,6 +258,7 @@ export default {
     "workspaceTooMany": "Υπάρχουν ήδη όσοι χώροι εργασίας επιτρέπονται ({count})."
   },
   "en": {
+    "actionFailed": "That didn’t work. Try again.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "This page can’t be archived.",
@@ -280,6 +290,8 @@ export default {
     "menuStar": "Star this page",
     "menuSwitchWorkspace": "Switch to workspace",
     "menuWorkspaces": "Workspaces",
+    "networkCannotInspect": "The browser doesn’t let extensions see the requests of this page. Choose a web page.",
+    "networkInspect": "Inspect network",
     "nudgeBody": "Press {key} and keep holding Alt: all your tabs, with previews. Let go of Alt to switch.",
     "nudgeNever": "Don’t show again",
     "nudgeOk": "Got it",
@@ -331,6 +343,7 @@ export default {
     "workspaceTooMany": "There are as many workspaces as there can be ({count})."
   },
   "es": {
+    "actionFailed": "No funcionó. Inténtalo de nuevo.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "Esta página no se puede archivar.",
@@ -362,6 +375,8 @@ export default {
     "menuStar": "Destacar esta página",
     "menuSwitchWorkspace": "Cambiar a un espacio de trabajo",
     "menuWorkspaces": "Espacios de trabajo",
+    "networkCannotInspect": "El navegador no deja que las extensiones vean las solicitudes de esta página. Elige una página web.",
+    "networkInspect": "Inspeccionar la red",
     "nudgeBody": "Pulsa {key} y mantén Alt: todas tus pestañas, con vista previa. Suelta Alt para cambiar.",
     "nudgeNever": "No mostrar más",
     "nudgeOk": "Entendido",
@@ -413,6 +428,7 @@ export default {
     "workspaceTooMany": "Ya tienes el máximo de espacios de trabajo ({count})."
   },
   "fr": {
+    "actionFailed": "Cela n’a pas fonctionné. Réessayez.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "Cette page ne peut pas être archivée.",
@@ -444,6 +460,8 @@ export default {
     "menuStar": "Ajouter une étoile à cette page",
     "menuSwitchWorkspace": "Passer à un espace de travail",
     "menuWorkspaces": "Espaces de travail",
+    "networkCannotInspect": "Le navigateur ne laisse pas les extensions voir les requêtes de cette page. Choisissez une page web.",
+    "networkInspect": "Inspecter le réseau",
     "nudgeBody": "Appuyez sur {key} en maintenant Alt : tous vos onglets, avec aperçus. Relâchez Alt pour basculer.",
     "nudgeNever": "Ne plus afficher",
     "nudgeOk": "Compris",
@@ -495,6 +513,7 @@ export default {
     "workspaceTooMany": "Vous avez déjà le nombre maximal d’espaces de travail ({count})."
   },
   "he": {
+    "actionFailed": "זה לא הצליח. אפשר לנסות שוב.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "אי אפשר להעביר את הדף הזה לארכיון.",
@@ -526,6 +545,8 @@ export default {
     "menuStar": "סימון הדף הזה בכוכב",
     "menuSwitchWorkspace": "מעבר לסביבת עבודה",
     "menuWorkspaces": "סביבות עבודה",
+    "networkCannotInspect": "הדפדפן לא מאפשר להרחבות לראות את הבקשות של הדף הזה. יש לבחור דף אינטרנט.",
+    "networkInspect": "בדיקת רשת",
     "nudgeBody": "{key} והחזקת Alt: כל הכרטיסיות, עם תצוגות מקדימות. שחרור Alt מעביר.",
     "nudgeNever": "לא להציג שוב",
     "nudgeOk": "הבנתי",
@@ -577,6 +598,7 @@ export default {
     "workspaceTooMany": "כבר יש את המספר המרבי של סביבות עבודה ({count})."
   },
   "it": {
+    "actionFailed": "Non ha funzionato. Riprova.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "Questa pagina non può essere archiviata.",
@@ -608,6 +630,8 @@ export default {
     "menuStar": "Aggiungi una stella a questa pagina",
     "menuSwitchWorkspace": "Passa a un’area di lavoro",
     "menuWorkspaces": "Aree di lavoro",
+    "networkCannotInspect": "Il browser non permette alle estensioni di vedere le richieste di questa pagina. Scegli una pagina web.",
+    "networkInspect": "Ispeziona la rete",
     "nudgeBody": "Premi {key} e tieni premuto Alt: tutte le tue schede, con le anteprime. Rilascia Alt per cambiare.",
     "nudgeNever": "Non mostrare più",
     "nudgeOk": "Ho capito",
@@ -659,6 +683,7 @@ export default {
     "workspaceTooMany": "Ci sono già tutte le aree di lavoro possibili ({count})."
   },
   "ro": {
+    "actionFailed": "Nu a funcționat. Încearcă din nou.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "Această pagină nu poate fi arhivată.",
@@ -690,6 +715,8 @@ export default {
     "menuStar": "Pune stea acestei pagini",
     "menuSwitchWorkspace": "Treci la un spațiu de lucru",
     "menuWorkspaces": "Spații de lucru",
+    "networkCannotInspect": "Browserul nu lasă extensiile să vadă cererile acestei pagini. Alege o pagină web.",
+    "networkInspect": "Inspectează rețeaua",
     "nudgeBody": "Apasă {key} și ține apăsat Alt: toate filele, cu previzualizări. Eliberează Alt pentru a comuta.",
     "nudgeNever": "Nu mai afișa",
     "nudgeOk": "Am înțeles",
@@ -741,6 +768,7 @@ export default {
     "workspaceTooMany": "Ai deja numărul maxim de spații de lucru ({count})."
   },
   "ru": {
+    "actionFailed": "Не получилось. Попробуйте ещё раз.",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
     "archiveCant": "Эту страницу нельзя отправить в архив.",
@@ -772,6 +800,8 @@ export default {
     "menuStar": "Добавить страницу в избранное",
     "menuSwitchWorkspace": "Перейти в рабочее пространство",
     "menuWorkspaces": "Рабочие пространства",
+    "networkCannotInspect": "Браузер не позволяет расширениям видеть запросы этой страницы. Выберите веб-страницу.",
+    "networkInspect": "Исследовать сеть",
     "nudgeBody": "Нажмите {key} и держите Alt: все вкладки сразу, с превью. Отпустите Alt, чтобы переключиться.",
     "nudgeNever": "Больше не показывать",
     "nudgeOk": "Понятно",
