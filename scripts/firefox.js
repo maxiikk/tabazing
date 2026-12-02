@@ -4,7 +4,7 @@
 //   - the background runs as a script (Firefox has no extension service workers);
 //   - Firefox's own settings: the add-on's id, the oldest Firefox it runs in, what it collects (nothing);
 //   - what only Chrome knows is left out: the favicon permission (Firefox gives extensions no favicon service: the
-//     background keeps the icons itself, utils/browser.js), and keys Firefox would warn about;
+//     background keeps the icons itself, utils/browser.js), downloads.ui and offscreen, and keys Firefox would warn about;
 //   - the right-click menus' permission under Firefox's own name, menus (its API, which has the tab strip's menu too).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
@@ -16,14 +16,17 @@ export const OUT = join(ROOT, 'dist', 'firefox');
 export const GECKO_ID = 'tabazing@maxiikk.github.io';
 export const FIREFOX_MIN = '140.0'; // tab groups (139), MAIN-world content scripts (128), the popover API (125): the ESR
 // What the extension is made of: everything Chrome loads. The rest of the folder is development only.
-export const PARTS = ['manifest.json', 'background.js', 'hotkey.js', 'media-hook.js', 'media-relay.js', 'switcher.js', 'sweep.js', 'download.js', 'LICENSE', '_locales', 'dictionaries', 'icons', 'markup', 'styles', 'utils'];
+export const PARTS = ['manifest.json', 'background.js', 'hotkey.js', 'media-hook.js', 'media-relay.js', 'switcher.js', 'sweep.js', 'download.js', 'download-list.js', 'chime.js', 'LICENSE', '_locales', 'dictionaries', 'icons', 'markup', 'styles', 'utils'];
+// The permissions Firefox doesn't know: Chrome's favicon service, its own downloads bubble (downloads.ui), the background's
+// pages (offscreen: Firefox's background is a page, it plays the chime itself).
+export const CHROME_ONLY_PERMISSIONS = Object.freeze(['favicon', 'downloads.ui', 'offscreen']);
 
 /** Chrome's manifest, as Firefox wants it. */
 export function firefoxManifest(manifest) {
   const out = structuredClone(manifest);
   out.background = { scripts: [manifest.background.service_worker], type: manifest.background.type };
   delete out.minimum_chrome_version;
-  out.permissions = out.permissions.filter((permission) => permission !== 'favicon').map((permission) => (permission === 'contextMenus' ? 'menus' : permission));
+  out.permissions = out.permissions.filter((permission) => !CHROME_ONLY_PERMISSIONS.includes(permission)).map((permission) => (permission === 'contextMenus' ? 'menus' : permission));
   for (const script of out.content_scripts) delete script.match_origin_as_fallback;
   for (const resource of out.web_accessible_resources) delete resource.use_dynamic_url;
   out.browser_specific_settings = { gecko: { id: GECKO_ID, strict_min_version: FIREFOX_MIN, data_collection_permissions: { required: ['none'] } } };

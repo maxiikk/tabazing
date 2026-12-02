@@ -135,7 +135,7 @@ describe.each(Object.keys(BOOKS))('dictionaries/%s.json', (lang) => {
 });
 
 // ---- keys used by the code
-const SOURCES = ['background.js', 'switcher.js', 'sweep.js', 'utils/i18n.js', 'utils/capture.js', 'utils/store.js', 'utils/sweep.js', 'utils/archive.js', 'utils/review.js', 'utils/web.js', 'utils/overlay-host.js', 'utils/media.js', 'download.js'];
+const SOURCES = ['background.js', 'switcher.js', 'sweep.js', 'utils/i18n.js', 'utils/capture.js', 'utils/store.js', 'utils/sweep.js', 'utils/archive.js', 'utils/review.js', 'utils/web.js', 'utils/overlay-host.js', 'utils/media.js', 'download.js', 'download-list.js', 'utils/download-texts.js', 'utils/download-indicator.js'];
 const HTML = ['markup/switcher.html', 'markup/sweep.html', 'markup/download.html'];
 
 // Every translate(...) call: the string literals in its first argument (covers `cond ? 'a' : 'b'`) and the
@@ -180,8 +180,8 @@ const found = SOURCES.flatMap((file) => calls(read(file)).map((call) => ({ ...ca
 const usedKeys = new Set(found.flatMap((call) => call.keys));
 // Keys passed through a variable: FILTERS / DROPDOWN_SOURCES labels and the mood buttons in switcher.js.
 for (const [, messageKey] of read('switcher.js').matchAll(/\blabel: '(\w+)'/g)) usedKeys.add(messageKey);
-// ...and the tables of labels by name (the media downloader's kinds and orders, the download page's buttons).
-for (const file of ['switcher.js', 'download.js']) for (const [, table] of read(file).matchAll(/const \w+_LABELS = \{([^}]*)\}/g)) for (const [, messageKey] of table.matchAll(/:\s*'(\w+)'/g)) usedKeys.add(messageKey);
+// ...and the tables of labels by name (the media downloader's kinds and orders, the download page's buttons, the download manager's actions and settings).
+for (const file of ['switcher.js', 'download.js', 'download-list.js', 'utils/download-texts.js']) for (const [, table] of read(file).matchAll(/const \w+_LABELS = \{([^}]*)\}/g)) for (const [, messageKey] of table.matchAll(/:\s*'(\w+)'/g)) usedKeys.add(messageKey);
 for (const messageKey of ['moodGood', 'moodOkay', 'moodBad']) usedKeys.add(messageKey);
 const htmlKeys = new Set(HTML.flatMap((file) => [...read(file).matchAll(/data-i18n(?:-title|-placeholder|-aria)?="([^"]+)"/g)].map((match) => match[1])));
 const manifestKeys = new Set([...read('manifest.json').matchAll(/__MSG_(\w+)__/g)].map((match) => match[1]));

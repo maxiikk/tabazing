@@ -18,6 +18,7 @@ import { getArchived } from './archive.js';
 import { cleanGroup } from './groups.js';
 import { LANGS } from './i18n.js';
 import { isVersion } from './releases.js';
+import { downloadPreferences } from './download-manager.js';
 
 const sessionArea = chrome.storage.session;
 const localArea = chrome.storage.local;
@@ -870,7 +871,7 @@ function changeStar(url, title, wanted) {
 
 // ---------- switcher layout (storage.local) ----------
 export const SORTS = Object.freeze(['recent', 'order', 'name', 'site']);
-export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'keys']); // Settings' categories
+export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'downloads', 'keys']); // Settings' categories
 // Names the view's fields had before 6.16.6; read once more so the history's look and range and the open folders
 // survive the update (the next updateView() writes the new names only).
 const OLD_VIEW_NAMES = { histLayout: 'historyLayout', histRange: 'historyRange', bmvOpen: 'bookmarksViewOpen', bmvSel: 'bookmarksViewSelected' };
@@ -1052,6 +1053,7 @@ function cleanPreferences(raw) {
     paletteKeys: paletteKeys(raw.paletteKeys),
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
+    ...downloadPreferences(raw), // the download manager's (utils/download-manager.js)
   };
 }
 export function updatePreferences(patch) {

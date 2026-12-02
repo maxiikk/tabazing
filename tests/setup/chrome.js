@@ -67,7 +67,7 @@ function area(name) {
 }
 
 // ---- tabs, windows, bookmarks, history, sessions: plain arrays tests can seed
-const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, sessionRules: new Map(), lang: 'en' };
+const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, downloadItems: new Map(), offscreen: false, sessionRules: new Map(), lang: 'en' };
 
 function freshBookmarks() {
   return {
@@ -379,11 +379,15 @@ const chrome = {
     onAdded: event(), onRemoved: event(),
   },
   scripting: { executeScript: vi.fn(async () => [{ result: undefined }]), insertCSS: vi.fn(async () => {}) },
-  // The browser's downloads: each one asked for, by id (chrome._data.downloads).
+  // The browser's downloads: each one asked for, by id (chrome._data.downloads); the list the browser shows (DownloadItems,
+  // chrome._data.downloadItems: chrome._addDownloadItem), which search reads and erase takes from.
   downloads: {
     download: vi.fn(async (options) => { const id = data.nextDownload++; data.downloads.set(id, clone(options)); return id; }),
-    show: vi.fn(), search: vi.fn(async () => []), cancel: vi.fn(async () => {}), erase: vi.fn(async () => []),
-    onChanged: event(), onCreated: event(),
+    show: vi.fn(), search: vi.fn(async (query = {}) => findDownloadItems(query)), cancel: vi.fn(async () => {}),
+    erase: vi.fn(async (query = {}) => findDownloadItems(query).map((item) => { data.downloadItems.delete(item.id); return item.id; })),
+    pause: vi.fn(async () => {}), resume: vi.fn(async () => {}), open: vi.fn(async () => {}), removeFile: vi.fn(async () => {}), acceptDanger: vi.fn(async () => {}),
+    getFileIcon: vi.fn(async () => 'data:image/png;base64,AAAA'), drag: vi.fn(), setUiOptions: vi.fn(async () => {}),
+    onChanged: event(), onCreated: event(), onErased: event(), onDeterminingFilename: event(),
   },
   webRequest: { onResponseStarted: event(), onBeforeSendHeaders: event() },
   // declarativeNetRequest's session rules (chrome._data.sessionRules, by id).
@@ -418,7 +422,12 @@ const chrome = {
   },
   action: {
     setBadgeText: vi.fn(async () => {}), setBadgeBackgroundColor: vi.fn(async () => {}), setBadgeTextColor: vi.fn(async () => {}),
-    setTitle: vi.fn(async () => {}), onClicked: event(),
+    setTitle: vi.fn(async () => {}), setIcon: vi.fn(async () => {}), onClicked: event(),
+  },
+  // The background's own pages (the chime): whether one is open (chrome._data.offscreen).
+  offscreen: {
+    createDocument: vi.fn(async () => { data.offscreen = true; }), closeDocument: vi.fn(async () => { data.offscreen = false; }),
+    hasDocument: vi.fn(async () => data.offscreen),
   },
   i18n: { getUILanguage: vi.fn(() => data.lang), getMessage: vi.fn((messageKey) => messageKey) },
 };
@@ -436,6 +445,24 @@ chrome._addBookmark = (options) => {
   return node;
 };
 chrome._findBookmark = (id) => findMark(id);
+// A download in the browser's list (a DownloadItem: a finished one unless said otherwise).
+chrome._addDownloadItem = (fields = {}) => {
+  const id = fields.id ?? data.nextDownload++;
+  const item = {
+    id, url: 'https://example.com/file.zip', finalUrl: '', referrer: '', filename: `C:\\Downloads\\file${id}.zip`, mime: 'application/zip', state: 'complete', paused: false, canResume: false,
+    danger: 'safe', exists: true, bytesReceived: 1000, totalBytes: 1000, fileSize: 1000, startTime: new Date().toISOString(), endTime: new Date().toISOString(), incognito: false, ...fields,
+  };
+  data.downloadItems.set(id, item);
+  return item;
+};
+// downloads.search / erase: the items that fit a DownloadQuery's id, state, url, endedBefore and query; newest first, at most `limit`.
+function findDownloadItems({ id, state, url, endedBefore, query, limit } = {}) {
+  const found = [...data.downloadItems.values()].filter((item) => (id === undefined || item.id === id) && (!state || item.state === state) && (!url || item.url === url)
+    && (!endedBefore || (item.endTime && Date.parse(item.endTime) < Date.parse(endedBefore)))
+    && (!query || query.every((word) => (item.filename + ' ' + item.url).toLowerCase().includes(String(word).toLowerCase()))));
+  found.sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime));
+  return (limit ? found.slice(0, limit) : found).map(clone);
+}
 chrome._clearListeners = () => events.forEach((event) => event._listeners.clear());
 chrome._reset = () => {
   for (const area of [chrome.storage.local, chrome.storage.session, chrome.storage.sync]) area._data.clear();
@@ -444,6 +471,8 @@ chrome._reset = () => {
   data.zoom.clear();
   data.menus.clear();
   data.downloads.clear();
+  data.downloadItems.clear();
+  data.offscreen = false;
   data.sessionRules.clear();
   chrome.runtime.lastError = undefined;
   // mockReset also undoes a test's mockImplementation (vitest 3+: back to the original implementation)

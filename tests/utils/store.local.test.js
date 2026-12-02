@@ -350,7 +350,7 @@ describe('view', () => {
   });
 
   it('SETTINGS_TABS lists the categories of Settings', () => {
-    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'keys']);
+    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'downloads', 'keys']);
     expect(Object.isFrozen(store.SETTINGS_TABS)).toBe(true);
   });
 
@@ -400,6 +400,9 @@ describe('prefs', () => {
     paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
     paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true,
     palettePinned: [], paletteKeys: {},
+    downloadView: 'list', downloadDensity: 'comfortable', downloadColumns: ['site', 'size', 'date'], downloadSort: 'date', downloadSortDirection: 'descending', downloadGroup: 'date',
+    downloadPreviews: true, downloadBadge: true, downloadRing: true, downloadIndicator: true, downloadSound: false, downloadToast: false, downloadAutoOpen: [],
+    downloadForgetDays: 0, downloadConfirmDelete: true, downloadHideBrowserBar: false,
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
     'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords']; // on unless set to false

@@ -36,6 +36,8 @@ export const MESSAGE = Object.freeze({
   // switcher -> background: the media downloader (utils/media-downloads.js): { action: 'find' | 'probe' | 'download' | 'search' | 'record', tabId, ... }
   MEDIA_FILES: 'tabazing:media-files',
   MEDIA_FOUND: 'tabazing:media-found', // content script (media-relay.js) -> background: what a page's deep search found ({ report: JSON string })
+  // download manager page / switcher -> background: the browser's downloads (utils/download-watch.js): { action: 'retry' | 'again', id }, answered { ok, id? }
+  DOWNLOADS: 'tabazing:downloads',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -104,10 +106,13 @@ export const KEY = Object.freeze({
   DOWNLOAD_SETTINGS: 'downloadSettings', // storage.local: { folder, conflict, saveAs, connections, speedLimit, retries, showWhenDone, audio, pattern, sort, convert, tags, subtitles, zip } the media downloader's advanced options and order as last used
   DOWNLOADED: 'downloaded',   // storage.local: string[] the media downloader's rows downloaded (their keys), newest last (LIMITS.DOWNLOADED_MAX)
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
+  DOWNLOAD_RULES: 'downloadRules', // storage.local: { rules: [{ id, enabled, when: 'type'|'site'|'name'|'url', value, folder, rename, conflict }] } where the browser's downloads are saved and how named (utils/download-manager.js)
+  DOWNLOAD_SOURCES: 'downloadSources', // storage.local: { [download id]: { job, at } } the media downloader's job each of its saved files came from (download again); download.js writes it
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
 export const TIDY_ALARM = 'tabazing:tidy'; // chrome.alarms name: every quarter of an hour, tabs not used for long go to sleep or into the archive (Settings)
+export const DOWNLOADS_ALARM = 'tabazing:downloads'; // chrome.alarms name: every 6 hours, finished downloads older than Settings say leave the list (never their files)
 export const MENUS_ALARM = 'tabazing:menus'; // chrome.alarms name: at 17:00 and at midnight the right-click menu's "This evening" and "Tomorrow evening" change places
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)

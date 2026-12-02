@@ -78,7 +78,7 @@ async function takeJobs() {
   const fresh = keys.map((key) => stored[key]).filter((job) => job && typeof job.url === 'string' && !jobs.some((known) => known.id === job.id))
     .sort((a, b) => (a.created || 0) - (b.created || 0));
   for (const job of fresh) {
-    jobs.unshift({ ...job, state: 'waiting', error: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], saved: [], live: false });
+    jobs.unshift({ ...job, original: job, state: 'waiting', error: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], saved: [], live: false });
   }
   render();
   startWaiting();
@@ -242,7 +242,18 @@ async function save(job, data, fileName) {
     const id = await chrome.downloads.download({ url, filename: job.folder ? `${job.folder}/${fileName}` : fileName, conflictAction: job.conflict || 'uniquify', saveAs: job.saveAs === true });
     job.saved.push(id);
     blobUrls.set(id, url);
+    rememberSource(id, job.original);
   } catch (error) { URL.revokeObjectURL(url); throw error; }
+}
+
+// The job each saved file came from, so the download manager (download-list.js) can say where it came from and fetch it again.
+const SOURCES_MAX = 300;
+async function rememberSource(id, original) {
+  if (!original) return;
+  const stored = (await chrome.storage.local.get(KEY.DOWNLOAD_SOURCES).catch(() => ({})))[KEY.DOWNLOAD_SOURCES];
+  const sources = { ...(stored && typeof stored === 'object' ? stored : {}), [id]: { job: original, at: Date.now() } };
+  const kept = Object.entries(sources).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, SOURCES_MAX);
+  await chrome.storage.local.set({ [KEY.DOWNLOAD_SOURCES]: Object.fromEntries(kept) }).catch(() => {});
 }
 
 chrome.downloads.onChanged.addListener((delta) => {
@@ -418,6 +429,7 @@ function render() {
   const running = jobs.filter((job) => job.state === 'running');
   const percent = running.length ? Math.round((running.reduce((sum, job) => sum + fraction(job), 0) / running.length) * 100) : -1;
   document.title = percent >= 0 ? translate('downloadPageProgress', { percent }) : translate('downloadPageTitle');
+  document.dispatchEvent(new CustomEvent('download-jobs', { detail: { count: jobs.length, active, waiting, percent } })); // (download-list.js)
 }
 
 elements.list.tabIndex = -1;

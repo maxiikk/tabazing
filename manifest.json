@@ -110,6 +110,9 @@
     "tabGroups",
     "contextMenus",
     "downloads",
+    "downloads.open",
+    "downloads.ui",
+    "offscreen",
     "webRequest",
     "declarativeNetRequestWithHostAccess"
   ],

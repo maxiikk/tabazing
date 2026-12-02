@@ -95,7 +95,7 @@ describe('renderCard: open tabs', () => {
     expect(css).toMatch(/html\.alttab \.bar\.narrow #keys-button \{ grid-column: 5; \}/); // narrow: the search's and the downloader's columns stay, empty
     await boot({ tabs: ABC() });
     const head = [...byTestId('header').children].filter((child) => child.tagName === 'BUTTON').map((button) => button.dataset.testid);
-    expect(head).toEqual(['menu-button', 'new-tab', 'downloads-button', 'keys-button', 'github-button']); // keys-button starts the end group
+    expect(head).toEqual(['menu-button', 'new-tab', 'downloads-button', 'download-indicator', 'keys-button', 'github-button']); // keys-button starts the end group (the download ring is hidden then)
   });
 
   it('the star and × sit in one box over the end of the header (they take no room while hidden)', async () => {

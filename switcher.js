@@ -48,6 +48,9 @@ import { parseQuery, onSite, SEARCH_SOURCES } from './utils/query.js';
 import { getChoices, choiceWeights, clearChoices } from './utils/choices.js';
 import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, workspaceIndex, memberOf, isMemberUrl, ruleMatches, workspaceId, freeKey, moveMembers, haveWorkspaces } from './utils/workspaces.js';
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
+import { createDownloadIndicator } from './utils/download-indicator.js';
+import { DOWNLOAD_SETTINGS } from './utils/download-manager.js';
+import { SETTING_LABELS as DOWNLOAD_SETTING_LABELS, SETTING_NOTE_LABELS as DOWNLOAD_SETTING_NOTES, SECTION_LABELS as DOWNLOAD_SECTION_LABELS, choiceText as downloadChoiceText } from './utils/download-texts.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
 
@@ -387,6 +390,7 @@ async function load(preferences = null, { previews = true } = {}) {
   state.group = group !== null && state.groups.has(group) && group !== state.leftGroup ? group : null;
   if (group !== null && state.group === null) setGroup(null).catch(() => {});
   state.preferences = preferences;
+  if (downloadIndicator) downloadIndicator.refresh(); // (shown or not as Settings -> Downloads says)
   state.woken = woken;
   state.cardSize = preferences.cardSize;
   applyLines();
@@ -6221,6 +6225,12 @@ const downloader = {
   settings: { ...DOWNLOAD_DEFAULTS }, poll: 0, sitesPoll: 0, sitesPolls: 0, lookingUp: false, pendingLink: '', hidden: new Set(),
 };
 const mediaFiles = (message) => chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_FILES, tabId: CONTEXT.sourceTab, ...message });
+// The download manager page (download.html), in front, beside the page the switcher was opened over; the switcher closes.
+let downloadIndicator = null; // the header's ring while the browser downloads (utils/download-indicator.js), made at boot
+async function openDownloadManager() {
+  const answer = await mediaFiles({ action: 'manager' }).catch(() => null);
+  if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
+}
 const downloadsOpen = () => !!(downloader.parts && downloader.parts.popover.isConnected);
 const isPlayerStream = (item) => item.format === 'mse';
 const isSiteRow = (item) => (item.sources || []).some((source) => source === 'site' || source === 'playlist' || source === 'link');
@@ -6544,10 +6554,7 @@ function downloadsMenu(anchor) {
     { label: translate('downloadsSaveTable'), icon: 'title', disabled: !listed.length, run: () => saveDownloadList(listed, 'csv') },
   ], [
     hidden > 0 && { label: translate('downloadsShowHidden', { count: hidden }), icon: 'reload', run: () => { downloader.hidden.clear(); renderDownloads(); } },
-    { label: translate('downloadsManager'), icon: 'download', run: async () => {
-      const answer = await mediaFiles({ action: 'manager' }).catch(() => null);
-      if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
-    } },
+    { label: translate('downloadsManager'), icon: 'download', run: openDownloadManager },
     { label: translate('downloadsForget'), icon: 'eraser', run: async () => {
       const answer = await mediaFiles({ action: 'forget-downloaded' }).catch(() => null);
       if (!answer || !answer.ok) return toast(translate('actionFailed'));
@@ -10376,6 +10383,7 @@ const PALETTE_ACTIONS = [
   { id: 'close-group', group: 'tabazing', icon: 'close', after: 'switcher', when: () => !!sourceGroup(), title: () => translate('paletteCloseGroup'), keywords: () => translate('paletteKeywordsGroup'),
     subtitle: () => groupName(sourceGroup()), error: () => translate('errorClose'), run: () => closeMany(groupEntry(sourceGroup()).tabs) },
   { id: 'open-archive', group: 'tabazing', icon: 'archive', opensView: true, title: () => translate('paletteOpenArchive'), keywords: () => translate('paletteKeywordsOpenArchive'), error: () => translate('errorArchiveOpen'), run: () => openArchive() },
+  { id: 'open-download-manager', group: 'tabazing', icon: 'download', title: () => translate('paletteOpenDownloadManager'), keywords: () => translate('paletteKeywordsOpenDownloadManager'), run: () => openDownloadManager() },
   { id: 'open-history', group: 'tabazing', icon: 'history', opensView: true, when: () => !!chrome.history, title: () => translate('paletteOpenHistory'), keywords: () => translate('paletteKeywordsOpenHistory'), shortcut: () => (IS_MAC ? 'Control+Y' : 'Control+H'), error: () => translate('actionFailed'), run: () => openHistory() },
   { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), shortcut: () => (IS_MAC ? 'Control+Alt+B' : 'Control+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
   { id: 'settings', group: 'tabazing', icon: 'gear', opensView: true, title: () => translate('paletteSettings'), keywords: () => translate('paletteKeywordsSettings'), run: () => openSettings(elements.menuButton) },
@@ -11924,7 +11932,7 @@ function searchPlaceholder() {
 const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'look', label: 'settingsGroupLook', icon: 'brush' }, { id: 'cards', label: 'settingsGroupCards', icon: 'cards' },
   { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'palette', label: 'keysGroupPalette', icon: 'bolt' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
-  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
+  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'downloads', label: 'settingsGroupDownloads', icon: 'download' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
 // fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command.
@@ -12340,6 +12348,7 @@ function settingsPanes(preferences, anchor) {
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); })),
     workspaces: pane('workspaces', ...workspaceSettings(preferences, { select, field, check, fine, section })),
     palette: pane('palette', ...paletteSettings(preferences, { select, field, check, fine, section })),
+    downloads: pane('downloads', ...downloadSettings(preferences, { select, field, check, fine, section })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
   };
 }
@@ -12427,6 +12436,44 @@ const editorSaves = new Set(); // ...and what its fields have yet to save (typed
 function saveEditorsNow(most = 300) {
   const saving = Promise.all([...editorSaves].map((saveNow) => saveNow()));
   return Promise.race([saving, new Promise((resolve) => setTimeout(resolve, most))]);
+}
+// Settings -> Downloads: the download manager's settings (utils/download-manager.js DOWNLOAD_SETTINGS), as its page's own
+// Settings shows them; what Firefox can't do is left out there. The rules are on the page (the button at the end).
+function downloadSettings(preferences, { select, field, check, fine, section }) {
+  const save = (key, value) => {
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: value };
+    return updatePreferences({ [key]: value }).catch(() => {});
+  };
+  const control = ({ key, kind, choices }) => {
+    const label = translate(DOWNLOAD_SETTING_LABELS[key]);
+    const testid = key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()); // downloadConfirmDelete -> download-confirm-delete
+    if (kind === 'switch') return check(key, label, testid, key === 'downloadIndicator' ? () => downloadIndicator.refresh() : undefined);
+    if (kind === 'one') {
+      const list = select(testid, label, choices.map((value) => [String(value), downloadChoiceText(key, value)]), String(preferences[key]));
+      list.addEventListener('change', () => save(key, typeof choices[0] === 'number' ? Number(list.value) : list.value));
+      return field(label, 'settings-' + testid + '-label', list);
+    }
+    const boxes = makeElement('div', 'settings-checks', null, 'settings-' + testid);
+    boxes.setAttribute('role', 'group');
+    for (const choice of choices) {
+      const box = makeElement('input', '', null, 'settings-' + testid + '-' + choice);
+      box.type = 'checkbox';
+      box.value = choice;
+      box.checked = preferences[key].includes(choice);
+      box.addEventListener('change', () => save(key, [...boxes.querySelectorAll('input:checked')].map((checked) => checked.value)));
+      const labelElement = makeElement('label', 'check', downloadChoiceText(key, choice), 'settings-' + testid + '-' + choice + '-label');
+      labelElement.prepend(box);
+      boxes.append(labelElement);
+    }
+    return field(label, 'settings-' + testid + '-label', boxes);
+  };
+  const sections = DOWNLOAD_SETTINGS.map(({ section: id, settings }) => section('settings-downloads-' + id, translate(DOWNLOAD_SECTION_LABELS[id]),
+    ...settings.filter((setting) => !(setting.chromeOnly && IS_FIREFOX)).flatMap((setting) => {
+      const note = DOWNLOAD_SETTING_NOTES[setting.key];
+      const testid = setting.key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase());
+      return note ? [control(setting), fine(translate(note), 'settings-' + testid + '-note')] : [control(setting)];
+    })));
+  return [...sections, button('settings-download-manager', translate('downloadsManager'), 'settings-button', () => { closeSettings(); openDownloadManager(); })];
 }
 function workspaceSettings(preferences, { select, field, check, fine, section }) {
   const choice = (key, testid, label, choices, text) => {
@@ -13316,6 +13363,14 @@ function listen() {
   on(byId('settings-button'), () => openSettings(elements.menuButton));
   on(byId('whats-new-button'), () => { closeDrawer(); showWhatsNew().catch((error) => toast(translate('actionFailed'), error)); }); // (closed first: ☰ gets the focus back)
   on(byId('backup-button'), () => openBackup());
+  on(byId('download-manager-button'), () => openDownloadManager());
+  downloadIndicator = createDownloadIndicator({
+    button: byId('download-indicator'), ring: byId('download-indicator').querySelector('.download-ring-value'), count: byId('download-indicator-count'), app: elements.app,
+    makeElement, svgOf, icons: { pause: ICON.pause, play: ICON.play, close: ICON.close, goto: ICON.goto, folder: ICON.folder, download: ICON.download },
+    closePops, dropFrom, openManager: openDownloadManager, toast: (text) => toast(text), enabled: () => preference('downloadIndicator') !== false, lang: uiLang,
+  });
+  on(byId('download-indicator'), () => downloadIndicator.toggle());
+  downloadIndicator.refresh();
   on(byId('archive-button'), () => openArchive().catch((error) => toast(translate('errorArchiveOpen'), error)));
   on(byId('history-button'), () => openHistory().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
@@ -13845,7 +13900,7 @@ export {
   whenTapMode, keyRows, ALT, TOUR_ALL, TOUR, tourAt, tourStep, placeTour, endTour, openUrl, reviewDone,
   WHATS_NEW_MAX, loadReleases, RELEASE_HEADINGS, releaseDay, showWhatsNew, releaseBlock, releaseList, markdownNodes, scrollNotes, SHOWN_AT_LAUNCH, showAtLaunch,
   showDuplicates,
-  DOWNLOAD_DEFAULTS, downloader, mediaFiles, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
+  DOWNLOAD_DEFAULTS, downloader, mediaFiles, openDownloadManager, downloadSettings, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
   visibleDownloads, selectedDownloads, renderDownloads, downloadRow, tickDownloads, downloadRowMenu, copyDownloadLinks, deepSearch, recorder, sendDownloads, variantFor, openDownloadOptions, closeDownloadOptions,
   showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKindsKey, downloadsKey, downloadsListKey, lengthText, saveFile,
   SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, browserMenusTip, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,

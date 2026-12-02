@@ -85,7 +85,10 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true } = 
   }
   add('save-window', texts.saveWindow, button);
   add('duplicates', texts.duplicates, button);
-  add('downloader', texts.media, button);
+  // Downloads: the media downloader (in the switcher) and the download manager (its page).
+  add('downloads', texts.downloads, button);
+  add('downloader', texts.media, button, { parentId: 'downloads' });
+  add('download-manager', texts.downloadManager, button, { parentId: 'downloads' });
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
   return items;

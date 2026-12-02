@@ -463,9 +463,50 @@ The **download** button beside the search box (in the overlay on a page) lists e
   - **Saving**: a folder inside Downloads, the file name (or, for several, a pattern made of the name, title, site, quality, number, date and kind), what to do when the name is taken, asking where to save each file, and showing it when it is done.
   - **Format**: the quality (best or smallest), converting to another format (MP4, MOV, MKV or WebM, or the sound only as M4A, MP3, Opus or WAV), the subtitles to save beside a video, a part of it (from / to), writing the title, artist and cover into the file, and one ZIP for all.
   - **Connection**: connections per file (1 to 16, for faster downloads), a speed limit, retries, the referrer, and keeping the sound when it comes separately.
-- Streams, joined picture and sound, conversions and downloads with several connections or a speed limit run in the **download manager** page, which shows each one's progress, speed and time left, with **Pause**, **Resume**, **Stop and save** (a live stream), **Retry**, **Show in folder**, a speed limit for all and how many run at once. Keep it open until they finish. Converting happens on your computer.
+- Streams, joined picture and sound, conversions and downloads with several connections or a speed limit run in the [download manager](#download-manager) page, at the top of its list, which shows each one's progress, speed and time left, with **Pause**, **Resume**, **Stop and save** (a live stream), **Retry**, **Show in folder**, a speed limit for all and how many run at once. Keep it open until they finish. Converting happens on your computer.
 
 **Keys:** **↓ ↑ Home End** move between the rows, **← → Home End** between the kinds, **Enter** downloads the row, **Space** ticks its box, **Ctrl+A** ticks every row, **Ctrl+I** turns the ticks round, **Ctrl+Enter** downloads the ticked rows, **Delete** hides the row (with Undo), **Shift+F10** or the Menu key opens its **⋯**, **Ctrl+F** or **/** goes to the search, **Esc** empties the search, then leaves Options or Preview, then closes the list, back on its button.
+
+### Download manager
+
+One page for every download the browser makes, whatever started it, together with the media downloader's own jobs (streams, conversions, several connections), which run at the top of the same page. Open it from the menu (☰) → **Download manager**, the command palette (**Open the download manager**), the toolbar button's right-click menu, the media downloader's **⋯**, or Settings → **Downloads**.
+
+**At a glance**
+
+- Above the list: how many run, their total speed and how far they are together; how many files came today and how big; how much room the finished files take on the disk.
+- Each download shows its file's icon (a picture's preview), its name, the site it came from (with the site's icon), its size, when, a progress bar with the speed and the time left, and its state in words: in progress, paused, done, failed (and why: network error, no room on the disk, the server refused…), cancelled, file deleted or moved, or dangerous (held back until you choose **Keep anyway** or **Cancel**). The media downloader's files are marked **Media**.
+- **List** (comfortable or compact, choosing which columns it shows: site, size, date, type; a column's head sorts by it, again the other way) or **Grid** (big pictures for images and videos).
+- It follows the browser live and stays smooth with thousands of downloads (only what is on screen is drawn). A finished download is said to screen readers, and, when Settings ask for it, in a note on the page with **Open**.
+
+**Finding one**
+
+- **Search** finds by name, site or address. **Filters**: the state (in progress, paused, done, failed, cancelled, missing), the type (videos, audio, images, documents, archives, programs, other), when (today, this week, this month, or between two dates) and the site. **Clear filters** removes them.
+- **Sort** by date, name, size, type or site, either way. **Group** by date (Today, Yesterday, Last 7 days, Last 30 days, then by month), by type or by site, each group with its count and size.
+
+**What can be done**
+
+- On each row: **Pause**, **Resume**, **Cancel**, **Retry** (starts it again from the same address, with the same referrer), **Open**, **Show in folder**. Its **⋯** (or a right-click) adds **Open the page it came from**, **Download again**, **Copy link**, **Copy file name**, **Remove from the list** and **Delete file**.
+- **Delete file** asks first (Settings can turn that off; then the note offers **Undo** for a few seconds before the file goes). **Remove from the list** never touches the file, and has **Undo** too.
+- Choose several with **Ctrl+click** and **Shift+click** (or Shift with the arrows): the bar above offers what fits them all (pause, resume, cancel, retry, download again, copy their links, remove, delete). **Clear finished** takes every finished, failed and cancelled download off the list.
+- Drag a finished file out of the page onto a folder, the desktop or another app (Chrome).
+- **Keys:** **↓ ↑ Home End PageUp PageDown** move (in the grid **← →** too; with **Shift** they choose a range), **Space** pauses or resumes, **Enter** opens, **Delete** removes from the list, **Shift+Delete** deletes the file, **Ctrl+A** chooses all, **Ctrl+C** copies the links, **→** goes to the row's buttons, **Shift+F10** or the Menu key opens its menu, **Ctrl+F** or **/** goes to the search, **Esc** empties the search or the choice.
+
+**Rules: where downloads are saved**
+
+**Rules** (on the page) save the browser's downloads into folders inside Downloads by themselves, and can name them. A rule fits a download by its **type**, its **site**, or a regular expression on its **name** or its **address**; the first rule that fits (in the list's order: **Move up**, **Move down**) decides:
+
+- **Folder**, such as `Pictures/{site}`, and **Rename**, such as `{date} {name}`, made of `{name}`, `{extension}`, `{site}`, `{type}`, `{date}`, `{time}`, `{year}`, `{month}` and `{day}` (left empty: the file keeps its name).
+- **When the name is taken**: add a number, replace the file, or ask.
+- **Try a link** shows where a download from that address would be saved, as you edit.
+
+Firefox lets no extension choose where its downloads go, so it has no rules (the page says so).
+
+**Settings** (on the page's gear, and in Settings → **Downloads**)
+
+- **Display**: list or grid, density, the columns, the order and the grouping it opens with, pictures' previews.
+- **Toolbar**: the number of running downloads on the toolbar button, a ring of how far they are around its icon (only while some run), and a ring in the switcher's header (only while some run) that opens a card of the running and the last finished ones, with **Pause**, **Resume**, **Cancel**, **Open**, **Show in folder** and **Open download manager**.
+- **When one finishes**: a sound, a note on the page, and opening images, videos, audio or documents by themselves (Chrome; it opens only what the browser can show, and a file needs **Allow access to file URLs** in the extension's details).
+- **The list**: take finished downloads off the list after 1, 7, 30 or 90 days (only from the list: the files stay), ask before deleting a file, and hide the browser's own download bubble (Chrome).
 
 ### Windows
 
@@ -901,6 +942,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Tab usage order**, and the tab group Windowful tabs is showing, kept only in memory and cleared when Chrome closes.
   - **Recently closed entries you removed from the list** (their address and when), for a month.
   - **What each tab is playing** (title, artist, playing or paused, which buttons the site offers) for the media player, kept only in memory and forgotten when the tab closes or loads another page.
+  - **The download manager**: its settings and rules on this device, and which of the media downloader's files came from which job (to download one again), until the download leaves the list. The list itself is the browser's own download history: **Remove from the list** and **take finished downloads off the list after…** erase entries from it, never files. Pictures' previews are loaded from where the picture was downloaded (Settings → Downloads can turn them off).
   - **The text each open tab shows** (its first 15,000 characters), for searching inside pages: kept only in memory, never on disk, forgotten when the tab or the browser closes, or when Settings turns it off.
   - **What the search learned**: which result you chose for which words (a few hundred at most, each counting less over the weeks), until you forget it in Settings.
   - **Which tabs changed in the background**, and which opened behind and are **New**, kept only in memory until you look at them.
@@ -922,7 +964,10 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `history` | Search your browsing history from the search box, show it in the History view, and remove a page from it when you ask. |
 | `tabGroups` | Show your tab groups (their names and colours) as tiles, make the groups you ask for (a site's tabs, links opened together), and keep a tab in its group when Undo reopens it. |
 | `contextMenus` (Firefox: `menus`) | Add the Windowful tabs items to the right-click menus of pages, links and the toolbar button (and, in Firefox, of tabs). It asks for nothing more. |
-| `downloads` | Save the files you choose in the media downloader to your Downloads folder, and show one in its folder when you ask. |
+| `downloads` | Save the files you choose in the media downloader to your Downloads folder, list, pause, resume, retry, cancel and erase every download in the download manager, and save them where its rules say. |
+| `downloads.open` | Open a finished download from the download manager (Chrome asks for nothing more: it is part of `downloads`). |
+| `downloads.ui` | Hide the browser's own download bubble when Settings → Downloads asks for it (Chrome; nothing more is asked). |
+| `offscreen` | Play the download manager's completion sound when no page of the extension is open (Chrome; nothing is shown and nothing more is asked). |
 | `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide. It only watches; it changes nothing. |
 | `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. |
 

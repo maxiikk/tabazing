@@ -656,7 +656,7 @@ export async function downloadMedia(tabId, files, rawOptions) {
 }
 
 /** The download manager page: the one open already, else a new tab next to the page, in the background (`show`: brought to the front). */
-async function openDownloadPage(tab, show = false) {
+export async function openDownloadPage(tab, show = false) {
   const url = chrome.runtime.getURL(DOWNLOAD_PAGE);
   const open = await chrome.tabs.query({ url }).catch(() => []);
   if (!open.length) return chrome.tabs.create({ url, windowId: tab.windowId, index: tab.index + 1, active: show, openerTabId: tab.id });

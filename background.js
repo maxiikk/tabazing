@@ -55,7 +55,9 @@ import { isVersion } from './utils/releases.js';
 import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA } from './utils/context-menus.js';
-import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
+import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage } from './utils/media-downloads.js';
+import { watchDownloads, activeDownloads, downloadWatchChanged, downloadPreferencesChanged, downloadsAction } from './utils/download-watch.js';
+import { downloadName } from './utils/download-manager.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -88,6 +90,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (changes[KEY.PREFERENCES].newValue && changes[KEY.PREFERENCES].newValue.searchPages === false) forgetPageTexts(); // (turned off: none is kept)
     syncTidyAlarm(changes[KEY.PREFERENCES].newValue || {});
     updateActionTitle(); // (its language)
+    downloadPreferencesChanged().catch(() => {}); // (the toolbar icon while downloads run, the browser's bubble...)
   }
   if (area === 'local' && changes[KEY.WORKSPACES]) { workspacesChanged(); updateActionTitle(); updateBadgeColor(); }
   if (area === 'session' && changes[KEY.MRU]) mruKnown = Array.isArray(changes[KEY.MRU].newValue) ? changes[KEY.MRU].newValue : null;
@@ -96,11 +99,18 @@ readPreferences();
 chrome.storage.session.get(KEY.MRU).then((stored) => { if (!mruKnown && Array.isArray(stored[KEY.MRU])) mruKnown = stored[KEY.MRU]; }).catch(() => {});
 
 // ---------------------------------------------------------- tab count on the toolbar icon
+// ...or, while downloads run, how many (Settings -> Downloads: "Count downloads on the toolbar icon"): "↓3".
+const downloadsOnBadge = async () => activeDownloads().count > 0 && (await currentPreferences()).downloadBadge !== false;
 let badgeTimer = null;
 function updateBadge() {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
     try {
+      if (await downloadsOnBadge()) {
+        const { count } = activeDownloads();
+        await chrome.action.setBadgeText({ text: '↓' + (count > 99 ? '99+' : count) });
+        return;
+      }
       const tabCount = (await chrome.tabs.query({ windowType: 'normal' })).length;
       await chrome.action.setBadgeText({ text: tabCount > 999 ? '999+' : String(tabCount) });
     } catch {}
@@ -111,6 +121,7 @@ updateBadge();
 // near-black text, whichever reads better on it), so the tabs you open are seen to join it; its own on All tabs. Read once
 // the workspaces are (they are big), and set only when it changes (the browser keeps it while this worker sleeps).
 const BADGE_OWN_COLORS = Object.freeze(['#1B2A4A', '#D2FF3C']);
+const BADGE_DOWNLOAD_COLORS = Object.freeze(['#1a73e8', '#ffffff']); // (counting downloads)
 const BADGE_COLORS = Object.freeze({
   grey: ['#5f6368', '#ffffff'], blue: ['#1a73e8', '#ffffff'], red: ['#d93025', '#ffffff'], yellow: ['#e37400', '#10131a'], green: ['#188038', '#ffffff'],
   pink: ['#d01884', '#ffffff'], purple: ['#9334e6', '#ffffff'], cyan: ['#007b83', '#ffffff'], orange: ['#c26401', '#10131a'],
@@ -122,7 +133,7 @@ function updateBadgeColor() {
     try {
       const { list, current } = await knownWorkspaces();
       const workspace = list.find((x) => x.id === current);
-      const [background, text] = (workspace && BADGE_COLORS[workspace.color]) || BADGE_OWN_COLORS;
+      const [background, text] = (await downloadsOnBadge()) ? BADGE_DOWNLOAD_COLORS : (workspace && BADGE_COLORS[workspace.color]) || BADGE_OWN_COLORS;
       if (background === badgeColored) return;
       await chrome.action.setBadgeBackgroundColor({ color: background });
       badgeColored = background;
@@ -282,7 +293,17 @@ chrome.tabs.onReplaced.addListener((addedId, removedId) => {
 // The media downloader: every response a tab gets, sorted out by its headers (what is media is kept for the tab's list), and
 // downloads asked to be shown in their folder once done.
 chrome.webRequest.onResponseStarted.addListener(noteMediaResponse, { urls: ['<all_urls>'] }, ['responseHeaders']);
-chrome.downloads.onChanged.addListener((delta) => { downloadChanged(delta).catch(() => {}); });
+chrome.downloads.onChanged.addListener((delta) => { downloadChanged(delta).catch(() => {}); downloadWatchChanged(delta).catch(() => {}); });
+// The download manager (utils/download-watch.js): the toolbar icon while downloads run, the rules, what a finished one does.
+watchDownloads({ preferences: currentPreferences, badgeChanged: () => { updateBadge(); updateBadgeColor(); }, finished: downloadFinished });
+// A download finished (or failed): said on the page on screen, when Settings -> Downloads says so.
+async function downloadFinished(item, ok) {
+  if (!(await currentPreferences()).downloadToast) return;
+  await loadLang();
+  const tab = await menuTab();
+  const name = downloadName(item);
+  if (tab && INJECTABLE.test(tab.url || '')) pageToast(tab.id, ok ? translate('pageToastDownloaded', { name }) : translate('pageToastDownloadFailed', { name }));
+}
 // A group renamed or recoloured: its tabs' entries follow.
 if (chrome.tabGroups) chrome.tabGroups.onUpdated.addListener((group) => {
   chrome.tabs.query({ groupId: group.id }).then((tabs) => tabs.forEach((tab) => rememberTab(tab, groupOf(group)).catch(() => {}))).catch(() => {});
@@ -1134,7 +1155,7 @@ async function menuTexts() {
     star: translate('menuStar'), snooze: translate('menuSnooze'), archive: translate('paletteArchive'), copy: translate('paletteCopyMarkdown'), site: translate('menuSiteTabs'),
     snoozes: { hour: translate('snoozeOneHour'), evening: translate('snoozeEvening'), tomorrow: translate('snoozeTomorrow'), 'tomorrow-evening': translate('snoozeTomorrowEvening'), week: translate('snoozeWeek') },
     addLink: translate('menuAddLink'), openLink: translate('menuOpenLink'),
-    media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
+    downloads: translate('downloadHeading'), downloadManager: translate('menuDownloadManager'), media: translate('downloadsTitle'), mediaItems: { show: translate('menuMediaShow'), video: translate('menuMediaBestVideo'), audio: translate('menuMediaBestAudio'), image: translate('menuMediaImages') },
     mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
   };
@@ -1214,6 +1235,7 @@ async function menuClicked(info, clicked) {
     case 'link-open': return workspace ? openLinkInWorkspace(tab, workspace, info.linkUrl, linkTitle) : null;
     case 'settings': case 'whats-new': case 'duplicates': case 'save-window': trigger(0, tab, 'icon', false, false, '', item); return null; // (the switcher, showing that at once)
     case 'downloader': trigger(0, tab, 'icon', false, false, '', 'downloads'); return null;
+    case 'download-manager': await openDownloadPage(shown, true); return null;
     case 'media': return detail === 'show' ? (trigger(0, shown, 'icon', false, false, '', 'downloads'), null) : mediaFromPage(tab, detail, say);
     case 'media-video': case 'media-audio': return mediaElement(tab, shown, item.slice(6), info.srcUrl, say);
     case 'link-media': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'downloads:link:' + info.linkUrl), null) : null;
@@ -1814,6 +1836,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!fromSwitcher(sender)) return;
       mediaFilesAction(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
       return true;
+    case MESSAGE.DOWNLOADS:
+      // The download manager (its page, the switcher's list of downloads): a failed one tried again, one downloaded again.
+      if (!isOwnUrl(sender.url, DOWNLOAD_PAGE) && !fromSwitcher(sender)) return;
+      downloadsAction(message).then(respond, () => respond({ ok: false }));
+      return true;
     case MESSAGE.MEDIA_FOUND:
       // What a page's deep search found (media-relay.js): only about its own tab, and only while that tab's search is on.
       if (fromContentScript(sender) && !sender.tab.incognito && Number.isInteger(sender.frameId)) noteFoundReport(sender.tab.id, sender.frameId, message.report).catch(() => {});
@@ -1878,6 +1905,6 @@ export {
   noteUnseen,
   menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
-  goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
+  goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS, BADGE_DOWNLOAD_COLORS, downloadsOnBadge, downloadFinished,
   forgetMenuData,
 };

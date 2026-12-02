@@ -7,24 +7,110 @@
   <link rel="stylesheet" href="../styles/download.css">
 </head>
 <body>
-  <main data-testid="download-main" aria-labelledby="download-heading">
-    <header class="top" data-testid="download-top">
-      <div class="heading" data-testid="download-heading-box">
+  <!-- The download manager: every download of the browser (download-list.js), and above them the media downloader's own
+       jobs, which run in this page (download.js). -->
+  <main id="manager" class="manager" data-view="list" data-density="comfortable" data-testid="download-main" aria-labelledby="download-heading">
+    <header class="masthead" data-testid="manager-masthead">
+      <div class="brand" data-testid="manager-brand">
+        <img class="logo" src="../icons/icon32.png" alt="" width="28" height="28" data-testid="manager-logo">
         <h1 id="download-heading" data-i18n="downloadHeading" data-testid="download-heading">Downloads</h1>
-        <p id="summary" class="summary" aria-live="polite" data-testid="download-summary"></p>
       </div>
-      <label class="speed" data-testid="download-at-once-label"><span data-i18n="downloadAtOnce" data-testid="download-at-once-text">At once</span>
-        <select id="at-once" data-testid="download-at-once"></select>
-      </label>
-      <label class="speed" data-testid="download-speed-label"><span data-i18n="downloadSpeedAll" data-testid="download-speed-text">Speed limit</span>
-        <select id="speed" data-testid="download-speed"></select>
-      </label>
-      <button id="clear" type="button" data-i18n="downloadClearFinished" data-testid="download-clear">Clear finished</button>
+      <div class="masthead-actions" data-testid="manager-masthead-actions">
+        <button id="clear-finished" class="button quiet" type="button" data-i18n="downloadClearFinished" data-testid="manager-clear-finished">Clear finished</button>
+        <button id="rules-button" class="button quiet" type="button" aria-haspopup="dialog" data-i18n-title="managerRules" data-testid="manager-rules-button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4.5h4.5l1.5 1.5H14v6.5H2zM8.8 9.2h3M10.3 7.7l1.5 1.5-1.5 1.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="managerRules" data-testid="manager-rules-label">Rules</span></button>
+        <button id="settings-button" class="button quiet" type="button" aria-haspopup="dialog" data-i18n-title="settings" data-testid="manager-settings-button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm5.6 3.2-.1-1.6 1.3-1-1.3-2.3-1.6.5a5 5 0 0 0-1.4-.8L10.2 2H7.6l-.3 1.6a5 5 0 0 0-1.4.8l-1.6-.5L3 6.2l1.3 1-.1 1.6-1.2 1 1.3 2.3 1.6-.5c.4.3.9.6 1.4.8l.3 1.6h2.6l.3-1.6c.5-.2 1-.5 1.4-.8l1.6.5 1.3-2.3z" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linejoin="round"/></svg><span data-i18n="settings" data-testid="manager-settings-label">Settings</span></button>
+      </div>
     </header>
-    <p id="keep-open" class="note" data-i18n="downloadKeepOpen" data-testid="download-keep-open">Keep this tab open until the downloads finish.</p>
-    <ul id="list" class="list" aria-labelledby="download-heading" data-testid="download-list"></ul>
-    <p id="empty" class="empty" data-i18n="downloadEmpty" data-testid="download-empty">Nothing here yet. What you download with several connections, a speed limit, or from a stream, is fetched on this page.</p>
+
+    <!-- What is going on: the downloads running (their speed and how far they are together), today's, and the files on disk. -->
+    <section class="stats" data-i18n-aria="managerStats" data-testid="manager-stats">
+      <div class="stat active" data-testid="manager-stat-active">
+        <span class="stat-label" data-i18n="managerStatActive" data-testid="manager-stat-active-label">In progress</span>
+        <strong id="stat-active" class="stat-value" data-testid="manager-stat-active-value">0</strong>
+        <span id="stat-active-detail" class="stat-detail" data-testid="manager-stat-active-detail"></span>
+        <div id="stat-active-bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-i18n-aria="managerOverallLabel" data-testid="manager-stat-active-progress"><i data-testid="manager-stat-active-fill"></i></div>
+      </div>
+      <div class="stat" data-testid="manager-stat-today">
+        <span class="stat-label" data-i18n="managerStatToday" data-testid="manager-stat-today-label">Today</span>
+        <strong id="stat-today" class="stat-value" data-testid="manager-stat-today-value">0</strong>
+        <span id="stat-today-detail" class="stat-detail" data-testid="manager-stat-today-detail"></span>
+      </div>
+      <div class="stat" data-testid="manager-stat-disk">
+        <span class="stat-label" data-i18n="managerStatDisk" data-testid="manager-stat-disk-label">On disk</span>
+        <strong id="stat-disk" class="stat-value" data-testid="manager-stat-disk-value">0</strong>
+        <span id="stat-disk-detail" class="stat-detail" data-testid="manager-stat-disk-detail"></span>
+      </div>
+    </section>
+
+    <!-- The media downloader's own jobs (download.js): shown while there are any. -->
+    <section id="media" class="media" aria-labelledby="media-heading" hidden data-testid="manager-media">
+      <header class="top" data-testid="download-top">
+        <div class="heading" data-testid="download-heading-box">
+          <h2 id="media-heading" data-i18n="downloadsTitle" data-testid="manager-media-heading">Media downloader</h2>
+          <p id="summary" class="summary" aria-live="polite" data-testid="download-summary"></p>
+        </div>
+        <label class="speed" data-testid="download-at-once-label"><span data-i18n="downloadAtOnce" data-testid="download-at-once-text">At once</span>
+          <select id="at-once" data-testid="download-at-once"></select>
+        </label>
+        <label class="speed" data-testid="download-speed-label"><span data-i18n="downloadSpeedAll" data-testid="download-speed-text">Speed limit</span>
+          <select id="speed" data-testid="download-speed"></select>
+        </label>
+        <button id="clear" class="button" type="button" data-i18n="downloadClearFinished" data-testid="download-clear">Clear finished</button>
+      </header>
+      <p id="keep-open" class="note" data-i18n="downloadKeepOpen" data-testid="download-keep-open">Keep this tab open until the downloads finish.</p>
+      <ul id="list" class="list" aria-labelledby="media-heading" data-testid="download-list"></ul>
+      <p id="empty" class="empty" data-i18n="downloadEmpty" data-testid="download-empty">Nothing here yet.</p>
+    </section>
+
+    <!-- Finding, sorting, grouping and how the list looks. -->
+    <div class="toolbar" role="toolbar" data-i18n-aria="managerToolbar" data-testid="manager-toolbar">
+      <label class="search" data-testid="manager-search-box">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="m10.4 10.4 3.4 3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <input id="search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="managerSearch" data-i18n-aria="managerSearch" aria-keyshortcuts="Control+F /" data-testid="manager-search">
+        <kbd aria-hidden="true" data-testid="manager-search-key">/</kbd>
+      </label>
+      <select id="filter-state" class="select" data-i18n-aria="managerStateFilter" data-i18n-title="managerStateFilter" data-testid="manager-filter-state"></select>
+      <select id="filter-type" class="select" data-i18n-aria="managerTypeFilter" data-i18n-title="managerTypeFilter" data-testid="manager-filter-type"></select>
+      <select id="filter-date" class="select" data-i18n-aria="managerDateFilter" data-i18n-title="managerDateFilter" data-testid="manager-filter-date"></select>
+      <span id="date-range" class="date-range" hidden data-testid="manager-date-range">
+        <input id="date-from" type="date" data-i18n-aria="managerDateFrom" data-i18n-title="managerDateFrom" data-testid="manager-date-from">
+        <span aria-hidden="true" data-testid="manager-date-dash">–</span>
+        <input id="date-to" type="date" data-i18n-aria="managerDateTo" data-i18n-title="managerDateTo" data-testid="manager-date-to">
+      </span>
+      <select id="filter-site" class="select" data-i18n-aria="managerSiteFilter" data-i18n-title="managerSiteFilter" data-testid="manager-filter-site"></select>
+      <button id="clear-filters" class="button quiet" type="button" hidden data-i18n="managerClearFilters" data-testid="manager-clear-filters">Clear filters</button>
+      <span class="toolbar-gap" data-testid="manager-toolbar-gap"></span>
+      <select id="sort" class="select" data-i18n-aria="managerSortLabel" data-i18n-title="managerSortLabel" data-testid="manager-sort"></select>
+      <button id="direction" class="button icon" type="button" data-testid="manager-direction"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5 3v10M2.6 10.6 5 13l2.4-2.4M11 13V3M8.6 5.4 11 3l2.4 2.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <select id="group" class="select" data-i18n-aria="managerGroupLabel" data-i18n-title="managerGroupLabel" data-testid="manager-group"></select>
+      <div class="segmented" role="radiogroup" data-i18n-aria="managerView" data-testid="manager-view">
+        <button id="view-list" class="button icon" type="button" role="radio" data-view="list" data-testid="manager-view-list"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+        <button id="view-grid" class="button icon" type="button" role="radio" data-view="grid" data-testid="manager-view-grid"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5zM9 9h4.5v4.5H9z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg></button>
+      </div>
+      <button id="display-button" class="button icon" type="button" aria-haspopup="menu" data-i18n-title="managerDisplay" data-i18n-aria="managerDisplay" data-testid="manager-display-button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="10" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="6" cy="11.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg></button>
+    </div>
+
+    <!-- With several downloads chosen: what to do with them all. -->
+    <div id="bulk" class="bulk" role="toolbar" hidden data-i18n-aria="managerBulk" data-testid="manager-bulk">
+      <strong id="bulk-count" class="bulk-count" aria-live="polite" data-testid="manager-bulk-count"></strong>
+      <span id="bulk-buttons" class="bulk-buttons" data-testid="manager-bulk-buttons"></span>
+      <button id="bulk-clear" class="button quiet" type="button" data-i18n="managerClearSelection" data-testid="manager-bulk-clear">Clear selection</button>
+    </div>
+
+    <section class="downloads" aria-labelledby="all-heading" data-testid="manager-downloads">
+      <h2 id="all-heading" class="visually-hidden" data-i18n="managerAllDownloads" data-testid="manager-all-heading">All downloads</h2>
+      <div id="column-head" class="column-head" data-testid="manager-column-head"></div>
+      <div id="rows" class="rows" role="listbox" aria-multiselectable="true" aria-labelledby="all-heading" tabindex="0" data-testid="manager-list"></div>
+      <div id="manager-empty" class="manager-empty" hidden data-testid="manager-empty">
+        <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true"><path d="M24 8v20M16 21l8 8 8-8M10 38h28" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p id="manager-empty-text" data-testid="manager-empty-text"></p>
+        <button id="manager-empty-clear" class="button" type="button" hidden data-i18n="managerClearFilters" data-testid="manager-empty-clear">Clear filters</button>
+      </div>
+    </section>
   </main>
+  <p id="live" class="visually-hidden" role="status" aria-live="polite" data-testid="manager-live"></p>
+  <div id="toasts" class="toasts" data-testid="manager-toasts"></div>
   <script type="module" src="../download.js"></script>
+  <script type="module" src="../download-list.js"></script>
 </body>
 </html>
