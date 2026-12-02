@@ -39,6 +39,10 @@ export const MESSAGE = Object.freeze({
   // page highlights (utils/highlights.js): highlight-hook.js and highlighter.js -> background ({ action: 'load' | 'state' | 'add' | 'update' | 'remove' | 'restore' | 'note', ... }),
   // the switcher -> background ({ action: 'open', url, id }), and background -> highlighter.js ({ action: 'focus' | 'panel' | 'highlight', ... })
   HIGHLIGHT: 'tabazing:highlight',
+  // The page tools (page-tools.js, run in a page on demand): switcher -> background { action: 'start', tool: 'inspect' | 'measure' | 'color' | 'scan', tabId }
+  // or { action: 'palette', tabId } (the colours the page uses, answered { colors }); page -> background { action: 'capture' } (the visible part of
+  // the page, answered { image: PNG data: URL }), { action: 'picked', color: '#RRGGBB' } (the switcher opens on it), { action: 'open', url }
+  PAGE_TOOLS: 'tabazing:page-tools',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -109,6 +113,7 @@ export const KEY = Object.freeze({
   DOWNLOADED: 'downloaded',   // storage.local: string[] the media downloader's rows downloaded (their keys), newest last (LIMITS.DOWNLOADED_MAX)
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
   HIGHLIGHTS: 'highlights',   // storage.local: { [normalized url]: { url, title, t, items: [{ id, color, exact, prefix, suffix, start, end, note, t }] } } text highlighted on pages (utils/highlights.js)
+  PICKED_COLORS: 'pickedColors', // storage.local: string[] the colours last picked with the page tools ('#RRGGBB'), newest first (utils/colors.js RECENT_COLORS_MAX)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -132,19 +137,24 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // What a launch can ask the switcher to show at once (its `show`): “What’s new”, Settings, the jump letters, the duplicate
 // tabs (before they close), a new workspace of the window's tabs to name (the toolbar button's menu), one workspace's
 // card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu), and the media
-// downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…'), and the
-// pages' highlights ('highlights').
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights']);
-/** The longest link a launch may ask the downloader to look up. */
+// downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…'); the page tools'
+// QR code dialog, of the page ('qr') or of a text ('qr:https://…', a link or a selected text, up to LAUNCH_LINK_MAX), and
+// their colour dialog ('color', on a colour just picked: 'color:ff8800').
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color']);
+/** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
-/** A launch's `show` as { kind, detail } (one of LAUNCH_SHOWS; 'workspace' only with a workspace's id after it; 'downloads' with nothing, a kind or a link), else null. */
+/** A launch's `show` as { kind, detail } (one of LAUNCH_SHOWS; 'workspace' only with a workspace's id after it; 'downloads' with nothing, a kind or a link; 'qr' with nothing or a text; 'color' with nothing or a colour), else null. */
 export function launchShow(show) {
   if (typeof show !== 'string') return null;
   const at = show.indexOf(':'), kind = at < 0 ? show : show.slice(0, at), detail = at < 0 ? '' : show.slice(at + 1);
   if (!LAUNCH_SHOWS.includes(kind)) return null;
-  if (kind === 'workspace' ? !/^[a-z0-9]{1,24}$/.test(detail) : kind === 'downloads' ? at >= 0 && !(LAUNCH_DOWNLOADS.test(detail) && detail.length <= LAUNCH_LINK_MAX + 5) : at >= 0) return null; // (a workspace's id: utils/workspaces.js)
-  return { kind, detail };
+  const valid = kind === 'workspace' ? /^[a-z0-9]{1,24}$/.test(detail) // (a workspace's id: utils/workspaces.js)
+    : kind === 'downloads' ? at < 0 || (LAUNCH_DOWNLOADS.test(detail) && detail.length <= LAUNCH_LINK_MAX + 5)
+    : kind === 'qr' ? detail.length <= LAUNCH_LINK_MAX
+    : kind === 'color' ? at < 0 || /^[0-9a-f]{6}$/i.test(detail)
+    : at < 0;
+  return valid ? { kind, detail } : null;
 }
 
 export const LIMITS = Object.freeze({

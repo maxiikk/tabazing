@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>Windowful tabs</title>
   <link rel="stylesheet" href="../styles/switcher.css">
+  <link rel="stylesheet" href="../styles/page-tools.css">
 </head>
 <body>
   <div id="app" hidden data-testid="app">
@@ -23,6 +24,8 @@
       <!-- The media downloader: what the page has loaded, in a card that opens below (switcher.js openDownloads); the badge
            counts its videos. -->
       <button id="downloads-button" class="ghost icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="downloads-popover" data-i18n-title="downloadsTitle" data-i18n-aria="downloadsTitle" data-testid="downloads-button"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><small id="downloads-count" class="downloads-count" aria-hidden="true" hidden data-testid="downloads-count"></small></button>
+                 <!-- Page tools: QR codes, the colour picker, the inspector and measuring, in a card that opens below (switcher.js openPageTools). -->
+                 <button id="page-tools-button" class="ghost icon" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="page-tools-popover" data-i18n-title="pageToolsTitle" data-i18n-aria="pageToolsTitle" data-testid="page-tools-button"><svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path d="M10.6 2.2a3.3 3.3 0 0 0-3.9 4.4L2.4 10.9a1.5 1.5 0 0 0 2.1 2.1l4.3-4.3a3.3 3.3 0 0 0 4.4-3.9l-2 2-1.9-.4-.4-1.9z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg></button>
       <!-- The media player: what plays in the tabs (switcher.js renderPlayer). Hidden when nothing does. -->
       <div id="player" class="player" role="group" data-i18n-aria="mediaPlayer" hidden data-testid="player">
         <span id="player-picture" class="player-picture" data-testid="player-picture"></span>

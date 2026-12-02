@@ -16,7 +16,7 @@ export const OUT = join(ROOT, 'dist', 'firefox');
 export const GECKO_ID = 'tabazing@maxiikk.github.io';
 export const FIREFOX_MIN = '140.0'; // tab groups (139), MAIN-world content scripts (128), the popover API (125): the ESR
 // What the extension is made of: everything Chrome loads. The rest of the folder is development only.
-export const PARTS = ['manifest.json', 'background.js', 'hotkey.js', 'media-hook.js', 'media-relay.js', 'highlight-hook.js', 'highlighter.js', 'switcher.js', 'sweep.js', 'download.js', 'LICENSE', '_locales', 'dictionaries', 'icons', 'markup', 'styles', 'utils'];
+export const PARTS = ['manifest.json', 'background.js', 'hotkey.js', 'media-hook.js', 'media-relay.js', 'highlight-hook.js', 'highlighter.js', 'page-tools.js', 'switcher.js', 'sweep.js', 'download.js', 'LICENSE', '_locales', 'dictionaries', 'icons', 'markup', 'styles', 'utils'];
 
 /** Chrome's manifest, as Firefox wants it. */
 export function firefoxManifest(manifest) {

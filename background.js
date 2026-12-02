@@ -43,6 +43,9 @@ import {
   workspaceWriteTabs, knownWorkspaces, useWorkspace,
 } from './utils/workspace-tabs.js';
 import { noteChoice } from './utils/choices.js';
+import { detectCodes } from './utils/qr-scan.js';
+import { addRecentColor } from './utils/colors.js';
+import { pageColors } from './utils/page-colors.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
 import { IS_FIREFOX, EXTENSION_ORIGIN } from './utils/browser.js';
 import { keepFavicon } from './utils/favicons.js';
@@ -55,7 +58,7 @@ import { cleanPageText, findInPages } from './utils/page-text.js';
 import { isVersion } from './utils/releases.js';
 import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
-import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA } from './utils/context-menus.js';
+import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
 import { HIGHLIGHT_PAGE_CSS, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
@@ -1196,6 +1199,9 @@ async function menuTexts() {
     mediaVideo: translate('menuDownloadVideo'), mediaAudio: translate('menuDownloadAudio'), linkMedia: translate('menuLinkMedia'), pictureInPicture: translate('pictureInPicture'),
     workspaces: translate('menuWorkspaces'), saveWindow: translate('paletteWorkspaceSaveWindow'), duplicates: translate('paletteDuplicates'), settings: translate('settings'), whatsNew: translate('whatsNewMenu'),
     highlight: translate('menuHighlight'), highlightNote: translate('menuHighlightNote'), highlightsPanel: translate('menuHighlightsPanel'),
+    pageTools: translate('pageToolsTitle'),
+    pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure') },
+    qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
   };
 }
 // Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
@@ -1283,6 +1289,10 @@ async function menuClicked(info, clicked) {
       await highlightInPage(tab, item === 'highlight' ? 'highlight' : 'note');
       return null;
     case 'highlights-panel': await highlightInPage(shown, 'panel'); return null;
+    case 'page-tools': return MENU_PAGE_TOOLS.includes(detail) ? pageTool(tab, detail, say) : null;
+    case 'qr-image': return scanForCodes(tab, say, info.srcUrl);
+    case 'qr-link': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.linkUrl), null) : null;
+    case 'qr-text': return typeof info.selectionText === 'string' && info.selectionText.trim() ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.selectionText.trim().slice(0, LAUNCH_LINK_MAX)), null) : null;
     default: return null;
   }
 }
@@ -1381,6 +1391,109 @@ async function mediaElement(tab, shown, kind, url, say) {
   if (!answer || !(answer.direct + answer.managed)) say(translate('downloadsFailed'));
   else say(answer.managed ? translate('downloadsManaged', { count: 1 }) : translate('downloadsStarted', { count: 1 }));
   return null;
+}
+// ---------------------------------------------------------------- page tools
+// The colour picker, the inspector, measuring and the QR codes found on a page are page-tools.js, run in the page only when
+// asked for (the switcher's Page tools, the command palette, the page's right-click menu). The QR code of a page and the
+// colour dialog are the switcher's own (launch shows 'qr' and 'color').
+const PAGE_TOOLS_DELAY_MILLISECONDS = 250; // after the switcher was asked: it has gone from the page (and from its screenshot)
+/** The texts page-tools.js shows (`count`: how many QR codes it shows). */
+async function pageToolTexts(count = 0) {
+  await loadLang();
+  return {
+    inspect: translate('pageToolbarInspect'), measure: translate('pageToolbarMeasure'), color: translate('pageToolbarColor'), eyedropper: translate('pageToolbarEyedropper'), close: translate('pageToolbarClose'),
+    inspectHint: translate('pageToolsInspectHint'), measureHint: translate('pageToolsMeasureHint'), colorHint: translate('pageToolsColorHint'),
+    size: translate('pageToolsSize'), weight: translate('pageToolsWeight'), lineHeight: translate('pageToolsLineHeight'), letterSpacing: translate('pageToolsLetterSpacing'),
+    textColor: translate('pageToolsTextColor'), background: translate('pageToolsBackground'), contrast: translate('pageToolsContrast'),
+    stylesCopied: translate('pageToolsStylesCopied'), copied: translate('pageToolsCopied'), copiedColor: translate('pageToolsCopiedValue', { value: '$VALUE$' }), copyFailed: translate('pageToolsCopyFailed'), captureFailed: translate('pageToolsCaptureFailed'),
+    codesFound: translate('pageToolsCodesFound', { count }), openLink: translate('pageToolsOpenLink'), copy: translate('pageToolsCopy'),
+  };
+}
+// Started in the page's top frame: page-tools.js (once), then the tool.
+function startPageTools(options) {
+  if (window.__tabazingPageTools) window.__tabazingPageTools.start(options);
+}
+async function runPageTools(tabId, options) {
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['page-tools.js'] });
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: startPageTools, args: [{ ...options, ...pageDirection() }] });
+}
+// What the page shows on screen, as a PNG data: URL (the tab must be the one its window shows).
+const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+/**
+ * A page tool on `tab` (the one on screen): 'qr' opens the switcher's QR code dialog; 'scan' looks for QR codes; 'color',
+ * 'inspect', 'measure' start in the page. `say`: a note on the page when it can't be done.
+ */
+async function pageTool(tab, tool, say) {
+  if (tool === 'qr') { trigger(0, tab, 'icon', false, false, '', 'qr'); return null; }
+  if (tool === 'scan') return scanForCodes(tab, say);
+  await runPageTools(tab.id, { tool, texts: await pageToolTexts() }).catch(() => say(translate('pageToolsCantRun')));
+  return null;
+}
+/**
+ * The QR codes in a picture of the page (`imageUrl`: its address, fetched and read whole) or else on screen (outlined where
+ * they are), listed in the page to open or copy; a note when there is none.
+ */
+async function scanForCodes(tab, say, imageUrl = '') {
+  let found = [], width = 0;
+  if (typeof imageUrl === 'string' && /^(https?:|data:)/i.test(imageUrl)) {
+    try {
+      const response = await fetch(imageUrl);
+      if (response.ok) found = (await detectCodes(await response.blob())).map(({ text }) => ({ text, corners: null }));
+    } catch {}
+  }
+  if (!found.length) {
+    try {
+      const shot = await (await fetch(await captureTab(tab))).blob(), bitmap = await createImageBitmap(shot);
+      width = bitmap.width;
+      found = await detectCodes(bitmap);
+      bitmap.close();
+    } catch {}
+  }
+  await loadLang();
+  if (!found.length) { say(translate('pageToolsNoCodes', { where: imageUrl ? 'image' : 'page' })); return null; }
+  await runPageTools(tab.id, { tool: 'scan', results: found.slice(0, 20), width, texts: await pageToolTexts(found.length) }).catch(() => say(translate('pageToolsCantRun')));
+  return null;
+}
+// What the page tools ask for. From the switcher: start one on a tab ({ action: 'start', tool, tabId }), the colours a page
+// uses ({ action: 'palette', tabId }). From page-tools.js, about its own tab only: its screenshot ('capture'), the colour
+// picked ('picked': kept with the recent ones, the switcher opens on it), a link found to open ('open': web links only).
+async function pageToolsMessage(message, sender) {
+  if (fromSwitcher(sender)) {
+    const tab = Number.isInteger(message.tabId) ? await chrome.tabs.get(message.tabId).catch(() => null) : null;
+    if (!tab || !INJECTABLE.test(tab.url || '')) return { ok: false };
+    if (message.action === 'palette') {
+      const [injected] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: pageColors }).catch(() => []);
+      return { ok: !!injected, colors: Array.isArray(injected && injected.result) ? injected.result.slice(0, 2000) : [] };
+    }
+    if (message.action !== 'start' || !['qr', ...MENU_PAGE_TOOLS].includes(message.tool)) return { ok: false };
+    // (a page no extension may touch, like the browser's web store: said by the switcher, which is still there)
+    if (message.tool !== 'qr' && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-tools.js'] }).then(() => true, () => false))) return { ok: false };
+    await loadLang();
+    const say = (text) => pageToast(tab.id, text);
+    setTimeout(() => pageTool(tab, message.tool, say).catch(() => {}), PAGE_TOOLS_DELAY_MILLISECONDS);
+    return { ok: true };
+  }
+  if (!fromContentScript(sender) || sender.frameId !== 0) return null;
+  const tab = sender.tab;
+  switch (message.action) {
+    case 'capture': return tab.active ? { image: await captureTab(tab).catch(() => null) } : {};
+    case 'picked': {
+      if (typeof message.color !== 'string' || !/^#[0-9A-F]{6}$/i.test(message.color)) return null;
+      const color = message.color.toUpperCase();
+      // A colour picked in a private window isn't kept.
+      if (!tab.incognito) {
+        const stored = await chrome.storage.local.get(KEY.PICKED_COLORS).catch(() => ({}));
+        await chrome.storage.local.set({ [KEY.PICKED_COLORS]: addRecentColor(Array.isArray(stored[KEY.PICKED_COLORS]) ? stored[KEY.PICKED_COLORS] : [], color) }).catch(() => {});
+      }
+      trigger(0, tab, 'icon', false, false, '', 'color:' + color.slice(1));
+      return { ok: true };
+    }
+    case 'open':
+      if (!isWebLink(message.url)) return null;
+      await chrome.tabs.create({ url: message.url, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id, active: true });
+      return { ok: true };
+    default: return null;
+  }
 }
 const isWebLink = (url) => typeof url === 'string' && /^https?:\/\//i.test(url) && url.length <= LAUNCH_LINK_MAX;
 // "Copy title and link (Markdown)": copied in the page, by hotkey.js, as Alt+Shift+C does (only the page has the clipboard):
@@ -1976,6 +2089,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!fromContentScript(sender) || sender.tab.incognito || typeof message.action !== 'string') return;
       pageKeyAction(sender.tab, message).then((reply) => respond(reply || {}), () => respond({}));
       return true;
+    case MESSAGE.PAGE_TOOLS:
+      // The page tools: started by the switcher; what page-tools.js asks for its own tab.
+      if (typeof message.action !== 'string') return;
+      pageToolsMessage(message, sender).then((reply) => respond(reply || {}), () => respond({}));
+      return true;
     case MESSAGE.CHOICE:
       // The switcher's search: this result was chosen for these words (utils/choices.js).
       if (fromSwitcher(sender) && typeof message.typed === 'string' && typeof message.key === 'string' && message.key.length <= 2100) noteChoice(message.typed, message.key).catch(() => {});
@@ -2080,6 +2198,7 @@ export {
   noteUnseen,
   menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
+  PAGE_TOOLS_DELAY_MILLISECONDS, pageToolTexts, startPageTools, runPageTools, captureTab, pageTool, scanForCodes, pageToolsMessage,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS,
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,

@@ -161,6 +161,10 @@ button { font: inherit; color: inherit; }
 .search:has(+ #downloads-button) { margin-inline-end: 0; }
 #downloads-button { position: relative; margin-inline: -2px auto; }
 #downloads-button:has(+ .player:not([hidden])) { margin-inline-end: 0; }
+/* the page tools' button (#page-tools-button) beside it, the free room after the two */
+#downloads-button:has(+ #page-tools-button) { margin-inline-end: 0; }
+#page-tools-button { margin-inline: -6px auto; }
+#page-tools-button:has(+ .player:not([hidden])) { margin-inline-end: 0; }
 /* its badge: how many videos the page has loaded */
 .downloads-count {
   position: absolute; top: -3px; inset-inline-end: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--radius-full);
@@ -203,12 +207,14 @@ button { font: inherit; color: inherit; }
 .player-button.more[aria-expanded="true"] svg { transform: rotate(180deg); }
 /* While Alt is held (html.alttab) the bar is only for the cards: the player comes back with the search field. */
 html.alttab .player, html.alttab #downloads-button { display: none !important; }
+html.alttab #page-tools-button { display: none !important; }
 /* A narrow window (.bar.narrow, below 1100 px: switcher.js layoutHeader): the header becomes a grid and the media
    player gets its own row under the search field, as wide as it. Below 900 px (.tight) the buttons around them keep
    only their icons (their words stay, for screen readers). The card area follows the header's height (setTop). */
-.bar.narrow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; gap: 8px 10px; }
+.bar.narrow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto; gap: 8px 10px; }
 .bar.narrow .search { flex: none; width: 100%; max-width: 560px; margin: 0 auto; }
 .bar.narrow #downloads-button { margin: 0; }
+.bar.narrow #page-tools-button { margin: 0; }
 .bar.narrow .player { grid-column: 3; grid-row: 2; width: 100%; max-width: 560px; min-width: 0; margin: 0 auto; }
 .bar.tight { padding-inline-start: 16px; padding-inline-end: 16px; gap: 8px; }
 .bar.tight .ghost > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -990,7 +996,7 @@ html.alttab .search, html.alttab .quick-button.note { display: none !important; 
 /* Without the search field (whose auto margins kept them apart) the header's two button groups still sit at its two
    ends: the first button of the end group takes the free room (a wide header), or keeps its own column (narrow). */
 html.alttab #keys-button { margin-inline-start: auto; }
-html.alttab .bar.narrow #keys-button { grid-column: 5; }
+html.alttab .bar.narrow #keys-button { grid-column: 6; }
 
 /* the note's button ("Undo") */
 .toast .toast-action {

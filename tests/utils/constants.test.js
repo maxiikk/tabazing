@@ -48,7 +48,14 @@ describe('message and storage names', () => {
     for (const name of names) expect(name).toMatch(/^tabazing:[a-z]+$/);
   });
   it('lists what a launch can show at once', () => {
-    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights']);
+    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color']);
+  });
+  it('launchShow: the QR code dialog on the page or on a text; the colour dialog with nothing or a colour', () => {
+    expect(C.launchShow('qr')).toEqual({ kind: 'qr', detail: '' });
+    expect(C.launchShow('qr:Hello: world')).toEqual({ kind: 'qr', detail: 'Hello: world' });
+    expect(C.launchShow('color')).toEqual({ kind: 'color', detail: '' });
+    expect(C.launchShow('color:FF8800')).toEqual({ kind: 'color', detail: 'FF8800' });
+    for (const show of ['qr:' + 'a'.repeat(C.LAUNCH_LINK_MAX + 1), 'color:', 'color:#ff8800', 'color:red', 'color:ff88']) expect(C.launchShow(show), show.slice(0, 20)).toBe(null);
   });
   it('launchShow: the media downloader with nothing, a kind, or a web link to look up', () => {
     expect(C.launchShow('downloads')).toEqual({ kind: 'downloads', detail: '' });

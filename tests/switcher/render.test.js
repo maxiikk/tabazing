@@ -92,10 +92,10 @@ describe('renderCard: open tabs', () => {
     expect(css).toMatch(/html\.alttab \.search, html\.alttab \.quick-button\.note \{ display: none !important; \}/);
     expect(css).toMatch(/html\.alttab \.player, html\.alttab #downloads-button \{ display: none !important; \}/); // the media downloader needs the search too
     expect(css).toMatch(/html\.alttab #keys-button \{ margin-inline-start: auto; \}/); // the wide header: it takes the free room
-    expect(css).toMatch(/html\.alttab \.bar\.narrow #keys-button \{ grid-column: 5; \}/); // narrow: the search's and the downloader's columns stay, empty
+    expect(css).toMatch(/html\.alttab \.bar\.narrow #keys-button \{ grid-column: 6; \}/); // narrow: the search's, the downloader's and the page tools' columns stay, empty
     await boot({ tabs: ABC() });
     const head = [...byTestId('header').children].filter((child) => child.tagName === 'BUTTON').map((button) => button.dataset.testid);
-    expect(head).toEqual(['menu-button', 'new-tab', 'downloads-button', 'keys-button', 'github-button']); // keys-button starts the end group
+    expect(head).toEqual(['menu-button', 'new-tab', 'downloads-button', 'page-tools-button', 'keys-button', 'github-button']); // keys-button starts the end group
   });
 
   it('the star and × sit in one box over the end of the header (they take no room while hidden)', async () => {
