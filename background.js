@@ -59,6 +59,7 @@ import { isVersion } from './utils/releases.js';
 import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWindowUrls, windowNameClosed, markWindowNamesPending, rematchWindowNames } from './utils/window-names.js';
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
+import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement } from './utils/media-downloads.js';
 import { HIGHLIGHT_PAGE_CSS, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 import {
@@ -1536,6 +1537,7 @@ async function menuTexts() {
     pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
+    network: translate('networkInspect'),
   };
 }
 // Bring them up to date, for `tab` (Firefox says which; else the tab shown). Resolves to whether anything changed. Settings
@@ -1630,8 +1632,15 @@ async function menuClicked(info, clicked) {
     case 'qr-image': return scanForCodes(tab, say, info.srcUrl);
     case 'qr-link': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.linkUrl), null) : null;
     case 'qr-text': return typeof info.selectionText === 'string' && info.selectionText.trim() ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.selectionText.trim().slice(0, LAUNCH_LINK_MAX)), null) : null;
+    case 'network': case 'toolbar-network': return networkFromPage(tab, say);
     default: return null;
   }
+}
+// "Inspect network": the network inspector (network.js) for the tab, beside it or in a window of its own.
+async function networkFromPage(tab, say) {
+  if (!isInspectableUrl(tab.url)) { say(translate('networkCannotInspect')); return null; }
+  await openNetworkInspector(tab).catch(() => say(translate('actionFailed')));
+  return null;
 }
 // "Add to workspace" ▸ a workspace: the tab into it when its checkmark is ticked, out of it when not (`ticked` null: the
 // other way round from now).
@@ -2544,4 +2553,5 @@ export {
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,
   startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,
+  networkFromPage,
 };

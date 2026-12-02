@@ -478,6 +478,18 @@ describe('on a page', () => {
     expect(launch().context).toMatchObject({ sourceTab: tab.id, query: 'site:dev.azure.com/contoso/shop', via: 'icon', hold: false });
   });
 
+  it('Inspect network (also the toolbar button’s): the network inspector for the page, in a tab beside it; again: that one, shown', async () => {
+    const { tab } = seed('https://news.example/');
+    await click('network', tab);
+    const url = chrome.runtime.getURL(`markup/network.html?tab=${tab.id}`);
+    expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url, openerTabId: tab.id }));
+    vi.clearAllMocks();
+    await activate(tab);
+    await click('toolbar-network', now(tab));
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+    expect(chrome._data.tabs.find((x) => x.url === url).active).toBe(true);
+  });
+
   it('a click without a tab (the browser didn’t say): the tab shown; on a private tab or one of Windowful tabs’ own pages: nothing', async () => {
     const { tab } = seed('https://news.example/');
     await click('star', undefined);

@@ -387,7 +387,10 @@ const chrome = {
     show: vi.fn(), search: vi.fn(async () => []), cancel: vi.fn(async () => {}), erase: vi.fn(async () => []),
     onChanged: event(), onCreated: event(),
   },
-  webRequest: { onResponseStarted: event(), onBeforeSendHeaders: event() },
+  webRequest: {
+    onResponseStarted: event(), onBeforeSendHeaders: event(),
+    onBeforeRequest: event(), onSendHeaders: event(), onHeadersReceived: event(), onBeforeRedirect: event(), onCompleted: event(), onErrorOccurred: event(),
+  },
   // declarativeNetRequest's session rules (chrome._data.sessionRules, by id).
   declarativeNetRequest: {
     updateSessionRules: vi.fn(async ({ removeRuleIds = [], addRules = [] }) => {

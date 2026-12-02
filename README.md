@@ -503,6 +503,35 @@ The **wrench** button beside the media downloader's opens a small grid of tools 
 - **Inspect fonts & styles**: hover anything on the page to see its font (the one actually shown, where it can tell, and the rest of the list), size, weight, line height, letter spacing, colour and background (with swatches), its size and its CSS selector, its margin and padding shaded as in the browser's developer tools. A click pins it (another click lets go); **C** copies its styles as CSS.
 - **Measure**: drag to draw a ruler, its width and height shown as it grows; guides follow the pointer. Point at one element, then hold **Alt** over another to see the distances between them.
 - A small toolbar at the top switches between **Inspect**, **Measure** and **Colour**, and moves out of the pointer's way. **Esc** closes it all and leaves the page as it was.
+### Network inspector
+
+A page of its own that lists every request a tab makes, like the browser's developer tools' Network panel, made easier to read and to copy from. Open it for a web page from the card's menu (**More ▸ Inspect network**), the command palette (**Network inspector**, for the tab you came from), the menu (**☰ ▸ Network inspector**), the page's right-click menu or the toolbar button's (**Inspect network**). It opens in a tab beside the page (or a window of its own, in its settings); one already open for that tab comes to the front. The chooser in its header switches to another tab.
+
+**Recording**
+
+- It records while it is open, from the moment it opens: **Reload the page** (or the empty list's button) captures everything from the start. **Record** (Ctrl+E) pauses and resumes, **Clear** (Ctrl+L) empties the list, **Preserve log** keeps the requests across the page's navigations.
+- Each request shows its method, address, type, initiator, status, request and response headers, cookies, the form or raw body sent, the remote address, whether it came from the cache, the redirects, the error (a `net::ERR_…` code explained in plain words, with the code), and its timing. Where the page allows it, the exact sizes, the protocol and the full timing breakdown (DNS, connecting, TLS, sending, waiting, downloading) come from the page itself.
+- **Capture bodies** (off at first) adds a small script to the inspected page so its `fetch` and `XMLHttpRequest` responses, their JavaScript stacks and its WebSocket messages show too, for the requests made from then on. **Fetch the response again** loads any other request's response.
+
+**The list**
+
+- Columns: Name, Status, Method, Type, Initiator, Protocol, Remote address, Size (transferred and resource), Time, Speed, Priority, Cookies, Set-cookies, Cache and Waterfall (each request's phases, with the DOMContentLoaded and load lines). Right-click the header to choose them; drag to reorder or resize (Alt+← → on a header). They are kept for next time.
+- Click a column's header to sort by it, again to reverse; Shift+click adds a second key. The list is in start order until then.
+- **Filter** as in the developer tools: words or `/regex/`, `-` to leave out, and keys: `domain:*.example.com`, `status-code:404`, `method:POST`, `mime-type:`, `larger-than:100k`, `smaller-than:`, `has-response-header:`, `has-request-header:`, `is:from-cache` (or `running`, `failed`, `redirect`, `third-party`), `scheme:`, `protocol:`, `priority:`, `remote-address:`, `resource-type:`, `cookie-name:`, `set-cookie-name:`, `url:`. The kind chips (All, Fetch/XHR, Doc, CSS, JS, Font, Img, Media, Manifest, WS, Wasm, Other; Ctrl+click for several), **Errors only**, **Third-party only**, **Hide data: URLs** and **Hide extension requests** narrow it further.
+- The bar below counts the requests shown, what was transferred and the resources' size, and shows the finish, DOMContentLoaded and load times.
+
+**A request's details** (Enter or a click; Esc closes them; drag the divider to resize)
+
+- **Headers**: General, Response headers and Request headers, parsed or raw, with a search. Tick headers and **Copy the selected** as `Name: value` lines, JSON or a table.
+- **Payload** (the query string and the body sent, parsed or raw), **Preview** (JSON as a tree with **Copy the path** and **Copy the value**, pictures, fonts, pages, audio and video), **Response** (pretty-printed and coloured, with line numbers and a search), **Initiator** (the address and the stack), **Timing**, **Cookies** (sent and set, with their attributes) and **Messages** (a WebSocket's).
+- Click any value to copy it. **Copy** (also a row's right-click menu) copies the URL, the request as cURL (bash or cmd), PowerShell or `fetch` (browser or Node.js), the response, the response or request headers, the request as HAR, all shown as HAR, or **selected properties** you pick (status, timing, speed, size, initiator, error…) for this request or for all shown. **Replay** sends the request again from the page.
+- **Export** saves all the requests, or only the ones shown, as a HAR file; **Import** opens one.
+
+**Settings** (the ⚙ in its header): the columns shown, preserve log, open in a tab or a window, the most requests kept (5000 at first, the oldest going first), times in ms or s, and sizes in kB or KiB.
+
+**Keys:** **↓ ↑ Home End Page Up Page Down** move between the rows, **Enter** opens the details, **Esc** closes them, **Ctrl+F** goes to the filter (in the details: their search), **Ctrl+E** records or stops, **Ctrl+L** clears, **Ctrl+C** copies the row's URL, **Shift+F10** or the Menu key opens a row's menu.
+
+In Chrome the browser shows no more than its own developer tools would let it see: no exact sizes for other sites' files that don't allow it, and no priority, cache switch or throttling (they need the `debugger` permission, which Windowful tabs doesn't ask for). In Firefox it works the same way.
 
 ### Windows
 
@@ -983,6 +1012,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Recent colours**: the last 24 colours you picked with the page tools' colour picker (not those picked in a private window), until you clear them.
   - **The media downloader**: its settings (folder, name pattern, connections, speed limit, sort, conversion…) and which rows you downloaded (their addresses, the last 3000, until **Forget what I downloaded**) on this device; the media a tab was seen to load, what sites answered (for five minutes) and the downloads waiting for the download manager, only in memory.
   - **Time on sites**: for each day, the time and visits per site (the site's name only, never a page's address), per hour, and the focus time, kept **90 days** (Settings: 30 to 365), until you delete it or turn counting off and ask; today's "5 more minutes" and "Ignore the limit today", and the focus session running. The time on the active site not counted yet is kept only in memory. Your limits, focus list and hidden sites are settings.
+  - **The network inspector**: only its settings (columns, their widths and order, sort, preserve log, where it opens, how many requests it keeps, the time and size formats, whether it captures bodies) on this device. The requests it captures (addresses, headers, cookies, bodies, timings) stay in the inspector page's memory only and are gone when it closes; nothing is stored or sent anywhere unless you copy or export it. **Fetch the response again** and **Replay** ask the page's site again, as the page did.
 - **Archived tabs** are ordinary Chrome bookmarks, so they sync with your Chrome account if you have bookmark sync turned on.
 
 | Permission | Why Windowful tabs needs it |
@@ -1001,7 +1031,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 | `tabGroups` | Show your tab groups (their names and colours) as tiles, make the groups you ask for (a site's tabs, links opened together), and keep a tab in its group when Undo reopens it. |
 | `contextMenus` (Firefox: `menus`) | Add the Windowful tabs items to the right-click menus of pages, links and the toolbar button (and, in Firefox, of tabs). It asks for nothing more. |
 | `downloads` | Save the files you choose in the media downloader to your Downloads folder, and show one in its folder when you ask. |
-| `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide. It only watches; it changes nothing. |
+| `webRequest` | See which media files and streams a tab loads, so the media downloader can list what its players hide, and list a tab's requests in the network inspector while it is open. It only watches; it changes nothing. |
 | `declarativeNetRequestWithHostAccess` | Send the page's address as the referrer when the media downloader asks a site or downloads a file that needs it, as the page itself would. |
 
 ---

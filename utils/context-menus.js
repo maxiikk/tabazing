@@ -1,10 +1,11 @@
 // The browser's own right-click menus (chrome.contextMenus, which Firefox also calls `menus`): what they hold, and keeping
 // them as things are. On a page (and in its frames): add it to a workspace (a checkmark by each one it is in) or to a new
-// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, its media
+// one, switch workspaces, star it, snooze it, archive it, copy its title and link as Markdown, show its site's tabs, inspect its
+// network, its media
 // (the downloader's list, or its best video, its sound, its pictures at once), its page tools. On a video: picture in picture (Chrome). On a video
 // or a sound: download it. On a picture: the QR code in it. On a link: the media at it; a QR code of it; add it to a workspace, or open it in one.
 // On a selected text: highlight it (with a note), or a QR code of it; on a page, its highlights in a panel beside it. On the toolbar button: the workspaces, saving the window
-// as a workspace, closing duplicate tabs, the media downloader, Time on sites (and starting or ending a focus
+// as a workspace, closing duplicate tabs, the media downloader, Time on sites, the network inspector (and starting or ending a focus
 // session), Settings, What's new (the last ones under "More" past the browser's limit). In Firefox, on a tab of its tab strip
 // too: the page's items, for that tab.
 // Only the background uses this. It shows no text of its own (background.js passes the titles in: only it can translate),
@@ -63,6 +64,7 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
     separator('copy-separator', page);
     add('copy', texts.copy, inPage);
     add('site', texts.site, page);
+    add('network', texts.network, page);
     // Its media (the downloader): the list, or its best video, its sound, its pictures at once; on a video or a sound, that one.
     separator('media-separator', inPage);
     add('media', texts.media, inPage);
@@ -110,6 +112,7 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
   add('usage:show', texts.usageItems.show, button, { parentId: 'usage' });
   add('usage:focus-start', texts.usageItems.focusStart, button, { parentId: 'usage' });
   add('usage:focus-end', texts.usageItems.focusEnd, button, { parentId: 'usage' });
+  add('toolbar-network', texts.network, button);
   add('settings', texts.settings, button);
   add('whats-new', texts.whatsNew, button);
   return withMore(items, texts.more);

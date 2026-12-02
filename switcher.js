@@ -57,6 +57,7 @@ import { parseColor, toHex, colorTexts, relativeLuminance, contrastRatio, contra
 import { WIFI_SECURITIES, wifiText, contactText, describeCode } from './utils/qr-presets.js';
 import { USAGE_IDLE_CHOICES, USAGE_DAYS_CHOICES, WEEK_START_CHOICES, LIMIT_MORE_CHOICES } from './utils/store.js';
 import { RANGES as USAGE_RANGES, MINUTE_MILLISECONDS, MORE_MINUTES, periodOf, summarize, weekStartOf, usageDayKey, addDays, dateOfDay, dayOf as usageDayOf, formatDuration as formatSpent, formatClock, limitFor, ruleTime, matchingRule, cleanSite } from './utils/usage.js';
+import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
 
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
@@ -214,6 +215,7 @@ const state = {
 
 // ---------------------------------------------------------------- icons
 const ICON = {
+  network: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2 12.5h3l2-9 2 9 2-5h3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   moon: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M13.5 10.2A5.8 5.8 0 0 1 5.8 2.5a5.8 5.8 0 1 0 7.7 7.7Z" fill="currentColor"/></svg>',
   history: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.8h2.8M8 5v3.2l2.2 1.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   speaker: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.3 3.8a6 6 0 0 1 0 8.4" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>',
@@ -6439,6 +6441,13 @@ function paintDownloadsButton(count) {
   elements.downloadsButton.setAttribute('aria-label', label);
 }
 
+// The network inspector (network.js) for a tab: in a tab beside it or a window of its own (its Settings say); Windowful
+// tabs closes, as when it switches.
+const canInspectNetwork = (tab) => !!tab && isInspectableUrl(urlOf(tab));
+async function openNetwork(tab) {
+  await openNetworkInspector(tab);
+  finish('switch');
+}
 function openDownloads() {
   const anchor = elements.downloadsButton;
   const open = document.querySelector('.popover.downloads-popover');
@@ -10764,6 +10773,7 @@ function tabMenuItems(entry, card, anchor) {
       !entry.preview && canCapture(tab) && !state.previewPending.has(tab.id) && { icon: 'camera', label: translate('capturePreview'), hint: 'Alt+P', error: translate('captureFailed'), run: () => captureOne(entry) },
       isWorthReopening(entry.url) && { icon: 'bookmark', label: translate('markMenu'), error: translate('markError'), run: () => bookmarkDialog([pageOf(tab)]) },
       { icon: 'check', label: translate(state.picked.has(tab.id) ? 'menuUnselect' : 'menuSelect'), hint: 'Control+Space', run: () => pick(entry) },
+      canInspectNetwork(tab) && { icon: 'network', label: translate('networkInspect'), error: translate('actionFailed'), run: () => openNetwork(tab) },
     ], [
       site.length > 1 && { icon: 'plus', label: translate('siteGroup', { count: site.length, site: siteName }), error: translate('actionFailed'), run: () => groupSite(tab) },
       { icon: 'moon', label: translate('sleepOthers'), error: translate('errorSleep'), run: () => sleepOthers(tab) },
@@ -12348,6 +12358,7 @@ const PALETTE_ACTIONS = [
     title: () => translate(tool.label), subtitle: () => translate(PAGE_TOOL_HINT_LABELS[tool.id]), keywords: () => translate('paletteKeywordsPageTools'),
     ...(tool.inPage ? { after: 'close', when: () => pageToolsAllowed(), error: () => translate('pageToolsCantRun'), run: () => startPageTool(tool.id) } : { opensView: true, run: () => tool.run() }),
   })),
+  { id: 'network', group: 'tab', icon: 'network', opensView: true, tab: true, when: () => canInspectNetwork(sourceTab()), title: () => translate('paletteNetwork'), keywords: () => translate('paletteKeywordsNetwork'), error: () => translate('actionFailed'), run: (tab) => openNetwork(tab) },
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
 // ---- where it looks: everything, or one kind of thing (the chips under the box, or a sign typed first: "@" tabs, "?" what
@@ -15289,6 +15300,7 @@ function listen() {
   on(elements.keysButton, () => openShortcuts());
   on(elements.downloadsButton, () => openDownloads());
   on(elements.pageToolsButton, () => openPageTools());
+  on(byId('network-button'), () => { const tab = sourceTab(); if (tab && canInspectNetwork(tab)) openNetwork(tab).catch((error) => toast(translate('actionFailed'), error)); else toast(translate('networkCannotInspect')); });
   on(byId('github-button'), () => openUrl(REPO_URL)); // a new tab, beside the page Windowful tabs was opened from
   on(elements.duplicatesButton, closeDuplicates);
   on(elements.mergeButton, () => mergeWindows(state.otherWindows));
@@ -15819,6 +15831,7 @@ export {
   WHATS_NEW_MAX, loadReleases, RELEASE_HEADINGS, releaseDay, showWhatsNew, releaseBlock, releaseList, markdownNodes, scrollNotes, SHOWN_AT_LAUNCH, showAtLaunch,
   showDuplicates,
   DOWNLOAD_DEFAULTS, downloader, mediaFiles, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
+  canInspectNetwork, openNetwork,
   visibleDownloads, selectedDownloads, renderDownloads, downloadRow, tickDownloads, downloadRowMenu, copyDownloadLinks, deepSearch, recorder, sendDownloads, variantFor, openDownloadOptions, closeDownloadOptions,
   showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKindsKey, downloadsKey, downloadsListKey, lengthText, saveFile,
   SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, browserMenusTip, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,

@@ -11,7 +11,7 @@ const TEXTS = {
   archive: 'Archive this tab', copy: 'Copy title and link (Markdown)', site: 'Show this site’s tabs', addLink: 'Add link to workspace', openLink: 'Open link in workspace',
   workspaces: 'Workspaces', saveWindow: 'Save this window as a workspace', duplicates: 'Close duplicate tabs', settings: 'Settings', whatsNew: 'What’s new',
   media: 'Media downloader', mediaItems: { show: 'Show this page’s media…', video: 'Download the best video', audio: 'Download the best audio', image: 'Download all pictures (ZIP)' },
-  mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link',
+  mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link', network: 'Inspect network',
   highlight: 'Highlight', highlightNote: 'Highlight with note', highlightsPanel: 'Page highlights',
   pageTools: 'Page tools', pageToolItems: { qr: 'QR code', scan: 'Scan QR codes', color: 'Pick a colour', inspect: 'Inspect fonts & styles', measure: 'Measure' },
   qrImage: 'Scan QR code', qrLink: 'QR code for this link', qrText: 'QR code for this text',
@@ -28,19 +28,19 @@ describe('menuItems', () => {
   it('with no workspace: on a page, only a new one to add it to, then the page’s own items; nothing on a link; the toolbar button’s four', () => {
     const items = menuItems({ list: [] }, TEXTS);
     expect(ids(items)).toEqual([
-      'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
+      'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site', 'network',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
       'page-tools-separator', 'page-tools', ...MENU_PAGE_TOOLS.map((tool) => 'page-tools:' + tool), 'qr-image', 'qr-link', 'qr-text',
       'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel',
-      'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'settings', 'whats-new',
+      'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'toolbar-network', 'more', 'settings', 'whats-new',
     ]);
     expect(items.map((item) => item.title).filter(Boolean)).toEqual([
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
-      'Archive this tab', 'Copy title and link (Markdown)', 'Show this site’s tabs',
+      'Archive this tab', 'Copy title and link (Markdown)', 'Show this site’s tabs', 'Inspect network',
       'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Find media at this link',
       'Page tools', 'QR code', 'Scan QR codes', 'Pick a colour', 'Inspect fonts && styles', 'Measure', 'Scan QR code', 'QR code for this link', 'QR code for this text',
       'Highlight', 'Highlight with note', 'Page highlights',
-      'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Time on sites', 'Show time on sites', 'Start focus', 'End focus', 'Settings', 'What’s new',
+      'Save this window as a workspace', 'Close duplicate tabs', 'Media downloader', 'Time on sites', 'Show time on sites', 'Start focus', 'End focus', 'Inspect network', 'More', 'Settings', 'What’s new',
     ]);
   });
 
@@ -56,12 +56,12 @@ describe('menuItems', () => {
     const items = menuItems({ list: [SHOP, DOCS] }, TEXTS);
     expect(ids(items)).toEqual([
       'add', 'add:shop', 'add:docs', 'add-separator', 'add-new', 'switch', 'switch:all', 'switch:shop', 'switch:docs',
-      'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site',
+      'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'copy-separator', 'copy', 'site', 'network',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-media',
       'page-tools-separator', 'page-tools', ...MENU_PAGE_TOOLS.map((tool) => 'page-tools:' + tool), 'qr-image', 'qr-link', 'qr-text',
       'link-add', 'link-add:shop', 'link-add:docs', 'link-open', 'link-open:shop', 'link-open:docs',
       'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel',
-      'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'settings', 'whats-new',
+      'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'toolbar-network', 'settings', 'whats-new',
     ]);
     const item = byId(items);
     expect(item.get('add:shop')).toMatchObject({ parentId: 'add', type: 'checkbox', title: '🛒 Shop' });
@@ -77,7 +77,7 @@ describe('menuItems', () => {
   it('where each shows: the page’s items on web pages and files (and their frames), the link’s on links to them, the rest on the toolbar button', () => {
     const items = menuItems({ list: [SHOP] }, TEXTS);
     const item = byId(items);
-    for (const id of ['add', 'add:shop', 'add-new', 'switch:shop', 'star', 'snooze:week', 'archive', 'copy', 'site']) {
+    for (const id of ['add', 'add:shop', 'add-new', 'switch:shop', 'star', 'snooze:week', 'archive', 'copy', 'site', 'network']) {
       expect(item.get(id).contexts, id).toEqual(['page', 'frame']);
       expect(item.get(id).documentUrlPatterns, id).toEqual(MENU_PAGES);
     }
@@ -106,9 +106,11 @@ describe('menuItems', () => {
     const item = byId(menuItems({ list: [SHOP] }, TEXTS, { pages: false }));
     expect(ids(menuItems({ list: [SHOP] }, TEXTS, { pages: false }).filter((x) => !x.parentId))).toEqual(['workspaces', 'save-window', 'duplicates', 'downloader', 'usage', 'more']);
     expect(item.get('more')).toEqual({ id: 'more', title: 'More', contexts: ['action'] });
-    for (const id of ['settings', 'whats-new']) expect(item.get(id).parentId, id).toBe('more');
+    for (const id of ['toolbar-network', 'settings', 'whats-new']) expect(item.get(id).parentId, id).toBe('more');
     expect(item.get('usage:focus-end').parentId).toBe('usage');
-    expect(menuItems({ list: [] }, TEXTS).some((x) => x.id === 'more')).toBe(false);
+    const plain = byId(menuItems({ list: [] }, TEXTS));
+    expect(plain.get('toolbar-network').parentId).toBeUndefined();
+    for (const id of ['settings', 'whats-new']) expect(plain.get(id).parentId, id).toBe('more');
   });
 
   it('every id once, each parent before its items', () => {
@@ -118,13 +120,13 @@ describe('menuItems', () => {
   });
 
   it('Settings -> Behaviour turned them off (pages: false): none on pages, links or tabs; the toolbar button keeps its own', () => {
-    expect(ids(menuItems({ list: [SHOP] }, TEXTS, { tabStrip: true, pages: false }))).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'settings', 'whats-new']);
-    expect(ids(menuItems({ list: [] }, TEXTS, { pages: false }))).toEqual(['save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'settings', 'whats-new']);
+    expect(ids(menuItems({ list: [SHOP] }, TEXTS, { tabStrip: true, pages: false }))).toEqual(['workspaces', 'workspaces:all', 'workspaces:shop', 'save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'toolbar-network', 'settings', 'whats-new']);
+    expect(ids(menuItems({ list: [] }, TEXTS, { pages: false }))).toEqual(['save-window', 'duplicates', 'downloader', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'toolbar-network', 'more', 'settings', 'whats-new']);
   });
 
   it('a tab strip with a menu (Firefox): the page’s items show on its tabs too, but copying (only the page can)', () => {
     const item = byId(menuItems({ list: [SHOP] }, TEXTS, { tabStrip: true }));
-    for (const id of ['add', 'add:shop', 'switch:all', 'star', 'snooze:hour', 'archive', 'site']) expect(item.get(id).contexts, id).toEqual(['page', 'frame', 'tab']);
+    for (const id of ['add', 'add:shop', 'switch:all', 'star', 'snooze:hour', 'archive', 'site', 'network']) expect(item.get(id).contexts, id).toEqual(['page', 'frame', 'tab']);
     expect(item.get('copy').contexts).toEqual(['page', 'frame']);
     expect(item.get('link-add').contexts).toEqual(['link']);
   });

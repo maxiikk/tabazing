@@ -121,6 +121,7 @@ export const KEY = Object.freeze({
   USAGE_SEGMENT: 'usageSegment', // storage.session: { site, tabId, start, last, since } the time on the active site not counted yet, and { previous: { site, endedAt } }
   USAGE_LIMIT_DAY: 'usageLimitDay', // storage.local: { day, more: { [rule]: count }, ignore: [rules] } today's "5 more minutes" and "Ignore the limit today"
   FOCUS: 'focus',             // storage.local: { phase: 'focus'|'break', start, end, round, rounds, focusMinutes, breakMinutes } the focus session running
+  NETWORK: 'network',         // storage.local: { columns, widths, sort, preserveLog, openIn, maxRequests, timeFormat, sizeUnits, bodies, detailSize } the network inspector's settings (utils/network-open.js)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -301,3 +302,4 @@ export const SWITCHER_PAGE = 'markup/switcher.html';
 export const SWEEP_PAGE = 'markup/sweep.html';
 export const DOWNLOAD_PAGE = 'markup/download.html';
 export const LIMIT_PAGE = 'markup/limit.html'; // "Time’s up": a site's daily limit reached, or blocked while focusing
+export const NETWORK_PAGE = 'markup/network.html';

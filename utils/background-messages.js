@@ -3,6 +3,7 @@
 // read the dictionaries themselves: Chrome can't start a service worker again (after it was idle) when it imports JSON.
 export default {
   "ar": {
+    "actionFailed": "لم ينجح ذلك. حاول مرة أخرى.",
     "actionMore": "المزيد",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -69,6 +70,8 @@ export default {
     "menuSwitchWorkspace": "التبديل إلى مساحة عمل",
     "menuUsageShow": "عرض الوقت على المواقع",
     "menuWorkspaces": "مساحات العمل",
+    "networkCannotInspect": "لا يسمح المتصفح للإضافات برؤية طلبات هذه الصفحة. اختر صفحة ويب.",
+    "networkInspect": "فحص الشبكة",
     "noteAdd": "إضافة ملاحظة",
     "noteCloseButton": "إغلاق",
     "noteEdit": "تعديل الملاحظة",
@@ -165,6 +168,7 @@ export default {
     "workspaceTooMany": "وصل عدد مساحات العمل إلى الحد الأقصى ({count})."
   },
   "de": {
+    "actionFailed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "actionMore": "Mehr",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -231,6 +235,8 @@ export default {
     "menuSwitchWorkspace": "Zu Arbeitsbereich wechseln",
     "menuUsageShow": "Zeit auf Websites anzeigen",
     "menuWorkspaces": "Arbeitsbereiche",
+    "networkCannotInspect": "Der Browser lässt Erweiterungen die Anfragen dieser Seite nicht sehen. Wähle eine Webseite.",
+    "networkInspect": "Netzwerk untersuchen",
     "noteAdd": "Notiz hinzufügen",
     "noteCloseButton": "Schließen",
     "noteEdit": "Notiz bearbeiten",
@@ -327,6 +333,7 @@ export default {
     "workspaceTooMany": "Es gibt schon so viele Arbeitsbereiche wie möglich ({count})."
   },
   "el": {
+    "actionFailed": "Δεν λειτούργησε. Δοκιμάστε ξανά.",
     "actionMore": "Περισσότερα",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -393,6 +400,8 @@ export default {
     "menuSwitchWorkspace": "Μετάβαση σε χώρο εργασίας",
     "menuUsageShow": "Εμφάνιση χρόνου σε ιστοτόπους",
     "menuWorkspaces": "Χώροι εργασίας",
+    "networkCannotInspect": "Ο φυλλομετρητής δεν επιτρέπει στις επεκτάσεις να βλέπουν τα αιτήματα αυτής της σελίδας. Επιλέξτε μια ιστοσελίδα.",
+    "networkInspect": "Επιθεώρηση δικτύου",
     "noteAdd": "Προσθήκη σημείωσης",
     "noteCloseButton": "Κλείσιμο",
     "noteEdit": "Επεξεργασία σημείωσης",
@@ -489,6 +498,7 @@ export default {
     "workspaceTooMany": "Υπάρχουν ήδη όσοι χώροι εργασίας επιτρέπονται ({count})."
   },
   "en": {
+    "actionFailed": "That didn’t work. Try again.",
     "actionMore": "More",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -555,6 +565,8 @@ export default {
     "menuSwitchWorkspace": "Switch to workspace",
     "menuUsageShow": "Show time on sites",
     "menuWorkspaces": "Workspaces",
+    "networkCannotInspect": "The browser doesn’t let extensions see the requests of this page. Choose a web page.",
+    "networkInspect": "Inspect network",
     "noteAdd": "Add a note",
     "noteCloseButton": "Close",
     "noteEdit": "Edit note",
@@ -651,6 +663,7 @@ export default {
     "workspaceTooMany": "There are as many workspaces as there can be ({count})."
   },
   "es": {
+    "actionFailed": "No funcionó. Inténtalo de nuevo.",
     "actionMore": "Más",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -717,6 +730,8 @@ export default {
     "menuSwitchWorkspace": "Cambiar a un espacio de trabajo",
     "menuUsageShow": "Mostrar el tiempo en sitios",
     "menuWorkspaces": "Espacios de trabajo",
+    "networkCannotInspect": "El navegador no deja que las extensiones vean las solicitudes de esta página. Elige una página web.",
+    "networkInspect": "Inspeccionar la red",
     "noteAdd": "Añadir una nota",
     "noteCloseButton": "Cerrar",
     "noteEdit": "Editar nota",
@@ -813,6 +828,7 @@ export default {
     "workspaceTooMany": "Ya tienes el máximo de espacios de trabajo ({count})."
   },
   "fr": {
+    "actionFailed": "Cela n’a pas fonctionné. Réessayez.",
     "actionMore": "Plus",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -879,6 +895,8 @@ export default {
     "menuSwitchWorkspace": "Passer à un espace de travail",
     "menuUsageShow": "Afficher le temps sur les sites",
     "menuWorkspaces": "Espaces de travail",
+    "networkCannotInspect": "Le navigateur ne laisse pas les extensions voir les requêtes de cette page. Choisissez une page web.",
+    "networkInspect": "Inspecter le réseau",
     "noteAdd": "Ajouter une note",
     "noteCloseButton": "Fermer",
     "noteEdit": "Modifier la note",
@@ -975,6 +993,7 @@ export default {
     "workspaceTooMany": "Vous avez déjà le nombre maximal d’espaces de travail ({count})."
   },
   "he": {
+    "actionFailed": "זה לא הצליח. אפשר לנסות שוב.",
     "actionMore": "עוד",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -1041,6 +1060,8 @@ export default {
     "menuSwitchWorkspace": "מעבר לסביבת עבודה",
     "menuUsageShow": "הצגת הזמן באתרים",
     "menuWorkspaces": "סביבות עבודה",
+    "networkCannotInspect": "הדפדפן לא מאפשר להרחבות לראות את הבקשות של הדף הזה. יש לבחור דף אינטרנט.",
+    "networkInspect": "בדיקת רשת",
     "noteAdd": "הוספת הערה",
     "noteCloseButton": "סגירה",
     "noteEdit": "עריכת ההערה",
@@ -1137,6 +1158,7 @@ export default {
     "workspaceTooMany": "כבר יש את המספר המרבי של סביבות עבודה ({count})."
   },
   "it": {
+    "actionFailed": "Non ha funzionato. Riprova.",
     "actionMore": "Altro",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -1203,6 +1225,8 @@ export default {
     "menuSwitchWorkspace": "Passa a un’area di lavoro",
     "menuUsageShow": "Mostra il tempo sui siti",
     "menuWorkspaces": "Aree di lavoro",
+    "networkCannotInspect": "Il browser non permette alle estensioni di vedere le richieste di questa pagina. Scegli una pagina web.",
+    "networkInspect": "Ispeziona la rete",
     "noteAdd": "Aggiungi una nota",
     "noteCloseButton": "Chiudi",
     "noteEdit": "Modifica nota",
@@ -1299,6 +1323,7 @@ export default {
     "workspaceTooMany": "Ci sono già tutte le aree di lavoro possibili ({count})."
   },
   "ro": {
+    "actionFailed": "Nu a funcționat. Încearcă din nou.",
     "actionMore": "Mai multe",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -1365,6 +1390,8 @@ export default {
     "menuSwitchWorkspace": "Treci la un spațiu de lucru",
     "menuUsageShow": "Arată timpul pe site-uri",
     "menuWorkspaces": "Spații de lucru",
+    "networkCannotInspect": "Browserul nu lasă extensiile să vadă cererile acestei pagini. Alege o pagină web.",
+    "networkInspect": "Inspectează rețeaua",
     "noteAdd": "Adaugă o notă",
     "noteCloseButton": "Închide",
     "noteEdit": "Editează nota",
@@ -1461,6 +1488,7 @@ export default {
     "workspaceTooMany": "Ai deja numărul maxim de spații de lucru ({count})."
   },
   "ru": {
+    "actionFailed": "Не получилось. Попробуйте ещё раз.",
     "actionMore": "Ещё",
     "actionTitle": "Windowful tabs (Alt+Q)",
     "actionTitleWorkspace": "Windowful tabs · {name} (Alt+Q)",
@@ -1527,6 +1555,8 @@ export default {
     "menuSwitchWorkspace": "Перейти в рабочее пространство",
     "menuUsageShow": "Показать время на сайтах",
     "menuWorkspaces": "Рабочие пространства",
+    "networkCannotInspect": "Браузер не позволяет расширениям видеть запросы этой страницы. Выберите веб-страницу.",
+    "networkInspect": "Исследовать сеть",
     "noteAdd": "Добавить заметку",
     "noteCloseButton": "Закрыть",
     "noteEdit": "Изменить заметку",
