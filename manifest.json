@@ -170,7 +170,7 @@
     "search"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.35.0",
+  "version": "6.36.0",
   "web_accessible_resources": [
     {
       "matches": [

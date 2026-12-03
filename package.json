@@ -17,6 +17,7 @@
     "test:firefox": "vitest run --config vitest.firefox.config.js"
   },
   "devDependencies": {
+    "@bybas/weather-icons": "^2.0.0",
     "@mediabunny/mp3-encoder": "1.66.5",
     "jsdom": "^26.1.0",
     "mediabunny": "1.66.5",

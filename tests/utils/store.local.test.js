@@ -394,7 +394,7 @@ describe('prefs', () => {
     searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
     markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false, pageKeys: true, pageToolKeys: {}, browserMenus: true,
     workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
-    animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
+    animations: true, showNumbers: true, showPlayer: true, showWeather: true, weatherPlace: null, weatherUnits: 'auto', showWindowList: true,
     cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
     showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
     paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
@@ -409,7 +409,7 @@ describe('prefs', () => {
     linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center',
     linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
   };
-  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
+  const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWeather', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
     'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords', 'highlightToolbar', 'selectionInsights',
     'pictureInPictureCloseOnReturn', 'pictureInPictureSkipButtons', 'usageTracking', 'usageAudible']; // on unless set to false
   // Settings -> Cards: each choice list, its first the default.
@@ -465,6 +465,12 @@ describe('prefs', () => {
     expect(await store.getPreferences()).toMatchObject({ askAssistant: 'chatgpt', translateTo: 'zh-Hant', convertCurrency: 'JPY' });
     localArea._data.set(KEY.PREFERENCES, { askAssistant: 'bard', translateTo: 'xx', convertCurrency: 'jpy' });
     expect(await store.getPreferences()).toMatchObject({ askAssistant: 'claude', translateTo: 'auto', convertCurrency: 'auto' });
+    // The weather's place: only what utils/weather.js cleanPlace keeps (a name and real coordinates); units from WEATHER_UNITS.
+    const athens = { id: 264371, name: 'Athens', country: 'Greece', countryCode: 'GR', region: 'Attica', latitude: 37.98376, longitude: 23.72784, timezone: 'Europe/Athens' };
+    localArea._data.set(KEY.PREFERENCES, { weatherPlace: athens, weatherUnits: 'imperial' });
+    expect(await store.getPreferences()).toMatchObject({ weatherPlace: { name: 'Athens', latitude: 37.9838, longitude: 23.7278 }, weatherUnits: 'imperial' });
+    localArea._data.set(KEY.PREFERENCES, { weatherPlace: { name: 'Nowhere', latitude: 200, longitude: 0 }, weatherUnits: 'kelvin' });
+    expect(await store.getPreferences()).toMatchObject({ weatherPlace: null, weatherUnits: 'auto' });
     localArea._data.set(KEY.PREFERENCES, { cardButtons: 'never', cardPicture: 'SHOT', pictureHeight: 2, cardSpacing: null, textSize: 'huge', showHost: true, showUsedTime: 'true', cardSize: 'medium' });
     expect(await store.getPreferences()).toEqual(defaults);
   });

@@ -23,7 +23,7 @@ export const MESSAGE = Object.freeze({
   LAUNCH: 'tabazing:launch', // background -> the prepared switcher frame of a tab, straight (not through its page): show now ({ tabId, launch: token, context, mru })
   SHOT: 'tabazing:shot',     // background -> switcher: the page's screenshot is taken (or given up), so it may show itself ({ launch: token })
   CANCEL: 'tabazing:cancel', // background -> switcher: its launch is called off (its page didn't show it in time: the popup window is used): { launch: token }
-  LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), or the weather ({ what: 'weather', place, lang })
+  LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), the weather now ({ what: 'weather', place, lang }), places by name ({ what: 'places', query, lang }), or a forecast ({ what: 'forecast', place, units, keep })
   PAGE_TEXT: 'tabazing:page-text', // content script (hotkey.js) -> background: the text the page shows ({ text }); answered { more: false } when it isn't wanted
   PAGE_KEY: 'tabazing:page-key', // content script (hotkey.js) -> background: a shortcut on a web page ({ action: 'copy' | 'copied' | 'star' | 'pin' | 'mute' | 'duplicate' | 'last' | 'site' | 'jump' | 'workspace' | 'workspace-add' | 'workspace-previous' | 'workspace-next-in-order' | 'workspace-previous-in-order' | 'tool', key?, tool? (a page tool: Ctrl+Alt with a letter), ok? })
   PAGE_TOAST: 'tabazing:page-toast', // background -> a page's top frame (hotkey.js): show this short note ({ text, dir, lang })
@@ -106,6 +106,7 @@ export const KEY = Object.freeze({
   STARS: 'stars',             // storage.local: { [normalizedUrl]: { u, ti, t } } pages the user starred
   FAVICONS: 'favicons',       // storage.local (Firefox only): { [host]: { d, s, t } } each site's icon as a data: URL (d), from s, kept at t
   RATES: 'rates',             // storage.local: { rates: { [code]: per US dollar }, updated, t } the exchange rates last read (utils/lookups.js)
+  WEATHER: 'weather',         // storage.local: { place, units, t, forecast } the forecast at the header's weather's place, as last read (utils/lookups.js forecastAt)
   VIEW: 'view',               // storage.local: { sort, collapsed: string[], settingsTab } how the switcher lays tabs out, and Settings' last category
   NUDGE: 'nudge',             // storage.local: { day, runs, shown, last, never } the "use Alt+Q" nudge (never sent anywhere)
   LAST_OPEN: 'lastOpen',      // storage.session: when the switcher last opened

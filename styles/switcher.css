@@ -180,7 +180,11 @@ button { font: inherit; color: inherit; }
 #download-indicator.unknown .download-ring-value { stroke-dasharray: 25 75; transform-box: view-box; transform-origin: center; animation: download-spin 1.2s linear infinite; }
 .download-indicator-count:empty { display: none; }
 html.alttab #download-indicator { display: none !important; }
-html:not(.alttab) .bar.narrow:has(#download-indicator:not([hidden])) { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto; }
+html:not(.alttab) .bar.narrow:has(#download-indicator:not([hidden])) { grid-template-columns: auto auto minmax(0, 1fr) repeat(5, auto); }
+/* the weather's button, when shown, takes a column of its own too (and one more beside the downloads' ring) */
+html.alttab #weather-button { display: none !important; }
+html:not(.alttab) .bar.narrow:has(#weather-button:not([hidden])) { grid-template-columns: auto auto minmax(0, 1fr) repeat(5, auto); }
+html:not(.alttab) .bar.narrow:has(#weather-button:not([hidden])):has(#download-indicator:not([hidden])) { grid-template-columns: auto auto minmax(0, 1fr) repeat(6, auto); }
 /* ...its card: the running downloads, then the last finished ones, and a way to the download manager */
 .download-indicator-popover { width: 380px; gap: 8px; grid-template-rows: auto minmax(0, 1fr) auto; }
 .download-indicator-head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--md-on-surface); }
@@ -2298,6 +2302,132 @@ html.lite *, html.lite *::before, html.lite *::after { animation: none !importan
 html.lite .card:hover, html.lite .card.no-match { box-shadow: none; }
 html.lite .card[aria-selected="true"] { translate: none; box-shadow: 0 0 0 2px var(--ring); }
 html.lite .grid .card .thumb { opacity: 1; }
+
+/* ---------- the weather (switcher.js renderWeather, openWeather): a pill in the header, a card with the forecast below ---------- */
+.weather-button {
+  flex: none; display: inline-flex; align-items: center; gap: 2px; height: 36px; padding-inline: 2px 12px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--md-surface-container); color: var(--md-on-surface);
+  font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease);
+}
+.weather-button:hover, .weather-button[aria-expanded="true"] { background: var(--md-surface-container-highest); border-color: var(--md-outline); }
+.weather-button img { width: 32px; height: 32px; }
+.weather-button.unset { width: 36px; padding: 0; justify-content: center; }
+.weather-button.unset img { width: 28px; height: 28px; opacity: .7; }
+.weather-button.unset:hover img { opacity: 1; }
+.weather-button-temperature:empty { display: none; }
+.bar.narrow #weather-button { margin: 0; }
+.weather-icon { display: block; flex: none; object-fit: contain; user-select: none; }
+html.light .weather-icon { filter: drop-shadow(0 1px 1.5px rgba(20, 30, 50, .28)); } /* (Meteocons' clouds are white) */
+
+.popover.weather-popover {
+  width: 400px; max-width: calc(100vw - 24px); max-height: min(720px, calc(100vh - 96px)); padding: 0; gap: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.weather-head { display: flex; align-items: center; gap: 2px; padding-block: 12px 8px; padding-inline: 16px 10px; }
+.weather-head > .weather-head-button:first-child:not([hidden]) { margin-inline-start: -8px; }
+.weather-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.weather-heading { margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-where { font-size: 12px; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-head-button { width: 32px; height: 32px; flex: none; }
+.weather-head-button svg { width: 15px; height: 15px; }
+.weather-head-button.spinning svg { animation: weather-turn .9s linear infinite; }
+@keyframes weather-turn { to { rotate: 360deg; } }
+/* °C / °F: two buttons, one pressed */
+.weather-units { display: inline-flex; flex: none; gap: 2px; padding: 2px; margin-inline-end: 4px; border: 1px solid var(--line); border-radius: var(--radius-full); }
+.weather-units .button.weather-unit { height: 24px; padding: 0 9px; border: 0; border-radius: var(--radius-full); background: none; color: var(--md-on-surface-variant); font-size: 12px; font-weight: 600; }
+.weather-units .button.weather-unit:hover { background: var(--fill-2); color: var(--md-on-surface); }
+.weather-units .button.weather-unit[aria-pressed="true"] { background: var(--md-secondary-container); color: var(--md-on-surface); }
+/* (rows as tall as their content: else, once the forecast is taller than the card, Chrome shrinks the rows that scroll, the
+   hours', to nothing but their scrollbar; the body scrolls instead) */
+.weather-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: max-content; align-content: start; gap: 12px; padding-block: 2px 14px; padding-inline: 16px; scrollbar-width: thin; }
+.weather-status { display: grid; justify-items: center; gap: 10px; padding-block: 32px; text-align: center; color: var(--foreground-3); font-size: 13px; }
+.weather-status p { margin: 0; }
+.weather-spinner { width: 22px; height: 22px; border: 2.5px solid var(--line); border-top-color: var(--md-primary); border-radius: 50%; animation: weather-turn .8s linear infinite; }
+.weather-notice { margin: 0; padding: 6px 10px; border-radius: var(--radius-small); background: color-mix(in srgb, #f59e0b 14%, transparent); color: var(--md-on-surface); font-size: 12.5px; }
+/* now: the sky, big, the temperature beside it */
+.weather-now { display: flex; align-items: center; gap: 10px; }
+.weather-now-icon { width: 88px; height: 88px; margin: -8px; }
+.weather-now-text { display: grid; min-width: 0; }
+.weather-temperature { font-size: 44px; font-weight: 300; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
+.weather-condition { font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
+.weather-now-line { font-size: 12.5px; color: var(--foreground-3); }
+/* the details: tiles, three to a row */
+.weather-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.weather-detail { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px 8px 6px 4px; border-radius: var(--radius-small); background: var(--md-surface-container); border: 1px solid var(--line); }
+.weather-detail-icon { flex: none; width: 30px; height: 30px; }
+.weather-detail-text { display: grid; min-width: 0; }
+.weather-detail-label { font-size: 11px; line-height: 1.25; color: var(--foreground-3); overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.weather-detail-value { font-size: 14px; font-weight: 600; color: var(--md-on-surface); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.weather-detail-note { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-wind-arrow { width: 11px; height: 11px; flex: none; }
+.weather-section-title { margin: 4px 0 -6px; font-size: 12px; font-weight: 600; color: var(--md-on-surface-variant); }
+/* the next 24 hours: across, scrolled */
+.weather-hours {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 54px; gap: 2px; margin: 0; padding: 3px; list-style: none;
+  overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 3px; scrollbar-width: thin; overscroll-behavior-x: contain;
+}
+.weather-hour { display: grid; justify-items: center; gap: 1px; padding-block: 6px; border-radius: var(--radius-small); scroll-snap-align: start; font-variant-numeric: tabular-nums; }
+.weather-hour:first-child { background: var(--fill); }
+.weather-hour:focus-visible, .weather-day:focus-visible, .weather-place.on { outline: 0; box-shadow: inset 0 0 0 2px var(--focus); }
+.weather-hour-time { font-size: 11.5px; color: var(--foreground-3); white-space: nowrap; }
+.weather-hour-icon { width: 36px; height: 36px; }
+.weather-hour-temperature { font-size: 13.5px; font-weight: 600; color: var(--md-on-surface); }
+.weather-hour-rain, .weather-day-rain { min-height: 1.2em; font-size: 11px; font-weight: 600; color: #60a5fa; }
+html.light .weather-hour-rain, html.light .weather-day-rain { color: #1d6fd8; }
+/* the next 7 days: each day's lowest to highest on a bar against the week's */
+.weather-days { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.weather-day {
+  display: grid; grid-template-columns: minmax(3.6em, auto) 30px 2.8em 2.6em minmax(56px, 1fr) 2.6em; align-items: center; gap: 8px;
+  min-height: 38px; padding-inline: 8px; border-radius: var(--radius-small); font-size: 13.5px; font-variant-numeric: tabular-nums;
+}
+.weather-day:hover { background: var(--fill); }
+.weather-day-name { font-weight: 600; color: var(--md-on-surface); white-space: nowrap; }
+.weather-day-icon { width: 30px; height: 30px; }
+.weather-day-rain { text-align: center; }
+.weather-day-low { text-align: end; color: var(--foreground-3); }
+.weather-day-high { text-align: end; font-weight: 600; color: var(--md-on-surface); }
+.weather-range { position: relative; height: 6px; border-radius: var(--radius-full); background: var(--fill-2); }
+.weather-range-fill { position: absolute; inset-block: 0; min-inline-size: 6px; border-radius: var(--radius-full); }
+.weather-range-now { position: absolute; top: 50%; width: 10px; height: 10px; margin-inline-start: -5px; translate: 0 -50%; border-radius: 50%; background: #fff; border: 2px solid var(--md-surface-container-high); box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.weather-foot { margin: 0; font-size: 11.5px; color: var(--foreground-3); text-align: end; }
+/* the search: the field, the city of the computer's time zone, the places found, the one looked at's weather */
+.weather-search { display: grid; gap: 10px; }
+.weather-search-field {
+  display: flex; align-items: center; gap: 8px; height: 38px; padding-inline: 11px 6px; cursor: text;
+  background: var(--md-surface-container); border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--md-on-surface-variant);
+  transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
+}
+.weather-search-field:hover { border-color: var(--md-outline); }
+.weather-search-field:focus-within { border-color: var(--md-primary); box-shadow: 0 0 0 3px var(--halo); }
+.weather-search-field svg { flex: none; }
+.popover .weather-search-input { flex: 1; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 14px; font-weight: 400; }
+.popover .weather-search-input:focus { box-shadow: none; }
+.weather-suggestion { display: flex; flex-wrap: wrap; gap: 6px; }
+.button.small.weather-chip { height: 28px; border-radius: var(--radius-full); font-weight: 500; }
+.weather-search-status { margin: 0; font-size: 12px; color: var(--foreground-3); }
+.weather-search-status:empty { display: none; }
+.weather-places { max-height: 232px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: var(--radius-small); background: var(--md-surface-container); scrollbar-width: thin; }
+.weather-place { display: grid; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.weather-place.on { background: var(--md-secondary-container); }
+.weather-place-name { font-size: 13.5px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-place-where { font-size: 12px; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-preview {
+  display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 6px 14px 6px 6px; border-radius: var(--radius-medium);
+  background: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface-container)); border: 1px solid color-mix(in srgb, var(--md-primary) 26%, transparent);
+  transition: opacity .15s var(--ease);
+}
+.weather-preview.loading { opacity: .72; }
+.weather-preview > .weather-preview-place { padding-inline-start: 8px; }
+.weather-preview-icon { width: 56px; height: 56px; }
+.weather-preview-temperature { font-size: 28px; font-weight: 300; color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
+.weather-preview-text { display: grid; min-width: 0; }
+.weather-preview-place { font-size: 13.5px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weather-preview-condition, .weather-preview-loading { font-size: 12.5px; color: var(--foreground-3); }
+.weather-privacy { margin-top: 2px; }
+/* Settings -> Appearance -> Weather: the place chosen and its button */
+.settings-weather-place { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.settings-weather-place-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--md-on-surface); font-size: 13.5px; }
 
 /* ---------- "reduce motion" (the OS setting): nothing animates ---------- */
 @media (prefers-reduced-motion: reduce) {

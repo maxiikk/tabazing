@@ -464,6 +464,17 @@ A snippet with fill-ins opens a small form on the page first (Enter puts it in, 
 
 The script that listens for abbreviations on pages is tiny and does nothing until you type in a text field, and only when you have a snippet with an abbreviation; the rest is only put into a page when a snippet goes in.
 
+### Weather
+
+A small button in the header, next to the focus timer, shows the sky and the temperature where you choose (the picture moves, unless Animations are off, in Lite mode, or when your system asks for less motion). Until you choose a place it is a quiet cloud: click it to search for one.
+
+- **Click it** for the forecast there: the temperature now, the sky, what it feels like and today's high and low; tiles for the humidity, the wind (its speed and an arrow the way it blows), the chance of rain, the UV index (low to extreme), sunrise and sunset; the **next 24 hours**, hour by hour, with the chance of rain where there is one; and the **next 7 days**, each day's low to high on a bar against the whole week's, today's temperature a dot on it. The times are the place's own, whatever your computer's time zone.
+- **°C / °F** at the top switches the units (km/h or mph go with them). **Change place** (🔍) searches for another, **Refresh** reads the forecast again now.
+- **The search** finds places as you type their name, in any language (`Θεσσαλονίκη`, `München`, `Paris` in France or in Texas): each with its region and country, the likeliest first. **↑ ↓** move through them, and the weather at each is shown below the list before you choose it; **Enter** or a click chooses it. Before you type, it offers the city of your computer's time zone. **Esc** clears what you typed, then goes back to the forecast; **Esc** again closes the card.
+- **Every list is one Tab stop:** the hours with **← →**, the days with **↑ ↓**, **Home** / **End** to the first and the last.
+- The forecast is kept and shows at once when Windowful tabs opens, and is read again when it is older than 15 minutes; offline, the last one shows, marked as such.
+- Settings → Appearance → **Weather**: show it or not, the units (**Automatic** by the region of your browser's language: °F in the United States, °C elsewhere), and the place.
+
 ### Media player
 
 When a tab is playing a video or music, a small player appears in the header, right of the search box and the same height (in a window narrower than 1100 px, on its own row under the search box). It shows the preview of that tab (or its icon), the title of what is playing (and the artist or the site under it), and **Previous**, **Play / Pause** and **Next** buttons. It is hidden while nothing plays, and while you hold Alt after Alt+Q or Alt+W.
@@ -1110,6 +1121,9 @@ Choose **Settings** in the menu (☰, at the top left). Settings opens as a dial
 | | **Accent colour** | A set of colour swatches, or **Pick any colour**. |
 | | **Animations** | On (default). Off: nothing moves or fades, everything shows at once (as Lite mode, but with the previews). |
 | | **Show the media player** | On (default): the player in the header while something plays. |
+| | *Weather:* **Show the weather in the header** | On (default): the [weather](#weather) button, once you choose a place (until then, a cloud that opens the search). |
+| | **Units** | Automatic (default: °F and mph where your browser's language is from the United States, Liberia or Myanmar, °C and km/h elsewhere), Metric or Imperial. |
+| | **Place** | The place chosen, and **Choose a place** / **Change place**, which opens the search. |
 | Cards | **Card style** | **Rich** (default: screenshots, every button on hover, the tags), **Simple** (the site's icon and only ×) or **Plain** (the title row alone: no picture, no buttons, no tags) set the three settings marked * below at once; any other mix of them shows as **Custom**. |
 | | *Size:* **Card size** | Default, Small, **Large** (about 420 px wide, for big screens; the History view's cards follow it), List (one line per tab, no screenshot). |
 | | **Picture height** | Tall (16:10, default) or Short (16:7: more cards on the screen). |
@@ -1205,6 +1219,7 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
 
 - **Nothing about your tabs leaves your computer.** Windowful tabs contacts other addresses only when you ask it to:
   - The command palette's money and weather answers, when you type such a question, and the selection's money line, when you select an amount of money on a page: `open.er-api.com` for today's exchange rates (nothing is sent but the request; they are kept for six hours), and Open-Meteo's `geocoding-api.open-meteo.com` and `api.open-meteo.com` for the weather (the place you typed, and then that place's coordinates). No cookies go with them.
+  - The header's **weather**, once you choose a place: Open-Meteo's `api.open-meteo.com` for the forecast (only the place's coordinates, rounded to about 10 m, and the units), and `geocoding-api.open-meteo.com` for the names you type in its search. No cookies, no key, nothing about you or your tabs.
   - The **media downloader**, when you open it on a page: it asks that page's site (and the player it embeds) for its media, as the page itself would, with your cookies for that site, and downloads the files you choose from where they are. For a song found on YouTube Music, it searches YouTube Music for the song's title and artist. Converting, joining and zipping happen on your computer.
   - **Watched pages**, only the ones you chose to watch: each is downloaded from its own site at the interval you set, with your cookies for that site, as your browser would load it (or read from its open tab, without downloading it). What it says is compared on your computer.
   - A **link preview** loads the page you chose to preview from its site, as opening the link would. Nothing goes anywhere else.
@@ -1219,7 +1234,8 @@ After you have used Windowful tabs for a while, it may ask once "How is Windowfu
   - **Snippets**: their names, abbreviations, folders, text, how often and when each was last used, and their settings (expanding, the sites where it is off), until you delete them. A short copy of the abbreviations alone (`snippetKeys`) is what the pages' listener reads; the text of a snippet goes to a page only when you put it there. What you type in pages is never kept or sent anywhere: only the last few characters before the caret are compared with your abbreviations, on the page itself.
   - **Window names** you gave: the name and the addresses of the window's first 20 tabs (to recognize it after a restart), while the window is open, and for a day after the last window closed.
   - **Settings and sort order**, the first-run, nudge and feedback-prompt counters, the version whose release notes What's new showed last, the ids of the last few command-palette actions you ran, and what the History and Bookmarks views bring back (the history's look and time range, the open folders and the selected row; not their searches).
-  - **Quick answers** in the command palette are worked out on your computer, except money and the weather (above). The last exchange rates read are kept on this device; the weather is kept in memory for ten minutes.
+  - **Quick answers** in the command palette are worked out on your computer, except money and the weather (above). The last exchange rates read are kept on this device; the weather is kept in memory for fifteen minutes.
+  - **The header's weather**: the place you chose (its name, region, country and coordinates) with your settings, and its last forecast (to show it at once), until you choose another.
 
   - **Tab usage order**, and the tab group Windowful tabs is showing, kept only in memory and cleared when Chrome closes.
   - **Private windows** (when you allow Windowful tabs in them): nothing of theirs is kept, apart from what you choose to keep yourself (a download?s file); what the media downloader found on a private tab is kept only in memory, and gone when the browser closes.
@@ -1351,3 +1367,5 @@ See `CLAUDE.md` for the full rules. In short, every finished change is committed
 Windowful tabs is open source under the [MIT License](LICENSE): you may use, copy, change and share it, as long as the copyright and license notice stay with it. Copyright (c) 2026 MaxiiKK.
 
 The bundled Roboto font (`styles/fonts/`) keeps its own license, the [SIL Open Font License 1.1](styles/fonts/OFL.txt).
+
+The weather's pictures (`utils/vendor/weather-icons/`) are [Meteocons](https://github.com/basmilius/weather-icons) by Bas Milius, under the [MIT License](utils/vendor/weather-icons/LICENSE). The forecast is [Open-Meteo](https://open-meteo.com)'s (CC BY 4.0).

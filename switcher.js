@@ -39,7 +39,8 @@ import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, exten
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
 import { compareVersions, releasesToShow, inlineMarkdown } from './utils/releases.js';
-import { weatherCondition } from './utils/lookups.js';
+import { weatherCondition, keptForecast } from './utils/lookups.js';
+import { WEATHER_UNITS, WEATHER_FRESH_MILLISECONDS, weatherIcon, cleanPlace, placeKey, samePlace, placeLabel, placeWhere, unitsFor, uvLevel, placeClock } from './utils/weather.js';
 import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js';
 import { fold } from './utils/page-text.js';
 import { HIGHLIGHT_COLORS, highlightKey, getHighlights, highlightCounts, removeHighlights, restoreHighlights, highlightsMarkdown, orderOnPage, textFragmentLink } from './utils/highlights.js';
@@ -103,6 +104,7 @@ const elements = {
   closedSection: byId('closed-section'), closedGrid: byId('closed-grid'),
   keysButton: byId('keys-button'), closedMore: byId('closed-more'), downloadsButton: byId('downloads-button'), downloadsCount: byId('downloads-count'),
     pageToolsButton: byId('page-tools-button'),
+  weatherButton: byId('weather-button'), weatherButtonIcon: byId('weather-button-icon'), weatherButtonTemperature: byId('weather-button-temperature'),
   sweepButton: byId('sweep-button'),
   duplicatesButton: byId('duplicates-button'), duplicatesText: byId('duplicates-text'),
   alert: byId('alert'), alertText: byId('alert-text'), alertButton: byId('alert-button'),
@@ -378,7 +380,7 @@ const PREFERENCES_FALLBACK = {
   searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
   markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
   workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
-  pageKeys: true, pageToolKeys: {}, browserMenus: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
+  pageKeys: true, pageToolKeys: {}, browserMenus: true, animations: true, showNumbers: true, showPlayer: true, showWeather: true, weatherPlace: null, weatherUnits: 'auto', showWindowList: true,
   pictureInPictureOnSwitch: false, pictureInPictureCloseOnReturn: true, pictureInPictureEverywhere: false, pictureInPictureSkipButtons: true,
   cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
   showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
@@ -1934,6 +1936,7 @@ function render(only) {
   renderTools();
   renderActions();
   renderPlayer();
+  renderWeather();
   renderGroupBar();
   renderWorkspaces();
   if (!only) state.cardWidth = Math.floor(cardWidth(state.cardCount));
@@ -17041,6 +17044,24 @@ function settingsPanes(preferences, anchor) {
     await updatePreferences({ searchLimit: value }).catch(() => {});
     if (state.query.trim()) renderDropdown();
   });
+  // Weather: the header's (its card chooses the place: so does the button here, which opens it there).
+  const weatherUnitsSelect = select('weather-units', translate('settingsWeatherUnits'), WEATHER_UNITS.map((value) => [value, translate('settingsWeatherUnitsName', { units: value })]), preferences.weatherUnits);
+  weatherUnitsSelect.addEventListener('change', async () => {
+    const value = weatherUnitsSelect.value;
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), weatherUnits: value };
+    await updatePreferences({ weatherUnits: value }).catch(() => {});
+    loadWeather().catch(() => {});
+  });
+  const chosenPlace = cleanPlace(preferences.weatherPlace);
+  const weatherChoose = button('settings-weather-choose', chosenPlace ? translate('weatherChange') : translate('settingsWeatherChoose'), 'small', () => { closeSettings(); openWeather({ search: true }); });
+  weatherChoose.disabled = preferences.showWeather === false;
+  const placeRow = makeElement('div', 'settings-weather-place', null, 'settings-weather-place');
+  placeRow.append(makeElement('span', 'settings-weather-place-name', chosenPlace ? placeLabel(chosenPlace) : translate('settingsWeatherNoPlace'), 'settings-weather-place-name'), weatherChoose);
+  const weatherSection = section('settings-weather', translate('settingsWeather'),
+    check('showWeather', translate('settingsShowWeather'), 'show-weather', async () => { weatherChoose.disabled = preference('showWeather') === false; renderWeather(); await loadWeather(); }),
+    field(translate('settingsWeatherUnits'), 'settings-weather-units-label', weatherUnitsSelect),
+    field(translate('settingsWeatherPlace'), 'settings-weather-place-label', placeRow),
+    fine(translate('settingsWeatherNote'), 'settings-weather-note'));
   // Shortcuts: Chrome's (filled in by settingsCommands), then the keys inside Windowful tabs, as the ⓘ card has them.
   const chromeH = makeElement('h3', '', translate('settingsKeysChrome'), 'settings-keys-chrome-title');
   chromeH.id = 'settings-keys-chrome';
@@ -17059,8 +17080,8 @@ function settingsPanes(preferences, anchor) {
   return {
     look: pane('look', field(translate('settingsLanguage'), 'settings-language-label', lang), field(translate('settingsTheme'), 'settings-theme-label', theme),
       field(translate('settingsAccent'), 'settings-accent-label', accents),
-      check('animations', translate('settingsAnimations'), 'animations', () => applyMotion()), fine(translate('settingsAnimationsNote'), 'settings-animations-note'),
-      check('showPlayer', translate('settingsShowPlayer'), 'show-player', () => renderPlayer())),
+      check('animations', translate('settingsAnimations'), 'animations', () => { applyMotion(); renderWeather(); drawWeatherCard(); }), fine(translate('settingsAnimationsNote'), 'settings-animations-note'),
+      check('showPlayer', translate('settingsShowPlayer'), 'show-player', () => renderPlayer()), weatherSection),
     // Cards: their style at the top, then their size, what they show, their buttons, and which cards show at all.
     cards: pane('cards', field(translate('settingsCardStyle'), 'settings-card-style-label', cardStyle), fine(translate('settingsCardStyleNote'), 'settings-card-style-note'),
       section('settings-cards-size', translate('settingsCardsSize'), field(translate('settingsSize'), 'settings-card-size-label', size),
@@ -17783,6 +17804,480 @@ function openShortcuts(anchor = elements.keysButton) {
   x.focus({ preventScroll: true });
 }
 
+// ---- the weather in the header: a button with the sky and the temperature at the place chosen, and a card below it with
+// the forecast there (now, the next 24 hours, the next 7 days) and a search for another place, each looked at before it is
+// chosen. The background fetches it from Open-Meteo (utils/lookups.js forecastAt) and keeps the chosen place's (KEY.WEATHER),
+// drawn at once as the switcher opens and read again when older than WEATHER_FRESH_MILLISECONDS. Until a place is chosen
+// nothing is fetched. Settings -> Appearance -> Weather: shown or not, the units, the place.
+const weatherState = { place: null, units: 'metric', forecast: null, fetched: 0, stale: false, failed: false, loading: false };
+let weatherAsked = 0; // the latest loadWeather (an older one's answer is dropped)
+let weatherCard = null; // the open card: { popover, show(view), draw() }
+const WEATHER_SEARCH_DELAY_MILLISECONDS = 250;
+const WEATHER_PREVIEW_DELAY_MILLISECONDS = 120;
+const COMPASS_POINTS = ['north', 'northEast', 'east', 'southEast', 'south', 'southWest', 'west', 'northWest'];
+const placesFound = new Map(); // "query|lang" -> the places found (this open)
+
+// The region of the browser's language ('US', 'GR'...): what Units -> Automatic goes by.
+function browserRegion() { try { return new Intl.Locale(navigator.language || 'en').maximize().region || ''; } catch { return ''; } }
+const weatherUnits = () => unitsFor(preference('weatherUnits'), browserRegion());
+// Meteocons' pictures move, but not with Animations off, in Lite mode or when the system asks for less motion.
+const weatherMoves = () => !isLite() && !document.documentElement.classList.contains('still') && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const weatherIconUrl = (name, still = !weatherMoves()) => `../utils/vendor/weather-icons/${still ? 'still/' : ''}${name}.svg`;
+function weatherPicture(name, className, testid, still) {
+  const picture = makeElement('img', 'weather-icon ' + className, null, testid);
+  picture.alt = '';
+  picture.draggable = false;
+  picture.src = weatherIconUrl(name, still);
+  return picture;
+}
+const weatherDegrees = (value) => (Number.isFinite(value) ? new Intl.NumberFormat(uiLang(), { maximumFractionDigits: 0 }).format(Math.round(value) || 0) + '°' : ''); // (no "-0°")
+const weatherPercent = (value) => new Intl.NumberFormat(uiLang(), { style: 'percent', maximumFractionDigits: 0 }).format((value || 0) / 100);
+const weatherSpeed = (value, units) => new Intl.NumberFormat(uiLang(), { style: 'unit', unit: units === 'imperial' ? 'mile-per-hour' : 'kilometer-per-hour', maximumFractionDigits: 0 }).format(value);
+// A time or a date at the place, in its own clock (utils/weather.js placeClock), whatever the computer's zone.
+const placeTime = (localTime, options) => new Intl.DateTimeFormat(uiLang(), { ...options, timeZone: 'UTC' }).format(placeClock(localTime));
+const conditionText = (code) => translate('weatherCondition', { condition: weatherCondition(code) });
+// A temperature's colour on the days' bars: blue at -10 °C and below, through green and yellow, red at 40 °C and above.
+function temperatureColor(value, units) {
+  const celsius = units === 'imperial' ? (value - 32) * 5 / 9 : value;
+  const share = Math.max(0, Math.min(1, (celsius + 10) / 50));
+  return `hsl(${Math.round(225 - share * 225)} 78% 56%)`;
+}
+// The city of the computer's time zone ("Europe/Athens" -> "Athens"): offered in the search before anything is typed.
+function timeZoneCity() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const city = zone.includes('/') ? zone.split('/').pop().replace(/_/g, ' ') : '';
+    return /^[\p{L} .'-]{2,}$/u.test(city) ? city : '';
+  } catch { return ''; }
+}
+
+// The header's button: the sky and the temperature now (its words for screen readers and on hover), or, with no place
+// chosen yet, a quiet cloud that opens the search.
+function renderWeather() {
+  const weatherButton = elements.weatherButton;
+  if (!weatherButton) return;
+  const shown = preference('showWeather') !== false;
+  weatherButton.hidden = !shown;
+  if (!shown) { if (weatherCard) weatherCard.popover.close(); return; }
+  const place = cleanPlace(preference('weatherPlace'));
+  const now = place && weatherState.forecast && samePlace(weatherState.place, place) ? weatherState.forecast.current : null;
+  weatherButton.classList.toggle('unset', !place);
+  const source = now ? weatherIconUrl(weatherIcon(now.code, now.isDay)) : weatherIconUrl(place ? 'not-available' : 'partly-cloudy-day', true);
+  if (elements.weatherButtonIcon.getAttribute('src') !== source) elements.weatherButtonIcon.src = source; // (the same picture isn't started again)
+  elements.weatherButtonTemperature.textContent = now ? weatherDegrees(now.temperature) : '';
+  const label = !place ? translate('weatherChoosePlace')
+    : now ? translate('weatherButtonNow', { place: place.name, temperature: weatherDegrees(now.temperature), condition: conditionText(now.code) })
+      : translate('weatherButtonPlace', { place: place.name });
+  weatherButton.title = label;
+  weatherButton.setAttribute('aria-label', label);
+}
+
+// The chosen place's forecast: the one kept is drawn at once; then, when it is older than WEATHER_FRESH_MILLISECONDS (or
+// `refresh`), read again through the background. `fetch: false` only draws what is kept (a frame prepared unseen).
+async function loadWeather({ refresh = false, fetch = true } = {}) {
+  const place = preference('showWeather') !== false ? cleanPlace(preference('weatherPlace')) : null;
+  const units = weatherUnits();
+  const asked = ++weatherAsked;
+  if (!place) {
+    Object.assign(weatherState, { place: null, units, forecast: null, fetched: 0, stale: false, failed: false, loading: false });
+    renderWeather();
+    drawWeatherCard();
+    return;
+  }
+  if (!samePlace(weatherState.place, place) || weatherState.units !== units) {
+    Object.assign(weatherState, { place, units, forecast: null, fetched: 0, stale: false, failed: false });
+    const kept = await keptForecast(place, units).catch(() => null);
+    if (asked !== weatherAsked || state.done) return;
+    if (kept) Object.assign(weatherState, { forecast: kept.forecast, fetched: kept.t });
+    renderWeather();
+    drawWeatherCard();
+  }
+  if (!fetch || (!refresh && weatherState.forecast && Date.now() - weatherState.fetched < WEATHER_FRESH_MILLISECONDS)) return;
+  weatherState.loading = true;
+  drawWeatherCard();
+  const answer = await askForecast(place, units, { keep: true, refresh }).catch(() => null);
+  if (asked !== weatherAsked || state.done) return;
+  weatherState.loading = false;
+  if (answer) Object.assign(weatherState, { forecast: answer, fetched: answer.fetched, stale: answer.stale === true, failed: false });
+  else Object.assign(weatherState, { failed: true, stale: !!weatherState.forecast });
+  renderWeather();
+  drawWeatherCard();
+}
+async function askForecast(place, units, { keep = false, refresh = false } = {}) {
+  const reply = await chrome.runtime.sendMessage({ type: MESSAGE.LOOKUP, what: 'forecast', place, units, keep, refresh });
+  if (!reply || !reply.ok) throw new Error((reply && reply.error) || 'no answer');
+  return reply.answer;
+}
+async function askPlaces(query) {
+  const key = query.toLowerCase() + '|' + uiLang();
+  if (placesFound.has(key)) return placesFound.get(key);
+  const reply = await chrome.runtime.sendMessage({ type: MESSAGE.LOOKUP, what: 'places', query, lang: uiLang() });
+  if (!reply || !reply.ok || !Array.isArray(reply.answer)) throw new Error((reply && reply.error) || 'no answer');
+  const places = reply.answer.map(cleanPlace).filter(Boolean);
+  placesFound.set(key, places);
+  return places;
+}
+async function chooseWeatherPlace(place) {
+  const weatherPlace = cleanPlace(place);
+  if (!weatherPlace) return;
+  state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), weatherPlace };
+  await updatePreferences({ weatherPlace }).catch(() => {});
+  if (weatherCard) weatherCard.show('forecast');
+  await loadWeather();
+}
+async function setWeatherUnits(units) {
+  if (weatherUnits() === units) return;
+  state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), weatherUnits: units };
+  await updatePreferences({ weatherUnits: units }).catch(() => {});
+  await loadWeather();
+}
+const drawWeatherCard = () => { if (weatherCard) weatherCard.draw(); };
+
+// One Tab stop for a list of items (the weather's hours and days): the arrow keys move between them (← → `across`, else
+// ↑ ↓), Home / End to the first and the last; the one left is the one Tab comes back to.
+function rovingFocus(list, { across = false } = {}) {
+  const items = () => [...list.children];
+  items().forEach((item, i) => { item.tabIndex = i === 0 ? 0 : -1; });
+  list.addEventListener('focusin', (event) => { if (event.target.parentElement === list) for (const item of items()) item.tabIndex = item === event.target ? 0 : -1; });
+  list.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.parentElement !== list) return;
+    const all = items(), at = all.indexOf(event.target);
+    const step = across ? (event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? ahead(event.key) : 0) : event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    const to = step ? at + step : event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1 : null;
+    if (to === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (all[to]) all[to].focus();
+  });
+  return list;
+}
+
+// The forecast: the weather now, its details, the next 24 hours, the next 7 days, where it comes from.
+function weatherForecastNodes() {
+  const { units } = weatherState;
+  const forecast = samePlace(weatherState.place, cleanPlace(preference('weatherPlace'))) ? weatherState.forecast : null; // (a place just chosen: not the last one's)
+  if (!forecast) {
+    const status = makeElement('div', 'weather-status', null, 'weather-status');
+    status.setAttribute('role', 'status');
+    if (weatherState.failed) status.append(makeElement('p', '', translate('weatherFailed'), 'weather-failed'), button('weather-retry', translate('weatherRefresh'), 'small', () => loadWeather({ refresh: true })));
+    else status.append(makeElement('span', 'weather-spinner', null, 'weather-spinner'), makeElement('p', '', translate('weatherLoading'), 'weather-loading'));
+    return [status];
+  }
+  const now = forecast.current, today = forecast.days[0] || null;
+  // Now: the sky (the one picture that moves), the temperature, what it is like.
+  const nowBox = makeElement('section', 'weather-now', null, 'weather-now');
+  nowBox.setAttribute('aria-label', translate('weatherNow'));
+  const nowText = makeElement('div', 'weather-now-text', null, 'weather-now-text');
+  nowText.append(makeElement('span', 'weather-temperature', weatherDegrees(now.temperature), 'weather-temperature'), makeElement('span', 'weather-condition', conditionText(now.code), 'weather-condition'));
+  const lines = [Number.isFinite(now.feelsLike) ? translate('weatherFeelsLike', { temperature: weatherDegrees(now.feelsLike) }) : '', today ? translate('weatherHighLow', { high: weatherDegrees(today.high), low: weatherDegrees(today.low) }) : ''].filter(Boolean);
+  lines.forEach((line, i) => nowText.append(makeElement('span', 'weather-now-line', line, 'weather-now-line-' + i)));
+  nowBox.append(weatherPicture(weatherIcon(now.code, now.isDay), 'weather-now-icon', 'weather-now-icon'), nowText);
+  // The details, in tiles.
+  const compass = Number.isFinite(now.windDirection) ? COMPASS_POINTS[Math.round(now.windDirection / 45) % 8] : null;
+  const uv = today ? uvLevel(today.uv) : null;
+  const details = [
+    Number.isFinite(now.humidity) && ['humidity', 'humidity', translate('weatherDetailHumidity'), weatherPercent(now.humidity), ''],
+    Number.isFinite(now.wind) && ['wind', 'wind', translate('weatherDetailWind'), weatherSpeed(now.wind, units), compass ? translate('weatherCompass', { direction: compass }) : ''],
+    today && Number.isFinite(today.rain) && ['rain', 'umbrella', translate('weatherDetailRain'), weatherPercent(today.rain), ''],
+    uv && ['uv', 'uv-index', translate('weatherDetailUv'), new Intl.NumberFormat(uiLang(), { maximumFractionDigits: 0 }).format(today.uv), translate('weatherUvLevel', { level: uv })],
+    today && today.sunrise && ['sunrise', 'sunrise', translate('weatherDetailSunrise'), placeTime(today.sunrise, { hour: 'numeric', minute: '2-digit' }), ''],
+    today && today.sunset && ['sunset', 'sunset', translate('weatherDetailSunset'), placeTime(today.sunset, { hour: 'numeric', minute: '2-digit' }), ''],
+  ].filter(Boolean);
+  const tiles = makeElement('ul', 'weather-details', null, 'weather-details');
+  tiles.setAttribute('aria-label', translate('weatherDetails'));
+  for (const [id, icon, label, value, note] of details) {
+    const tile = makeElement('li', 'weather-detail', null, 'weather-detail-' + id);
+    const text = makeElement('span', 'weather-detail-text', null, 'weather-detail-text');
+    text.append(makeElement('span', 'weather-detail-label', label, 'weather-detail-label'), makeElement('strong', 'weather-detail-value', value, 'weather-detail-value'));
+    if (note) {
+      const noteElement = makeElement('span', 'weather-detail-note', note, 'weather-detail-note');
+      if (id === 'wind') { // an arrow the way the wind blows (it comes from `compass`)
+        const arrow = svgOf(ICON.arrowUp).firstElementChild;
+        arrow.classList.add('weather-wind-arrow');
+        arrow.style.rotate = ((now.windDirection + 180) % 360) + 'deg';
+        noteElement.prepend(arrow);
+        noteElement.title = translate('weatherWindFrom', { direction: compass });
+      }
+      text.append(noteElement);
+    }
+    tile.append(weatherPicture(icon, 'weather-detail-icon', 'weather-detail-icon', true), text);
+    tiles.append(tile);
+  }
+  // The next 24 hours, across (one Tab stop, ← →).
+  const hoursHeading = makeElement('h5', 'weather-section-title', translate('weatherHourly'), 'weather-hours-title');
+  hoursHeading.id = 'weather-hours-heading';
+  const hours = makeElement('ol', 'weather-hours', null, 'weather-hours');
+  hours.setAttribute('aria-labelledby', hoursHeading.id);
+  forecast.hours.forEach((hour, i) => {
+    const time = i === 0 ? translate('weatherNow') : placeTime(hour.time, { hour: 'numeric' });
+    const item = makeElement('li', 'weather-hour', null, 'weather-hour');
+    item.dataset.weatherFocus = 'hour-' + i;
+    item.setAttribute('aria-label', translate('weatherHourLabel', { time, temperature: weatherDegrees(hour.temperature), condition: conditionText(hour.code), rain: weatherPercent(hour.rain) }));
+    const rain = makeElement('span', 'weather-hour-rain', hour.rain >= 10 ? weatherPercent(hour.rain) : '', 'weather-hour-rain');
+    item.append(makeElement('span', 'weather-hour-time', time, 'weather-hour-time'), weatherPicture(weatherIcon(hour.code, hour.isDay), 'weather-hour-icon', 'weather-hour-icon', true),
+      makeElement('span', 'weather-hour-temperature', weatherDegrees(hour.temperature), 'weather-hour-temperature'), rain);
+    for (const child of item.children) child.setAttribute('aria-hidden', 'true'); // (its label says it all)
+    hours.append(item);
+  });
+  rovingFocus(hours, { across: true });
+  // The next 7 days, down (one Tab stop, ↑ ↓): each day's lowest to highest on a bar against the whole week's, today's
+  // temperature now a dot on it.
+  const daysHeading = makeElement('h5', 'weather-section-title', translate('weatherDaily'), 'weather-days-title');
+  daysHeading.id = 'weather-days-heading';
+  const days = makeElement('ol', 'weather-days', null, 'weather-days');
+  days.setAttribute('aria-labelledby', daysHeading.id);
+  const lowest = Math.min(...forecast.days.map((day) => day.low)), highest = Math.max(...forecast.days.map((day) => day.high));
+  const span = Math.max(1, highest - lowest), at = (value) => Math.max(0, Math.min(100, ((value - lowest) / span) * 100));
+  const direction = isRtl() ? 'left' : 'right';
+  forecast.days.forEach((day, i) => {
+    const name = i === 0 ? translate('weatherToday') : placeTime(day.date, { weekday: 'short' });
+    const fullName = i === 0 ? translate('weatherToday') : placeTime(day.date, { weekday: 'long', day: 'numeric', month: 'long' });
+    const row = makeElement('li', 'weather-day', null, 'weather-day');
+    row.dataset.weatherFocus = 'day-' + i;
+    row.setAttribute('aria-label', translate('weatherDayLabel', { day: fullName, condition: conditionText(day.code), high: weatherDegrees(day.high), low: weatherDegrees(day.low), rain: weatherPercent(day.rain) }));
+    const range = makeElement('span', 'weather-range', null, 'weather-range');
+    const fill = makeElement('span', 'weather-range-fill', null, 'weather-range-fill');
+    fill.style.insetInlineStart = at(day.low) + '%';
+    fill.style.inlineSize = Math.max(0, at(day.high) - at(day.low)) + '%';
+    fill.style.backgroundImage = `linear-gradient(to ${direction}, ${temperatureColor(day.low, units)}, ${temperatureColor(day.high, units)})`;
+    range.append(fill);
+    if (i === 0) { const dot = makeElement('span', 'weather-range-now', null, 'weather-range-now'); dot.style.insetInlineStart = at(now.temperature) + '%'; range.append(dot); }
+    row.append(makeElement('span', 'weather-day-name', name, 'weather-day-name'), weatherPicture(weatherIcon(day.code, true), 'weather-day-icon', 'weather-day-icon', true),
+      makeElement('span', 'weather-day-rain', day.rain >= 10 ? weatherPercent(day.rain) : '', 'weather-day-rain'),
+      makeElement('span', 'weather-day-low', weatherDegrees(day.low), 'weather-day-low'), range, makeElement('span', 'weather-day-high', weatherDegrees(day.high), 'weather-day-high'));
+    for (const child of row.children) child.setAttribute('aria-hidden', 'true');
+    days.append(row);
+  });
+  rovingFocus(days);
+  // Where it comes from, how old it is; a word when it couldn't be read again.
+  const foot = makeElement('p', 'weather-foot', translate('weatherSource', { time: agoShort(weatherState.fetched) }), 'weather-source');
+  const nodes = [nowBox, tiles, hoursHeading, hours, daysHeading, days, foot];
+  if (weatherState.stale) { const notice = makeElement('p', 'weather-notice', translate('weatherStale'), 'weather-stale'); notice.setAttribute('role', 'status'); nodes.splice(1, 0, notice); }
+  return nodes;
+}
+
+// The search: a place's name, its matches as they are typed (↑ ↓ through them, each one's weather looked at, Enter or a
+// click chooses it), and the city of the computer's time zone offered before anything is typed.
+function weatherSearchNodes(card) {
+  const hasPlace = () => !!cleanPlace(preference('weatherPlace'));
+  const box = makeElement('div', 'weather-search', null, 'weather-search');
+  const field = makeElement('label', 'weather-search-field', null, 'weather-search-field');
+  const input = makeElement('input', 'weather-search-input', null, 'weather-search-input');
+  input.type = 'search';
+  input.id = 'weather-search-input';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.placeholder = translate('weatherSearchPlaceholder');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-expanded', 'false');
+  input.setAttribute('aria-controls', 'weather-places');
+  input.setAttribute('aria-label', translate('weatherSearchLabel'));
+  field.append(svgOf(ICON.zoom), input);
+  const status = makeElement('p', 'weather-search-status', '', 'weather-search-status');
+  status.setAttribute('role', 'status');
+  const list = makeElement('ul', 'weather-places', null, 'weather-places');
+  list.id = 'weather-places';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', translate('weatherSearchLabel'));
+  list.hidden = true;
+  const preview = makeElement('div', 'weather-preview', null, 'weather-preview');
+  preview.hidden = true;
+  const city = timeZoneCity();
+  const suggestion = makeElement('div', 'weather-suggestion', null, 'weather-suggestion');
+  if (city) suggestion.append(button('weather-suggestion-city', translate('weatherSuggestion', { city }), 'small weather-chip', () => { input.value = city; search(city, { now: true }); input.focus(); }));
+  suggestion.hidden = !city;
+  let places = [], active = -1, timer = 0, asked = 0, previewTimer = 0, previewAsked = 0;
+  const options = () => [...list.children];
+  function showPlaces() {
+    list.replaceChildren(...places.map((place, i) => {
+      const option = makeElement('li', 'weather-place', null, 'weather-place');
+      option.id = 'weather-place-' + i;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      const where = placeWhere(place);
+      option.append(makeElement('span', 'weather-place-name', place.name, 'weather-place-name'));
+      if (where) option.append(makeElement('span', 'weather-place-where', where, 'weather-place-where'));
+      option.addEventListener('mousedown', (event) => event.preventDefault()); // (the focus stays in the field)
+      option.addEventListener('mousemove', () => { if (active !== i) setActive(i, { scroll: false }); });
+      option.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) chooseWeatherPlace(place); });
+      return option;
+    }));
+    list.hidden = !places.length;
+    input.setAttribute('aria-expanded', String(places.length > 0));
+    if (!places.length) { input.removeAttribute('aria-activedescendant'); preview.hidden = true; }
+  }
+  function setActive(i, { scroll = true } = {}) {
+    active = i;
+    options().forEach((option, index) => { option.classList.toggle('on', index === i); option.setAttribute('aria-selected', String(index === i)); });
+    const option = options()[i];
+    if (!option) return;
+    input.setAttribute('aria-activedescendant', option.id);
+    if (scroll) option.scrollIntoView({ block: 'nearest' });
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => previewPlace(places[i]), WEATHER_PREVIEW_DELAY_MILLISECONDS);
+  }
+  // The weather at the place looked at, before it is chosen.
+  async function previewPlace(place) {
+    const mine = ++previewAsked;
+    preview.hidden = false;
+    preview.classList.add('loading');
+    preview.setAttribute('aria-busy', 'true');
+    const title = makeElement('span', 'weather-preview-place', placeLabel(place), 'weather-preview-place');
+    if (!preview.firstChild || preview.dataset.place !== placeKey(place)) preview.replaceChildren(title, makeElement('span', 'weather-preview-loading', translate('weatherLoading'), 'weather-preview-loading'));
+    preview.dataset.place = placeKey(place);
+    const units = weatherUnits();
+    const forecast = samePlace(place, weatherState.place) && weatherState.forecast && weatherState.units === units ? weatherState.forecast : await askForecast(place, units).catch(() => null);
+    if (mine !== previewAsked || !box.isConnected) return;
+    preview.classList.remove('loading');
+    preview.removeAttribute('aria-busy');
+    if (!forecast) { preview.replaceChildren(title, makeElement('span', 'weather-preview-loading', translate('weatherFailed'), 'weather-preview-failed')); return; }
+    const now = forecast.current, today = forecast.days[0];
+    const line = today ? translate('weatherPreviewLine', { condition: conditionText(now.code), high: weatherDegrees(today.high), low: weatherDegrees(today.low) }) : conditionText(now.code);
+    const text = makeElement('span', 'weather-preview-text', null, 'weather-preview-text');
+    text.append(title, makeElement('span', 'weather-preview-condition', line, 'weather-preview-condition'));
+    preview.replaceChildren(weatherPicture(weatherIcon(now.code, now.isDay), 'weather-preview-icon', 'weather-preview-icon'), makeElement('span', 'weather-preview-temperature', weatherDegrees(now.temperature), 'weather-preview-temperature'), text);
+  }
+  function search(query, { now = false } = {}) {
+    clearTimeout(timer);
+    const text = query.trim();
+    suggestion.hidden = !city || !!text;
+    if (text.length < 2) { asked++; places = []; active = -1; showPlaces(); status.textContent = ''; return; }
+    status.textContent = translate('weatherSearching');
+    const run = async () => {
+      timer = 0;
+      const mine = ++asked;
+      let found = null;
+      try { found = await askPlaces(text); } catch {}
+      if (mine !== asked || !box.isConnected) return;
+      places = found || [];
+      active = -1;
+      showPlaces();
+      status.textContent = !found ? translate('weatherSearchFailed') : places.length ? translate('weatherPlacesFound', { count: places.length }) : translate('weatherNoPlaces', { query: text });
+      if (places.length) setActive(0);
+    };
+    if (now) run(); else timer = setTimeout(run, WEATHER_SEARCH_DELAY_MILLISECONDS);
+  }
+  input.addEventListener('input', () => search(input.value));
+  input.addEventListener('keydown', (event) => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (places.length) setActive((active + (event.key === 'ArrowDown' ? 1 : -1) + places.length) % places.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (timer || (!places.length && input.value.trim().length >= 2)) search(input.value, { now: true }); // (typed faster than the search: now)
+      else if (places[active]) chooseWeatherPlace(places[active]);
+    } else if (event.key === 'Escape' && (input.value || hasPlace())) { // first the text, then back to the forecast; else the card closes
+      event.preventDefault();
+      event.stopPropagation();
+      if (input.value) { input.value = ''; search(''); } else card.show('forecast');
+    }
+  });
+  box.append(field, suggestion, status, list, preview, makeElement('p', 'popover-fine-print weather-privacy', translate('weatherPrivacyNote'), 'weather-privacy'));
+  return { nodes: [box], focus: input };
+}
+
+// The card under the weather button: the forecast, or the search (`search`, or no place chosen yet).
+function openWeather({ search = false } = {}) {
+  const anchor = elements.weatherButton;
+  const wasOpen = !!weatherCard;
+  closePops();
+  if ((wasOpen && !search) || !anchor || anchor.hidden) return; // (a second press closes it)
+  const popover = makeElement('div', 'popover weather-popover', null, 'weather-popover');
+  popover.id = 'weather-popover';
+  popover.setAttribute('role', 'dialog');
+  popover.setAttribute('aria-modal', 'true'); // Tab stays in it (keepFocusIn) until it closes
+  popover.setAttribute('aria-labelledby', 'weather-heading');
+  const heading = makeElement('h4', 'weather-heading', '', 'weather-heading');
+  heading.id = 'weather-heading';
+  const where = makeElement('span', 'weather-where', '', 'weather-where');
+  const titles = makeElement('div', 'weather-titles', null, 'weather-titles');
+  titles.append(heading, where);
+  const headButton = (testid, icon, label, action) => {
+    const headElement = makeElement('button', 'note-close weather-head-button', null, testid);
+    headElement.type = 'button';
+    headElement.title = label;
+    headElement.setAttribute('aria-label', label);
+    headElement.append(svgOf(ICON[icon]));
+    headElement.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) action(); });
+    return headElement;
+  };
+  const units = makeElement('div', 'weather-units', null, 'weather-units');
+  units.setAttribute('role', 'group');
+  units.setAttribute('aria-label', translate('settingsWeatherUnits'));
+  for (const value of ['metric', 'imperial']) {
+    const unitButton = button('weather-units-' + value, translate('weatherUnitsName', { units: value }), 'weather-unit', () => setWeatherUnits(value));
+    unitButton.dataset.units = value;
+    units.append(unitButton);
+  }
+  const back = headButton('weather-back', 'back', translate('weatherBack'), () => show('forecast'));
+  const change = headButton('weather-change', 'zoom', translate('weatherChange'), () => show('search'));
+  const refreshButton = headButton('weather-refresh', 'reload', translate('weatherRefresh'), () => loadWeather({ refresh: true }));
+  const close = headButton('weather-close', 'close', translate('weatherClose'), () => popover.close());
+  const head = makeElement('div', 'weather-head', null, 'weather-header');
+  head.append(back, titles, units, change, refreshButton, close);
+  const body = makeElement('div', 'weather-body', null, 'weather-body');
+  popover.append(head, body);
+  let view = 'forecast';
+  function draw() {
+    const place = cleanPlace(preference('weatherPlace'));
+    const searching = view === 'search' || !place;
+    popover.classList.toggle('searching', searching);
+    heading.textContent = searching ? translate('weatherTitle') : place.name;
+    where.textContent = searching ? '' : placeWhere(place);
+    where.hidden = !where.textContent;
+    back.hidden = !searching || !place;
+    units.hidden = change.hidden = refreshButton.hidden = searching;
+    for (const unitButton of units.children) unitButton.setAttribute('aria-pressed', String(unitButton.dataset.units === weatherUnits()));
+    refreshButton.classList.toggle('spinning', weatherState.loading);
+    refreshButton.disabled = weatherState.loading;
+    if (searching) return;
+    body.setAttribute('aria-busy', String(weatherState.loading));
+    const focused = body.contains(document.activeElement) ? document.activeElement.dataset.weatherFocus : null; // (drawn again: the focus stays put)
+    const scroll = body.scrollTop, hoursScroll = (body.querySelector('.weather-hours') || {}).scrollLeft || 0;
+    body.replaceChildren(...weatherForecastNodes());
+    body.scrollTop = scroll;
+    const hours = body.querySelector('.weather-hours');
+    if (hours) hours.scrollLeft = hoursScroll;
+    const again = focused && body.querySelector(`[data-weather-focus="${focused}"]`);
+    if (again) {
+      for (const item of again.parentElement.children) item.tabIndex = item === again ? 0 : -1;
+      again.focus({ preventScroll: true });
+    }
+  }
+  function show(next) {
+    view = next;
+    draw();
+    if (view === 'search' || !cleanPlace(preference('weatherPlace'))) {
+      const { nodes, focus } = weatherSearchNodes({ show });
+      body.removeAttribute('aria-busy');
+      body.replaceChildren(...nodes);
+      focus.focus({ preventScroll: true });
+    } else (change.hidden ? close : change).focus({ preventScroll: true });
+  }
+  popover.addEventListener('click', (event) => event.stopPropagation());
+  popover.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popover.close(); } });
+  const outside = (event) => { if (!popover.contains(event.target) && !anchor.contains(event.target)) popover.close(); };
+  popover.close = () => {
+    if (!popover.isConnected) return;
+    popover.remove();
+    if (weatherCard && weatherCard.popover === popover) weatherCard = null;
+    document.removeEventListener('mousedown', outside, true);
+    anchor.setAttribute('aria-expanded', 'false');
+    anchor.focus({ preventScroll: true });
+  };
+  weatherCard = { popover, show, draw };
+  elements.app.append(popover);
+  anchor.setAttribute('aria-expanded', 'true');
+  show(search ? 'search' : 'forecast');
+  dropFrom(popover, anchor.getBoundingClientRect(), { fit: true });
+  setTimeout(() => { if (popover.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
+  loadWeather().catch(() => {}); // (read again if it is old)
+}
+
 // Runs once per open, after the first render.
 // Tabs the automatic tidying archived since the switcher last opened (Settings -> Archive tabs not used for): said once.
 async function announceTidied() {
@@ -17929,6 +18424,7 @@ function onKeyDown(event) {
   const target = event.target instanceof Element ? event.target : null;
   const own = target && target.closest('.popover, .menu');
   if (target && target.closest('.downloads-popover')) return; // the media downloader has the keyboard (downloadsKey, downloadsListKey)
+  if (target && target.closest('.weather-popover')) return; // so has the weather's card (its search field's Esc empties it first, then goes back)
   if (target && target !== elements.search && target.matches('input, select, textarea')) {
     if (event.key === 'Escape') {
       event.preventDefault(); event.stopPropagation();
@@ -18294,6 +18790,7 @@ function listen() {
   on(elements.keysButton, () => openShortcuts());
   on(elements.downloadsButton, () => openDownloads());
   on(elements.pageToolsButton, () => openPageTools());
+  on(elements.weatherButton, () => openWeather({ search: !cleanPlace(preference('weatherPlace')) }));
   on(byId('network-button'), () => { const tab = sourceTab(); if (tab && canInspectNetwork(tab)) openNetwork(tab).catch((error) => toast(translate('actionFailed'), error)); else toast(translate('networkCannotInspect')); });
   on(byId('github-button'), () => openUrl(REPO_URL)); // a new tab, beside the page Windowful tabs was opened from
   on(elements.duplicatesButton, closeDuplicates);
@@ -18586,6 +19083,7 @@ async function prepare({ tabId, windowId }) {
   render();
   markEnd('render', 'render-start');
   markEnd('prepare', 'prepare-start');
+  loadWeather({ fetch: false }).catch(() => {}); // (the one kept: read again once it is shown, if old)
   if (takeLaunch) parent.postMessage({ tabazing: FRAME_MESSAGE.PREPARED }, '*'); // its page may put it on screen the moment a key is pressed
   // The rest of the previews and "Recently closed" afterwards: a launch meanwhile doesn't wait for them (it reads
   // everything again itself).
@@ -18693,6 +19191,7 @@ async function showPrepared(preparedPreferences) {
     if (settingsChanged || drawnSignature() !== before || selectedKey !== shownKey) refresh({ keepKey: selectedKey });
   } catch {}
   refreshMedia();
+  loadWeather().catch(() => {});
   refreshing = false;
   if (CONTEXT.show) showAtLaunch(CONTEXT.show); // (the cards current now: the jump letters go to those there are)
   for (const callback of waiting.splice(0)) callback(); // (the keys pressed meanwhile act on it: the jump letters' too)
@@ -18762,6 +19261,7 @@ async function boot(resume) {
   render();
   markEnd('render', 'render-start');
   requestAnimationFrame(() => markEnd('cards', 'launched'));
+  loadWeather().catch(() => {});
   loadPreviews(state.tabs.concat(elsewhereTabs())).then((ids) => { if (ids.length) drawLater(ids); requestAnimationFrame(() => markEnd('previews', 'launched')); });
   tellReady();
   window.focus();
@@ -18852,6 +19352,7 @@ export {
   previewBatch, gridColumns, deriveHits, markHits, preference, wokenTag, pinnedBadge, headButtons, layoutHeader, NARROW_WIDTH, TIGHT_WIDTH,
   toastRun, toastPause, toastResume, placeToast, toastLeft, moveBack, UNDO_SESSION_MILLISECONDS, localInput, snoozePicker, extendPick,
   applyLines, searchPlaceholder, shortcutGroups, openShortcuts, ICON_TIPS,
+  weatherState, browserRegion, weatherUnits, weatherMoves, weatherIconUrl, weatherDegrees, temperatureColor, timeZoneCity, renderWeather, loadWeather, askForecast, askPlaces, chooseWeatherPlace, setWeatherUnits, drawWeatherCard, rovingFocus, weatherForecastNodes, weatherSearchNodes, openWeather,
   showsShots, readCardPreviews, rowCards, allButtonsShown, closeButtonShown, quickPlace, usedTime, usedTag, noteFirstLine, noteLine, groupEdge, asleepBadge, applyCardLook, CARD_STYLES, COMPACT_GRID_GAP, gridGap, LONG_PRESS_MILLISECONDS, LONG_PRESS_TOLERANCE, heldForMenu, holdForMenu,
   searchFor, foundFor, foundMemo, searchText, renderSearch, dropdownTitleRow, dropdownRowElement, openNewTab, captureAll, startSearch, setTheme,
   PALETTE_SOURCES, PALETTE_TYPED_MAX, PALETTE_USEFUL, ZOOMS, sourceTabInformation, sourceTab, sourceEntry, tabName, isWeb, staleTabs, otherTabs, chromePage,

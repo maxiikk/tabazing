@@ -4,7 +4,8 @@
 // open ones and its buttons stay in one row (an empty one says, in the middle, how to fill it), 15 workspaces' buttons on a
 // row of their own that scrolls (the one in use in view, All, "All workspaces ▾" and + always), the cards' looks of
 // Settings -> Cards (plain rows all in line, compact and short cards filling their rows, the site's icon in the middle of
-// the picture), and the search box's hint fits in the long languages.
+// the picture), the search box's hint fits in the long languages, and the weather card's hours and days show in a card
+// shorter than its forecast.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
 import { waitFor, still, settled, clickFor } from './helpers/scenario.js';
@@ -381,6 +382,36 @@ describe('layout in Chrome', () => {
       return { textWidth: context.measureText(input.placeholder).width, boxWidth: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
     });
     expect(textWidth).toBeLessThanOrEqual(boxWidth);
+    await page.close();
+  });
+
+  it('the weather card shows its 24 hours (not an empty scroller) and every day, in a card shorter than the forecast', async () => {
+    const place = { name: 'Athens', region: 'Attica', country: 'Greece', countryCode: 'GR', latitude: 37.9838, longitude: 23.7278, timezone: 'Europe/Athens' };
+    const pad = (number) => String(number).padStart(2, '0');
+    const forecast = {
+      timezone: 'Europe/Athens',
+      current: { time: '2026-05-01T12:00', temperature: 21, feelsLike: 20, humidity: 40, code: 1, isDay: true, wind: 12, windDirection: 90 },
+      hours: Array.from({ length: 24 }, (unused, i) => ({ time: `2026-05-0${1 + Math.floor((12 + i) / 24)}T${pad((12 + i) % 24)}:00`, temperature: 21 - (i % 8), code: [1, 2, 3, 61][i % 4], isDay: (12 + i) % 24 < 20, rain: (i * 13) % 90 })),
+      days: Array.from({ length: 7 }, (unused, i) => ({ date: `2026-05-0${1 + i}`, code: [1, 2, 3, 61, 95, 0, 71][i], high: 24 - i, low: 12 - i, rain: i * 12, sunrise: `2026-05-0${1 + i}T06:30`, sunset: `2026-05-0${1 + i}T20:10`, uv: 6 })),
+    };
+    await extension.run((kept) => chrome.storage.local.set({ weather: kept }), { place, units: 'metric', t: Date.now(), forecast });
+    const { page, frame } = await openSwitcher({ weatherPlace: place, weatherUnits: 'metric' }, { height: 720 });
+    const open = await clickFor(() => frame.$('[data-testid="weather-button"]'), () => frame.$('[data-testid="weather-hour"]'));
+    expect(open).toBeTruthy();
+    const layout = await steady(() => frame.evaluate(() => {
+      const body = document.querySelector('[data-testid="weather-body"]'), hours = document.querySelector('[data-testid="weather-hours"]');
+      const hour = hours.firstElementChild.getBoundingClientRect(), row = hours.getBoundingClientRect();
+      return { count: hours.children.length, rowHeight: row.height, hourHeight: hour.height, hourInside: hour.top >= row.top && hour.bottom <= row.bottom + 1, bodyScrolls: body.scrollHeight > body.clientHeight };
+    }));
+    expect(layout).toMatchObject({ count: 24, hourInside: true, bodyScrolls: true });
+    expect(layout.rowHeight).toBeGreaterThan(80);
+    const bottom = await frame.evaluate(() => {
+      const body = document.querySelector('[data-testid="weather-body"]');
+      body.scrollTop = body.scrollHeight;
+      const days = document.querySelectorAll('[data-testid="weather-day"]');
+      return { days: days.length, lastInside: days[days.length - 1].getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom };
+    });
+    expect(bottom).toEqual({ days: 7, lastInside: true });
     await page.close();
   });
 });

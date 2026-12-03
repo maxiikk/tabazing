@@ -22,6 +22,7 @@ import { cleanSite } from './usage.js';
 import { downloadPreferences } from './download-manager.js';
 import './link-preview.js'; // (the link preview's rules: globalThis.__tabazingLinkRules)
 import { cleanPageToolKeys } from './page-tool-keys.js';
+import { WEATHER_UNITS, cleanPlace } from './weather.js';
 
 const sessionArea = chrome.storage.session;
 const localArea = chrome.storage.local;
@@ -1054,6 +1055,9 @@ function cleanPreferences(raw) {
     animations: on(raw.animations), // off: nothing moves or fades (Lite mode without leaving out the previews)
     showNumbers: on(raw.showNumbers), // the 1-9 on the first cards (Alt+1-9 work either way)
     showPlayer: on(raw.showPlayer), // the media player in the header
+    showWeather: on(raw.showWeather), // the weather in the header (nothing is fetched until a place is chosen)
+    weatherPlace: cleanPlace(raw.weatherPlace), // its place (utils/weather.js), or null: none chosen yet
+    weatherUnits: WEATHER_UNITS.includes(raw.weatherUnits) ? raw.weatherUnits : 'auto', // °C and km/h, °F and mph, or by the region of the browser's language
     // Picture in picture (utils/picture-in-picture.js; Chrome only): a video kept playing in its own window when
     // the switcher leaves its tab, closed again when you come back; Chrome's automatic picture in picture for any
     // other way of switching (media-hook.js); and the 10 s skip buttons in its window

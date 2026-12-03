@@ -2,6 +2,28 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.36.0",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**The weather in the header**: a small button next to the focus timer shows the sky and the temperature where you choose, its picture gently moving. Click it for the forecast there:",
+            "items": [
+              "the temperature now, the sky, what it feels like and today’s high and low, with tiles for the humidity, the wind (and an arrow the way it blows), the chance of rain, the UV index, sunrise and sunset;",
+              "the **next 24 hours**, hour by hour, and the **next 7 days**, each day’s low to high on a bar against the whole week’s, all in the place’s own time;",
+              "**°C / °F** at the top, **Refresh**, and **Change place**."
+            ]
+          },
+          "**Search for any place** by its name, in any language: the places found show with their region and country, and the weather at each one shows as you move through them with **↑ ↓**, before you choose it with **Enter**. Before you type, it offers the city of your computer’s time zone.",
+          "The forecast shows at once as Windowful tabs opens and is read again after 15 minutes; offline, the last one shows. It comes from [Open-Meteo](https://open-meteo.com) (free, no account), which is sent only the place’s name as you search and then its coordinates: nothing about you or your tabs.",
+          "Settings → Appearance → **Weather**: show it or not, the units (**Automatic** goes by your browser’s language), and the place."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.35.0",
     "date": "2026-12-03",
     "sections": [
@@ -659,26 +681,6 @@ export const RELEASES = [
           "Tabazing shows up faster: the screenshot of the page you are on is taken as soon as you press Alt, so when the letter (Q, W, E or R) follows, the switcher no longer waits for it.",
           "Tabazing handles shortcuts and switches more promptly right after taking a screenshot: the sharp copy for the big preview is now saved as JPEG, which takes a fraction of the time WebP did (it was holding everything else up for up to a quarter of a second), and on screens up to 1920 pixels wide the screenshot is kept as it was taken.",
           "Privacy: the command palette’s money and weather answers are the only things Tabazing fetches from the internet, and only when you ask for them (the place you typed is sent to Open-Meteo); nothing about your tabs is sent anywhere. The extension’s pages may connect to those services only."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.19.0",
-    "date": "2026-10-26",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "Firefox support (Firefox 140 or later): the same Tabazing, over the page and in its own window, with every feature. `npm run firefox` builds the Firefox copy and the file for Firefox Add-ons.",
-          "In Firefox, Tabazing keeps each site’s icon itself (Firefox gives extensions none), from the tabs you have open."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "The texts name the browser you use (“Firefox”, “private window”, “Firefox Add-ons” in Firefox); the extension’s description no longer says “Chrome”.",
-          "In Firefox the command palette offers only what Firefox lets an extension open (its shortcuts dialog); History and Bookmarks open Tabazing’s own views there."
         ]
       }
     ]

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.36.0] - 2026-12-03
+
+### Added
+
+- **The weather in the header**: a small button next to the focus timer shows the sky and the temperature where you choose, its picture gently moving. Click it for the forecast there:
+  - the temperature now, the sky, what it feels like and today’s high and low, with tiles for the humidity, the wind (and an arrow the way it blows), the chance of rain, the UV index, sunrise and sunset;
+  - the **next 24 hours**, hour by hour, and the **next 7 days**, each day’s low to high on a bar against the whole week’s, all in the place’s own time;
+  - **°C / °F** at the top, **Refresh**, and **Change place**.
+- **Search for any place** by its name, in any language: the places found show with their region and country, and the weather at each one shows as you move through them with **↑ ↓**, before you choose it with **Enter**. Before you type, it offers the city of your computer’s time zone.
+- The forecast shows at once as Windowful tabs opens and is read again after 15 minutes; offline, the last one shows. It comes from [Open-Meteo](https://open-meteo.com) (free, no account), which is sent only the place’s name as you search and then its coordinates: nothing about you or your tabs.
+- Settings → Appearance → **Weather**: show it or not, the units (**Automatic** goes by your browser’s language), and the place.
+
 ## [6.35.0] - 2026-12-03
 
 ### Added
@@ -1230,7 +1242,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.35.0]: https://github.com/maxiikk/tabazing/compare/6e32e90...HEAD
+[6.36.0]: https://github.com/maxiikk/tabazing/compare/637f6a9...HEAD
+[6.35.0]: https://github.com/maxiikk/tabazing/compare/6e32e90...637f6a9
 [6.34.0]: https://github.com/maxiikk/tabazing/compare/083ad36...6e32e90
 [6.33.1]: https://github.com/maxiikk/tabazing/compare/82ca4a5...083ad36
 [6.33.0]: https://github.com/maxiikk/tabazing/compare/9633bd1...82ca4a5

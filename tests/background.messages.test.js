@@ -401,4 +401,26 @@ describe('MESSAGE.LOOKUP (the command palette asks for exchange rates or the wea
     expect(respond).toHaveBeenCalledWith({ ok: false, error: 'offline' });
     vi.unstubAllGlobals();
   });
+
+  it('the header’s weather: places by name, and the forecast at a valid place in valid units (kept when asked)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => ({
+      ok: true,
+      json: async () => (url.includes('geocoding')
+        ? { results: [{ name: 'Athens', admin1: 'Attica', country: 'Greece', country_code: 'GR', latitude: 37.98376, longitude: 23.72784, timezone: 'Europe/Athens' }] }
+        : { timezone: 'Europe/Athens', current: { time: '2026-05-01T12:00', temperature_2m: 21, is_day: 1 } }),
+    })));
+    const places = send({ type: MESSAGE.LOOKUP, what: 'places', query: ' Athens ', lang: 'fr' }, fromSwitcherPage());
+    await vi.waitFor(() => expect(places.respond).toHaveBeenCalled());
+    const [athens] = places.respond.mock.calls[0][0].answer;
+    expect(athens).toEqual({ name: 'Athens', region: 'Attica', country: 'Greece', countryCode: 'GR', latitude: 37.9838, longitude: 23.7278, timezone: 'Europe/Athens' });
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('name')).toBe('Athens');
+    const forecast = send({ type: MESSAGE.LOOKUP, what: 'forecast', place: athens, units: 'metric', keep: true }, fromSwitcherPage());
+    await vi.waitFor(() => expect(forecast.respond).toHaveBeenCalled());
+    expect(forecast.respond.mock.calls[0][0]).toMatchObject({ ok: true, answer: { current: { temperature: 21 } } });
+    expect((await chrome.storage.local.get('weather')).weather).toMatchObject({ place: athens, units: 'metric' });
+    expect(send({ type: MESSAGE.LOOKUP, what: 'places', query: '  ' }, fromSwitcherPage()).result).toBe(undefined);
+    expect(send({ type: MESSAGE.LOOKUP, what: 'forecast', place: { ...athens, latitude: 200 }, units: 'metric' }, fromSwitcherPage()).result).toBe(undefined);
+    expect(send({ type: MESSAGE.LOOKUP, what: 'forecast', place: athens, units: 'kelvin' }, fromSwitcherPage()).result).toBe(undefined);
+    vi.unstubAllGlobals();
+  });
 });

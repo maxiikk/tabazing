@@ -52,7 +52,8 @@ import { keepFavicon } from './utils/favicons.js';
 import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.js';
 import { pageMediaAction } from './utils/media.js';
 import { pictureInPicture, pagePictureInPicture, PICTURE_IN_PICTURE_DONE } from './utils/picture-in-picture.js';
-import { exchangeRates, weatherNow } from './utils/lookups.js';
+import { exchangeRates, weatherNow, searchPlaces, forecastAt } from './utils/lookups.js';
+import { cleanPlace } from './utils/weather.js';
 import { GROUP_COLORS, groupOf, putInGroup } from './utils/groups.js';
 import { cleanPageText, findInPages } from './utils/page-text.js';
 import { isVersion } from './utils/releases.js';
@@ -2849,12 +2850,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (fromContentScript(sender)) grabOnAlt(sender.tab).catch(() => {});
       return;
     case MESSAGE.LOOKUP: {
-      // The command palette asks for today's exchange rates or the weather (the only things Windowful tabs fetches).
+      // The command palette asks for today's exchange rates or the weather; the header's weather for places by name, and
+      // for the forecast at one (the only things Windowful tabs fetches).
       if (!fromSwitcher(sender)) return;
+      const lang = typeof message.lang === 'string' ? message.lang.slice(0, 5) : 'en';
+      const text = (value) => (typeof value === 'string' && value.trim() && value.length <= 80 ? value.trim() : null);
+      const place = message.what === 'forecast' ? cleanPlace(message.place) : null;
       const lookup = message.what === 'rates' ? exchangeRates()
-        : message.what === 'weather' && typeof message.place === 'string' && message.place.length <= 80
-          ? weatherNow(message.place, typeof message.lang === 'string' ? message.lang.slice(0, 5) : 'en')
-          : null;
+        : message.what === 'weather' && text(message.place) ? weatherNow(message.place, lang)
+          : message.what === 'places' && text(message.query) ? searchPlaces(text(message.query), lang)
+            : place && (message.units === 'metric' || message.units === 'imperial') ? forecastAt(place, message.units, { keep: message.keep === true, refresh: message.refresh === true })
+              : null;
       if (!lookup) return;
       lookup.then((answer) => respond({ ok: true, answer }), (error) => respond({ ok: false, error: String((error && error.message) || error) }));
       return true;
