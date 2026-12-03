@@ -85,7 +85,7 @@ describe('workspaces in Firefox', () => {
     expect(await switcherClosed(other)).toBe(true);
     const member = (await membersOf('shop')).find((kept) => kept.url === url('Cart'));
     expect(await waitFor(async () => ((await extension.bindings())[reopened.id] || {}).shop === member.id)).toBe(true);
-    cart = await pageOf('Cart');
+    cart = await waitFor(() => pageOf('Cart')); // (puppeteer may attach the reopened tab a moment later)
   });
 
   it('Settings moves its tabs (the framed switcher writes them itself): Cart one place down', async () => {

@@ -976,6 +976,13 @@ export const USAGE_DAYS_CHOICES = Object.freeze([30, 90, 180, 365]);
 export const WEEK_START_CHOICES = Object.freeze(['auto', 'monday', 'sunday', 'saturday']);
 export const LIMIT_MORE_CHOICES = Object.freeze([0, 1, 2]);
 export const USAGE_SITES_MAX = 200; // the sites a list (focus blocks, hidden, limits) holds at most
+// Settings -> Behaviour -> Selected text (highlighter.js): the assistant "Ask" opens, the languages its Translate offers
+// (those Chrome translates on the device; Google Translate for the rest), and the currencies amounts are converted to.
+export const ASK_ASSISTANT_CHOICES = Object.freeze(['claude', 'chatgpt', 'perplexity', 'google']);
+export const TRANSLATE_LANGUAGES = Object.freeze(['ar', 'bg', 'bn', 'cs', 'da', 'de', 'el', 'en', 'es', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'kn', 'ko',
+  'lt', 'mr', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'ta', 'te', 'th', 'tr', 'uk', 'vi', 'zh', 'zh-Hant']);
+export const CONVERT_CURRENCIES = Object.freeze(['USD', 'EUR', 'GBP', 'JPY', 'CNY', 'INR', 'CAD', 'AUD', 'NZD', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RON',
+  'TRY', 'ILS', 'AED', 'SAR', 'RUB', 'UAH', 'BRL', 'MXN', 'ZAR', 'KRW', 'SGD', 'HKD', 'THB']);
 const wholeIn = (value, low, high, fallback) => (Number.isInteger(value) && value >= low && value <= high ? value : fallback);
 const siteList = (value) => (Array.isArray(value) ? [...new Set(value.map(cleanSite).filter(Boolean))].slice(0, USAGE_SITES_MAX) : []);
 // { [site]: { minutes, days: weekdays (0 Sunday … 6 Saturday; none: every day) } }
@@ -1104,6 +1111,10 @@ function cleanPreferences(raw) {
     lite: raw.lite === true, // Lite mode: no screenshots, no animations
     iconTips: Number.isInteger(raw.iconTips) && raw.iconTips >= 0 ? raw.iconTips : 0, // times the toolbar-icon tip was shown
     highlightToolbar: on(raw.highlightToolbar), // selecting text on a page shows the highlight toolbar (off: only the right-click menu and Alt+Shift+H)
+    selectionInsights: on(raw.selectionInsights), // that toolbar says what the selection is: an amount in other units, money, a time, a code decoded (utils/selection-insights.js)
+    askAssistant: ASK_ASSISTANT_CHOICES.includes(raw.askAssistant) ? raw.askAssistant : 'claude', // its "Ask" opens this assistant
+    translateTo: TRANSLATE_LANGUAGES.includes(raw.translateTo) ? raw.translateTo : 'auto', // its Translate's language (auto: the browser's)
+    convertCurrency: CONVERT_CURRENCIES.includes(raw.convertCurrency) ? raw.convertCurrency : 'auto', // money selected, in this currency (auto: the browser's region's)
     ...downloadPreferences(raw), // the download manager's (utils/download-manager.js)
     ...linkRules.cleanSettings(raw), // the link preview: linkPreview, linkPreviewTrigger, … (utils/link-preview.js)
   };

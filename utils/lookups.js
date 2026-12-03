@@ -1,7 +1,7 @@
-// The only things Windowful tabs fetches from the internet, and only when the command palette is asked for them (what the
-// background does for MESSAGE.LOOKUP): today's exchange rates (open.er-api.com, free, no key, updated daily) and the
-// weather where you ask (Open-Meteo: its geocoding finds the place, its forecast gives the weather now; free, no key).
-// Nothing but the place typed, or nothing at all for the rates, is sent; no cookies (credentials: 'omit'). The
+// The only things Windowful tabs fetches from the internet, and only when asked for them (what the background does for
+// MESSAGE.LOOKUP, and for the selection's money line): today's exchange rates (open.er-api.com, free, no key, updated
+// daily) and the weather where you ask (Open-Meteo: its geocoding finds the place, its forecast gives the weather now;
+// free, no key). Nothing but the place typed, or nothing at all for the rates, is sent; no cookies (credentials: 'omit'). The
 // extension's pages may connect to these three addresses only (manifest.json, content_security_policy).
 import { KEY } from './constants.js';
 

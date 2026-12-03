@@ -29,11 +29,15 @@ const CUSTOM_ALPHA = 0.38;
 const FOCUS_TINT = 'rgba(255, 149, 0, 0.72)';
 // The page's style for them (the background's scripting.insertCSS, which no Content-Security-Policy of the page blocks): the
 // CSS Custom Highlight API's (windowful-<colour>; windowful-noted underlines those with a note; windowful-focus is the one
-// just gone to), and the same for the <windowful-highlight> elements of a browser without it.
+// just gone to; windowful-reading and windowful-spoken, what Read aloud reads), and the same for the <windowful-highlight>
+// elements of a browser without it.
 export const HIGHLIGHT_PAGE_CSS = [
   ...HIGHLIGHT_COLORS.map((color) => `::highlight(windowful-${color}) { background-color: ${PAGE_TINTS[color]}; color: inherit; }`),
   '::highlight(windowful-noted) { text-decoration: underline dotted 2px; text-underline-offset: 3px; }',
   `::highlight(windowful-focus) { background-color: ${FOCUS_TINT}; }`,
+  // (Read aloud: the sentence being read, and in it the word)
+  '::highlight(windowful-reading) { background-color: rgba(64, 156, 255, 0.16); }',
+  '::highlight(windowful-spoken) { background-color: rgba(64, 156, 255, 0.45); }',
   'windowful-highlight { all: unset; display: inline; color: inherit; border-radius: 0.2em; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 0.3s, box-shadow 0.3s; }',
   ...HIGHLIGHT_COLORS.map((color) => `windowful-highlight[data-color="${color}"] { background-color: ${PAGE_TINTS[color]}; }`),
   'windowful-highlight[data-note] { text-decoration: underline dotted 2px; text-underline-offset: 3px; }',

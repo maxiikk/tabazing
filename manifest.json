@@ -166,10 +166,11 @@
     "offscreen",
     "webRequest",
     "declarativeNetRequestWithHostAccess",
-    "cookies"
+    "cookies",
+    "search"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.34.0",
+  "version": "6.35.0",
   "web_accessible_resources": [
     {
       "matches": [

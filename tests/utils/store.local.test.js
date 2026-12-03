@@ -399,7 +399,7 @@ describe('prefs', () => {
     showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
     paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
     paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true,
-    palettePinned: [], paletteKeys: {}, highlightToolbar: true,
+    palettePinned: [], paletteKeys: {}, highlightToolbar: true, selectionInsights: true, askAssistant: 'claude', translateTo: 'auto', convertCurrency: 'auto',
     pictureInPictureOnSwitch: false, pictureInPictureCloseOnReturn: true, pictureInPictureEverywhere: false, pictureInPictureSkipButtons: true,
     usageTracking: true, usageIdle: 2, usageAudible: true, usageDays: 90, weekStart: 'auto', focusMinutes: 25, breakMinutes: 5, focusRounds: 1,
     focusSites: [], usageLimits: {}, limitMore: 1, usageHidden: [],
@@ -410,7 +410,7 @@ describe('prefs', () => {
     linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'animations', 'showNumbers', 'showPlayer', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
-    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords', 'highlightToolbar',
+    'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords', 'highlightToolbar', 'selectionInsights',
     'pictureInPictureCloseOnReturn', 'pictureInPictureSkipButtons', 'usageTracking', 'usageAudible']; // on unless set to false
   // Settings -> Cards: each choice list, its first the default.
   const CARD_CHOICES = { cardSize: 'CARD_SIZE_CHOICES', cardButtons: 'CARD_BUTTON_CHOICES', cardPicture: 'CARD_PICTURE_CHOICES', pictureHeight: 'PICTURE_HEIGHT_CHOICES', cardSpacing: 'CARD_SPACING_CHOICES', textSize: 'TEXT_SIZE_CHOICES', showHost: 'SHOW_HOST_CHOICES' };
@@ -461,6 +461,10 @@ describe('prefs', () => {
     expect(await store.getPreferences()).toMatchObject({ workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep' });
     localArea._data.set(KEY.PREFERENCES, { pageToolKeys: { qr: 'Control+Alt+Shift+X', outline: '', scan: 'Alt+Q', ruler: 'Control+Alt+Y' } });
     expect((await store.getPreferences()).pageToolKeys).toEqual({ qr: 'Control+Alt+Shift+X', outline: '' });
+    localArea._data.set(KEY.PREFERENCES, { askAssistant: 'chatgpt', translateTo: 'zh-Hant', convertCurrency: 'JPY' });
+    expect(await store.getPreferences()).toMatchObject({ askAssistant: 'chatgpt', translateTo: 'zh-Hant', convertCurrency: 'JPY' });
+    localArea._data.set(KEY.PREFERENCES, { askAssistant: 'bard', translateTo: 'xx', convertCurrency: 'jpy' });
+    expect(await store.getPreferences()).toMatchObject({ askAssistant: 'claude', translateTo: 'auto', convertCurrency: 'auto' });
     localArea._data.set(KEY.PREFERENCES, { cardButtons: 'never', cardPicture: 'SHOT', pictureHeight: 2, cardSpacing: null, textSize: 'huge', showHost: true, showUsedTime: 'true', cardSize: 'medium' });
     expect(await store.getPreferences()).toEqual(defaults);
   });

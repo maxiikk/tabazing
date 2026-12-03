@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.35.0] - 2026-12-03
+
+### Added
+
+- **The selection’s tools**: select text on a page and its toolbar now does much more than highlight:
+  - **Translate** it in place, on your computer where the browser can (Chrome’s built-in translator), into the language of your choice; or open it in Google Translate. Copy the translation with a click.
+  - **Ask Claude** about it: **Explain**, **Summarise**, **Fact-check**, or type your own question. Claude opens in a new tab next to the page with the text, the page’s title and its address. Prefer ChatGPT, Perplexity or Google AI Mode? Choose it in Settings.
+  - **Search the web** for it with your browser’s search engine, in a tab next to the page.
+  - **Read aloud**, each word highlighted as it is spoken, with pause, resume, stop and a speed of its own.
+  - **More**: save it as a snippet, copy it as a Markdown quote with a link to that place on the page, search only this site, and count its words, characters and minutes to read.
+- **What you select, worked out**: a line under the toolbar shows what the selection is worth, ready to copy with a click:
+  - units in the other system (`5 mi` → 8.05 km, `72 °F` → 22.2 °C) and money in your currency at today’s rate;
+  - dates and Unix timestamps in your time zone, and how long ago they were;
+  - a JWT’s claims and when it expires; Base64, URL- and HTML-encoded text decoded; JSON formatted;
+  - colours in their other notations, with a swatch; sums worked out (`12 * 4.5 + 3` → 57).
+- Settings → Behaviour → **Selected text**: turn the line off, and choose the assistant to ask, the language to translate into and the currency to show money in.
+
+### Fixed
+
+- A panel of the selection’s toolbar that is itself the place to start (a token’s **Details**) now takes the keyboard’s focus when it opens.
+
 ## [6.34.0] - 2026-12-03
 
 ### Added
@@ -1209,7 +1230,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.34.0]: https://github.com/maxiikk/tabazing/compare/083ad36...HEAD
+[6.35.0]: https://github.com/maxiikk/tabazing/compare/6e32e90...HEAD
+[6.34.0]: https://github.com/maxiikk/tabazing/compare/083ad36...6e32e90
 [6.33.1]: https://github.com/maxiikk/tabazing/compare/82ca4a5...083ad36
 [6.33.0]: https://github.com/maxiikk/tabazing/compare/9633bd1...82ca4a5
 [6.32.0]: https://github.com/maxiikk/tabazing/compare/8462587...9633bd1

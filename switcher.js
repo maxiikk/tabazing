@@ -55,6 +55,7 @@ import { DOWNLOAD_SETTINGS } from './utils/download-manager.js';
 import { SETTING_LABELS as DOWNLOAD_SETTING_LABELS, SETTING_NOTE_LABELS as DOWNLOAD_SETTING_NOTES, SECTION_LABELS as DOWNLOAD_SECTION_LABELS, choiceText as downloadChoiceText } from './utils/download-texts.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
+import { ASK_ASSISTANT_CHOICES, TRANSLATE_LANGUAGES, CONVERT_CURRENCIES } from './utils/store.js';
 import { encodeQr, qrSvg, ECC_LEVELS } from './utils/qr.js';
 import { parseColor, toHex, colorTexts, relativeLuminance, contrastRatio, contrastGrades, nearestName, variableName, codeFormats, paletteOf } from './utils/colors.js';
 import { WIFI_SECURITIES, wifiText, contactText, describeCode } from './utils/qr-presets.js';
@@ -383,7 +384,7 @@ const PREFERENCES_FALLBACK = {
   showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
   paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
   paletteGrouping: true, paletteNumbers: true, paletteHints: true, paletteShowRecent: true, paletteRemember: false, paletteScope: 'all', paletteWebKeywords: true, palettePinned: [], paletteKeys: {},
-  highlightToolbar: true,
+  highlightToolbar: true, selectionInsights: true, askAssistant: 'claude', translateTo: 'auto', convertCurrency: 'auto',
   linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center', linkPreviewBackdrop: true,
   linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
 };
@@ -17105,6 +17106,7 @@ function settingsPanes(preferences, anchor) {
       check('noDuplicates', translate('settingsNoDuplicates'), 'no-duplicates'), fine(translate('settingsNoDuplicatesNote'), 'settings-no-duplicates-note'),
       check('browserMenus', translate('settingsBrowserMenus'), 'browser-menus'), fine(translate('settingsBrowserMenusNote'), 'settings-browser-menus-note'),
       check('highlightToolbar', translate('settingsHighlightToolbar'), 'highlight-toolbar'), fine(translate('settingsHighlightToolbarNote', { alt: IS_MAC ? '⌥' : 'Alt' }), 'settings-highlight-toolbar-note'),
+      selectionSettings(preferences, { select, field, check, fine, section }),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
       button('settings-tour', translate('settingsTour'), 'settings-button', () => { closeSettings(); tourStep(0); }),
       privateWindowsSection(section, fine),
@@ -17122,6 +17124,28 @@ function settingsPanes(preferences, anchor) {
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys', () => drawPageToolKeys()), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'),
       pageToolKeySettings(section, fine), chromeSection, inside),
   };
+}
+
+// Settings -> Behaviour -> Selected text: what the toolbar over text selected on a page says and does (highlighter.js).
+// The languages' and currencies' names are the browser's (Intl.DisplayNames), in the interface's language.
+function selectionSettings(preferences, { select, field, check, fine, section }) {
+  const names = (type) => { try { const display = new Intl.DisplayNames(uiLang(), { type }); return (code) => display.of(code) || code; } catch { return (code) => code; } };
+  const languageName = names('language'), currencyName = names('currency');
+  const byName = (pairs) => pairs.sort((first, second) => first[1].localeCompare(second[1], uiLang()));
+  const choice = (key, testid, label, options) => {
+    const control = select(testid, label, options, preferences[key]);
+    control.addEventListener('change', async () => {
+      state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: control.value };
+      await updatePreferences({ [key]: control.value }).catch(() => {});
+    });
+    return field(label, 'settings-' + testid + '-label', control);
+  };
+  return section('settings-selection', translate('settingsSelection'),
+    check('selectionInsights', translate('settingsSelectionInsights'), 'selection-insights'), fine(translate('settingsSelectionInsightsNote'), 'settings-selection-insights-note'),
+    choice('askAssistant', 'ask-assistant', translate('settingsAskAssistant'), ASK_ASSISTANT_CHOICES.map((assistant) => [assistant, translate('assistantName', { assistant })])),
+    choice('translateTo', 'translate-to', translate('settingsTranslateTo'), [['auto', translate('settingsTranslateToAuto')], ...byName(TRANSLATE_LANGUAGES.map((code) => [code, languageName(code)]))]),
+    choice('convertCurrency', 'convert-currency', translate('settingsConvertCurrency'), [['auto', translate('settingsConvertCurrencyAuto')], ...byName(CONVERT_CURRENCIES.map((code) => [code, `${currencyName(code)} (${code})`]))]),
+    fine(translate('settingsConvertCurrencyNote'), 'settings-convert-currency-note'));
 }
 
 // Settings -> Behaviour -> Private windows: whether the browser lets Windowful tabs in them, and where that is changed.
@@ -18867,4 +18891,5 @@ export {
   watchConditionText, watchSparkline, watchDiff, openWatchForm, closeWatchForm, saveWatchForm, readWatchForm, checkWatchNow, checkAllWatches, toggleWatchPause, deleteWatch, openWatchedPage,
     watchStatusText, buildWatchDialog, refreshWatches, renderWatches, watchRow, paintWatchSelection, renderWatchDetail, watchChange, markAllWatchesSeen, watchFormDraft, pickFromForm,
     askForNotifications, validSelector, readWatchPreview, paintWatchPreview,
+    selectionSettings,
 };

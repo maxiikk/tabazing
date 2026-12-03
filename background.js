@@ -25,7 +25,7 @@ import {
   getNudge, updateNudge, getReview, getPreferences,
   takeDueSnoozed, putBackSnoozed, addSnoozed, removeSnoozed, markWoken, forgetWoken, parseMedia, setMedia, forgetMedia, replaceMedia, getMedia,
   markChanged, forgetChanged, getStars, getNotes, toggleStar, setStar, getMru,
-  markUnseen, forgetUnseen, moveUnseen, getClosedLog, setNote,
+  markUnseen, forgetUnseen, moveUnseen, getClosedLog, setNote, updatePreferences, TRANSLATE_LANGUAGES, CONVERT_CURRENCIES,
 } from './utils/store.js';
 import { dayOf } from './utils/review.js';
 import { loadLang, isRtl, uiLang } from './utils/i18n.js';
@@ -61,6 +61,7 @@ import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage } from './utils/media-downloads.js';
+import { selectionInsights } from './utils/selection-insights.js';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_PAGE_CSS, customHighlightCss, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 import {
   dayOf as usageDayOf, usageDayKey, siteOf, matchingRule, ruleMatches, splitByHour, addTime, addVisit, addFocus, daysToRemove, segmentSpan, isNewVisit,
@@ -2358,8 +2359,16 @@ async function saveSnippetFromPage(tab, info, shown) {
   const frameId = Number.isInteger(info.frameId) && info.frameId >= 0 ? info.frameId : 0;
   const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, func: selectedPageText }).catch(() => []);
   const picked = injection && typeof injection.result === 'string' ? injection.result : '';
-  const text = (picked.trim() ? picked : typeof info.selectionText === 'string' ? info.selectionText : '').slice(0, SNIPPET_LIMITS.BODY);
-  if (!text.trim()) return null;
+  const text = picked.trim() ? picked : typeof info.selectionText === 'string' ? info.selectionText : '';
+  const { id, full } = await addSnippetOf(text);
+  if (full) { pageToast(shown.id, translate('pageToastSnippetsFull')); return null; }
+  if (id) trigger(0, shown, 'icon', false, false, '', 'snippets:' + id);
+  return null;
+}
+// A snippet of the text (named by its first line): { id }, { full: true } when there are as many as can be, {} for no text.
+async function addSnippetOf(raw) {
+  const text = raw.slice(0, SNIPPET_LIMITS.BODY);
+  if (!text.trim()) return {};
   const id = newSnippetId();
   let saved = false;
   await updateSnippets((data) => {
@@ -2367,9 +2376,7 @@ async function saveSnippetFromPage(tab, info, shown) {
     data.list.push({ id, name: text.trim().split('\n')[0].slice(0, 60), abbreviation: '', body: text, folder: '', uses: 0, used: 0, t: Date.now() });
     saved = true;
   });
-  if (!saved) { pageToast(shown.id, translate('pageToastSnippetsFull')); return null; }
-  trigger(0, shown, 'icon', false, false, '', 'snippets:' + id);
-  return null;
+  return saved ? { id } : { full: true };
 }
 // Runs in the page: the text selected in its field (whose own selection the page's isn't), else in the page.
 function selectedPageText() {
@@ -2523,13 +2530,14 @@ chrome.tabs.onRemoved.addListener((tabId) => { paintedTabs.delete(tabId); highli
 const canHighlight = (tab) => !!tab && Number.isInteger(tab.id) && !tab.incognito && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
 // Tell the page's highlighter something: resolves to whether one was there to hear it.
 const tellHighlighter = (tabId, message) => chrome.tabs.sendMessage(tabId, { type: MESSAGE.HIGHLIGHT, ...message }, { frameId: 0 }).then((answer) => answer === true, () => false);
-// Its style (which no Content-Security-Policy of the page blocks), the anchoring, then highlighter.js.
+// Its style (which no Content-Security-Policy of the page blocks), the anchoring, what selected text is, then highlighter.js.
 async function injectHighlighter(tab) {
   if (!canHighlight(tab)) return false;
   const target = { tabId: tab.id, frameIds: [0] };
   try {
     await chrome.scripting.insertCSS({ target, css: HIGHLIGHT_PAGE_CSS });
     await chrome.scripting.executeScript({ target, func: highlightAnchoring, args: [true, LIMITS.HIGHLIGHT_CONTEXT] });
+    await chrome.scripting.executeScript({ target, func: selectionInsights, args: [true] });
     await chrome.scripting.executeScript({ target, files: ['highlighter.js'] });
   } catch { return false; }
   paintedTabs.add(tab.id);
@@ -2553,9 +2561,50 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   if (changes.status === 'complete' || (changes.url && tab.status === 'complete')) paintHighlights(tab).catch(() => {});
 });
 const CUSTOM_HIGHLIGHT_COLORS_SHOWN = 8; // keep in sync with CUSTOMS_SHOWN in highlighter.js
+// The toolbar's Ask: the assistant opened in a new tab beside the page, the question asked in its address.
+const ASK_ASSISTANT_URLS = {
+  claude: 'https://claude.ai/new?q=', chatgpt: 'https://chatgpt.com/?q=', perplexity: 'https://www.perplexity.ai/search?q=', google: 'https://www.google.com/search?udm=50&q=',
+};
+const ASK_KINDS = ['explain', 'summarize', 'check']; // its ready questions (anything else typed: 'question')
+const INSIGHT_KINDS = ['unit', 'currency', 'time', 'jwt', 'base64', 'url', 'html', 'json', 'color', 'math', 'link']; // utils/selection-insights.js
+const SELECTION_SENT_MAX = 4000; // characters of a selection put in an address (an assistant's, Google Translate's)
+const SELECTION_SEARCH_MAX = 400;
+const sentText = (value) => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text.length > SELECTION_SENT_MAX ? text.slice(0, SELECTION_SENT_MAX - 1) + '…' : text;
+};
+// Translate's language (Settings), else the browser's when it is one of TRANSLATE_LANGUAGES, else English.
+function translateTarget(preference) {
+  if (TRANSLATE_LANGUAGES.includes(preference)) return preference;
+  const browser = String(navigator.language || 'en');
+  if (/^zh-(TW|HK|MO|Hant)/i.test(browser)) return 'zh-Hant';
+  const base = { iw: 'he', nb: 'no', nn: 'no' }[browser.split('-')[0].toLowerCase()] || browser.split('-')[0].toLowerCase();
+  return TRANSLATE_LANGUAGES.includes(base) ? base : 'en';
+}
+// The currency money selected is shown in (Settings), else the browser's region's (the euro's countries, as of 2026).
+const EURO_REGIONS = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'EE', 'FI', 'FR', 'DE', 'GR', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PT', 'SK', 'SI', 'ES']);
+const REGION_CURRENCIES = {
+  US: 'USD', GB: 'GBP', JP: 'JPY', CN: 'CNY', IN: 'INR', CA: 'CAD', AU: 'AUD', NZ: 'NZD', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', PL: 'PLN', CZ: 'CZK', HU: 'HUF',
+  RO: 'RON', TR: 'TRY', IL: 'ILS', AE: 'AED', SA: 'SAR', RU: 'RUB', UA: 'UAH', BR: 'BRL', MX: 'MXN', ZA: 'ZAR', KR: 'KRW', SG: 'SGD', HK: 'HKD', TH: 'THB',
+};
+function currencyFor(preference) {
+  if (CONVERT_CURRENCIES.includes(preference)) return preference;
+  let region = '';
+  try { region = new Intl.Locale(navigator.language || 'en').maximize().region || ''; } catch {}
+  return EURO_REGIONS.has(region) ? 'EUR' : REGION_CURRENCIES[region] || 'USD';
+}
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
+const openNextTo = (tab, url) => chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id, windowId: tab.windowId, active: true });
+// A web search in a new tab beside the page, with the browser's search engine (the `search` permission), else Google.
+async function searchNextTo(tab, text) {
+  if (!chrome.search || typeof chrome.search.query !== 'function') return openNextTo(tab, 'https://www.google.com/search?q=' + encodeURIComponent(text));
+  const created = await chrome.tabs.create({ index: tab.index + 1, openerTabId: tab.id, windowId: tab.windowId, active: true });
+  return chrome.search.query({ text, tabId: created.id });
+}
 // The texts highlighter.js shows, in the language of Windowful tabs.
-async function highlighterTexts() {
+async function highlighterTexts(tab, preferences = {}) {
   await loadLang();
+  const assistant = translate('assistantName', { assistant: ASK_ASSISTANT_URLS[preferences.askAssistant] ? preferences.askAssistant : 'claude' });
   return {
     toolbar: translate('highlightToolbar'), addNote: translate('noteAdd'), editNote: translate('noteEdit'),
     colors: Object.fromEntries(HIGHLIGHT_COLORS.map((color) => [color, translate('groupColorName', { color })])),
@@ -2567,11 +2616,25 @@ async function highlighterTexts() {
     panel: translate('highlightsPanelTitle'), close: translate('noteCloseButton'), pageNote: translate('highlightsPageNote'), pageNotePlaceholder: translate('notePlaceholder'),
     empty: translate('highlightsPanelEmpty'), onPage: translate('highlightsOnPage'), orphaned: translate('highlightsOrphaned'), orphanedHint: translate('highlightsOrphanedHint'),
     all: translate('highlightsAll'), full: translate('highlightsFull', { count: LIMITS.HIGHLIGHTS_PER_PAGE_MAX }), failed: translate('highlightFailed'),
+    translate: translate('selectionTranslate'), translateTo: translate('selectionTranslateTo'), translateFrom: translate('selectionTranslateFrom'),
+    translating: translate('selectionTranslating'), translatePreparing: translate('selectionTranslatePreparing'), translateSame: translate('selectionTranslateSame'),
+    translateUnavailable: translate('selectionTranslateUnavailable'), translateFailed: translate('selectionTranslateFailed'), translateWeb: translate('selectionTranslateWeb'),
+    ask: translate('selectionAsk', { assistant }), askPlaceholder: translate('selectionAskPlaceholder', { assistant }), askSend: translate('selectionAskSend'),
+    askNote: translate('selectionAskNote', { assistant }), askKinds: Object.fromEntries(ASK_KINDS.map((kind) => [kind, translate('selectionAskKind', { kind })])),
+    search: translate('selectionSearch'), searchSite: translate('selectionSearchSite', { host: hostOf(tab.url) || '—' }),
+    speak: translate('selectionSpeak'), reading: translate('selectionReading'), pause: translate('selectionPause'), resume: translate('selectionResume'),
+    stop: translate('selectionStop'), speed: translate('selectionSpeed'),
+    more: translate('selectionMore'), snippet: translate('selectionSnippet'), snippetSaved: translate('selectionSnippetSaved'), snippetEdit: translate('selectionSnippetEdit'),
+    snippetsFull: translate('pageToastSnippetsFull'), markdown: translate('selectionMarkdown'), markdownCopied: translate('selectionMarkdownCopied'),
+    kinds: Object.fromEntries(INSIGHT_KINDS.map((kind) => [kind, translate('selectionInsightKind', { kind })])), insights: translate('selectionInsights'),
+    details: translate('selectionDetails'), open: translate('selectionOpen'), converting: translate('selectionConverting'), rateFailed: translate('selectionRateFailed'),
+    expires: translate('selectionTokenExpires', { expired: 'no' }), expired: translate('selectionTokenExpires', { expired: 'yes' }),
   };
 }
 // What the page's highlighter starts from: its highlights, its note, the texts, and the highlight to go to (the switcher's).
 async function highlightState(tab) {
-  const [pages, notes, preferences, texts] = await Promise.all([getHighlights(), getNotes(), currentPreferences(), highlighterTexts()]);
+  const [pages, notes, preferences] = await Promise.all([getHighlights(), getNotes(), currentPreferences()]);
+  const texts = await highlighterTexts(tab, preferences);
   const key = highlightKey(tab.url);
   const focus = highlightFocus.get(tab.id);
   highlightFocus.delete(tab.id);
@@ -2581,6 +2644,7 @@ async function highlightState(tab) {
   const customs = [...new Set(owns.sort((first, second) => second.t - first.t).map((item) => item.color))].slice(0, CUSTOM_HIGHLIGHT_COLORS_SHOWN);
   return {
     texts, items: (pages[key] && pages[key].items) || [], customs, note: (notes[key] && notes[key].n) || '', toolbar: preferences.highlightToolbar !== false,
+    insights: preferences.selectionInsights !== false, translateTo: translateTarget(preferences.translateTo), languages: TRANSLATE_LANGUAGES,
     ...pageDirection(), watch: LIMITS.HIGHLIGHT_WATCH_MILLISECONDS, ...(typeof focus === 'string' ? { focus } : {}),
   };
 }
@@ -2616,6 +2680,66 @@ async function highlightFromPage(tab, message) {
       return {};
     case 'all':
       trigger(0, tab, 'icon', false, false, '', 'highlights'); // (the switcher, showing every page's highlights)
+      return {};
+    // The selection's tools: Ask an assistant, Search, Translate on the web, open an address, money in your currency,
+    // its words counted, kept as a snippet.
+    case 'ask': {
+      const text = sentText(message.text);
+      const kind = ASK_KINDS.includes(message.kind) ? message.kind : 'question';
+      const question = kind === 'question' && typeof message.question === 'string' ? message.question.trim().slice(0, 500) : '';
+      if (!text || (kind === 'question' && !question)) return {};
+      const preferences = await currentPreferences();
+      await loadLang();
+      const prompt = translate('selectionPrompt', { kind, text, question, title: tab.title || hostOf(url), url });
+      await openNextTo(tab, (ASK_ASSISTANT_URLS[preferences.askAssistant] || ASK_ASSISTANT_URLS.claude) + encodeURIComponent(prompt));
+      return { ok: true };
+    }
+    case 'search': {
+      const text = typeof message.text === 'string' ? message.text.replace(/\s+/g, ' ').trim().slice(0, SELECTION_SEARCH_MAX) : '';
+      if (!text) return {};
+      const host = message.site === true ? hostOf(url) : '';
+      await searchNextTo(tab, host ? `${text} site:${host}` : text);
+      return { ok: true };
+    }
+    case 'translate': { // Google Translate, where the browser can't translate on the device
+      const text = sentText(message.text);
+      if (!text) return {};
+      const to = TRANSLATE_LANGUAGES.includes(message.to) ? message.to : translateTarget((await currentPreferences()).translateTo);
+      const google = { 'zh-Hant': 'zh-TW', zh: 'zh-CN', he: 'iw' }[to] || to;
+      await openNextTo(tab, `https://translate.google.com/?sl=auto&tl=${encodeURIComponent(google)}&text=${encodeURIComponent(text)}&op=translate`);
+      return { ok: true };
+    }
+    case 'translateTo': // the language chosen in Translate, kept for next time
+      if (TRANSLATE_LANGUAGES.includes(message.to)) await updatePreferences({ translateTo: message.to });
+      return {};
+    case 'open': {
+      let address = null;
+      try { address = new URL(message.url); } catch {}
+      if (!address || !/^https?:$/.test(address.protocol)) return {};
+      await openNextTo(tab, address.href);
+      return { ok: true };
+    }
+    case 'rate': {
+      const amount = Number(message.amount), from = message.currency;
+      if (!Number.isFinite(amount) || typeof from !== 'string' || !/^[A-Z]{3}$/.test(from)) return {};
+      let to = currencyFor((await currentPreferences()).convertCurrency);
+      if (to === from) to = from === 'USD' ? 'EUR' : 'USD';
+      let rates, updated;
+      try { ({ rates, updated } = await exchangeRates()); } catch { return { failed: true }; }
+      if (!rates[from] || !rates[to]) return { failed: true };
+      await loadLang();
+      const date = new Intl.DateTimeFormat(uiLang(), { dateStyle: 'medium' }).format(updated);
+      return { value: (amount / rates[from]) * rates[to], to, note: translate('selectionRateNote', { date }) };
+    }
+    case 'stats': {
+      const words = Number.isInteger(message.words) && message.words >= 0 ? message.words : 0;
+      const characters = Number.isInteger(message.characters) && message.characters >= 0 ? message.characters : 0;
+      await loadLang();
+      return { text: translate('selectionStats', { words, characters, minutes: Math.max(1, Math.round(words / 230)) }) };
+    }
+    case 'snippet': return addSnippetOf(typeof message.text === 'string' ? message.text : '');
+    case 'snippets':
+      trigger(0, tab, 'icon', false, false, '', isSnippetId(message.id) ? 'snippets:' + message.id : 'snippets');
       return {};
     default: return {};
   }

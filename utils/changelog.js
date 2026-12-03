@@ -2,6 +2,43 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.35.0",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**The selection’s tools**: select text on a page and its toolbar now does much more than highlight:",
+            "items": [
+              "**Translate** it in place, on your computer where the browser can (Chrome’s built-in translator), into the language of your choice; or open it in Google Translate. Copy the translation with a click.",
+              "**Ask Claude** about it: **Explain**, **Summarise**, **Fact-check**, or type your own question. Claude opens in a new tab next to the page with the text, the page’s title and its address. Prefer ChatGPT, Perplexity or Google AI Mode? Choose it in Settings.",
+              "**Search the web** for it with your browser’s search engine, in a tab next to the page.",
+              "**Read aloud**, each word highlighted as it is spoken, with pause, resume, stop and a speed of its own.",
+              "**More**: save it as a snippet, copy it as a Markdown quote with a link to that place on the page, search only this site, and count its words, characters and minutes to read."
+            ]
+          },
+          {
+            "text": "**What you select, worked out**: a line under the toolbar shows what the selection is worth, ready to copy with a click:",
+            "items": [
+              "units in the other system (`5 mi` → 8.05 km, `72 °F` → 22.2 °C) and money in your currency at today’s rate;",
+              "dates and Unix timestamps in your time zone, and how long ago they were;",
+              "a JWT’s claims and when it expires; Base64, URL- and HTML-encoded text decoded; JSON formatted;",
+              "colours in their other notations, with a swatch; sums worked out (`12 * 4.5 + 3` → 57)."
+            ]
+          },
+          "Settings → Behaviour → **Selected text**: turn the line off, and choose the assistant to ask, the language to translate into and the currency to show money in."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "A panel of the selection’s toolbar that is itself the place to start (a token’s **Details**) now takes the keyboard’s focus when it opens."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.34.0",
     "date": "2026-12-03",
     "sections": [
@@ -642,22 +679,6 @@ export const RELEASES = [
         "items": [
           "The texts name the browser you use (“Firefox”, “private window”, “Firefox Add-ons” in Firefox); the extension’s description no longer says “Chrome”.",
           "In Firefox the command palette offers only what Firefox lets an extension open (its shortcuts dialog); History and Bookmarks open Tabazing’s own views there."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.18.2",
-    "date": "2026-10-23",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "A quick tap of Alt+Q / Alt+W with the keyboard in an embedded frame (an editor, a player) left Tabazing open instead of switching: it now switches.",
-          "With Settings → “always in its own window” (and on pages Tabazing can’t open over), a quick tap left the window open with the search box hidden: it now switches.",
-          "Letters typed right after opening are no longer lost: they all land in the search box.",
-          "Opening soon after a page loads no longer waits for every preview and “Recently closed” to be read first.",
-          "A second Alt+Q / Alt+W while Tabazing was still starting up could be dropped: it now counts."
         ]
       }
     ]

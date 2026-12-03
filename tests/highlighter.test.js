@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MESSAGE } from '../utils/constants.js';
 import { highlightAnchoring } from '../utils/highlights.js';
+import { selectionInsights } from '../utils/selection-insights.js';
 
 const SOURCE = readFileSync(resolve(process.cwd(), 'highlighter.js'), 'utf8');
 const HOOK_SOURCE = readFileSync(resolve(process.cwd(), 'highlight-hook.js'), 'utf8');
@@ -25,6 +26,7 @@ async function load() {
   const attach = Element.prototype.attachShadow;
   const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (options) { root = attach.call(this, options); return root; });
   highlightAnchoring(true);
+  selectionInsights(true);
   try { new Function(SOURCE)(); } finally { spy.mockRestore(); }
   await settle();
 }
@@ -248,6 +250,215 @@ describe('the toolbar', () => {
     await click(findAll('highlight-toolbar-color')[0]);
     expect(marks()).toEqual([]);
     expect(find('highlight-toast').textContent).toBe('This page has as many highlights as it can keep');
+  });
+});
+
+describe('the selection’s tools', () => {
+  const answers = {}; // what the background answers, by action
+  let clipboard;
+  beforeEach(() => {
+    for (const key of Object.keys(answers)) delete answers[key];
+    const reply = chrome.runtime.sendMessage.getMockImplementation();
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message.action in answers ? structuredClone(answers[message.action]) : reply(message)));
+    clipboard = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: clipboard }, configurable: true });
+  });
+  afterEach(() => {
+    delete navigator.clipboard;
+    for (const name of ['Translator', 'speechSynthesis', 'SpeechSynthesisUtterance']) delete globalThis[name];
+  });
+  const showFor = async (text) => { select(text); await mouseUp(); };
+  const toolButtons = () => [...find('highlight-toolbar').children].filter((child) => child.nodeName === 'BUTTON').map((button) => button.dataset.testid);
+
+  it('after the colours, note and copies: Translate, Ask, Search, Read aloud (where the browser speaks), More; Search looks the text up', async () => {
+    await load();
+    await showFor('lazy dog');
+    expect(toolButtons().slice(-5)).toEqual(['highlight-toolbar-link', 'highlight-toolbar-translate', 'highlight-toolbar-ask', 'highlight-toolbar-search', 'highlight-toolbar-more']);
+    expect(['translate', 'ask', 'more'].map((name) => find('highlight-toolbar-' + name).getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false']);
+    await click(find('highlight-toolbar-search'));
+    expect(find('highlight-toolbar')).toBe(null);
+    expect(sent().find((message) => message.action === 'search')).toEqual({ type: MESSAGE.HIGHLIGHT, action: 'search', text: 'lazy dog' });
+    globalThis.speechSynthesis = { getVoices: () => [] };
+    globalThis.SpeechSynthesisUtterance = function () {};
+    await showFor('quick');
+    expect(toolButtons().at(-2)).toBe('highlight-toolbar-speak');
+  });
+
+  it('what the selection is, under its buttons: a colour in other notations, money in your currency at the day’s rate; copied with a click; off in Settings', async () => {
+    document.body.innerHTML = '<p>Paint it #ff7a00 now.</p><p>It costs $120 today.</p>';
+    answers.rate = { value: 110.4, to: 'EUR', note: 'Rate of 3 Dec 2026' };
+    await load();
+    await showFor('#ff7a00');
+    const [color] = findAll('highlight-insight');
+    expect([color.dataset.kind, find('highlight-insight-value').textContent]).toEqual(['color', 'rgb(255 122 0) · hsl(29 100% 50%)']);
+    expect(find('highlight-insight-swatch').style.getPropertyValue('--swatch')).toBe('#ff7a00');
+    await click(find('highlight-insight-copy'));
+    expect(clipboard).toHaveBeenCalledWith('rgb(255 122 0)');
+    expect(find('highlight-toolbar')).toBe(null);
+    await showFor('$120');
+    expect(sent().find((message) => message.action === 'rate')).toMatchObject({ amount: 120, currency: 'USD' });
+    expect([find('highlight-insight-value').textContent, find('highlight-insight-value').title, find('highlight-insight-caption').textContent]).toEqual(['≈ €110', 'Rate of 3 Dec 2026', '$120']);
+    window.__tabazingHighlighter.stop();
+    state.insights = false;
+    await load();
+    await showFor('$120');
+    expect(find('highlight-insights')).toBe(null);
+  });
+
+  it('a token: what it says, when it expires, its claims in a sheet opened from the keyboard', async () => {
+    const token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMiLCJleHAiOjE5MDAwMDAwMDB9.signature';
+    document.body.innerHTML = `<p>Token ${token} here.</p>`;
+    state.texts = { ...TEXTS, expires: 'Expires', expired: 'Expired' };
+    await load();
+    await showFor(token);
+    expect(find('highlight-insight-value').textContent).toBe('HS256 · sub 123');
+    expect(find('highlight-insight-caption').textContent).toMatch(/^Expires/);
+    await click(find('highlight-insight-details'));
+    expect(find('highlight-insight-detail').textContent).toContain('"sub": "123"');
+    expect(root.activeElement).toBe(find('highlight-insight-detail'));
+    keyDown(find('highlight-insight-detail'), 'Escape');
+    expect(find('highlight-insight-detail')).toBe(null);
+    expect(root.activeElement).toBe(find('highlight-insight-details'));
+    expect(find('highlight-toolbar')).not.toBe(null);
+  });
+
+  it('Translate on the device: from the text’s language into the one chosen (kept for next time), or on the web', async () => {
+    const translate = vi.fn(async (text) => `«${text}»`);
+    globalThis.Translator = { availability: vi.fn(async () => 'available'), create: vi.fn(async () => ({ translate })) };
+    Object.assign(state, { languages: ['de', 'en', 'fr'], translateTo: 'de' });
+    await load();
+    await showFor('lazy dog');
+    await click(find('highlight-toolbar-translate'));
+    expect(find('highlight-toolbar-translate').getAttribute('aria-expanded')).toBe('true');
+    expect(findAll('highlight-translate-language').map((option) => option.value).sort()).toEqual(['de', 'en', 'fr']);
+    expect(find('highlight-translate-to').value).toBe('de');
+    expect(find('highlight-translate-result').textContent).toBe('«lazy dog»');
+    expect(Translator.create).toHaveBeenCalledWith(expect.objectContaining({ sourceLanguage: 'en', targetLanguage: 'de' }));
+    find('highlight-translate-to').value = 'fr';
+    find('highlight-translate-to').dispatchEvent(new Event('change'));
+    await settle();
+    expect(sent().find((message) => message.action === 'translateTo')).toMatchObject({ to: 'fr' });
+    expect(Translator.create).toHaveBeenLastCalledWith(expect.objectContaining({ targetLanguage: 'fr' }));
+    await click(find('highlight-translate-copy'));
+    expect(clipboard).toHaveBeenCalledWith('«lazy dog»');
+    await showFor('quick');
+    await click(find('highlight-toolbar-translate'));
+    expect(find('highlight-translate-to').value).toBe('fr');
+    await click(find('highlight-translate-web'));
+    expect(sent().filter((message) => message.action === 'translate')).toEqual([{ type: MESSAGE.HIGHLIGHT, action: 'translate', text: 'quick', to: 'fr' }]);
+  });
+
+  it('Translate where the browser can’t: Google Translate, at once; a pair it can’t do says so', async () => {
+    await load();
+    await showFor('lazy dog');
+    await click(find('highlight-toolbar-translate'));
+    expect(find('highlight-toolbar')).toBe(null);
+    expect(sent().find((message) => message.action === 'translate')).toEqual({ type: MESSAGE.HIGHLIGHT, action: 'translate', text: 'lazy dog' });
+    globalThis.Translator = { availability: vi.fn(async () => 'unavailable'), create: vi.fn() };
+    Object.assign(state, { languages: ['de', 'en'], translateTo: 'de' });
+    state.texts = { ...TEXTS, translateUnavailable: 'Can’t on this device' };
+    window.__tabazingHighlighter.stop();
+    await load();
+    await showFor('quick');
+    await click(find('highlight-toolbar-translate'));
+    expect(find('highlight-translate-result').textContent).toBe('Can’t on this device');
+    expect(Translator.create).not.toHaveBeenCalled();
+  });
+
+  it('Ask: a ready question, or one typed and sent with Enter (the field takes the focus); nothing without one', async () => {
+    state.texts = { ...TEXTS, askKinds: { explain: 'Explain', summarize: 'Summarise', check: 'Fact-check' } };
+    await load();
+    await showFor('lazy dog');
+    await click(find('highlight-toolbar-ask'));
+    expect(findAll('highlight-ask-kind').map((chip) => [chip.dataset.kind, chip.textContent])).toEqual([['explain', 'Explain'], ['summarize', 'Summarise'], ['check', 'Fact-check']]);
+    const input = find('highlight-ask-input');
+    expect(root.activeElement).toBe(input);
+    keyDown(input, 'Enter');
+    expect(find('highlight-toolbar')).not.toBe(null);
+    input.value = 'Why lazy?';
+    keyDown(input, 'Enter');
+    await settle();
+    expect(find('highlight-toolbar')).toBe(null);
+    await showFor('quick');
+    await click(find('highlight-toolbar-ask'));
+    await click(findAll('highlight-ask-kind')[1]);
+    expect(sent().filter((message) => message.action === 'ask')).toEqual([
+      { type: MESSAGE.HIGHLIGHT, action: 'ask', kind: 'question', text: 'lazy dog', question: 'Why lazy?' },
+      { type: MESSAGE.HIGHLIGHT, action: 'ask', kind: 'summarize', text: 'quick', question: '' },
+    ]);
+  });
+
+  it('More: a menu (↑ ↓) to keep it as a snippet (then edit it), copy it as a Markdown quote, search the site; and its words counted', async () => {
+    answers.stats = { text: '2 words' };
+    answers.snippet = { id: 'snippet1' };
+    state.texts = { ...TEXTS, snippetSaved: 'Saved as a snippet', snippetEdit: 'Edit', markdownCopied: 'Quote copied' };
+    await load();
+    await showFor('lazy dog');
+    await click(find('highlight-toolbar-more'));
+    expect(find('highlight-more-menu').getAttribute('role')).toBe('menu');
+    expect(sent().find((message) => message.action === 'stats')).toMatchObject({ words: 2, characters: 8 });
+    expect(find('highlight-more-stats').textContent).toBe('2 words');
+    expect(root.activeElement).toBe(find('highlight-more-snippet'));
+    keyDown(find('highlight-more-snippet'), 'ArrowDown');
+    expect(root.activeElement).toBe(find('highlight-more-markdown'));
+    await click(find('highlight-more-markdown'));
+    expect(clipboard.mock.calls[0][0]).toMatch(/^> lazy dog\n>\n> — \[.+\]\(.+\)$/);
+    expect(find('highlight-toast').textContent).toBe('Quote copied');
+    await showFor('quick');
+    await click(find('highlight-toolbar-more'));
+    await click(find('highlight-more-snippet'));
+    expect(sent().find((message) => message.action === 'snippet')).toMatchObject({ text: 'quick' });
+    expect(find('highlight-toast').firstChild.textContent).toBe('Saved as a snippet');
+    await click(find('highlight-toast-edit'));
+    expect(sent().find((message) => message.action === 'snippets')).toMatchObject({ id: 'snippet1' });
+    await showFor('quick');
+    await click(find('highlight-toolbar-more'));
+    await click(find('highlight-more-site'));
+    expect(sent().filter((message) => message.action === 'search').at(-1)).toMatchObject({ text: 'quick', site: true });
+  });
+
+  it('Read aloud: a sentence at a time in the text’s language, a pill to pause, change the speed (from that sentence) and stop', async () => {
+    const utterances = [];
+    globalThis.SpeechSynthesisUtterance = class extends EventTarget { constructor(text) { super(); this.text = text; } };
+    globalThis.speechSynthesis = {
+      paused: false, getVoices: () => [{ lang: 'de-DE', localService: true }, { lang: 'en-US', localService: false }, { lang: 'en-GB', localService: true }],
+      speak: vi.fn((utterance) => utterances.push(utterance)), cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(),
+    };
+    const rect = Range.prototype.getBoundingClientRect;
+    Range.prototype.getBoundingClientRect = () => ({ top: 10, bottom: 20, width: 10, height: 10 });
+    state.texts = { ...TEXTS, pause: 'Pause', resume: 'Resume' };
+    try {
+      document.body.innerHTML = '<p>First one here. Second one there.</p><p>Last block.</p>';
+      await load();
+      const [first, last] = [...document.querySelectorAll('p')].map((paragraph) => paragraph.firstChild);
+      const range = document.createRange();
+      range.setStart(first, 0);
+      range.setEnd(last, 4);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      await mouseUp();
+      await click(find('highlight-toolbar-speak'));
+      expect(find('highlight-toolbar')).toBe(null);
+      expect(utterances.map((utterance) => [utterance.text, utterance.lang, utterance.voice && utterance.voice.lang, utterance.rate])).toEqual([['First one here.', 'en-US', 'en-GB', 1]]);
+      utterances[0].dispatchEvent(new Event('end'));
+      expect(utterances.at(-1).text).toBe('Second one there.');
+      await click(find('highlight-reader-pause'));
+      expect(speechSynthesis.pause).toHaveBeenCalled();
+      expect(find('highlight-reader-pause').getAttribute('aria-label')).toBe('Resume');
+      await click(find('highlight-reader-speed'));
+      expect(find('highlight-reader-speed').textContent).toBe('1.25×');
+      expect(utterances).toHaveLength(2);
+      await click(find('highlight-reader-pause'));
+      expect(utterances.map((utterance) => [utterance.text, utterance.rate]).at(-1)).toEqual(['Second one there.', 1.25]);
+      utterances.at(-1).dispatchEvent(new Event('end'));
+      expect(utterances.at(-1).text).toBe('Last');
+      await click(find('highlight-reader-stop'));
+      expect(find('highlight-reader')).toBe(null);
+      utterances.at(-1).dispatchEvent(new Event('end'));
+      expect(utterances).toHaveLength(4);
+    } finally {
+      if (rect) Range.prototype.getBoundingClientRect = rect; else delete Range.prototype.getBoundingClientRect;
+    }
   });
 });
 
