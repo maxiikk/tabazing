@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.32.0] - 2026-12-03
+
+### Added
+
+- **Page tools for developers**, a second row in the wrench button?s grid (**For developers**), also in the command palette and the right-click menu?s **Page tools ?**:
+  - **Responsive views:** the page at phone, tablet and desktop sizes side by side, in a tab of its own. Each view is as wide and tall as that screen, so the page?s media queries apply, and is drawn smaller to fit (or at the zoom you choose). Turn a view sideways, reload it, open it in a tab or remove it; add sizes from the list or type your own (they are kept). **Reload all** reloads every view; type another address at the top to see it instead.
+  - **Live reload:** the page reloads by itself while you work on it. **When its files change** reads its page, style sheets and scripts every second: a changed style sheet is swapped in place (the scroll and what is typed stay), anything else reloads the page. **On a timer** reloads it every 2 seconds to 5 minutes. A small pill on the page says it is on, with its own **Stop**; the dialog lists every tab it is on.
+  - **Switch environment:** open the page on local, staging or production, the rest of its address kept (`localhost:3000/cart?id=7` ? `shop.example/cart?id=7`). Group a site?s addresses once (the open tabs of the same site elsewhere are suggested), then a click, or **1**?**9**, opens the page there; with **Shift**, or its **+**, in a new tab.
+  - **Layout debugger:** every box on the page outlined by how deep it is, and what is wider than the screen marked in red with by how much (**N**: the next one). **G** lays a column grid over the page (columns, gutter and width, kept for next time); **O** turns the outlines off and on. The page can still be used meanwhile.
+- **Screenshot** takes the whole page too, top to bottom: press **F**, or **Whole page** in its toolbar.
+- **Page outline** checks what search engines and shared links see: the title and description (and their length), canonical link, language, viewport, robots directives and link preview image, each marked good, a warning or missing.
+
+### Changed
+
+- The page tools? grid says in a line what each tool does, and the tools that need a web page say so when the page isn?t one.
+- **Measure:** the arrow keys move the ruler by a pixel (**Shift**: 10); with **Ctrl** they make it bigger or smaller.
+- **Inspect fonts & styles** draws the element?s box model (margin, border, padding and content, in pixels) as the browser?s developer tools do.
+
 ## [6.31.0] - 2026-12-02
 
 ### Added
@@ -1154,7 +1172,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.31.0]: https://github.com/maxiikk/tabazing/compare/5447799...HEAD
+[6.32.0]: https://github.com/maxiikk/tabazing/compare/8462587...HEAD
+[6.31.0]: https://github.com/maxiikk/tabazing/compare/5447799...8462587
 [6.30.0]: https://github.com/maxiikk/tabazing/compare/8d3baed...5447799
 [6.29.2]: https://github.com/maxiikk/tabazing/compare/1d10f9a...8d3baed
 [6.29.1]: https://github.com/maxiikk/tabazing/compare/88bd8c2...1d10f9a

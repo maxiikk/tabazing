@@ -44,6 +44,10 @@ export const MESSAGE = Object.freeze({
   // the page, answered { image: PNG data: URL }), { action: 'picked', color: '#RRGGBB' } (the switcher opens on it), { action: 'open', url },
   // { action: 'save', image: PNG data: URL } (a screenshot downloaded, answered { ok })
   PAGE_TOOLS: 'tabazing:page-tools',
+  // Live reload (utils/live-reload-tabs.js): the switcher -> background { action: 'start', tabId, mode: 'files' | 'interval', seconds }
+  // (answered { ok }), { action: 'stop', tabIds? } (none: all), { action: 'list' } (answered { reloads: KEY.LIVE_RELOADS });
+  // live-reload.js -> background { action: 'stop' } (its Stop button)
+  LIVE_RELOAD: 'tabazing:live-reload',
   // Time on sites (utils/usage.js): the switcher -> background { action: 'flush' | 'focus-start' (minutes) | 'focus-end' | 'delete-site' (site) |
   // 'delete-all' }; the "Time’s up" page (limit.js) -> background { action: 'limit-state' | 'limit-more' | 'limit-ignore' | 'focus-end', site }
   USAGE: 'tabazing:usage',
@@ -149,6 +153,11 @@ export const KEY = Object.freeze({
   SNIPPET_KEYS: 'snippetKeys', // storage.local: { abbreviations: string[], trigger, sitesOff } what snippets.js on web pages needs to expand abbreviations; written with the snippets
   LINK_PREVIEW_PLACES: 'linkPreviewPlaces', // storage.local: { all: { x, y, width, height }, sites: { [host]: { x, y, width, height, t } } } where the link preview was last moved or resized to (link-preview.js)
   LINK_PREVIEWS: 'linkPreviews', // storage.session: { [tabId]: { token, url, claimed, frameId, ruleIds } } the link previews open (background only: utils/link-preview-tabs.js)
+  ENVIRONMENTS: 'environments', // storage.local: [{ id, name, bases: [{ id, label, url }] }] the same site's addresses on each environment (utils/environments.js)
+  LIVE_RELOADS: 'liveReloads', // storage.session: { [tabId]: { mode, seconds, scope, since } } the tabs live reload is on in (utils/live-reload-tabs.js)
+  RESPONSIVE_VIEWS: 'responsiveViews', // storage.session: { [tabId]: ruleIds } the Responsive views pages open and the rules that let their frames load (utils/responsive-tabs.js)
+  RESPONSIVE_DEVICES: 'responsiveDevices', // storage.local: [{ device, rotated, width?, height? }] the screen sizes the Responsive views page shows (utils/responsive-devices.js)
+  LAYOUT_GRID: 'layoutGrid', // storage.local: { columns, gutter, width } the layout debugger's grid (page-tools.js)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -181,8 +190,9 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // QR code dialog, of the page ('qr') or of a text ('qr:https://…', a link or a selected text, up to LAUNCH_LINK_MAX), and
 // their colour dialog ('color', on a colour just picked: 'color:ff8800'); Time on sites ('usage'); the watched
 // pages: 'watch', or the form of a watch to add ('watch:draft', KEY.WATCH_DRAFT); the snippets,
-// on one of them ('snippets:abc', just saved from a page's menu) or not.
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets']);
+// on one of them ('snippets:abc', just saved from a page's menu) or not; the page tools' Live reload and Switch environment
+// dialogs ('live-reload', 'environments').
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments']);
 /** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
@@ -338,3 +348,5 @@ export const LIMIT_PAGE = 'markup/limit.html'; // "Time’s up": a site's daily 
 export const NETWORK_PAGE = 'markup/network.html';
 export const OFFSCREEN_PAGE = 'markup/offscreen.html'; // Chrome only: where the background reads watched pages' HTML and plays the download chime (utils/offscreen.js)
 export const PEEK_PAGE = 'markup/peek.html';
+export const RESPONSIVE_PAGE = 'markup/responsive.html'; // Responsive views: a page shown at several screen sizes side by side (responsive.js)
+export const RESPONSIVE_PORT = 'tabazing-responsive'; // the Responsive views page's port to the background (its frames may load while it is open)

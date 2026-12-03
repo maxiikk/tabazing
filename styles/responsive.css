@@ -1,0 +1,130 @@
+/* Responsive views (markup/responsive.html, responsive.js), in the network inspector's look: calm neutral surfaces with thin
+   borders, the accent (utils/accent.js sets --accent) for what is on. The extension's theme comes as data attributes on
+   <html> (responsive.js applyTheme): data-mode light or dark, data-theme its name. Start / end throughout; the frames
+   themselves are scaled from their top left corner, as screens are. */
+@font-face {
+  font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(fonts/roboto-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(fonts/roboto-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Roboto'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(fonts/roboto-cyrillic-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+:root {
+  color-scheme: dark;
+  --accent: #7DD3FC; --on-accent: #1B2A4A;
+  --primary: var(--accent);
+  --surface: #07090d;
+  --container-low: #0d1117;
+  --container: #11161e;
+  --container-high: #151b25;
+  --on-surface: #f2f4f8;
+  --on-surface-variant: #a2acbd;
+  --line: #242c39;
+  --fill: rgba(162, 172, 189, .1);
+  --fill-2: rgba(162, 172, 189, .16);
+  --selected: color-mix(in srgb, var(--accent) 16%, transparent);
+  --focus: color-mix(in srgb, var(--accent) 50%, transparent);
+  --shadow: 0 4px 10px rgba(0,0,0,.35), 0 14px 36px rgba(0,0,0,.45);
+  --failed: #f87171;
+  --ease: cubic-bezier(.2, 0, 0, 1);
+}
+:root[data-mode="light"] {
+  color-scheme: light;
+  --primary: color-mix(in srgb, var(--accent) 52%, #000);
+  --surface: #eef0f4;
+  --container-low: #fff;
+  --container: #fafbfc;
+  --container-high: #fff;
+  --on-surface: #0b0e14;
+  --on-surface-variant: #4d5768;
+  --line: #d9dee6;
+  --fill: rgba(77, 87, 104, .08);
+  --fill-2: rgba(77, 87, 104, .14);
+  --selected: color-mix(in srgb, var(--accent) 18%, transparent);
+  --focus: color-mix(in srgb, var(--primary) 45%, transparent);
+  --shadow: 0 4px 10px rgba(15,20,30,.06), 0 14px 32px rgba(15,20,30,.12);
+  --failed: #dc2626;
+}
+:root[data-theme="midnight"] { --surface: #000; --container-low: #070708; --container: #0c0c0e; --container-high: #121215; --on-surface: #f5f5f7; --on-surface-variant: #a6a6b0; --line: #1f1f25; }
+:root[data-theme="ocean"] { --surface: #06121f; --container-low: #0a1828; --container: #0d1e31; --container-high: #11243a; --on-surface: #e8f1fb; --on-surface-variant: #9fb6ce; --line: #1b3249; }
+:root[data-theme="forest"] { --surface: #07120d; --container-low: #0b1912; --container: #0f2018; --container-high: #13271d; --on-surface: #eaf5ee; --on-surface-variant: #a5c1b0; --line: #1e3529; }
+:root[data-theme="paper"] { --surface: #f4eee2; --container-low: #fffaf0; --container: #fbf5ea; --container-high: #fffcf5; --on-surface: #2a2317; --on-surface-variant: #645843; --line: #e2d7c3; }
+:root[data-theme="contrast"] { --surface: #000; --container-low: #000; --container: #050505; --container-high: #0a0a0a; --on-surface: #fff; --on-surface-variant: #e6e6e6; --line: #a8a8a8; --focus: var(--accent); --fill: rgba(255, 255, 255, .14); }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  background: var(--surface); color: var(--on-surface);
+  font: 400 13px/1.43 'Roboto', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+button, input, select { font: inherit; color: inherit; }
+.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.app { display: flex; flex-direction: column; block-size: 100vh; min-block-size: 0; }
+:root[dir="rtl"] .mirror { transform: scaleX(-1); }
+
+.tool {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  min-inline-size: 32px; block-size: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px;
+  background: transparent; color: var(--on-surface-variant); cursor: pointer; white-space: nowrap;
+  transition: background-color .15s var(--ease), color .15s var(--ease);
+}
+.tool:hover { background: var(--fill); color: var(--on-surface); }
+.tool:active { background: var(--fill-2); }
+.tool.wide { padding: 0 10px; }
+.tool.small { min-inline-size: 26px; block-size: 26px; padding: 0 5px; border-radius: 6px; }
+.tool[aria-pressed="true"] { background: var(--selected); color: var(--on-surface); }
+.primary {
+  display: inline-flex; align-items: center; justify-content: center; block-size: 30px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px;
+  background: var(--primary); color: var(--on-accent); font-weight: 500; cursor: pointer;
+}
+:root[data-mode="light"] .primary { color: #fff; }
+.primary:hover { filter: brightness(1.08); }
+select, input { block-size: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--container); color: var(--on-surface); }
+select { cursor: pointer; }
+select.compact { block-size: 30px; font-size: 12px; padding: 0 4px; }
+input:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px var(--focus); }
+input[aria-invalid="true"] { border-color: var(--failed); }
+
+.toolbar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; flex: none;
+  background: var(--container-low); border-block-end: 1px solid var(--line);
+}
+.heading { display: flex; align-items: center; gap: 8px; margin-block: 0; margin-inline: 2px 8px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.heading svg { color: var(--primary); }
+.address { display: flex; align-items: center; gap: 2px; flex: 1 1 280px; min-inline-size: 180px; max-inline-size: 640px; }
+.address input { flex: 1; min-inline-size: 0; direction: ltr; unicode-bidi: plaintext; font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, monospace; font-size: 12px; }
+.toolbar-gap { flex: 1 1 8px; }
+.field { display: inline-flex; align-items: center; gap: 6px; color: var(--on-surface-variant); white-space: nowrap; }
+.custom { display: inline-flex; align-items: center; gap: 4px; }
+.custom input { inline-size: 78px; font-variant-numeric: tabular-nums; }
+.notice { flex: none; padding: 6px 14px; background: var(--selected); color: var(--on-surface); font-size: 12px; border-block-end: 1px solid var(--line); }
+
+.stage {
+  flex: 1; min-block-size: 0; display: flex; align-items: flex-start; gap: 20px; padding: 16px 20px;
+  overflow: auto; overscroll-behavior: contain;
+}
+.empty { margin: auto; color: var(--on-surface-variant); }
+.view { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.view-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: 26px; }
+.view-names { display: flex; align-items: baseline; gap: 8px; min-inline-size: 0; }
+.view-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view-size { color: var(--on-surface-variant); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; direction: ltr; }
+.view-actions { display: flex; gap: 2px; flex: none; opacity: .75; transition: opacity .15s var(--ease); }
+.view:hover .view-actions, .view:focus-within .view-actions { opacity: 1; }
+.view-box {
+  position: relative; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: var(--shadow);
+  outline: 1px solid var(--line); direction: ltr;
+}
+.view-frame { position: absolute; inset-block-start: 0; left: 0; border: 0; background: #fff; transform-origin: 0 0; }
+@media (prefers-reduced-motion: reduce) { .tool, .view-actions { transition: none; } }

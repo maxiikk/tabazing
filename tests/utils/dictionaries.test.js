@@ -135,8 +135,8 @@ describe.each(Object.keys(BOOKS))('dictionaries/%s.json', (lang) => {
 });
 
 // ---- keys used by the code
-const SOURCES = ['background.js', 'switcher.js', 'sweep.js', 'limit.js', 'utils/i18n.js', 'utils/capture.js', 'utils/store.js', 'utils/sweep.js', 'utils/archive.js', 'utils/review.js', 'utils/web.js', 'utils/overlay-host.js', 'utils/media.js', 'download.js', 'network.js', 'download-list.js', 'utils/download-texts.js', 'utils/download-indicator.js', 'peek.js'];
-const HTML = ['markup/switcher.html', 'markup/sweep.html', 'markup/limit.html', 'markup/download.html', 'markup/network.html', 'markup/peek.html'];
+const SOURCES = ['background.js', 'switcher.js', 'sweep.js', 'limit.js', 'utils/i18n.js', 'utils/capture.js', 'utils/store.js', 'utils/sweep.js', 'utils/archive.js', 'utils/review.js', 'utils/web.js', 'utils/overlay-host.js', 'utils/media.js', 'download.js', 'network.js', 'download-list.js', 'utils/download-texts.js', 'utils/download-indicator.js', 'peek.js', 'responsive.js'];
+const HTML = ['markup/switcher.html', 'markup/sweep.html', 'markup/limit.html', 'markup/download.html', 'markup/network.html', 'markup/peek.html', 'markup/responsive.html'];
 
 // Every translate(...) call: the string literals in its first argument (covers `cond ? 'a' : 'b'`) and the
 // property names of the object in its second, if that is an object literal.
@@ -179,7 +179,7 @@ function topLevelProps(objectLiteral) {
 const found = SOURCES.flatMap((file) => calls(read(file)).map((call) => ({ ...call, file })));
 const usedKeys = new Set(found.flatMap((call) => call.keys));
 // Keys passed through a variable: FILTERS / DROPDOWN_SOURCES labels and the mood buttons in switcher.js.
-for (const [, messageKey] of read('switcher.js').matchAll(/\blabel: '(\w+)'/g)) usedKeys.add(messageKey);
+for (const file of ['switcher.js', 'utils/responsive-devices.js']) for (const [, messageKey] of read(file).matchAll(/\blabel: '(\w+)'/g)) usedKeys.add(messageKey);
 // ...and the tables of labels by name (the media downloader's kinds and orders, the download page's buttons, the download manager's actions and settings).
 for (const file of ['switcher.js', 'download.js', 'network.js', 'download-list.js', 'utils/download-texts.js']) for (const [, table] of read(file).matchAll(/const \w+_LABELS = \{([^}]*)\}/g)) for (const [, messageKey] of table.matchAll(/:\s*'(\w+)'/g)) usedKeys.add(messageKey);
 for (const messageKey of ['moodGood', 'moodOkay', 'moodBad']) usedKeys.add(messageKey);

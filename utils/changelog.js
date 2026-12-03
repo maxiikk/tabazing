@@ -2,6 +2,36 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.32.0",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Page tools for developers**, a second row in the wrench button?s grid (**For developers**), also in the command palette and the right-click menu?s **Page tools ?**:",
+            "items": [
+              "**Responsive views:** the page at phone, tablet and desktop sizes side by side, in a tab of its own. Each view is as wide and tall as that screen, so the page?s media queries apply, and is drawn smaller to fit (or at the zoom you choose). Turn a view sideways, reload it, open it in a tab or remove it; add sizes from the list or type your own (they are kept). **Reload all** reloads every view; type another address at the top to see it instead.",
+              "**Live reload:** the page reloads by itself while you work on it. **When its files change** reads its page, style sheets and scripts every second: a changed style sheet is swapped in place (the scroll and what is typed stay), anything else reloads the page. **On a timer** reloads it every 2 seconds to 5 minutes. A small pill on the page says it is on, with its own **Stop**; the dialog lists every tab it is on.",
+              "**Switch environment:** open the page on local, staging or production, the rest of its address kept (`localhost:3000/cart?id=7` ? `shop.example/cart?id=7`). Group a site?s addresses once (the open tabs of the same site elsewhere are suggested), then a click, or **1**?**9**, opens the page there; with **Shift**, or its **+**, in a new tab.",
+              "**Layout debugger:** every box on the page outlined by how deep it is, and what is wider than the screen marked in red with by how much (**N**: the next one). **G** lays a column grid over the page (columns, gutter and width, kept for next time); **O** turns the outlines off and on. The page can still be used meanwhile."
+            ]
+          },
+          "**Screenshot** takes the whole page too, top to bottom: press **F**, or **Whole page** in its toolbar.",
+          "**Page outline** checks what search engines and shared links see: the title and description (and their length), canonical link, language, viewport, robots directives and link preview image, each marked good, a warning or missing."
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "The page tools? grid says in a line what each tool does, and the tools that need a web page say so when the page isn?t one.",
+          "**Measure:** the arrow keys move the ruler by a pixel (**Shift**: 10); with **Ctrl** they make it bigger or smaller.",
+          "**Inspect fonts & styles** draws the element?s box model (margin, border, padding and content, in pixels) as the browser?s developer tools do."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.31.0",
     "date": "2026-12-02",
     "sections": [
@@ -623,25 +653,6 @@ export const RELEASES = [
           "On a Mac, characters typed with Option in the middle of a search (such as @ on some layouts) are no longer refused.",
           "The palette’s media actions now say so when the page doesn’t act on them, instead of closing silently.",
           "After a click elsewhere hid the search results, clicking in the search box or pressing ↓ shows them again."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.8",
-    "date": "2026-10-23",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "Opening Tabazing from a tab outside a group you had entered in another tab showed that group’s view instead of all your tabs.",
-          "Capturing a tab’s preview (Alt+P) inside a group view brought you back to all the tabs, without the quick filter that was on: you now come back where you were.",
-          "A group tile’s menu acted only on the tabs a filter showed (Ungroup left the others grouped, Close group closed only some, Undo of Move group to new window left tabs behind): it now acts on the whole group, as the palette does.",
-          "The duplicates view now shows every copy its button closes, also those in other windows; the palette no longer offers Duplicates inside a group view.",
-          "Undo after leaving a group view no longer takes you back into it.",
-          "In a group view the quick filters count only the group’s tabs, and a filter none of them match is no longer offered.",
-          "Entering a group under a filter (or Starred only) that none of its tabs pass now shows its tabs instead of an empty group.",
-          "Ctrl+← / → inside a group view no longer change the window scope out of sight."
         ]
       }
     ]

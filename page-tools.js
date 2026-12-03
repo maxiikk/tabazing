@@ -1,11 +1,12 @@
 // The page tools in a page: the colour picker (a magnifier over a screenshot of the page, pixel by pixel), the inspector (an
 // element's fonts and styles, its box), measuring (a ruler, the distances between two elements), screenshots (an area, an
-// element or the visible page, copied or downloaded), hiding elements (uBlock's element zapper's way: until the page
-// reloads), editing the page's text (designMode), the page's outline (its headings, words, links and images) and the QR
-// codes found on it. Not a content script of every page: the background runs it in a page only when one of them is asked for
-// (chrome.scripting.executeScript), then starts the tool (start({ tool, texts, ... })). Everything it shows is in a closed
-// shadow root (the page's styles don't reach it, the page's scripts can't read it), above everything else; the page itself is
-// left as it is (but for what is hidden or edited). Esc closes it.
+// element, the visible page or the whole of it, copied or downloaded), hiding elements (uBlock's element zapper's way: until
+// the page reloads), editing the page's text (designMode), the layout debugger (every box outlined, a column grid over the
+// page, what sticks out sideways), the page's outline (its headings, words, links, images and what search engines read of it)
+// and the QR codes found on it. Not a content script of every page: the background runs it in a page only when one of them is
+// asked for (chrome.scripting.executeScript), then starts the tool (start({ tool, texts, ... })). Everything it shows is in a
+// closed shadow root (the page's styles don't reach it, the page's scripts can't read it), above everything else; the page
+// itself is left as it is (but for what is hidden or edited, and the layout's outlines while they are on). Esc closes it.
 // Only the background can translate: it passes the texts in (background.js pageToolTexts). The screenshot comes from it too
 // (tabs.captureVisibleTab, which a page can't take): the page's own pixels, read exactly, devicePixelRatio and all.
 (() => {
@@ -14,6 +15,10 @@
   const GENERIC_FAMILIES = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'math', 'emoji', 'fangsong', '-apple-system', 'blinkmacsystemfont']);
   const LOUPE_CELLS = 15, LOUPE_CELL = 10; // the magnifier: 15 × 15 pixels of the screen, 10 CSS pixels each
   const RECAPTURE_MILLISECONDS = 350; // after a scroll or a resize, the screenshot is taken again once it settles
+  const CAPTURE_GAP_MILLISECONDS = 560; // Chrome takes about 2 screenshots a second (keep above LIMITS.CAPTURE_GAP_MILLISECONDS)
+  const FULL_PAGE_MAX_PIXELS = 16384; // the tallest whole-page screenshot, in the screen's pixels (what a canvas can hold)
+  const LAYOUT_GRID = 'layoutGrid'; // keep in sync with KEY.LAYOUT_GRID in utils/constants.js
+  const LAYOUT_ELEMENTS_MAX = 6000; // the elements looked at for what sticks out sideways
   const escapeCss = (text) => (window.CSS && CSS.escape ? CSS.escape(text) : String(text).replace(/[^\w-]/g, '\\$&'));
 
   // ---------------------------------------------------------------- what is worked out (no page needed: tested on its own)
@@ -125,6 +130,50 @@
     if (!headings.length) return '';
     const top = Math.min(...headings.map((heading) => heading.level));
     return headings.map((heading) => '  '.repeat(heading.level - top) + '- ' + heading.text).join('\n');
+  }
+  /**
+   * The columns of a layout grid across a screen `viewportWidth` wide: `columns` of them, `gutter` apart, in a container at most
+   * `width` wide (0: the whole screen), centred. [{ left, width }] in CSS pixels.
+   */
+  function gridColumns(viewportWidth, { columns = 12, gutter = 24, width = 0 } = {}) {
+    const container = width > 0 ? Math.min(width, viewportWidth) : viewportWidth, count = Math.max(1, Math.round(columns));
+    const space = Math.max(0, Math.min(gutter, container / count)), column = (container - space * (count - 1)) / count;
+    if (column <= 0) return [];
+    const start = (viewportWidth - container) / 2;
+    return Array.from({ length: count }, (_, i) => ({ left: start + i * (column + space), width: column }));
+  }
+  /**
+   * How far a box ({ left, right }) sticks out of a screen `viewportWidth` wide on the side a page scrolls to (the right; the
+   * left on a right-to-left page), in whole CSS pixels (0: it doesn't).
+   */
+  const overflowBy = (box, viewportWidth, rtl = false) => Math.max(0, Math.floor(rtl ? -box.left : box.right - viewportWidth));
+  /**
+   * How a page `total` tall is pictured a screen (`viewport` tall) at a time, at most `limit` of it: [{ y: where it is scrolled
+   * to, from, to: the part of the page taken from that screen }], top to bottom, nothing twice.
+   */
+  function pageSlices(total, viewport, limit = Infinity) {
+    const height = Math.min(total, limit), slices = [];
+    if (!(viewport > 0) || !(height > 0)) return slices;
+    for (let from = 0; from < height; from += viewport) slices.push({ y: Math.max(0, Math.min(from, total - viewport)), from, to: Math.min(height, from + viewport) });
+    return slices;
+  }
+  const TITLE_LENGTH = [30, 60], DESCRIPTION_LENGTH = [70, 160];
+  /**
+   * What search engines and shared links see of a page (`meta`: its title, description, canonical address, language, viewport,
+   * robots directives, Open Graph title and image), each { key, value, length?, status: 'good' | 'warn' | 'bad' }.
+   */
+  function metaChecks({ title = '', description = '', canonical = '', lang = '', viewport = '', robots = '', openGraphTitle = '', openGraphImage = '' } = {}) {
+    const length = (text) => [...text].length;
+    const within = (text, [low, high]) => length(text) >= low && length(text) <= high;
+    return [
+      { key: 'title', value: title, length: length(title), status: !title ? 'bad' : within(title, TITLE_LENGTH) ? 'good' : 'warn' },
+      { key: 'description', value: description, length: length(description), status: description && within(description, DESCRIPTION_LENGTH) ? 'good' : 'warn' },
+      { key: 'canonical', value: canonical, status: canonical ? 'good' : 'warn' },
+      { key: 'lang', value: lang, status: lang ? 'good' : 'bad' },
+      { key: 'viewport', value: viewport, status: viewport ? 'good' : 'bad' },
+      { key: 'robots', value: robots, status: /\b(noindex|none)\b/i.test(robots) ? 'warn' : 'good' },
+      { key: 'openGraph', value: openGraphTitle, status: openGraphTitle && openGraphImage ? 'good' : 'warn' },
+    ];
   }
 
   // ---------------------------------------------------------------- reading the page
@@ -291,6 +340,29 @@
     .card-footer { display: flex; justify-content: flex-end; gap: 6px; margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
     @media (prefers-reduced-motion: reduce) { .outline.flash { animation: none; } }
     @media (prefers-reduced-motion: reduce) { .toolbar { transition: none; } }
+    .panel.wide { flex-wrap: wrap; justify-content: center; border-radius: 14px; max-width: min(760px, 94vw); padding: 4px 6px; }
+    .action[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+    .field { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+    .field input { all: unset; box-sizing: border-box; width: 58px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: transparent; font-variant-numeric: tabular-nums; text-align: end; cursor: text; }
+    .field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .field input:disabled { opacity: .45; }
+    .grid-column { position: fixed; top: 0; bottom: 0; background: rgba(255, 61, 127, .09); border-inline: 1px solid rgba(255, 61, 127, .3); }
+    .outline.overflow { outline: 2px dashed #e5484d; background: rgba(229, 72, 77, .1); }
+    .outline.overflow.current { outline: 3px solid #e5484d; background: rgba(229, 72, 77, .18); }
+    .model { position: relative; display: grid; grid-template: auto 1fr auto / auto 1fr auto; align-items: center; justify-items: center; gap: 0 4px; padding: 1px 4px; border: 1px dashed rgba(127, 127, 127, .6); border-radius: 4px; direction: ltr; font: 10px/1.45 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .model > .top { grid-area: 1 / 2; } .model > .left { grid-area: 2 / 1; } .model > .inner { grid-area: 2 / 2; justify-self: stretch; } .model > .right { grid-area: 2 / 3; } .model > .bottom { grid-area: 3 / 2; }
+    .model-name { position: absolute; top: 1px; left: 4px; color: var(--muted); font: 9px/1.45 system-ui, sans-serif; }
+    .model.margin { margin-block-start: 8px; background: rgba(246, 178, 107, .2); }
+    .model.border { background: rgba(255, 229, 153, .3); border-style: solid; }
+    .model.padding { background: rgba(147, 196, 125, .26); }
+    .model.content { display: block; padding: 3px 8px; background: rgba(111, 168, 220, .34); border-style: solid; text-align: center; }
+    .search { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; margin-block: 2px 12px; font-size: 12px; }
+    .search-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+    .search-value.missing { color: var(--muted); font-style: italic; }
+    .search-length { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #1f9d55; }
+    .dot.warn { background: #e0a100; }
+    .dot.bad { background: #d64545; }
   `;
   const ICONS = {
     inspect: 'M4 4l7 17 2.5-7.5L21 11z',
@@ -305,6 +377,12 @@
     undo: 'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',
     restore: 'M2.5 12c1-1.8 4.5-6 9.5-6s8.5 4.2 9.5 6c-1 1.8-4.5 6-9.5 6s-8.5-4.2-9.5-6zM12 9a3 3 0 100 6 3 3 0 000-6z',
     markdown: 'M3 6h18v12H3zM6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2',
+    layout: 'M4 4h16v16H4zM4 9h16M9 9v11',
+    outlines: 'M3 3h18v18H3zM7 7h10v10H7z',
+    grid: 'M4 4v16M9 4v16M15 4v16M20 4v16',
+    next: 'M5 12h14M13 6l6 6-6 6',
+    page: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7',
+    visible: 'M3 5h18v12H3zM8 21h8M12 17v4',
     close: 'M6 6l12 12M18 6L6 18',
   };
   const SVG = 'http://www.w3.org/2000/svg';
@@ -372,7 +450,7 @@
       return button;
     };
     tools.append(modeButton('inspect', texts.inspect), modeButton('measure', texts.measure), modeButton('color', texts.color),
-      modeButton('screenshot', texts.screenshot), modeButton('hide', texts.hide), modeButton('edit', texts.edit));
+      modeButton('screenshot', texts.screenshot), modeButton('hide', texts.hide), modeButton('edit', texts.edit), modeButton('layout', texts.layout));
     if (typeof window.EyeDropper === 'function') {
       const native = makeElement('button', 'tool', null, 'page-tools-eyedropper');
       native.type = 'button';
@@ -392,10 +470,62 @@
     tools.append(close);
     const hint = makeElement('div', 'hint', '', 'page-tools-hint');
     hint.setAttribute('aria-live', 'polite');
-    toolbar.append(tools, hint, buildHiddenPanel());
+    toolbar.append(tools, hint, buildHiddenPanel(), buildShotPanel(), buildLayoutPanel());
     state.toolbar = toolbar;
     state.hint = hint;
     state.root.append(toolbar);
+  }
+  // Screenshots: what is on screen, or the whole page (under the hint, while taking one).
+  function buildShotPanel() {
+    const { texts } = state;
+    const panel = makeElement('div', 'panel', null, 'page-tools-shot-panel');
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', texts.screenshot);
+    panel.hidden = true;
+    panel.append(actionButton('visible', texts.visibleArea, () => shoot(null), 'page-tools-shot-visible', { keys: 'Enter' }),
+      actionButton('page', texts.fullPage, shootFullPage, 'page-tools-shot-full', { keys: 'F' }));
+    state.shotPanel = panel;
+    return panel;
+  }
+  // The layout debugger: outlines and the grid turned on and off, the grid's columns, gutter and width, what sticks out.
+  function buildLayoutPanel() {
+    const { texts } = state;
+    const panel = makeElement('div', 'panel wide', null, 'page-tools-layout-panel');
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', texts.layout);
+    panel.hidden = true;
+    const toggle = (name, label, run, testid, keys) => {
+      const button = actionButton(name, label, run, testid, { keys });
+      button.setAttribute('aria-pressed', 'false');
+      return button;
+    };
+    const outlines = toggle('outlines', texts.layoutOutlines, () => setLayout({ outlines: !state.layout.outlines }), 'page-tools-layout-outlines', 'O');
+    const grid = toggle('grid', texts.layoutGrid, () => setLayout({ grid: !state.layout.grid }), 'page-tools-layout-grid', 'G');
+    const field = (label, key, testid, minimum, maximum) => {
+      const wrapper = makeElement('label', 'field', null, testid + '-field'), input = makeElement('input', '', null, testid);
+      input.type = 'number';
+      input.min = String(minimum);
+      input.max = String(maximum);
+      input.inputMode = 'numeric';
+      input.addEventListener('input', () => {
+        const value = Number(input.value);
+        if (Number.isFinite(value) && value >= minimum && value <= maximum) setLayout({ settings: { ...state.layout.settings, [key]: Math.round(value) } });
+      });
+      wrapper.append(makeElement('span', '', label, testid + '-label'), input);
+      return { wrapper, input };
+    };
+    const columns = field(texts.layoutColumns, 'columns', 'page-tools-layout-columns', 1, 24);
+    const gutter = field(texts.layoutGutter, 'gutter', 'page-tools-layout-gutter', 0, 200);
+    const width = field(texts.layoutWidth, 'width', 'page-tools-layout-width', 0, 4000);
+    width.input.title = texts.layoutWidthHint;
+    const count = makeElement('span', 'count', null, 'page-tools-layout-overflow');
+    count.setAttribute('role', 'status');
+    const badge = makeElement('span', 'badge', '0', 'page-tools-layout-overflow-number'), status = makeElement('span', '', '', 'page-tools-layout-overflow-text');
+    count.append(badge, status);
+    const next = actionButton('next', texts.layoutNext, nextOverflow, 'page-tools-layout-next', { keys: 'N' });
+    panel.append(outlines, grid, columns.wrapper, gutter.wrapper, width.wrapper, makeElement('span', 'divider', null, 'page-tools-layout-divider'), count, next);
+    state.layoutPanel = { panel, outlines, grid, columns: columns.input, gutter: gutter.input, width: width.input, badge, status, next };
+    return panel;
   }
   // Hiding: how many are hidden, Undo, Show all again (under the hint, while hiding).
   function buildHiddenPanel() {
@@ -444,12 +574,16 @@
     closeShot();
     for (const button of state.toolbar.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     const { texts } = state;
-    state.hint.textContent = { inspect: texts.inspectHint, measure: texts.measureHint, color: texts.colorHint, screenshot: texts.screenshotHint, hide: texts.hideHint, edit: texts.editHint }[mode] || '';
+    state.hint.textContent = { inspect: texts.inspectHint, measure: texts.measureHint, color: texts.colorHint, screenshot: texts.screenshotHint, hide: texts.hideHint, edit: texts.editHint, layout: texts.layoutHint }[mode] || '';
     state.glass.classList.toggle('picking', mode === 'color');
     state.glass.classList.toggle('zapping', mode === 'hide');
-    state.glass.classList.toggle('off', mode === 'edit');
+    state.glass.classList.toggle('off', mode === 'edit' || mode === 'layout');
     state.hiddenPanel.panel.hidden = mode !== 'hide';
+    state.shotPanel.hidden = mode !== 'screenshot';
+    state.layoutPanel.panel.hidden = mode !== 'layout';
     showHiddenCount();
+    if (mode === 'layout') startLayout();
+    else stopLayout();
     if (mode === 'color') startPicking();
     else if (mode === 'edit') startEditing();
     else if (state.last) hover(state.last.x, state.last.y, false);
@@ -489,6 +623,24 @@
       state.layer.append(bar, label);
     }
   }
+  // The element's margin, border, padding and content in numbers, one inside the other (the browser's developer tools' way).
+  function boxModelDiagram(values) {
+    const { texts } = state, number = (value) => (Number.isFinite(value) && value !== 0 ? pixels(value) : '–');
+    const side = (where, value) => makeElement('span', where, number(value), 'page-tools-model-value');
+    const layer = (kind, name, [top, right, bottom, left], inner) => {
+      const box = makeElement('div', 'model ' + kind, null, 'page-tools-model-' + kind);
+      inner.classList.add('inner');
+      box.append(makeElement('span', 'model-name', name, 'page-tools-model-name'), side('top', top), side('left', left), inner, side('right', right), side('bottom', bottom));
+      return box;
+    };
+    const across = (sides) => (sides[1] || 0) + (sides[3] || 0), down = (sides) => (sides[0] || 0) + (sides[2] || 0);
+    const width = Math.max(0, parseFloat(values.width) - across(values.borders) - across(values.paddings));
+    const height = Math.max(0, parseFloat(values.height) - down(values.borders) - down(values.paddings));
+    const content = makeElement('div', 'model content', pixels(width) + ' × ' + pixels(height), 'page-tools-model-content');
+    const diagram = layer('margin', texts.margin, values.margins, layer('border', texts.border, values.borders, layer('padding', texts.padding, values.paddings, content)));
+    diagram.setAttribute('aria-hidden', 'true'); // (the numbers alone say little read out; the rows above say the size)
+    return diagram;
+  }
   function tooltipFor(element, values) {
     const { texts } = state, tip = makeElement('div', 'tooltip' + (state.pinned ? ' pinned' : ''), null, 'page-tools-tooltip');
     const heading = makeElement('div', 'heading', null, 'page-tools-tooltip-heading');
@@ -516,7 +668,7 @@
     row(texts.contrast, pixels(values.contrast) + ':1', grade(values.contrast >= (large ? 3 : 4.5), 'AA'), grade(values.contrast >= (large ? 4.5 : 7), 'AAA'));
     tip.append(heading, font);
     if (shown !== values.fontFamily) tip.append(makeElement('div', 'stack', values.fontFamily, 'page-tools-stack'));
-    tip.append(rows, makeElement('div', 'selector', cssSelector(element), 'page-tools-selector'));
+    tip.append(rows, boxModelDiagram(values), makeElement('div', 'selector', cssSelector(element), 'page-tools-selector'));
     state.layer.append(tip);
     // Below the element, or above it, or beside the pointer: on screen.
     const box = element.getBoundingClientRect(), size = tip.getBoundingClientRect(), gap = 10;
@@ -575,14 +727,10 @@
     state.host.style.visibility = 'hidden';
     await nextFrame();
     await nextFrame();
-    let answer = null;
-    try { answer = await send({ action: 'capture' }); } catch {} finally { if (state) state.host.style.visibility = ''; }
-    if (!state) return null;
-    if (!answer || typeof answer.image !== 'string') { toast(state.texts.captureFailed); return null; }
-    // (decoded here, not loaded as an address: a page's rules on pictures can't stop it)
-    const binary = atob(answer.image.slice(answer.image.indexOf(',') + 1)), bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    let bitmap = null;
+    try { bitmap = await grabScreen(); } finally { if (state) state.host.style.visibility = ''; }
+    if (!state) { bitmap?.close?.(); return null; }
+    if (!bitmap) { toast(state.texts.captureFailed); return null; }
     if (!pixels) return { bitmap, data: null, width: bitmap.width, height: bitmap.height, scale: bitmap.width / innerWidth };
     const canvas = document.createElement('canvas');
     canvas.width = bitmap.width;
@@ -590,6 +738,16 @@
     const context = canvas.getContext('2d', { willReadFrequently: true });
     context.drawImage(bitmap, 0, 0);
     return { bitmap, data: context.getImageData(0, 0, bitmap.width, bitmap.height).data, width: bitmap.width, height: bitmap.height, scale: bitmap.width / innerWidth };
+  }
+  // The screen as the background pictures it, an ImageBitmap (null when it couldn't).
+  async function grabScreen() {
+    let answer = null;
+    try { answer = await send({ action: 'capture' }); } catch {}
+    if (!answer || typeof answer.image !== 'string') return null;
+    // (decoded here, not loaded as an address: a page's rules on pictures can't stop it)
+    const binary = atob(answer.image.slice(answer.image.indexOf(',') + 1)), bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    try { return await createImageBitmap(new Blob([bytes], { type: 'image/png' })); } catch { return null; }
   }
   async function startPicking() {
     clearLayer();
@@ -752,6 +910,71 @@
     shot.bitmap.close?.();
     showShot(canvas);
   }
+  const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+  // What stays on screen as the page scrolls (fixed, sticky): hidden after the first screen of a whole-page screenshot, or
+  // a header would be in every one of them. Kept in `hidden` to show again.
+  function hidePinned(hidden) {
+    const elements = document.body ? document.body.getElementsByTagName('*') : [];
+    for (let i = 0; i < elements.length && i < LAYOUT_ELEMENTS_MAX; i++) {
+      const element = elements[i];
+      if (element === state.host || !['fixed', 'sticky'].includes(getComputedStyle(element).position)) continue;
+      hidden.push({ element, value: element.style.getPropertyValue('visibility'), priority: element.style.getPropertyPriority('visibility') });
+      element.style.setProperty('visibility', 'hidden', 'important');
+    }
+  }
+  /**
+   * The whole page (at most FULL_PAGE_MAX_PIXELS tall), a screen at a time: scrolled down screen by screen (at the browser's
+   * pace for screenshots), each pictured and put together, then scrolled back where it was.
+   */
+  async function shootFullPage() {
+    if (!state || state.busy || state.shotCard) return;
+    state.busy = true;
+    state.drag = null;
+    state.selection = null;
+    clearLayer();
+    const scroller = document.scrollingElement || document.documentElement, start = { left: scrollX, top: scrollY }, pinned = [];
+    const total = Math.max(scroller.scrollHeight, document.documentElement.scrollHeight), limit = Math.floor(FULL_PAGE_MAX_PIXELS / (window.devicePixelRatio || 1));
+    const slices = pageSlices(total, innerHeight, limit);
+    let canvas = null, failed = false;
+    try {
+      for (const [i, slice] of slices.entries()) {
+        if (!state) break;
+        if (slices.length > 1) toast(state.texts.fullPageProgress.replace('$DONE$', numberText(i + 1)).replace('$TOTAL$', numberText(slices.length)));
+        window.scrollTo({ left: start.left, top: slice.y, behavior: 'instant' });
+        if (i === 1) hidePinned(pinned);
+        if (i) await wait(CAPTURE_GAP_MILLISECONDS); // (and what loads as it comes on screen has a moment)
+        if (!state) break;
+        state.host.style.visibility = 'hidden';
+        await nextFrame();
+        await nextFrame();
+        let bitmap = await grabScreen();
+        if (!bitmap && state) { await wait(CAPTURE_GAP_MILLISECONDS); bitmap = await grabScreen(); }
+        if (state) state.host.style.visibility = '';
+        if (!bitmap || !state) { bitmap?.close?.(); failed = true; break; }
+        const scale = bitmap.width / innerWidth;
+        if (!canvas) {
+          canvas = makeElement('canvas', '', null, 'page-tools-shot-image');
+          canvas.width = bitmap.width;
+          canvas.height = Math.round(slices[slices.length - 1].to * scale);
+        }
+        // (where the slice is on screen: the page may have scrolled less far than asked)
+        const from = Math.round((slice.from - scrollY) * scale), height = Math.round((slice.to - slice.from) * scale);
+        canvas.getContext('2d')?.drawImage(bitmap, 0, from, bitmap.width, height, 0, Math.round(slice.from * scale), bitmap.width, height);
+        bitmap.close?.();
+      }
+    } finally {
+      for (const { element, value, priority } of pinned) {
+        if (value) element.style.setProperty('visibility', value, priority);
+        else element.style.removeProperty('visibility');
+      }
+      window.scrollTo({ left: start.left, top: start.top, behavior: 'instant' });
+    }
+    if (!state) return;
+    state.busy = false;
+    if (failed || !canvas) { toast(state.texts.captureFailed); return; }
+    showShot(canvas);
+    if (total > limit) toast(state.texts.fullPageCut);
+  }
   function showShot(canvas) {
     const { texts } = state;
     state.toolbar.hidden = true;
@@ -867,6 +1090,131 @@
     if (state && state.mode === 'edit') dodgeToolbar(event.clientX, event.clientY);
   }
 
+  // ---------------------------------------------------------------- the layout debugger
+  // The page as it is (the glass off: it can still be clicked, scrolled, typed in), its boxes outlined, a column grid over it,
+  // and what sticks out sideways (what makes a page scroll sideways on a phone) outlined, with by how much.
+  const LAYOUT_DEFAULTS = Object.freeze({ columns: 12, gutter: 24, width: 1200 });
+  const OUTLINE_COLORS = ['#ff3d7f', '#2f6fed', '#1f9d55', '#e0a100', '#8e4ec6', '#00a2c7'];
+  /** The grid's settings as kept ({ columns, gutter, width }): whole numbers in range, the defaults for what isn't. */
+  function cleanGrid(value) {
+    const number = (key, minimum, maximum) => {
+      const given = value && value[key] != null ? Math.round(Number(value[key])) : NaN;
+      return Number.isFinite(given) && given >= minimum && given <= maximum ? given : LAYOUT_DEFAULTS[key];
+    };
+    return { columns: number('columns', 1, 24), gutter: number('gutter', 0, 200), width: number('width', 0, 4000) };
+  }
+  // Every element of the page outlined, its colour by how deep it is (on top of what it has: !important).
+  function outlinesCss() {
+    const rules = ['body * { outline: 1px solid ' + OUTLINE_COLORS[0] + 'b3 !important; outline-offset: -1px !important; }'];
+    for (let depth = 1; depth <= 12; depth++) rules.push('body' + ' > *'.repeat(depth) + ' { outline-color: ' + OUTLINE_COLORS[(depth - 1) % OUTLINE_COLORS.length] + 'b3 !important; }');
+    return rules.join('\n');
+  }
+  async function startLayout() {
+    if (state.layout) { drawLayout(); return; }
+    state.layout = { outlines: true, grid: false, settings: { ...LAYOUT_DEFAULTS }, style: null, overflowing: [], current: -1, findTimer: 0 };
+    setLayout({});
+    findOverflow();
+    let stored = null;
+    try { stored = (await chrome.storage.local.get(LAYOUT_GRID))[LAYOUT_GRID]; } catch {}
+    if (stored && state && state.layout) setLayout({ settings: cleanGrid(stored) }, false);
+  }
+  function stopLayout() {
+    if (!state || !state.layout) return;
+    clearTimeout(state.layout.findTimer);
+    state.layout.style?.remove();
+    state.layout = null;
+  }
+  // Outlines and the grid on or off, the grid's settings changed (`keep`: and kept for next time).
+  function setLayout(changes, keep = true) {
+    if (!state || !state.layout) return;
+    Object.assign(state.layout, changes);
+    const { outlines, grid, settings } = state.layout, panel = state.layoutPanel;
+    if (changes.settings) {
+      state.layout.settings = cleanGrid(settings);
+      if (keep) try { chrome.storage.local.set({ [LAYOUT_GRID]: state.layout.settings }).catch(() => {}); } catch {}
+    }
+    panel.outlines.setAttribute('aria-pressed', String(outlines));
+    panel.grid.setAttribute('aria-pressed', String(grid));
+    for (const key of ['columns', 'gutter', 'width']) {
+      const input = panel[key];
+      input.disabled = !grid;
+      if (state.shadow.activeElement !== input) input.value = String(state.layout.settings[key]);
+    }
+    if (outlines && !state.layout.style) {
+      const style = document.createElement('style');
+      style.dataset.testid = 'page-tools-layout-style';
+      style.textContent = outlinesCss();
+      (document.head || document.documentElement).append(style);
+      state.layout.style = style;
+    } else if (!outlines && state.layout.style) {
+      state.layout.style.remove();
+      state.layout.style = null;
+    }
+    drawLayout();
+  }
+  // Whether what an element shows outside its box is cut off before it reaches the page's edge (a carousel, a menu kept off
+  // screen), or it is fixed to the screen: then it doesn't make the page scroll sideways.
+  function keptIn(element) {
+    if (getComputedStyle(element).position === 'fixed') return true;
+    if (typeof element.checkVisibility === 'function' && !element.checkVisibility({ visibilityProperty: true })) return true;
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX !== 'visible' || style.position === 'fixed') return true;
+    }
+    return false;
+  }
+  // The outermost elements that stick out sideways (in the page's order), and by how much.
+  function findOverflow() {
+    if (!state || !state.layout) return;
+    const width = document.documentElement.clientWidth, rtl = getComputedStyle(document.documentElement).direction === 'rtl';
+    const elements = document.body ? document.body.getElementsByTagName('*') : [], found = [];
+    for (let i = 0; i < elements.length && i < LAYOUT_ELEMENTS_MAX; i++) {
+      const element = elements[i];
+      if (element === state.host || found.some((outer) => outer.element.contains(element))) continue;
+      const box = element.getBoundingClientRect(), by = box.width || box.height ? overflowBy(box, width, rtl) : 0;
+      if (by && !keptIn(element)) found.push({ element, by });
+    }
+    state.layout.overflowing = found;
+    state.layout.current = Math.min(state.layout.current, found.length - 1);
+    const { badge, status, next } = state.layoutPanel;
+    badge.textContent = numberText(found.length);
+    badge.hidden = !found.length;
+    status.textContent = found.length ? state.texts.layoutOverflowing : state.texts.layoutNoOverflow;
+    next.disabled = !found.length;
+    drawLayout();
+  }
+  // The next of them scrolled to and marked.
+  function nextOverflow() {
+    if (!state || !state.layout || !state.layout.overflowing.length) return;
+    const { overflowing } = state.layout;
+    state.layout.current = (state.layout.current + 1) % overflowing.length;
+    const still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    overflowing[state.layout.current].element.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: still ? 'auto' : 'smooth' });
+    drawLayout();
+  }
+  function drawLayout() {
+    if (!state || !state.layout) return;
+    clearLayer();
+    const { grid, settings, overflowing, current } = state.layout;
+    if (grid) {
+      for (const column of gridColumns(document.documentElement.clientWidth, settings)) {
+        const part = makeElement('div', 'grid-column', null, 'page-tools-grid-column');
+        place(part, { left: column.left, top: 0, width: column.width });
+        state.layer.append(part);
+      }
+    }
+    overflowing.forEach(({ element, by }, i) => {
+      if (!element.isConnected) return;
+      const box = element.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > innerHeight) return;
+      const outline = makeElement('div', 'outline overflow' + (i === current ? ' current' : ''), null, 'page-tools-overflow');
+      place(outline, box);
+      const label = makeElement('div', 'label-tag', describeElement(element) + '  +' + numberText(by) + ' px', 'page-tools-overflow-label');
+      place(label, { left: Math.min(Math.max(4, box.left), Math.max(4, innerWidth - 240)), top: box.top >= 26 ? box.top - 24 : Math.max(4, Math.min(innerHeight - 26, box.top + 4)) });
+      state.layer.append(outline, label);
+    });
+  }
+
   // ---------------------------------------------------------------- the page's outline
   const WORDS_PER_MINUTE = 230;
   /**
@@ -910,9 +1258,11 @@
     stat(numberText(outline.links), texts.links, 'page-tools-stat-links');
     stat(numberText(outline.images), texts.images, 'page-tools-stat-images');
     stat(numberText(outline.unlabelled), texts.missingAlt, 'page-tools-stat-alt', outline.unlabelled > 0);
+    const searchTitle = makeElement('h2', 'section-title', texts.searchHeading, 'page-tools-search-title');
+    searchTitle.id = 'page-tools-search-title';
     const title = makeElement('h2', 'section-title', texts.headings, 'page-tools-headings-title');
     title.id = 'page-tools-headings-title';
-    card.append(cardHeading(card, texts.outline), stats, title);
+    card.append(cardHeading(card, texts.outline), stats, searchTitle, searchChecks(searchTitle.id), title);
     if (!outline.headings.length) card.append(makeElement('p', 'empty', texts.noHeadings, 'page-tools-no-headings'));
     else {
       const list = makeElement('ol', 'headings', null, 'page-tools-headings');
@@ -949,6 +1299,37 @@
     card.append(footer);
     state.root.append(card);
     (card.querySelector('.heading-link') || card.querySelector('.close')).focus();
+  }
+  // What search engines and shared links read of the page, each with a dot: fine, worth a look, missing.
+  const SEARCH_LABELS = { title: 'metaTitle', description: 'metaDescription', canonical: 'metaCanonical', lang: 'metaLanguage', viewport: 'metaViewport', robots: 'metaRobots', openGraph: 'metaOpenGraph' };
+  function searchChecks(labelledBy) {
+    const { texts } = state, content = (selector) => (document.querySelector(selector)?.getAttribute('content') || '').trim();
+    const canonical = document.querySelector('link[rel~="canonical" i]');
+    const checks = metaChecks({
+      title: document.title.trim(), description: content('meta[name="description" i]'), canonical: canonical ? canonical.href : '',
+      lang: document.documentElement.lang || '', viewport: content('meta[name="viewport" i]'), robots: content('meta[name="robots" i]'),
+      openGraphTitle: content('meta[property="og:title" i]'), openGraphImage: content('meta[property="og:image" i]'),
+    });
+    const list = makeElement('div', 'search', null, 'page-tools-search');
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-labelledby', labelledBy);
+    for (const check of checks) {
+      const why = check.status === 'good' ? texts.metaGood
+        : check.key === 'title' && check.value ? texts.metaTitleLength
+          : check.key === 'description' && check.value ? texts.metaDescriptionLength
+            : check.key === 'robots' ? texts.metaNoIndex
+              : check.key === 'openGraph' && check.value ? texts.metaOpenGraphImage : texts.metaMissing;
+      const dot = makeElement('span', 'dot' + (check.status === 'good' ? '' : ' ' + check.status), null, 'page-tools-search-status');
+      dot.setAttribute('role', 'img');
+      dot.setAttribute('aria-label', why);
+      dot.title = why;
+      const value = makeElement('span', 'search-value' + (check.value ? '' : ' missing'), check.value || texts.metaNotSet, 'page-tools-search-value');
+      if (check.value) value.title = check.value;
+      const length = makeElement('span', 'search-length', check.value && check.length !== undefined ? numberText(check.length) : '', 'page-tools-search-length');
+      if (length.textContent) length.title = texts.characters;
+      list.append(dot, makeElement('span', 'label', texts[SEARCH_LABELS[check.key]], 'page-tools-search-label'), value, length);
+    }
+    return list;
   }
   // A heading chosen: scrolled to the middle of the screen, and outlined for a moment.
   function jumpTo(element) {
@@ -998,15 +1379,7 @@
     state.layer.append(outlines);
     const card = makeElement('div', 'card', null, 'page-tools-card');
     card.setAttribute('role', 'dialog');
-    const heading = makeElement('div', 'card-heading', null, 'page-tools-card-heading'), title = makeElement('span', '', texts.codesFound, 'page-tools-card-title');
-    const close = makeElement('button', 'close', null, 'page-tools-card-close');
-    close.type = 'button';
-    close.title = texts.close;
-    close.setAttribute('aria-label', texts.close);
-    close.append(icon('close'));
-    close.addEventListener('click', stop);
-    heading.append(title, close);
-    card.append(heading);
+    card.append(cardHeading(card, texts.codesFound));
     results.forEach(({ text }, i) => {
       const result = makeElement('div', 'result', null, 'page-tools-result'), { box, link } = codeText(text);
       const actions = makeElement('div', 'actions', null, 'page-tools-result-actions');
@@ -1017,7 +1390,7 @@
       card.append(result);
     });
     state.root.append(card);
-    close.focus();
+    card.querySelector('.close').focus();
   }
 
   // ---------------------------------------------------------------- the page's events, while the tools are on
@@ -1078,6 +1451,16 @@
       if (!state) return;
       const done = () => { event.preventDefault(); event.stopPropagation(); };
       if (event.key === 'Escape') { done(); stop(); return; }
+      if (state.mode === 'layout') {
+        // (O, G, N: unless typing, in the page or in the grid's fields)
+        const target = event.target, typing = state.shadow.activeElement?.localName === 'input' || (target !== state.host && (target.isContentEditable || /^(input|textarea|select)$/.test(target.localName || '')));
+        if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+        const key = event.key.toLowerCase();
+        if (key === 'o') { done(); setLayout({ outlines: !state.layout.outlines }); }
+        else if (key === 'g') { done(); setLayout({ grid: !state.layout.grid }); }
+        else if (key === 'n') { done(); nextOverflow(); }
+        return;
+      }
       if (state.mode === 'scan' || state.mode === 'outline' || state.mode === 'edit') return;
       const command = event.ctrlKey || event.metaKey, ours = event.target === state.host; // (a key on one of the tools' own buttons)
       if (state.shotCard) {
@@ -1087,6 +1470,19 @@
         return;
       }
       if (state.mode === 'screenshot' && event.key === 'Enter' && !ours) { done(); shoot(null); return; }
+      if (state.mode === 'screenshot' && (event.key === 'f' || event.key === 'F') && !command && !event.altKey) { done(); shootFullPage(); return; }
+      if (state.mode === 'measure' && state.ruler && !event.altKey) {
+        // The ruler nudged by the arrows (Shift: 10 pixels at a time); with Ctrl / ⌘, made bigger or smaller.
+        const step = event.shiftKey ? 10 : 1, moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+        if (moves) {
+          done();
+          const ruler = state.ruler;
+          if (command) { ruler.width = Math.max(1, ruler.width + moves[0]); ruler.height = Math.max(1, ruler.height + moves[1]); }
+          else { ruler.x += moves[0]; ruler.y += moves[1]; }
+          if (state.last) hover(state.last.x, state.last.y, false);
+          return;
+        }
+      }
       if (state.mode === 'hide') {
         if (command && (event.key === 'z' || event.key === 'Z')) { done(); undoHide(); return; }
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -1123,15 +1519,20 @@
       state.anchor = null;
       if (state.last) hover(state.last.x, state.last.y, false);
     },
-    scroll: () => recaptureSoon(),
-    resize: () => recaptureSoon(),
+    scroll: () => (state && state.layout ? requestAnimationFrame(drawLayout) : recaptureSoon()),
+    resize() {
+      if (!state || !state.layout) return recaptureSoon();
+      requestAnimationFrame(drawLayout);
+      clearTimeout(state.layout.findTimer);
+      state.layout.findTimer = setTimeout(findOverflow, RECAPTURE_MILLISECONDS);
+    },
   };
   const PAGE_EVENTS = ['keydown', 'keyup', 'scroll', 'resize'];
 
   /**
-   * Show a tool: 'inspect', 'measure', 'color', 'screenshot', 'hide', 'edit' (with the toolbar to change between them),
-   * 'outline' (the page's headings and counts) or 'scan' (the QR codes found: `results` [{ text, corners: [{ x, y }] × 4 in
-   * the screenshot's pixels, or none }], `width` the screenshot's). `texts`: what it says, from the background; `dir`,
+   * Show a tool: 'inspect', 'measure', 'color', 'screenshot', 'hide', 'edit', 'layout' (with the toolbar to change between
+   * them), 'outline' (the page's headings and counts) or 'scan' (the QR codes found: `results` [{ text, corners: [{ x, y }] × 4
+   * in the screenshot's pixels, or none }], `width` the screenshot's). `texts`: what it says, from the background; `dir`,
    * `lang`: of its language.
    */
   function start({ tool = 'inspect', texts = {}, dir = 'ltr', lang = '', results = [], width = 0 } = {}) {
@@ -1139,6 +1540,7 @@
     const host = document.createElement('div');
     host.dataset.testid = 'page-tools-host';
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;display:block';
+    host.style.setProperty('outline', 'none', 'important'); // (the layout's outlines leave the tools be)
     host.setAttribute('contenteditable', 'false'); // (editing the page's text leaves the tools be)
     const shadow = host.attachShadow({ mode: 'closed' });
     const style = document.createElement('style');
@@ -1149,7 +1551,7 @@
     const layer = makeElement('div', 'layer', null, 'page-tools-layer');
     shadow.append(style, root);
     state = {
-      host, shadow, root, layer, texts, lang, mode: tool, glass: null, toolbar: null, hint: null, hiddenPanel: null, last: null, hovered: null, pinned: null, anchor: null,
+      host, shadow, root, layer, texts, lang, mode: tool, glass: null, toolbar: null, hint: null, hiddenPanel: null, shotPanel: null, layoutPanel: null, layout: null, last: null, hovered: null, pinned: null, anchor: null,
       drag: null, ruler: null, selection: null, widen: 0, busy: false, shot: null, shotCard: null, editing: null, pixel: null, loupe: null, toast: null, recaptureTimer: 0, flashTimer: 0,
     };
     if (tool === 'scan' || tool === 'outline') {
@@ -1174,6 +1576,7 @@
   function stop() {
     if (!state) return;
     stopEditing();
+    stopLayout();
     for (const name of PAGE_EVENTS) window.removeEventListener(name, handlers[name], true);
     window.removeEventListener('pointermove', dodgeWhileEditing, true);
     clearTimeout(state.recaptureTimer);
@@ -1185,6 +1588,6 @@
 
   window.__tabazingPageTools = {
     start, stop, running: () => !!state, parseFontStack, renderedFont, cssSelector, distancesBetween, stylesText, contrastOf, hexOf,
-    cropBox, countWords, markSkippedLevels, outlineMarkdown,
+    cropBox, countWords, markSkippedLevels, outlineMarkdown, gridColumns, overflowBy, pageSlices, metaChecks, cleanGrid,
   };
 })();

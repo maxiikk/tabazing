@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="responsiveHeading">Responsive views</title>
+  <link rel="stylesheet" href="../styles/responsive.css">
+</head>
+<body data-testid="responsive-body">
+  <div class="app" data-testid="responsive-app">
+    <header class="toolbar" role="toolbar" aria-labelledby="responsive-heading" data-testid="responsive-toolbar">
+      <h1 id="responsive-heading" class="heading" data-testid="responsive-heading">
+        <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" data-testid="responsive-heading-icon"><rect x="1.5" y="3" width="9" height="7" rx="1.2" stroke="currentColor" stroke-width="1.4" fill="none"/><rect x="10.5" y="5.5" width="4" height="8" rx="1" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M4 13h4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span data-i18n="responsiveHeading" data-testid="responsive-heading-text">Responsive views</span>
+      </h1>
+      <form id="address-form" class="address" data-testid="responsive-address-form">
+        <label for="address" class="visually-hidden" data-i18n="responsiveAddress" data-testid="responsive-address-label">Address</label>
+        <input id="address" type="url" inputmode="url" spellcheck="false" autocomplete="off" data-testid="responsive-address">
+        <button class="tool" type="submit" data-i18n-aria="responsiveGo" data-i18n-title="responsiveGo" data-testid="responsive-go"><svg class="mirror" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 8h9.5M8.5 3.5 13 8l-4.5 4.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </form>
+      <button id="reload-all" class="tool wide" type="button" data-testid="responsive-reload-all"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.2 8.2A5.2 5.2 0 1 1 11.6 4.4M13.2 2.4v3.2H10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="responsiveReloadAll" data-testid="responsive-reload-all-text">Reload all</span></button>
+      <span class="toolbar-gap" data-testid="responsive-gap"></span>
+      <label class="field" data-testid="responsive-zoom-field"><span data-i18n="responsiveZoom" data-testid="responsive-zoom-label">Zoom</span>
+        <select id="zoom" class="compact" data-testid="responsive-zoom"></select>
+      </label>
+      <label class="field" data-testid="responsive-add-field"><span class="visually-hidden" data-i18n="responsiveAdd" data-testid="responsive-add-label">Add a screen size</span>
+        <select id="add" class="compact" data-testid="responsive-add"></select>
+      </label>
+      <form id="custom" class="custom" hidden data-testid="responsive-custom">
+        <input id="custom-width" type="number" min="200" max="3840" required data-i18n-aria="responsiveWidth" data-testid="responsive-custom-width">
+        <span aria-hidden="true" data-testid="responsive-custom-times">×</span>
+        <input id="custom-height" type="number" min="200" max="3840" required data-i18n-aria="responsiveHeight" data-testid="responsive-custom-height">
+        <button class="primary small" type="submit" data-i18n="responsiveAddCustom" data-testid="responsive-custom-add">Add</button>
+      </form>
+    </header>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden data-testid="responsive-notice"></div>
+    <main id="stage" class="stage" data-testid="responsive-stage"></main>
+  </div>
+  <script type="module" src="../responsive.js"></script>
+</body>
+</html>

@@ -58,6 +58,8 @@ import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES,
 import { encodeQr, qrSvg, ECC_LEVELS } from './utils/qr.js';
 import { parseColor, toHex, colorTexts, relativeLuminance, contrastRatio, contrastGrades, nearestName, variableName, codeFormats, paletteOf } from './utils/colors.js';
 import { WIFI_SECURITIES, wifiText, contactText, describeCode } from './utils/qr-presets.js';
+import { LIVE_RELOAD_SECONDS, cleanLiveReload } from './utils/live-reload-tabs.js';
+import { ENVIRONMENTS_MAX, BASES_MAX, cleanBase, getEnvironments, saveEnvironments, newEnvironmentId, matchEnvironment, addressAt, environmentKind, suggestBases } from './utils/environments.js';
 import { USAGE_IDLE_CHOICES, USAGE_DAYS_CHOICES, WEEK_START_CHOICES, LIMIT_MORE_CHOICES } from './utils/store.js';
 import { RANGES as USAGE_RANGES, MINUTE_MILLISECONDS, MORE_MINUTES, periodOf, summarize, weekStartOf, usageDayKey, addDays, dateOfDay, dayOf as usageDayOf, formatDuration as formatSpent, formatClock, limitFor, ruleTime, matchingRule, cleanSite } from './utils/usage.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
@@ -327,6 +329,10 @@ const ICON = {
   eye: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 8S3.9 3.5 8 3.5 14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   crosshair: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="4.6" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 1.5v3.2M8 11.3v3.2M1.5 8h3.2M11.3 8h3.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg>',
   snippet: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 2.5h6l3 3v8h-9zM9.5 2.5v3h3M5.6 8.3h4.8M5.6 10.8h3.2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  devices: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 3.5h9.5v6.5H1.5zM4 13h4.5M6.2 10v3M11.5 6.5h3v7h-3z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  liveReload: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13 7.6A5 5 0 0 0 4 4.6M3 8.4a5 5 0 0 0 9 3M3.6 2.2v2.6h2.6M12.4 13.8v-2.6H9.8" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/></svg>',
+  environments: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 3h11v3.4h-11zM2.5 9.6h11V13h-11z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M4.6 4.7h.01M4.6 11.3h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 6.4v3.2M8.6 8.2 10 9.6l1.4-1.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  layout: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 2.5h11v11h-11zM2.5 6h11M6.5 6v7.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-dasharray="2 1.4"/></svg>',
 };
 
 // ---------------------------------------------------------------- helpers
@@ -13126,9 +13132,11 @@ function fancySelect(select, { inPop = false } = {}) {
 // for the page, a text, a Wi-Fi network or a contact; and reading codes from a picture), the colour dialog (formats,
 // contrast, the colours picked last, the page's palette) and the tools that run in the page itself, page-tools.js, started
 // by the background (the colour picker, the inspector, measuring, screenshots, hiding elements, editing the page's text, the
-// page's outline, the QR codes on screen). One row per tool: another tool is one row more. `inPage`: it runs in the page
-// (only a web page), and Windowful tabs gives the page back for it; `group`: the palette's (about the page, or Windowful
-// tabs' own).
+// page's outline, the QR codes on screen, the layout debugger). Then those for who builds pages: Responsive views (the page
+// at several screen sizes side by side, its own page), Live reload and Switch environment (dialogs here, about the page).
+// One row per tool: another tool is one row more. `inPage`: it runs in the page (only a web page), and Windowful tabs gives
+// the page back for it; `needsPage`: a dialog about the page (only a web page); `webOnly`: not a file either (http(s) only);
+// `developer`: in the popover's second part; `group`: the palette's (about the page, or Windowful tabs' own).
 const PAGE_TOOLS = [
   { id: 'qr', icon: 'qr', label: 'pageToolQr', group: 'tab', run: () => openQrDialog() },
   { id: 'scan', icon: 'qrScan', label: 'pageToolScan', group: 'tab', inPage: true },
@@ -13140,14 +13148,21 @@ const PAGE_TOOLS = [
   { id: 'hide', icon: 'eyeOff', label: 'pageToolHide', group: 'tab', inPage: true },
   { id: 'edit', icon: 'textEdit', label: 'pageToolEdit', group: 'tab', inPage: true },
   { id: 'outline', icon: 'outline', label: 'pageToolOutline', group: 'tab', inPage: true },
+  { id: 'responsive', icon: 'devices', label: 'pageToolResponsive', group: 'tab', inPage: true, webOnly: true, developer: true },
+  { id: 'live-reload', icon: 'liveReload', label: 'pageToolLiveReload', group: 'tab', needsPage: true, developer: true, run: () => openLiveReloadDialog() },
+  { id: 'environments', icon: 'environments', label: 'pageToolEnvironments', group: 'tab', needsPage: true, webOnly: true, developer: true, run: () => openEnvironmentsDialog() },
+  { id: 'layout', icon: 'layout', label: 'pageToolLayout', group: 'tab', inPage: true, developer: true },
 ];
 // Each tool's second line, under its name.
 const PAGE_TOOL_HINT_LABELS = {
   qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure',
   screenshot: 'pageToolHintScreenshot', hide: 'pageToolHintHide', edit: 'pageToolHintEdit', outline: 'pageToolHintOutline',
+  responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
 };
 // The in-page tools need a web page (not the browser's own pages, nor another extension's).
 const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };
+// Whether a tool can be used on the page Windowful tabs was opened over.
+const pageToolAllowed = (tool) => (!tool.inPage && !tool.needsPage) || (pageToolsAllowed() && (!tool.webOnly || /^https?:/i.test(urlOf(sourceTab()))));
 // Ask the background to start one on the page Windowful tabs was opened over; it throws when the page won't have it.
 async function startPageTool(tool) {
   const tab = sourceTab();
@@ -13156,8 +13171,8 @@ async function startPageTool(tool) {
 }
 // A tool chosen in the popover: an in-page one gives the page back (Windowful tabs closes), the others open here.
 async function runPageTool(tool) {
+  if (!pageToolAllowed(tool)) return toast(translate(tool.webOnly && pageToolsAllowed() ? 'pageToolsWebOnly' : 'pageToolsCantRun'));
   if (!tool.inPage) { closePops(); return tool.run(); }
-  if (!pageToolsAllowed()) return toast(translate('pageToolsCantRun'));
   try { await startPageTool(tool.id); } catch (error) { return toast(translate('pageToolsCantRun'), error); }
   finish('cancel');
 }
@@ -13195,6 +13210,13 @@ function openPageTools() {
   }
   head.append(heading, site);
   const grid = makeElement('div', 'page-tools-grid', null, 'page-tools-grid');
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-labelledby', 'page-tools-heading');
+  const developerGrid = makeElement('div', 'page-tools-grid', null, 'page-tools-developer-grid');
+  developerGrid.setAttribute('role', 'group');
+  developerGrid.setAttribute('aria-labelledby', 'page-tools-developer-heading');
+  const developerHeading = makeElement('h5', 'page-tools-section', translate('pageToolsForDevelopers'), 'page-tools-developer-heading');
+  developerHeading.id = 'page-tools-developer-heading';
   PAGE_TOOLS.forEach((tool, i) => {
     const tile = makeElement('button', 'page-tool', null, 'page-tool');
     tile.type = 'button';
@@ -13211,19 +13233,31 @@ function openPageTools() {
       tile.append(key);
       tile.setAttribute('aria-keyshortcuts', digit);
     }
-    if (tool.inPage && !allowed) { tile.setAttribute('aria-disabled', 'true'); tile.classList.add('disabled'); }
+    if (!pageToolAllowed(tool)) { tile.setAttribute('aria-disabled', 'true'); tile.classList.add('disabled'); }
     tile.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) runPageTool(tool); });
-    grid.append(tile);
+    (tool.developer ? developerGrid : grid).append(tile);
   });
-  popover.append(head, grid);
+  const body = makeElement('div', 'page-tools-body', null, 'page-tools-body');
+  body.append(grid, developerHeading, developerGrid);
+  popover.append(head, body);
   popover.addEventListener('click', (event) => event.stopPropagation());
   popover.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); return popover.close(); }
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const tiles = [...grid.children], at = tiles.indexOf(document.activeElement);
+    const tiles = [...popover.querySelectorAll('.page-tool')], at = tiles.indexOf(document.activeElement);
     if (/^[0-9]$/.test(event.key) && tiles[(Number(event.key) + 9) % 10]) {
       event.preventDefault();
       if (keysAllowed()) runPageTool(PAGE_TOOLS[(Number(event.key) + 9) % 10]);
+      return;
+    }
+    // A letter: the next tool whose name starts with it (the developers' tools have no digit).
+    if (event.key.length === 1 && /\p{L}/u.test(event.key)) {
+      const letter = event.key.toLocaleLowerCase(), names = tiles.map((tile) => tile.querySelector('.page-tool-label').textContent.toLocaleLowerCase());
+      const next = tiles.findIndex((tile, i) => i > at && names[i].startsWith(letter)), first = names.findIndex((name) => name.startsWith(letter));
+      const to = next >= 0 ? next : first;
+      if (to < 0) return;
+      event.preventDefault();
+      tiles[to].focus({ preventScroll: true });
       return;
     }
     const columns = 2;
@@ -13295,21 +13329,22 @@ function qrField(label, control, testid) {
   field.append(makeElement('span', 'qr-label', label, testid + '-label'), control);
   return field;
 }
-// A row of radio chips: [{ value, label, title? }], `value` checked; `onChange(value)`.
-function qrChoices(name, heading, choices, value, onChange) {
-  const group = makeElement('div', 'qr-choices', null, 'qr-' + name);
+// A row of radio chips: [{ value, label, title?, disabled? }], `value` checked; `onChange(value)`. Test ids start with `prefix`.
+function qrChoices(name, heading, choices, value, onChange, prefix = 'qr-') {
+  const group = makeElement('div', 'qr-choices', null, prefix + name);
   group.setAttribute('role', 'radiogroup');
   group.setAttribute('aria-label', heading);
   for (const choice of choices) {
-    const option = makeElement('label', 'qr-choice', null, 'qr-' + name + '-option');
-    const radio = makeElement('input', '', null, 'qr-' + name + '-' + choice.value);
+    const option = makeElement('label', 'qr-choice', null, prefix + name + '-option');
+    const radio = makeElement('input', '', null, prefix + name + '-' + choice.value);
     radio.type = 'radio';
-    radio.name = 'qr-' + name;
+    radio.name = prefix + name;
     radio.value = choice.value;
     radio.checked = choice.value === value;
+    radio.disabled = !!choice.disabled;
     radio.addEventListener('change', () => { if (radio.checked) onChange(choice.value); });
     if (choice.icon) option.append(svgOf(ICON[choice.icon]));
-    option.append(radio, makeElement('span', '', choice.label, 'qr-' + name + '-label'));
+    option.append(radio, makeElement('span', '', choice.label, prefix + name + '-label'));
     if (choice.title) option.title = choice.title;
     group.append(option);
   }
@@ -13784,6 +13819,337 @@ async function openColorDialog(initial = '') {
   }
 }
 
+// A page tool's dialog names the page it is about: its icon, its title and its site.
+function dialogPage(tab, testid) {
+  const page = makeElement('div', 'tool-dialog-page', null, testid);
+  const icon = makeElement('img', 'tool-dialog-favicon', null, testid + '-favicon');
+  icon.alt = '';
+  icon.src = favicon(urlOf(tab));
+  const text = makeElement('span', 'tool-dialog-page-text', null, testid + '-text');
+  text.append(makeElement('span', 'tool-dialog-page-title', tabName(tab), testid + '-title'), makeElement('span', 'tool-dialog-page-site', siteOf(urlOf(tab)) || urlOf(tab), testid + '-site'));
+  page.append(icon, text);
+  return page;
+}
+// The focus on the first of these (selectors, in turn) the dialog has, as the dialog is drawn anew.
+function focusIn(container, ...selectors) {
+  for (const selector of selectors) {
+    const element = container.querySelector(selector);
+    if (element) { element.focus({ preventScroll: true }); return; }
+  }
+}
+
+// ---- Live reload (a page tool): the page loads again by itself while it is worked on, when its files change (its page,
+// style sheets and scripts, read every second; a style sheet is swapped in place) or every few seconds. Started on the page
+// Windowful tabs was opened over (the background runs live-reload.js there, and again each time it loads); the tabs that
+// have it are listed, each with its Stop.
+const LIVE_RELOAD_NOTE_LABELS = { file: 'liveReloadFileNote', files: 'liveReloadFilesNote', interval: 'liveReloadTimerNote' };
+const liveReloadEvery = (seconds) => (seconds >= 60 ? translate('liveReloadMinutes', { minutes: seconds / 60 }) : translate('liveReloadSeconds', { seconds }));
+const liveReloadHow = (record) => (record.mode === 'interval' ? liveReloadEvery(record.seconds) : translate('liveReloadOnFiles'));
+const sendLiveReload = (action, values = {}) => chrome.runtime.sendMessage({ type: MESSAGE.LIVE_RELOAD, action, ...values }).catch(() => null);
+async function openLiveReloadDialog() {
+  closePops();
+  const tab = sourceTab();
+  if (!tab || !isWeb(tab)) return toast(translate('pageToolsCantRun'));
+  const file = /^file:/i.test(urlOf(tab));
+  let reloads = ((await sendLiveReload('list')) || {}).reloads || {};
+  const choice = cleanLiveReload(reloads[tab.id], urlOf(tab));
+  const form = makeElement('form', 'live-reload-form', null, 'live-reload-form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  const title = makeElement('h3', '', translate('pageToolLiveReload'), 'dialog-title');
+  title.id = 'dlg-title';
+  const intro = makeElement('p', 'tool-dialog-intro', translate('liveReloadIntro'), 'live-reload-intro');
+  const modes = qrChoices('mode', translate('liveReloadWhen'), [
+    { value: 'files', label: translate('liveReloadOnFiles'), icon: 'liveReload', disabled: file },
+    { value: 'interval', label: translate('liveReloadOnTimer'), icon: 'clock' },
+  ], choice.mode, (value) => { choice.mode = value; draw(); }, 'live-reload-');
+  const explain = makeElement('p', 'tool-dialog-note', null, 'live-reload-explain');
+  const seconds = makeElement('select', '', null, 'live-reload-seconds');
+  seconds.setAttribute('aria-label', translate('liveReloadInterval'));
+  for (const value of LIVE_RELOAD_SECONDS) {
+    const option = makeElement('option', '', liveReloadEvery(value), 'live-reload-seconds-option');
+    option.value = String(value);
+    seconds.append(option);
+  }
+  seconds.value = String(choice.seconds);
+  seconds.addEventListener('change', () => { choice.seconds = Number(seconds.value); });
+  const secondsField = makeElement('div', 'qr-field', null, 'live-reload-seconds-field');
+  secondsField.append(makeElement('span', 'qr-label', translate('liveReloadInterval'), 'live-reload-seconds-label'), seconds);
+  fancySelect(seconds);
+  const running = makeElement('section', 'live-reload-running', null, 'live-reload-running');
+
+  const row = makeElement('div', 'row', null, 'live-reload-buttons');
+  const start = button('live-reload-start', '', 'primary', async () => {
+    const answer = await sendLiveReload('start', { tabId: tab.id, mode: choice.mode, seconds: choice.seconds });
+    if (!answer || !answer.ok) return toast(translate('liveReloadFailed'));
+    finish('cancel'); // the page back, its pill saying it watches
+  });
+  row.append(button('live-reload-close', translate('keysClose'), 'quiet', closeDialog), makeElement('span', 'grow', null, 'live-reload-spacer'), start);
+  const body = makeElement('div', 'tool-dialog-body', null, 'live-reload-body');
+  body.append(dialogPage(tab, 'live-reload-page'), intro, modes, explain, secondsField, running);
+  form.append(title, body, row);
+
+  async function stop(tabIds) {
+    const answer = await sendLiveReload('stop', { tabIds });
+    if (!answer || !answer.ok) return toast(translate('actionFailed'));
+    reloads = ((await sendLiveReload('list')) || {}).reloads || {};
+    if (!form.isConnected) return;
+    draw();
+    focusIn(form, '.live-reload-stop', '.primary');
+  }
+  function draw() {
+    const here = reloads[tab.id];
+    const note = LIVE_RELOAD_NOTE_LABELS[file ? 'file' : choice.mode];
+    explain.textContent = translate(note);
+    secondsField.hidden = choice.mode !== 'interval';
+    const label = translate(here ? 'liveReloadApply' : 'liveReloadStart');
+    start.replaceChildren(svgOf(ICON.liveReload), makeElement('span', '', label, 'live-reload-start-label'));
+    // The tabs that have it (those still open), this page's first.
+    const ids = Object.keys(reloads).map(Number).filter((id) => state.tabs.some((x) => x.id === id)).sort((a, b) => (b === tab.id) - (a === tab.id));
+    running.hidden = !ids.length;
+    if (!ids.length) return running.replaceChildren();
+    const head = makeElement('div', 'tool-dialog-section-head', null, 'live-reload-running-head');
+    head.append(makeElement('h4', 'tool-dialog-heading', translate('liveReloadTabs', { count: ids.length }), 'live-reload-running-heading'));
+    if (ids.length > 1) head.append(button('live-reload-stop-all', translate('liveReloadStopAll'), 'quiet small', () => stop(null)));
+    const list = makeElement('ul', 'tool-dialog-list', null, 'live-reload-list');
+    for (const id of ids) {
+      const other = state.tabs.find((x) => x.id === id), record = reloads[id];
+      const item = makeElement('li', 'tool-dialog-item' + (id === tab.id ? ' current' : ''), null, 'live-reload-tab');
+      const icon = makeElement('img', 'tool-dialog-favicon', null, 'live-reload-tab-favicon');
+      icon.alt = '';
+      icon.src = favicon(urlOf(other));
+      const text = makeElement('span', 'tool-dialog-page-text', null, 'live-reload-tab-text');
+      text.append(makeElement('span', 'tool-dialog-page-title', tabName(other), 'live-reload-tab-title'), makeElement('span', 'tool-dialog-page-site', id === tab.id ? translate('liveReloadThisPage', { how: liveReloadHow(record) }) : liveReloadHow(record), 'live-reload-tab-how'));
+      item.append(icon, text);
+      if (id !== tab.id) item.append(button('live-reload-go', translate('liveReloadGoTo'), 'quiet small', () => switchToTab(other)));
+      item.append(button('live-reload-stop', translate('liveReloadStop'), 'small live-reload-stop', () => stop([id])));
+      list.append(item);
+    }
+    running.replaceChildren(head, list);
+  }
+  draw();
+  showDialog('live-reload', [form]);
+}
+
+// ---- Switch environment (a page tool): the page open at another of the addresses its site runs at (local, staging,
+// production…: utils/environments.js), the rest of its address kept. A set is made here from the page's own address and
+// the open tabs that look like the same site elsewhere; 1–9 open the page at that one, Shift (or the + beside it) in a new tab.
+const ENVIRONMENT_KIND_LABELS = {
+  local: 'environmentLocal', dev: 'environmentDev', test: 'environmentTest', staging: 'environmentStaging', preview: 'environmentPreview', production: 'environmentProduction',
+};
+const environmentLabel = (base) => base.label || translate(ENVIRONMENT_KIND_LABELS[environmentKind(base.url)]);
+async function openEnvironmentsDialog() {
+  closePops();
+  const tab = sourceTab(), url = urlOf(tab);
+  if (!tab || !/^https?:/i.test(url)) return toast(translate('pageToolsWebOnly'));
+  let sets = await getEnvironments(), keys = null;
+  const form = makeElement('form', 'environments-form', null, 'environments-form');
+  form.noValidate = true; // (the addresses are checked on Save: 'localhost:3000' is one)
+  form.addEventListener('submit', (event) => event.preventDefault());
+  form.addEventListener('keydown', (event) => { if (keys) keys(event); });
+  const heading = (text) => { const title = makeElement('h3', '', text, 'dialog-title'); title.id = 'dlg-title'; return title; };
+  const draw = (nodes, ...focus) => {
+    form.replaceChildren(...nodes);
+    if (state.modal !== 'environments') showDialog('environments', [form]);
+    focusIn(form, ...focus);
+  };
+  const back = () => (matchEnvironment(url, sets) ? switchView() : emptyView());
+
+  // The page at the set's other addresses.
+  function switchView() {
+    const match = matchEnvironment(url, sets);
+    if (!match) return emptyView();
+    const open = async (base, newTab) => {
+      const address = addressAt(base, match.rest);
+      try {
+        if (newTab) {
+          await chrome.tabs.create({ url: address, windowId: tab.windowId, index: tab.index + 1, active: true, openerTabId: tab.id });
+          return finish('switch');
+        }
+        await chrome.tabs.update(tab.id, { url: address });
+        finish('cancel');
+      } catch (error) { toast(translate('actionFailed'), error); }
+    };
+    const list = makeElement('ul', 'tool-dialog-list environments-list', null, 'environments-list');
+    match.set.bases.forEach((base, i) => {
+      const here = base.id === match.base.id, kind = environmentKind(base.url);
+      const item = makeElement('li', 'tool-dialog-item environment' + (here ? ' current' : ''), null, 'environment');
+      const go = makeElement('button', 'environment-go', null, 'environment-go');
+      go.type = 'button';
+      go.dataset.kind = kind;
+      if (here) go.setAttribute('aria-current', 'page');
+      const badge = makeElement('span', 'environment-badge', environmentLabel(base), 'environment-badge');
+      const address = makeElement('span', 'environment-address', addressAt(base, match.rest), 'environment-address');
+      address.dir = 'ltr';
+      go.append(badge, address);
+      if (here) go.append(makeElement('span', 'environment-here', translate('environmentsHere'), 'environment-here'));
+      if (i < 9) { const key = makeElement('kbd', 'environment-key', String(i + 1), 'environment-key'); key.setAttribute('aria-hidden', 'true'); go.append(key); go.setAttribute('aria-keyshortcuts', String(i + 1)); }
+      go.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed() && !here) open(base, event.shiftKey || event.ctrlKey || event.metaKey); });
+      go.addEventListener('auxclick', (event) => { if (event.button === 1 && !here && pointerAllowed()) { event.preventDefault(); open(base, true); } });
+      const newTab = makeElement('button', 'tool-dialog-icon environment-new-tab', null, 'environment-new-tab');
+      newTab.type = 'button';
+      newTab.title = translate('environmentsNewTab');
+      newTab.setAttribute('aria-label', translate('environmentsNewTabAt', { name: environmentLabel(base) }));
+      newTab.append(svgOf(ICON.plus));
+      newTab.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) open(base, true); });
+      item.append(go, newTab);
+      list.append(item);
+    });
+    keys = (event) => {
+      const digit = /^(Digit|Numpad)([1-9])$/.exec(event.code);
+      if (!digit || event.altKey || event.ctrlKey || event.metaKey || event.target.matches('input, textarea')) return;
+      const base = match.set.bases[Number(digit[2]) - 1];
+      if (!base || base.id === match.base.id) return;
+      event.preventDefault();
+      if (keysAllowed()) open(base, event.shiftKey);
+    };
+    const others = match.set.bases.filter((base) => base.id !== match.base.id);
+    const openAll = button('environments-open-all', translate('environmentsOpenAll', { count: others.length }), 'quiet', async () => {
+      let index = tab.index + 1;
+      for (const base of others) await chrome.tabs.create({ url: addressAt(base, match.rest), windowId: tab.windowId, index: index++, active: false, openerTabId: tab.id }).catch(() => {});
+      finish('cancel');
+    });
+    const row = makeElement('div', 'row', null, 'environments-buttons');
+    row.append(button('environments-close', translate('keysClose'), 'quiet', closeDialog), button('environments-edit', translate('environmentsEdit'), 'quiet', () => editView(match.set, false)),
+      makeElement('span', 'grow', null, 'environments-spacer'), openAll);
+    const body = makeElement('div', 'tool-dialog-body', null, 'environments-body');
+    body.append(makeElement('p', 'tool-dialog-intro', translate('environmentsIntro', { name: match.set.name || siteOf(match.base.url) }), 'environments-intro'), list,
+      makeElement('p', 'tool-dialog-note', translate('environmentsKeys'), 'environments-keys'));
+    draw([heading(translate('pageToolEnvironments')), body, row], '.environment-go:not([aria-current])', '.environment-go');
+  }
+  // The page's site in no set yet: make one; and the sets there are, to change.
+  function emptyView() {
+    keys = null;
+    const body = makeElement('div', 'tool-dialog-body', null, 'environments-body');
+    body.append(dialogPage(tab, 'environments-page'), makeElement('p', 'tool-dialog-intro', translate('environmentsNone'), 'environments-none'));
+    if (sets.length) {
+      const list = makeElement('ul', 'tool-dialog-list', null, 'environments-sets');
+      for (const set of sets) {
+        const item = makeElement('li', 'tool-dialog-item', null, 'environments-set');
+        const text = makeElement('span', 'tool-dialog-page-text', null, 'environments-set-text');
+        text.append(makeElement('span', 'tool-dialog-page-title', set.name || siteOf(set.bases[0].url), 'environments-set-name'),
+          makeElement('span', 'tool-dialog-page-site', set.bases.map(environmentLabel).join(' · '), 'environments-set-bases'));
+        item.append(text, button('environments-set-edit', translate('environmentsEdit'), 'quiet small', () => editView(set, false)));
+        list.append(item);
+      }
+      body.append(makeElement('h4', 'tool-dialog-heading', translate('environmentsYours'), 'environments-saved-heading'), list);
+    }
+    const add = button('environments-add', translate('environmentsAdd'), 'primary', () => editView(newSet(), true));
+    add.prepend(svgOf(ICON.plus));
+    const row = makeElement('div', 'row', null, 'environments-buttons');
+    row.append(button('environments-close', translate('keysClose'), 'quiet', closeDialog), makeElement('span', 'grow', null, 'environments-spacer'), add);
+    draw([heading(translate('pageToolEnvironments')), body, row], '.primary');
+  }
+  // A new set for the page's site: its origin, and those of the open tabs that look like the same site elsewhere.
+  function newSet() {
+    const origins = [new URL(url).origin, ...suggestBases(url, state.tabs.map(urlOf))];
+    const bases = origins.map((origin) => ({ id: newEnvironmentId(), label: '', url: origin }));
+    if (bases.length < 2) bases.push({ id: newEnvironmentId(), label: '', url: '' });
+    return { id: newEnvironmentId(), name: siteOf(url), bases };
+  }
+  // A set's name and addresses, changed.
+  function editView(set, isNew) {
+    keys = null;
+    const name = makeElement('input', 'qr-input', null, 'environments-name');
+    name.type = 'text';
+    name.value = set.name;
+    name.placeholder = siteOf(set.bases[0] && set.bases[0].url) || siteOf(url);
+    name.maxLength = 60;
+    name.spellcheck = false;
+    const bases = makeElement('div', 'environments-bases', null, 'environments-bases');
+    const addRow = (base) => {
+      const line = makeElement('div', 'environments-base', null, 'environments-base');
+      const label = makeElement('input', 'qr-input environments-base-label', null, 'environments-base-label');
+      label.type = 'text';
+      label.value = base.label;
+      label.maxLength = 40;
+      label.setAttribute('aria-label', translate('environmentsLabel'));
+      const address = makeElement('input', 'qr-input environments-base-url', null, 'environments-base-url');
+      address.type = 'url';
+      address.value = base.url;
+      address.dir = 'ltr';
+      address.spellcheck = false;
+      address.placeholder = 'https://staging.example.com';
+      address.setAttribute('aria-label', translate('environmentsAddress'));
+      const kindOf = () => { const clean = cleanBase(address.value); label.placeholder = translate(clean ? ENVIRONMENT_KIND_LABELS[environmentKind(clean)] : 'environmentsLabel'); };
+      address.addEventListener('input', () => { address.removeAttribute('aria-invalid'); kindOf(); });
+      kindOf();
+      const remove = makeElement('button', 'tool-dialog-icon environments-base-remove', null, 'environments-base-remove');
+      remove.type = 'button';
+      remove.title = translate('environmentsRemove');
+      remove.setAttribute('aria-label', translate('environmentsRemove'));
+      remove.append(svgOf(ICON.trash));
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!pointerAllowed()) return;
+        const next = line.nextElementSibling || line.previousElementSibling;
+        line.remove();
+        refresh();
+        focusIn(next || form, '.environments-base-url', '.environments-base-add');
+      });
+      line.dataset.id = base.id;
+      line.append(label, address, remove);
+      bases.append(line);
+      refresh();
+      return line;
+    };
+    const add = button('environments-base-add', translate('environmentsAddAddress'), 'quiet small environments-base-add', () => focusIn(addRow({ id: newEnvironmentId(), label: '', url: '' }), '.environments-base-url'));
+    add.prepend(svgOf(ICON.plus));
+    const suggestions = makeElement('div', 'environments-suggestions', null, 'environments-suggestions');
+    function refresh() {
+      const count = bases.children.length;
+      add.hidden = count >= BASES_MAX;
+      const taken = [...bases.querySelectorAll('.environments-base-url')].map((input) => input.value);
+      const found = count >= BASES_MAX ? [] : suggestBases(url, state.tabs.map(urlOf), taken).filter((origin) => !taken.includes(origin));
+      suggestions.hidden = !found.length;
+      suggestions.replaceChildren(makeElement('span', 'qr-label', translate('environmentsFromTabs'), 'environments-suggestions-label'), ...found.map((origin) => {
+        const chip = button('environments-suggestion', origin.replace(/^https?:\/\//, ''), 'small quiet environments-suggestion', () => { addRow({ id: newEnvironmentId(), label: '', url: origin }); focusIn(form, '.environments-suggestion', '.environments-base-add'); });
+        chip.prepend(svgOf(ICON.plus));
+        chip.dir = 'ltr';
+        return chip;
+      }));
+    }
+    for (const base of set.bases) addRow(base);
+    const nameField = makeElement('label', 'qr-field', null, 'environments-name-field');
+    nameField.append(makeElement('span', 'qr-label', translate('environmentsName'), 'environments-name-label'), name);
+    const basesHead = makeElement('div', 'tool-dialog-section-head', null, 'environments-bases-head');
+    basesHead.append(makeElement('span', 'qr-label', translate('environmentsAddresses'), 'environments-bases-label'), add);
+
+    const save = button('environments-save', translate('environmentsSave'), 'primary', async () => {
+      const lines = [...bases.children], made = [];
+      let wrong = null;
+      for (const line of lines) {
+        const value = line.querySelector('.environments-base-url').value.trim();
+        if (!value) continue;
+        const clean = cleanBase(value);
+        if (!clean) { line.querySelector('.environments-base-url').setAttribute('aria-invalid', 'true'); wrong ||= line; continue; }
+        made.push({ id: line.dataset.id, label: line.querySelector('.environments-base-label').value.trim(), url: clean });
+      }
+      if (wrong) { focusIn(wrong, '.environments-base-url'); return toast(translate('environmentsBadAddress')); }
+      if (new Set(made.map((base) => base.url)).size < 2) { focusIn(bases, '.environments-base-url'); return toast(translate('environmentsNeedTwo')); }
+      if (isNew && sets.length >= ENVIRONMENTS_MAX) return toast(translate('environmentsFull', { count: ENVIRONMENTS_MAX }));
+      const changed = { id: set.id, name: name.value.trim(), bases: made };
+      try { sets = await saveEnvironments(isNew ? [...sets, changed] : sets.map((other) => (other.id === set.id ? changed : other))); } catch (error) { return toast(translate('actionFailed'), error); }
+      if (!form.isConnected) return;
+      toast(translate('environmentsSaved'));
+      back();
+    });
+    const row = makeElement('div', 'row', null, 'environments-buttons');
+    if (!isNew) {
+      row.append(button('environments-delete', translate('environmentsDelete'), 'quiet tool-dialog-delete', async () => {
+        try { sets = await saveEnvironments(sets.filter((other) => other.id !== set.id)); } catch (error) { return toast(translate('actionFailed'), error); }
+        if (!form.isConnected) return;
+        toast(translate('environmentsDeleted', { name: set.name || siteOf(set.bases[0].url) }));
+        back();
+      }));
+    }
+    row.append(makeElement('span', 'grow', null, 'environments-spacer'), button('environments-cancel', translate('cancel'), 'quiet', back), save);
+    const body = makeElement('div', 'tool-dialog-body', null, 'environments-body');
+    body.append(makeElement('p', 'tool-dialog-note', translate('environmentsHint'), 'environments-hint'), nameField, basesHead, bases, suggestions);
+    draw([heading(translate(isNew ? 'environmentsNewTitle' : 'environmentsEditTitle')), body, row], '.environments-base-url:placeholder-shown', 'input');
+  }
+  switchView();
+}
+
 // ---------------------------------------------------------------- the command palette
 // Alt+R from any page (background.js: the 'open-palette' command), or inside Windowful tabs '>' as the
 // first character in the search box, or Ctrl+K (⌘K). A panel at the top centre (html.palette-open: the rest is
@@ -13974,7 +14340,8 @@ const PALETTE_ACTIONS = [
   ...PAGE_TOOLS.map((tool) => ({
     id: 'page-tool-' + tool.id, group: tool.group, icon: tool.icon, tab: tool.group === 'tab',
     title: () => translate(tool.label), subtitle: () => translate(PAGE_TOOL_HINT_LABELS[tool.id]), keywords: () => translate('paletteKeywordsPageTools'),
-    ...(tool.inPage ? { after: 'close', when: () => pageToolsAllowed(), error: () => translate('pageToolsCantRun'), run: () => startPageTool(tool.id) } : { opensView: true, run: () => tool.run() }),
+    ...(tool.inPage ? { after: 'close', when: () => pageToolAllowed(tool), error: () => translate('pageToolsCantRun'), run: () => startPageTool(tool.id) }
+      : { opensView: true, ...(tool.needsPage ? { when: () => pageToolAllowed(tool) } : {}), run: () => tool.run() }),
   })),
   { id: 'network', group: 'tab', icon: 'network', opensView: true, tab: true, when: () => canInspectNetwork(sourceTab()), title: () => translate('paletteNetwork'), keywords: () => translate('paletteKeywordsNetwork'), error: () => translate('actionFailed'), run: (tab) => openNetwork(tab) },
   { id: 'open-snippets', group: 'tabazing', icon: 'snippet', opensView: true, title: () => translate('paletteOpenSnippets'), keywords: () => translate('paletteKeywordsSnippets'), error: () => translate('snippetsSaveError'), run: () => openSnippets() },
@@ -15222,6 +15589,8 @@ const SHOWN_AT_LAUNCH = {
   downloads: (detail) => showDownloadsAtLaunch(detail),
   highlights: () => openHighlights().catch((error) => toast(translate('actionFailed'), error)),
   qr: (detail) => openQrDialog({ text: detail }),
+  'live-reload': () => openLiveReloadDialog().catch((error) => toast(translate('actionFailed'), error)),
+  environments: () => openEnvironmentsDialog().catch((error) => toast(translate('actionFailed'), error)),
   color: (detail) => openColorDialog(detail ? '#' + detail : '').catch((error) => toast(translate('actionFailed'), error)),
   usage: () => openUsage().catch((error) => toast(translate('actionFailed'), error)),
   watch: (detail) => showWatchesAtLaunch(detail).catch((error) => toast(translate('actionFailed'), error)),
@@ -17707,7 +18076,8 @@ export {
   pageOf, markFolders, bookmarkDialog, noteBits, groupTag, groupMenu, newGroup, editGroup, groupEditor, ungroupTabs, groupToWindow, collapseGroup, sourceGroup, groupEntry, openBigGroup, nextColor,
   highlightCountOf, highlightMark, highlightsOpen, openHighlights, highlightGroups, drawHighlights, highlightsGroup, highlightsRow, highlightsSelect, highlightsColor, openHighlightAt, highlightsNote,
   highlightCopy, highlightsMarkdownOf, highlightsCopy, highlightsSave, deleteHighlight, refreshHighlights, closeHighlights, highlightsKey,
-  PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
+  PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, pageToolAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
+  dialogPage, focusIn, liveReloadEvery, liveReloadHow, sendLiveReload, openLiveReloadDialog, ENVIRONMENT_KIND_LABELS, environmentLabel, openEnvironmentsDialog,
   usageOpen, openUsage, closeUsage, drawUsage, loadUsage, usageKey, usageChart, usageSelect, usageShowSite, usageShowAll, usageSettings, usageSiteList, usageHide, usageDeleteSite,
   startFocusFromSwitcher, endFocusFromSwitcher, focusChanged, loadFocusPill, renderFocusPill, openUsageSettings,
   setUsagePreferences, readFocus, usagePeriod, usageOverview, usageTile, hourRange, usageChooseRange, usageFillList, usageDetail, usageLimitEditor, usageSiteActions, usageFocusCard, usageRemoveButton,

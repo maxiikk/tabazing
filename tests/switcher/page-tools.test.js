@@ -51,7 +51,9 @@ describe('the button and its tools', () => {
     const popover = await waitFor(() => byTestId('page-tools-popover'));
     expect(popover.getAttribute('role')).toBe('dialog');
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(tiles().map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
+    expect(allByTestId('page-tool', byTestId('page-tools-grid')).map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
+    expect(byTestId('page-tools-developer-heading').textContent).toBe(translate('pageToolsForDevelopers'));
+    expect(allByTestId('page-tool', byTestId('page-tools-developer-grid')).map((element) => element.dataset.tool)).toEqual(['responsive', 'live-reload', 'environments', 'layout']);
     expect(allByTestId('page-tool-key').map((element) => element.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
     expect(byTestId('page-tool-label', tile('color')).textContent).toBe(translate('pageToolColor'));
     expect(byTestId('page-tools-site').textContent).toBe('shop.example');
@@ -96,7 +98,7 @@ describe('the button and its tools', () => {
     await openOn({ title: 'Settings', url: 'chrome://settings/' });
     byTestId('page-tools-button').click();
     expect(byTestId('page-tools-site').textContent).toBe(translate('pageToolsCantRun'));
-    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
+    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'responsive', 'live-reload', 'environments', 'layout']);
     expect(document.activeElement).toBe(tile('qr'));
     tile('color').click();
     await tick(5);
@@ -112,7 +114,7 @@ describe('the button and its tools', () => {
   it('every tool is an action of the command palette', async () => {
     const switcher = await openOn();
     const ids = switcher.PALETTE_ACTIONS.map((action) => action.id).filter((id) => id.startsWith('page-tool-'));
-    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline']);
+    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline', 'page-tool-responsive', 'page-tool-live-reload', 'page-tool-environments', 'page-tool-layout']);
   });
 });
 
@@ -325,5 +327,182 @@ describe('the colour dialog', () => {
     byTestId('color-pick').click();
     await waitFor(() => closedMessage());
     expect(sent.at(-1)).toMatchObject({ action: 'start', tool: 'color' });
+  });
+});
+
+describe('the live reload dialog', () => {
+  let reloads;
+  // `storedOf`: the tabs it is on, given the tabs made.
+  async function openLiveReload(tabs = [PAGE], storedOf = () => ({})) {
+    const switcher = await boot({ tabs, beforeImport: async () => {
+      reloads = storedOf(chrome._data.tabs);
+      answering();
+      const pageTools = chrome.runtime.sendMessage.getMockImplementation();
+      chrome.runtime.sendMessage.mockImplementation(async (message) => {
+        if (!message || message.type !== MESSAGE.LIVE_RELOAD) return pageTools(message);
+        sent.push(message);
+        if (message.action === 'list') return { reloads };
+        if (message.action === 'start') return { ok: true };
+        if (message.action === 'stop') {
+          for (const id of Object.keys(reloads)) if (!message.tabIds || message.tabIds.includes(Number(id))) delete reloads[id];
+          return { ok: true };
+        }
+        return undefined;
+      });
+    } });
+    await tick(5);
+    byTestId('page-tools-button').click();
+    tile('live-reload').click();
+    await waitFor(() => byTestId('live-reload-form'));
+    return switcher;
+  }
+  const modeChoice = (value) => document.querySelector('[data-testid^="live-reload-"][value="' + value + '"]');
+
+  it('starts on the page’s files by default; on a timer, every so often; and gives the page back', async () => {
+    const switcher = await openLiveReload();
+    const tab = switcher.state.tabs[0];
+    expect(byTestId('live-reload-page-title').textContent).toBe('Shop');
+    expect(modeChoice('files').checked).toBe(true);
+    expect(byTestId('live-reload-explain').textContent).toBe(translate('liveReloadFilesNote'));
+    expect(byTestId('live-reload-seconds-field').hidden).toBe(true);
+    expect(byTestId('live-reload-running').hidden).toBe(true);
+    modeChoice('interval').checked = true;
+    modeChoice('interval').dispatchEvent(new Event('change', { bubbles: true }));
+    expect(byTestId('live-reload-explain').textContent).toBe(translate('liveReloadTimerNote'));
+    expect(byTestId('live-reload-seconds-field').hidden).toBe(false);
+    const seconds = byTestId('live-reload-seconds');
+    seconds.value = '30';
+    seconds.dispatchEvent(new Event('change', { bubbles: true }));
+    byTestId('live-reload-start').click();
+    await waitFor(() => closedMessage());
+    expect(sent.filter((message) => message.action === 'start')).toEqual([{ type: MESSAGE.LIVE_RELOAD, action: 'start', tabId: tab.id, mode: 'interval', seconds: 30 }]);
+    expect(closedMessage().reason).toBe('cancel');
+  });
+
+  it('a file on this computer can only be reloaded on a timer', async () => {
+    await openLiveReload([{ title: 'Draft', url: 'file:///C:/site/index.html' }]);
+    expect(modeChoice('files').disabled).toBe(true);
+    expect(modeChoice('interval').checked).toBe(true);
+    expect(byTestId('live-reload-explain').textContent).toBe(translate('liveReloadFileNote'));
+  });
+
+  it('lists the tabs it is on, this page first, each with its Stop', async () => {
+    const tabs = [PAGE, { title: 'Docs', url: 'https://docs.example/' }];
+    const ids = () => allByTestId('live-reload-tab-title').map((element) => element.textContent);
+    const switcher = await openLiveReload(tabs, ([shop, docs]) => ({ [docs.id]: { mode: 'files', seconds: 2 }, [shop.id]: { mode: 'interval', seconds: 120 } }));
+    const docs = switcher.state.tabs.find((tab) => tab.title === 'Docs');
+    expect(ids()).toEqual(['Shop', 'Docs']);
+    expect(byTestId('live-reload-running-heading').textContent).toBe(translate('liveReloadTabs', { count: 2 }));
+    expect(allByTestId('live-reload-tab-how')[0].textContent).toBe(translate('liveReloadThisPage', { how: translate('liveReloadMinutes', { minutes: 2 }) }));
+    expect(allByTestId('live-reload-tab-how')[1].textContent).toBe(translate('liveReloadOnFiles'));
+    expect(byTestId('live-reload-start-label').textContent).toBe(translate('liveReloadApply'));
+    allByTestId('live-reload-stop')[1].click();
+    await waitFor(() => ids().length === 1);
+    expect(sent).toContainEqual({ type: MESSAGE.LIVE_RELOAD, action: 'stop', tabIds: [docs.id] });
+    expect(byTestId('live-reload-stop-all')).toBeNull(); // (one left)
+    byTestId('live-reload-stop').click();
+    await waitFor(() => byTestId('live-reload-running').hidden);
+    expect(byTestId('live-reload-start-label').textContent).toBe(translate('liveReloadStart'));
+  });
+});
+
+describe('the switch environment dialog', () => {
+  const STAGING = { title: 'Shop (staging)', url: 'https://staging.shop.example/cart?id=7' };
+  const SET = { id: 'shop', name: 'Shop', bases: [
+    { id: 'local', label: '', url: 'http://localhost:3000' },
+    { id: 'staging', label: '', url: 'https://staging.shop.example' },
+    { id: 'live', label: 'Live', url: 'https://shop.example' },
+  ] };
+  async function openEnvironments(tabs, environments) {
+    const switcher = await boot({ tabs, beforeImport: async () => { answering(); if (environments) await chrome.storage.local.set({ [KEY.ENVIRONMENTS]: environments }); } });
+    await tick(5);
+    byTestId('page-tools-button').click();
+    tile('environments').click();
+    await waitFor(() => byTestId('environments-form'));
+    return switcher;
+  }
+  const bases = () => allByTestId('environment');
+
+  it('the page’s site in no set: Add makes one from its address and the tabs that look like the same site elsewhere', async () => {
+    await openEnvironments([STAGING, { title: 'Local', url: 'http://localhost:3000/cart' }, { title: 'Other', url: 'https://other.example/' }]);
+    expect(byTestId('environments-none').textContent).toBe(translate('environmentsNone'));
+    byTestId('environments-add').click();
+    await waitFor(() => byTestId('environments-save'));
+    expect(allByTestId('environments-base-url').map((input) => input.value)).toEqual(['https://staging.shop.example', 'http://localhost:3000']);
+    byTestId('environments-save').click();
+    await waitFor(() => bases().length);
+    expect(toastText()).toBe(translate('environmentsSaved'));
+    expect(allByTestId('environment-address').map((element) => element.textContent)).toEqual(['https://staging.shop.example/cart?id=7', 'http://localhost:3000/cart?id=7']);
+    expect((await chrome.storage.local.get(KEY.ENVIRONMENTS))[KEY.ENVIRONMENTS][0].bases.map((base) => base.url)).toEqual(['https://staging.shop.example', 'http://localhost:3000']);
+  });
+
+  it('saving needs good addresses, two of them; an address without its scheme is fine', async () => {
+    await openEnvironments([PAGE]);
+    byTestId('environments-add').click();
+    await waitFor(() => byTestId('environments-save'));
+    const urls = () => allByTestId('environments-base-url');
+    expect(urls().map((input) => input.value)).toEqual(['https://shop.example', '']);
+    byTestId('environments-save').click();
+    await waitFor(() => toastText());
+    expect(toastText()).toBe(translate('environmentsNeedTwo'));
+    typeIn(urls()[1], 'not an address at all');
+    byTestId('environments-save').click();
+    await waitFor(() => toastText() === translate('environmentsBadAddress'));
+    expect(urls()[1].getAttribute('aria-invalid')).toBe('true');
+    typeIn(urls()[1], 'localhost:3000');
+    expect(urls()[1].hasAttribute('aria-invalid')).toBe(false);
+    expect(allByTestId('environments-base-label')[1].placeholder).toBe(translate('environmentLocal'));
+    byTestId('environments-save').click();
+    await waitFor(() => bases().length === 2);
+    expect(allByTestId('environment-badge').map((element) => element.textContent)).toEqual([translate('environmentProduction'), translate('environmentLocal')]);
+  });
+
+  it('a click opens the page at that address in its tab; Shift or the + in a new one beside it', async () => {
+    const switcher = await openEnvironments([STAGING], [SET]);
+    const tab = switcher.state.tabs[0];
+    expect(byTestId('environments-intro').textContent).toBe(translate('environmentsIntro', { name: 'Shop' }));
+    expect(allByTestId('environment-badge').map((element) => element.textContent)).toEqual([translate('environmentLocal'), translate('environmentStaging'), 'Live']);
+    expect(bases()[1].querySelector('[aria-current="page"]')).not.toBeNull();
+    expect(document.activeElement).toBe(byTestId('environment-go', bases()[0]));
+    const update = vi.spyOn(chrome.tabs, 'update');
+    byTestId('environment-go', bases()[2]).click();
+    await waitFor(() => closedMessage());
+    expect(update).toHaveBeenCalledWith(tab.id, { url: 'https://shop.example/cart?id=7' });
+    expect(closedMessage().reason).toBe('cancel');
+  });
+
+  it('1–9 open the page at that one; with Shift in a new tab', async () => {
+    const switcher = await openEnvironments([STAGING], [SET]);
+    const tab = switcher.state.tabs[0];
+    const create = vi.spyOn(chrome.tabs, 'create');
+    key('!', { code: 'Digit1', shiftKey: true });
+    await waitFor(() => closedMessage());
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://localhost:3000/cart?id=7', index: tab.index + 1, active: true, openerTabId: tab.id }));
+    expect(closedMessage().reason).toBe('switch');
+  });
+
+  it('the page’s own address does nothing; Edit, then Delete, forgets the set', async () => {
+    await openEnvironments([STAGING], [SET]);
+    const update = vi.spyOn(chrome.tabs, 'update');
+    key('2', { code: 'Digit2' });
+    byTestId('environment-go', bases()[1]).click();
+    await tick(5);
+    expect(update).not.toHaveBeenCalled();
+    byTestId('environments-edit').click();
+    await waitFor(() => byTestId('environments-delete'));
+    expect(byTestId('environments-name').value).toBe('Shop');
+    byTestId('environments-delete').click();
+    await waitFor(() => byTestId('environments-none'));
+    expect(toastText()).toBe(translate('environmentsDeleted', { name: 'Shop' }));
+    expect((await chrome.storage.local.get(KEY.ENVIRONMENTS))[KEY.ENVIRONMENTS]).toEqual([]);
+  });
+
+  it('only for web pages', async () => {
+    await boot({ tabs: [{ title: 'Draft', url: 'file:///C:/site/index.html' }], beforeImport: () => answering() });
+    await tick(5);
+    byTestId('page-tools-button').click();
+    tile('environments').click();
+    await waitFor(() => toastText());
+    expect(byTestId('environments-form')).toBeNull();
   });
 });

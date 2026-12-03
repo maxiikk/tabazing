@@ -153,3 +153,83 @@ describe('on a page', () => {
     expect(document.querySelectorAll('[data-testid="page-tools-host"]')).toHaveLength(1);
   });
 });
+
+describe('gridColumns', () => {
+  it('the columns across the container, gutters between them, the container centred on the screen', () => {
+    const columns = tools.gridColumns(1400, { columns: 12, gutter: 24, width: 1200 });
+    expect(columns).toHaveLength(12);
+    expect(columns[0]).toEqual({ left: 100, width: 78 });
+    expect(columns[11].left + columns[11].width).toBeCloseTo(1300);
+  });
+  it('no width (or one wider than the screen): the whole screen', () => {
+    expect(tools.gridColumns(1000, { columns: 4, gutter: 20, width: 0 })[0]).toEqual({ left: 0, width: 235 });
+    expect(tools.gridColumns(1000, { columns: 4, gutter: 20, width: 3000 })[0]).toEqual({ left: 0, width: 235 });
+  });
+  it('gutters too wide for the screen are made smaller; nowhere to draw: none', () => {
+    expect(tools.gridColumns(100, { columns: 4, gutter: 50 }).every((column) => column.width > 0)).toBe(true);
+    expect(tools.gridColumns(0, { columns: 4, gutter: 10 })).toEqual([]);
+  });
+});
+
+describe('overflowBy', () => {
+  it('how far past the right edge (the left one on a right-to-left page), in whole pixels', () => {
+    expect(tools.overflowBy({ left: 10, right: 1030.7 }, 1000)).toBe(30);
+    expect(tools.overflowBy({ left: 10, right: 990 }, 1000)).toBe(0);
+    expect(tools.overflowBy({ left: -45.5, right: 300 }, 1000, true)).toBe(45);
+    expect(tools.overflowBy({ left: -45, right: 1200 }, 1000, true)).toBe(45);
+  });
+});
+
+describe('pageSlices', () => {
+  it('a screen at a time, the last scrolled only as far as the page goes, nothing twice', () => {
+    expect(tools.pageSlices(2500, 1000)).toEqual([
+      { y: 0, from: 0, to: 1000 },
+      { y: 1000, from: 1000, to: 2000 },
+      { y: 1500, from: 2000, to: 2500 },
+    ]);
+  });
+  it('at most `limit` of it; a page shorter than the screen is one slice; nothing to picture: none', () => {
+    expect(tools.pageSlices(5000, 1000, 1500)).toEqual([{ y: 0, from: 0, to: 1000 }, { y: 1000, from: 1000, to: 1500 }]);
+    expect(tools.pageSlices(600, 1000)).toEqual([{ y: 0, from: 0, to: 600 }]);
+    expect(tools.pageSlices(0, 1000)).toEqual([]);
+    expect(tools.pageSlices(1000, 0)).toEqual([]);
+  });
+});
+
+describe('metaChecks', () => {
+  const statuses = (meta) => Object.fromEntries(tools.metaChecks(meta).map((check) => [check.key, check.status]));
+  it('a page with all of it, in good lengths: all good', () => {
+    expect(statuses({
+      title: 'A title long enough to be a good one', description: 'd'.repeat(120), canonical: 'https://site.test/', lang: 'en',
+      viewport: 'width=device-width', robots: 'index, follow', openGraphTitle: 'Title', openGraphImage: 'https://site.test/a.png',
+    })).toEqual({ title: 'good', description: 'good', canonical: 'good', lang: 'good', viewport: 'good', robots: 'good', openGraph: 'good' });
+  });
+  it('missing: bad for what breaks a page (title, language, viewport), a warning for the rest; too short, noindex: warnings', () => {
+    expect(statuses({})).toEqual({ title: 'bad', description: 'warn', canonical: 'warn', lang: 'bad', viewport: 'bad', robots: 'good', openGraph: 'warn' });
+    expect(statuses({ title: 'Short', description: 'Short', robots: 'NOINDEX', openGraphTitle: 'Only a title' }))
+      .toMatchObject({ title: 'warn', description: 'warn', robots: 'warn', openGraph: 'warn' });
+  });
+  it('lengths count characters, not code units', () => {
+    expect(tools.metaChecks({ title: '😀😀' })[0].length).toBe(2);
+  });
+});
+
+describe('cleanGrid', () => {
+  it('whole numbers in range kept (rounded); anything else: the default', () => {
+    expect(tools.cleanGrid({ columns: '6', gutter: 15.6, width: 0 })).toEqual({ columns: 6, gutter: 16, width: 0 });
+    expect(tools.cleanGrid({ columns: 0, gutter: -1, width: 99999 })).toEqual({ columns: 12, gutter: 24, width: 1200 });
+    expect(tools.cleanGrid(null)).toEqual({ columns: 12, gutter: 24, width: 1200 });
+  });
+});
+
+describe('the layout debugger', () => {
+  it('outlines the page’s boxes until it is stopped, and starts with the grid kept from last time', async () => {
+    await chrome.storage.local.set({ layoutGrid: { columns: 6, gutter: 30, width: 900 } });
+    tools.start({ tool: 'layout', texts: {} });
+    expect(document.querySelector('[data-testid="page-tools-layout-style"]').textContent).toContain('outline');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(tools.running()).toBe(true);
+    tools.stop();
+    expect(document.querySelector('[data-testid="page-tools-layout-style"]')).toBeNull();
+  });
+});

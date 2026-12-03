@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, LIMIT_PAGE, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -77,6 +77,8 @@ import { downloadName } from './utils/download-manager.js';
 import { isSnippetId, getSnippets, updateSnippets, syncSnippetKeys, recordSnippetUse, topSnippets, expandSnippet, isSiteOff, newSnippetId, SNIPPET_LIMITS } from './utils/snippets.js';
 import { DEFAULT_ACCENT, isAccent, isLightAccent } from './utils/accent.js';
 import { PEEK_PORT, linkPreviewMessage, linkPreviewPort, linkPreviewTabRemoved, clearLinkPreviews, showInTab } from './utils/link-preview-tabs.js';
+import { startLiveReload, stopLiveReload, readLiveReloads, liveReloadTabUpdated, liveReloadTabRemoved } from './utils/live-reload-tabs.js';
+import { openResponsiveViews, isResponsiveUrl, responsivePort, responsiveTabRemoved, clearResponsiveViews } from './utils/responsive-tabs.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -276,6 +278,7 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
     scheduleCapture(tab.windowId, 450);
     offerFlyout(tab);
   }
+  liveReloadTabUpdated(tabId, changes, tab, liveReloadTexts).catch(() => {}); // (live reload goes on in the page loaded again, or ends on another site)
 });
 chrome.windows.onRemoved.addListener((windowId) => { updateBadge(); openedStates.delete(windowId); workspaceWindowRemoved(windowId).catch(() => {}); });
 chrome.windows.onCreated.addListener(() => { workspaceWindowCreated().catch(() => {}); }); // (the browser runs on: a window closed as the last one was closed for good)
@@ -301,6 +304,8 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
   forgetPageText(tabId);
   forgetTabMedia(tabId);
   linkPreviewTabRemoved(tabId);
+  liveReloadTabRemoved(tabId).catch(() => {});
+  responsiveTabRemoved(tabId);
   loadedAt.delete(tabId);
   createdAt.delete(tabId);
   firstPageSeen.delete(tabId);
@@ -551,6 +556,7 @@ async function setup({ fresh = false } = {}) {
 chrome.runtime.onStartup.addListener(async () => {
   await markBoot().catch(() => {}); // start of a browser session: tab ids and the "slept" list are new
   clearLinkPreviews().catch(() => {}); // (no link preview is open, and none of its rules stays)
+  clearResponsiveViews(); // (nor a Responsive views page: their rules went with the previews')
   await setup();
   // Settings → "Open Windowful tabs when Chrome starts": once Chrome has put the tabs back, show them all.
   const preferences = await getPreferences().catch(() => ({ startup: false }));
@@ -562,6 +568,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason === 'update' && isVersion(details.previousVersion)) updateOnboard((onboard) => (onboard.seen ? {} : { seen: details.previousVersion })).catch(() => {});
   await setup({ fresh: true });
   clearLinkPreviews().catch(() => {}); // (the previews open were the old version's: their pages close with its scripts)
+  clearResponsiveViews(); // (and the Responsive views pages connect again, getting new rules)
   chrome.storage.local.remove('ntpHidden').catch(() => {}); // left by the New Tab page (removed in 6.0.0)
   writeWorkspaceKeys().catch(() => {}); // (what the shortcuts on web pages read of the workspaces: kept apart since 6.25)
   syncSnippetKeys().catch(() => {}); // (and of the snippets: their abbreviations)
@@ -1576,7 +1583,8 @@ async function menuTexts() {
     highlight: translate('menuHighlight'), highlightNote: translate('menuHighlightNote'), highlightsPanel: translate('menuHighlightsPanel'),
     pageTools: translate('pageToolsTitle'),
     pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure'),
-      screenshot: translate('pageToolScreenshot'), hide: translate('pageToolHide'), edit: translate('pageToolEdit'), outline: translate('pageToolOutline') },
+      screenshot: translate('pageToolScreenshot'), hide: translate('pageToolHide'), edit: translate('pageToolEdit'), outline: translate('pageToolOutline'),
+      responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
@@ -1825,6 +1833,15 @@ async function pageToolTexts(count = 0) {
     outline: translate('pageToolOutline'), words: translate('pageToolsWords'), readingTime: translate('pageToolsReadingTime'), headings: translate('pageToolsHeadings'),
     links: translate('pageToolsLinks'), images: translate('pageToolsImages'), missingAlt: translate('pageToolsMissingAlt'), noHeadings: translate('pageToolsNoHeadings'),
     skippedLevel: translate('pageToolsSkippedLevel'), copyMarkdown: translate('pageToolsCopyMarkdown'), outlineCopied: translate('pageToolsOutlineCopied'),
+    layout: translate('pageToolbarLayout'), layoutHint: translate('pageToolsLayoutHint'), layoutOutlines: translate('pageToolsLayoutOutlines'), layoutGrid: translate('pageToolsLayoutGrid'),
+    layoutColumns: translate('pageToolsLayoutColumns'), layoutGutter: translate('pageToolsLayoutGutter'), layoutWidth: translate('pageToolsLayoutWidth'), layoutWidthHint: translate('pageToolsLayoutWidthHint'),
+    layoutNext: translate('pageToolsLayoutNext'), layoutOverflowing: translate('pageToolsLayoutOverflowing'), layoutNoOverflow: translate('pageToolsLayoutNoOverflow'),
+    visibleArea: translate('pageToolsVisibleArea'), fullPage: translate('pageToolsFullPage'), fullPageProgress: translate('pageToolsFullPageProgress', { done: '$DONE$', total: '$TOTAL$' }), fullPageCut: translate('pageToolsFullPageCut'),
+    margin: translate('pageToolsMargin'), border: translate('pageToolsBorder'), padding: translate('pageToolsPadding'),
+    searchHeading: translate('pageToolsSearchHeading'), metaTitle: translate('pageToolsMetaTitle'), metaDescription: translate('pageToolsMetaDescription'), metaCanonical: translate('pageToolsMetaCanonical'),
+    metaLanguage: translate('pageToolsMetaLanguage'), metaViewport: translate('pageToolsMetaViewport'), metaRobots: translate('pageToolsMetaRobots'), metaOpenGraph: translate('pageToolsMetaOpenGraph'),
+    metaGood: translate('pageToolsMetaGood'), metaMissing: translate('pageToolsMetaMissing'), metaNotSet: translate('pageToolsMetaNotSet'), metaTitleLength: translate('pageToolsMetaTitleLength'),
+    metaDescriptionLength: translate('pageToolsMetaDescriptionLength'), metaNoIndex: translate('pageToolsMetaNoIndex'), metaOpenGraphImage: translate('pageToolsMetaOpenGraphImage'), characters: translate('pageToolsCharacters'),
   };
 }
 // Started in the page's top frame: page-tools.js (once), then the tool.
@@ -1838,16 +1855,24 @@ async function runPageTools(tabId, options) {
 // What the page shows on screen, as a PNG data: URL (the tab must be the one its window shows).
 const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
 /**
- * A page tool on `tab` (the one on screen): 'qr' opens the switcher's QR code dialog; 'scan' looks for QR codes; 'color',
- * 'inspect', 'measure', 'screenshot', 'hide', 'edit' and 'outline' start in the page. `say`: a note on the page when it
- * can't be done.
+ * A page tool on `tab` (the one on screen): 'qr', 'live-reload' and 'environments' open the switcher's dialog; 'scan' looks
+ * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
+ * 'outline' and 'layout' start in the page. `say`: a note on the page when it can't be done.
  */
 async function pageTool(tab, tool, say) {
-  if (tool === 'qr') { trigger(0, tab, 'icon', false, false, '', 'qr'); return null; }
+  if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
   if (tool === 'scan') return scanForCodes(tab, say);
+  if (tool === 'responsive') {
+    if (!isResponsiveUrl(tab.url)) say(translate('pageToolsWebOnly'));
+    else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
+    return null;
+  }
   await runPageTools(tab.id, { tool, texts: await pageToolTexts() }).catch(() => say(translate('pageToolsCantRun')));
   return null;
 }
+// The page tools that are the switcher's own dialogs (launch shows), and the ones that run in a page (page-tools.js).
+const SWITCHER_PAGE_TOOLS = Object.freeze(['qr', 'live-reload', 'environments']);
+const IN_PAGE_TOOLS = Object.freeze(['color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'layout']);
 /**
  * The QR codes in a picture of the page (`imageUrl`: its address, fetched and read whole) or else on screen (outlined where
  * they are), listed in the page to open or copy; a note when there is none.
@@ -1887,7 +1912,8 @@ async function pageToolsMessage(message, sender) {
     }
     if (message.action !== 'start' || !['qr', ...MENU_PAGE_TOOLS].includes(message.tool)) return { ok: false };
     // (a page no extension may touch, like the browser's web store: said by the switcher, which is still there)
-    if (message.tool !== 'qr' && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-tools.js'] }).then(() => true, () => false))) return { ok: false };
+    if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-tools.js'] }).then(() => true, () => false))) return { ok: false };
+    if (message.tool === 'responsive' && !isResponsiveUrl(tab.url)) return { ok: false };
     await loadLang();
     const say = (text) => pageToast(tab.id, text);
     setTimeout(() => pageTool(tab, message.tool, say).catch(() => {}), PAGE_TOOLS_DELAY_MILLISECONDS);
@@ -1915,6 +1941,34 @@ async function pageToolsMessage(message, sender) {
     case 'save': return { ok: await saveScreenshot(tab, message.image) };
     default: return null;
   }
+}
+// ---------------------------------------------------------------- live reload
+/** What live-reload.js shows on the page, in its language ($SECONDS$: the seconds left, filled in there). */
+async function liveReloadTexts() {
+  await loadLang();
+  return {
+    texts: { starting: translate('liveReloadStarting'), watching: translate('liveReloadWatching'), every: translate('liveReloadCountdown', { seconds: '$SECONDS$' }),
+      unreadable: translate('liveReloadUnreadable'), stop: translate('liveReloadStop') },
+    ...pageDirection(),
+  };
+}
+// Live reload: from the switcher, on a tab ({ action: 'start', tabId, mode, seconds }), off ({ action: 'stop', tabIds }: none, all
+// of them), which tabs have it ({ action: 'list' }); from live-reload.js, its own tab off ({ action: 'stop' }).
+async function liveReloadMessage(message, sender) {
+  if (fromSwitcher(sender)) {
+    switch (message.action) {
+      case 'start': {
+        const tab = Number.isInteger(message.tabId) ? await chrome.tabs.get(message.tabId).catch(() => null) : null;
+        if (!tab) return { ok: false };
+        return { ok: await startLiveReload(tab, { mode: message.mode, seconds: message.seconds }, liveReloadTexts) };
+      }
+      case 'stop': return { ok: true, count: await stopLiveReload(Array.isArray(message.tabIds) ? message.tabIds.filter(Number.isInteger) : null) };
+      case 'list': return { reloads: await readLiveReloads() };
+      default: return null;
+    }
+  }
+  if (fromContentScript(sender) && sender.frameId === 0 && message.action === 'stop') return { ok: true, count: await stopLiveReload([sender.tab.id]) };
+  return null;
 }
 const SCREENSHOT_MAX_LENGTH = 48 * 1024 * 1024; // a data: URL's characters (an 8K screen's PNG is well under)
 /** A screenshot's file name: screenshot-site.test-2026-12-02-153045.png (the time where you are). */
@@ -2582,6 +2636,7 @@ async function callBridged(path, args) {
 }
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name === PEEK_PORT) return linkPreviewPort(port); // (the link preview's page: utils/link-preview-tabs.js)
+  if (port.name === RESPONSIVE_PORT) return responsivePort(port); // (the Responsive views page: utils/responsive-tabs.js)
   if (port.name !== BRIDGE_PORT || !port.sender || !fromSwitcher(port.sender)) return port.disconnect();
   bridgePorts.add(port);
   port.onMessage.addListener((message) => {
@@ -2719,6 +2774,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       // The page tools: started by the switcher; what page-tools.js asks for its own tab.
       if (typeof message.action !== 'string') return;
       pageToolsMessage(message, sender).then((reply) => respond(reply || {}), () => respond({}));
+      return true;
+    case MESSAGE.LIVE_RELOAD:
+      // Live reload: started, stopped and listed by the switcher; stopped by its own pill on the page.
+      if (typeof message.action !== 'string') return;
+      liveReloadMessage(message, sender).then((reply) => respond(reply || {}), () => respond({}));
       return true;
     case MESSAGE.CHOICE:
       // The switcher's search: this result was chosen for these words (utils/choices.js).

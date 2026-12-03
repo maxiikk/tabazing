@@ -20,8 +20,13 @@ export const MENU_PAGES = Object.freeze(['http://*/*', 'https://*/*', 'file:///*
 export const MENU_SNOOZES = Object.freeze(['hour', 'evening', 'tomorrow', 'tomorrow-evening', 'week']);
 /** The page's media items that download at once, by the end of their ids: its best video, its sound, all its pictures. */
 export const MENU_MEDIA = Object.freeze(['video', 'audio', 'image']);
-/** The page tools' items, by the end of their ids: as the switcher's Page tools (QR code, Scan QR codes, Pick a colour, Inspect, Measure, Screenshot, Hide elements, Edit page text, Page outline). */
-export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
+/**
+ * The page tools' items, by the end of their ids: as the switcher's Page tools (QR code, Scan QR codes, Pick a colour, Inspect,
+ * Measure, Screenshot, Hide elements, Edit page text, Page outline), then, after a line, the ones for making pages (Responsive
+ * views, Live reload, Switch environment, Layout debugger: from MENU_DEVELOPER_TOOLS on).
+ */
+export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'responsive', 'live-reload', 'environments', 'layout']);
+const MENU_DEVELOPER_TOOLS = 'responsive';
 
 // A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".
 const plain = (title) => String(title).replace(/&/g, '&&');
@@ -85,7 +90,10 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
     // in it; on a link or a selected text, a QR code of it.
     separator('page-tools-separator', inPage);
     add('page-tools', texts.pageTools, inPage);
-    for (const tool of MENU_PAGE_TOOLS) add('page-tools:' + tool, texts.pageToolItems[tool], inPage, { parentId: 'page-tools' });
+    for (const tool of MENU_PAGE_TOOLS) {
+      if (tool === MENU_DEVELOPER_TOOLS) separator('page-tools:separator', inPage, { parentId: 'page-tools' });
+      add('page-tools:' + tool, texts.pageToolItems[tool], inPage, { parentId: 'page-tools' });
+    }
     add('qr-image', texts.qrImage, { contexts: ['image'], documentUrlPatterns: MENU_PAGES });
     add('qr-link', texts.qrLink, link);
     add('qr-text', texts.qrText, { contexts: ['selection'], documentUrlPatterns: MENU_PAGES });
