@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "Картинка в картинке для видео текущей вкладки",
   "highlightToolbar": "Выделить",
   "highlightCopy": "Копировать",
+  "highlightColorCustom": "Свой цвет",
+  "highlightColorPick": "Выбрать цвет…",
   "highlightCopyLink": "Копировать со ссылкой",
   "highlightCopied": "Скопировано",
   "highlightLinkCopied": "Скопировано со ссылкой на текст",

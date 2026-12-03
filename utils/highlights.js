@@ -14,9 +14,18 @@ import { KEY, LIMITS } from './constants.js';
 import { normalizeUrl } from './extension.js';
 import { withLock } from './store.js';
 
-export const HIGHLIGHT_COLORS = Object.freeze(['yellow', 'green', 'blue', 'pink', 'purple']);
+// The colours to choose from (the first is the one a highlight has when it says none), in the order shown; besides them, a
+// colour of one's own: '#rrggbb' (lower case).
+export const HIGHLIGHT_COLORS = Object.freeze(['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'cyan', 'green', 'grey']);
+const CUSTOM_COLOR = /^#[0-9a-f]{6}$/;
+/** Whether a highlight may have this colour: one of HIGHLIGHT_COLORS, or '#rrggbb'. */
+export const isHighlightColor = (color) => HIGHLIGHT_COLORS.includes(color) || (typeof color === 'string' && CUSTOM_COLOR.test(color));
 // How each colour shows on a page: translucent, so the page's own text colour reads through, on light pages and dark ones.
-const PAGE_TINTS = { yellow: 'rgba(255, 212, 0, 0.42)', green: 'rgba(52, 199, 89, 0.34)', blue: 'rgba(64, 156, 255, 0.32)', pink: 'rgba(255, 64, 150, 0.30)', purple: 'rgba(160, 100, 255, 0.32)' };
+const PAGE_TINTS = {
+  yellow: 'rgba(255, 212, 0, 0.42)', orange: 'rgba(255, 149, 0, 0.36)', red: 'rgba(255, 69, 58, 0.30)', pink: 'rgba(255, 64, 150, 0.30)', purple: 'rgba(160, 100, 255, 0.32)',
+  blue: 'rgba(64, 156, 255, 0.32)', cyan: 'rgba(50, 200, 224, 0.34)', green: 'rgba(52, 199, 89, 0.34)', grey: 'rgba(142, 142, 147, 0.36)',
+};
+const CUSTOM_ALPHA = 0.38;
 const FOCUS_TINT = 'rgba(255, 149, 0, 0.72)';
 // The page's style for them (the background's scripting.insertCSS, which no Content-Security-Policy of the page blocks): the
 // CSS Custom Highlight API's (windowful-<colour>; windowful-noted underlines those with a note; windowful-focus is the one
@@ -31,6 +40,16 @@ export const HIGHLIGHT_PAGE_CSS = [
   `windowful-highlight[data-focus] { background-color: ${FOCUS_TINT}; box-shadow: 0 0 0 2px ${FOCUS_TINT}; }`,
   'windowful-highlighter { all: initial !important; position: fixed !important; inset: 0 auto auto 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; display: block !important; }',
 ].join('\n');
+/** The page's style for colours of one's own ('#rrggbb'; anything else is left out): their windowful-custom-<rrggbb> highlights and elements. */
+export function customHighlightCss(colors) {
+  const rules = [];
+  for (const color of new Set(colors)) {
+    if (typeof color !== 'string' || !CUSTOM_COLOR.test(color)) continue;
+    const tint = `rgba(${parseInt(color.slice(1, 3), 16)}, ${parseInt(color.slice(3, 5), 16)}, ${parseInt(color.slice(5, 7), 16)}, ${CUSTOM_ALPHA})`;
+    rules.push(`::highlight(windowful-custom-${color.slice(1)}) { background-color: ${tint}; color: inherit; }`, `windowful-highlight[data-color="${color}"] { background-color: ${tint}; }`);
+  }
+  return rules.join('\n');
+}
 const ID = /^[a-z0-9]{6,24}$/;
 const isTime = (value) => Number.isFinite(value) && value > 0;
 const isOffset = (value) => Number.isInteger(value) && value >= 0;
@@ -52,7 +71,7 @@ export function cleanHighlight(raw) {
   const end = start !== null && isOffset(raw.end) && raw.end > start ? raw.end : start !== null ? start + exact.length : null;
   return {
     id: raw.id,
-    color: HIGHLIGHT_COLORS.includes(raw.color) ? raw.color : HIGHLIGHT_COLORS[0],
+    color: typeof raw.color === 'string' && isHighlightColor(raw.color.toLowerCase()) ? raw.color.toLowerCase() : HIGHLIGHT_COLORS[0],
     exact,
     prefix: typeof raw.prefix === 'string' ? raw.prefix.slice(-LIMITS.HIGHLIGHT_CONTEXT) : '',
     suffix: cut(raw.suffix, LIMITS.HIGHLIGHT_CONTEXT),

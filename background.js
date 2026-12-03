@@ -61,7 +61,7 @@ import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage } from './utils/media-downloads.js';
-import { HIGHLIGHT_PAGE_CSS, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
+import { HIGHLIGHT_COLORS, HIGHLIGHT_PAGE_CSS, customHighlightCss, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 import {
   dayOf as usageDayOf, usageDayKey, siteOf, matchingRule, ruleMatches, splitByHour, addTime, addVisit, addFocus, daysToRemove, segmentSpan, isNewVisit,
   limitDayOf, limitStatus, ruleTime, isFocusing, nextPhase, minutesLeft, MINUTE_MILLISECONDS, WARNING_MILLISECONDS,
@@ -2539,7 +2539,8 @@ async function highlighterTexts() {
   await loadLang();
   return {
     toolbar: translate('highlightToolbar'), addNote: translate('noteAdd'), editNote: translate('noteEdit'),
-    colors: Object.fromEntries(['yellow', 'green', 'blue', 'pink', 'purple'].map((color) => [color, translate('groupColorName', { color })])),
+    colors: Object.fromEntries(HIGHLIGHT_COLORS.map((color) => [color, translate('groupColorName', { color })])),
+    customColor: translate('highlightColorCustom'), pickColor: translate('highlightColorPick'),
     copy: translate('highlightCopy'), copyLink: translate('highlightCopyLink'), copied: translate('highlightCopied'), linkCopied: translate('highlightLinkCopied'),
     copyFailed: translate('highlightCopyFailed'), remove: translate('highlightDelete'), removed: translate('highlightDeleted'), undo: translate('undo'),
     notePlaceholder: translate('highlightNotePlaceholder'), cancel: translate('cancel'), save: translate('bookmarksViewSave'),
@@ -2554,8 +2555,11 @@ async function highlightState(tab) {
   const key = highlightKey(tab.url);
   const focus = highlightFocus.get(tab.id);
   highlightFocus.delete(tab.id);
+  // (the colour of one's own used last, on any page: the toolbar offers it again)
+  let custom = null;
+  for (const page of Object.values(pages)) for (const item of page.items) if (item.color.startsWith('#') && (!custom || item.t > custom.t)) custom = item;
   return {
-    texts, items: (pages[key] && pages[key].items) || [], note: (notes[key] && notes[key].n) || '', toolbar: preferences.highlightToolbar !== false,
+    texts, items: (pages[key] && pages[key].items) || [], ...(custom && { custom: custom.color }), note: (notes[key] && notes[key].n) || '', toolbar: preferences.highlightToolbar !== false,
     ...pageDirection(), watch: LIMITS.HIGHLIGHT_WATCH_MILLISECONDS, ...(typeof focus === 'string' ? { focus } : {}),
   };
 }
@@ -2567,6 +2571,11 @@ async function highlightFromPage(tab, message) {
       if (HIGHLIGHT_THEN.includes(message.then)) await highlightInPage(tab, message.then);
       return {};
     case 'state': return highlightState(tab);
+    case 'colors': { // the style of colours of one's own, as the page first shows them
+      const css = Array.isArray(message.colors) ? customHighlightCss(message.colors.slice(0, LIMITS.HIGHLIGHTS_PER_PAGE_MAX)) : '';
+      if (css) await chrome.scripting.insertCSS({ target: { tabId: tab.id, frameIds: [0] }, css }).catch(() => {});
+      return {};
+    }
     case 'add': {
       if (!message.item || typeof message.item !== 'object') return {};
       const kept = (await getHighlights())[highlightKey(url)];

@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "Imagen en imagen para el vídeo de la pestaña actual",
   "highlightToolbar": "Resaltar",
   "highlightCopy": "Copiar",
+  "highlightColorCustom": "Color personalizado",
+  "highlightColorPick": "Elegir un color…",
   "highlightCopyLink": "Copiar con enlace",
   "highlightCopied": "Copiado",
   "highlightLinkCopied": "Copiado con un enlace al texto",

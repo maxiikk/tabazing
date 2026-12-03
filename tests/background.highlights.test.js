@@ -70,6 +70,24 @@ describe('what a page asks', () => {
     expect(await getHighlights()).toEqual({});
   });
 
+  it('colours of one’s own: their style put in the page; the one used last, on any page, offered in its state', async () => {
+    const { tab } = seed('https://page.example/a');
+    await addHighlight('https://other.example/', 'Other', { exact: 'older', color: '#112233' });
+    vi.advanceTimersByTime(10);
+    await addHighlight('https://third.example/', 'Third', { exact: 'newer', color: '#445566' });
+    await addHighlight('https://fourth.example/', 'Fourth', { exact: 'named', color: 'cyan' });
+    expect((await ask({ action: 'state' }, fromPage(tab))).custom).toBe('#445566');
+    vi.clearAllMocks();
+    await ask({ action: 'colors', colors: ['#445566', 'red', 'bad'] }, fromPage(tab));
+    expect(chrome.scripting.insertCSS).toHaveBeenCalledTimes(1);
+    const [details] = chrome.scripting.insertCSS.mock.calls[0];
+    expect(details.target).toEqual({ tabId: tab.id, frameIds: [0] });
+    expect(details.css).toContain('::highlight(windowful-custom-445566)');
+    expect(details.css).not.toContain('red');
+    await ask({ action: 'colors', colors: ['blue'] }, fromPage(tab));
+    expect(chrome.scripting.insertCSS).toHaveBeenCalledTimes(1);
+  });
+
   it('nothing from a frame, nor from a page that isn’t the extension’s content script', async () => {
     const { tab } = seed('https://page.example/a');
     expect(await ask({ action: 'add', item: { id: 'abcdef01', exact: 'text' } }, { ...fromPage(tab), frameId: 2 })).toBeUndefined();

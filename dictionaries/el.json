@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "Εικόνα σε εικόνα για το βίντεο της τρέχουσας καρτέλας",
   "highlightToolbar": "Επισήμανση",
   "highlightCopy": "Αντιγραφή",
+  "highlightColorCustom": "Δικό σας χρώμα",
+  "highlightColorPick": "Επιλογή χρώματος…",
   "highlightCopyLink": "Αντιγραφή με σύνδεσμο",
   "highlightCopied": "Αντιγράφηκε",
   "highlightLinkCopied": "Αντιγράφηκε με σύνδεσμο προς το κείμενο",

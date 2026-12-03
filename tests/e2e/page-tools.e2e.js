@@ -1,7 +1,8 @@
 // The page tools in real Chrome: started from the switcher's Page tools card over a page, they run in the page itself
 // (page-tools.js, put there by the background) in a closed shadow root over everything. The colour picker reads the real
 // screenshot (tabs.captureVisibleTab) pixel for pixel: the colour clicked is the page's, and the switcher opens on it; the
-// inspector covers the page and Esc takes it all away, leaving the page as it was.
+// inspector covers the page and Esc takes it all away, leaving the page as it was. Switch environment's list stays inside its
+// dialog, however long an address.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
 import { Scenario, waitFor, switcherFrame, shownSwitcher, clickFor, settled } from './helpers/scenario.js';
@@ -113,6 +114,38 @@ describe('the page tools', () => {
     await page.keyboard.press('Escape');
     expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
     expect(await page.evaluate(() => document.designMode)).toBe('off');
+    await page.close();
+  });
+
+  it('Switch environment: a long address (a preview’s host, a deep path) ends in … inside its row, the list never scrolls sideways', async () => {
+    const preview = 'https://feature-checkout-redesign-with-a-very-long-branch-name-1234.preview.shop.example';
+    await extension.run((key, sets) => chrome.storage.local.set({ [key]: sets }), 'environments', [{ id: 'shop', name: 'Shop', bases: [{ id: 'here', url: server.main }, { id: 'preview', url: preview }] }]);
+    const page = await openToolsPage();
+    await page.goto(server.main + '/tools?' + 'path=/catalogue/category/subcategory/product-with-a-long-name/variant/'.repeat(4));
+    await scenario.ready(page);
+    const frame = await scenario.openSwitcher(page);
+    expect(await clickFor(() => frame.$('[data-testid="page-tools-button"]'), () => frame.$('[data-testid="page-tools-popover"]'))).toBeTruthy();
+    const tile = await frame.$('[data-testid="page-tool"][data-tool="environments"]');
+    await settled(tile);
+    await tile.click();
+    expect(await waitFor(() => frame.$('[data-testid="environments-list"]'))).toBeTruthy();
+    await sleep(400); // (the dialog grows in)
+    const sizes = await frame.evaluate(() => {
+      const list = document.querySelector('[data-testid="environments-list"]');
+      const body = list.closest('.tool-dialog-body') || list.parentElement;
+      const dialog = list.closest('[role="dialog"]') || body;
+      const rows = [...list.querySelectorAll('[data-testid="environment"]')].map((row) => {
+        const box = row.getBoundingClientRect(), address = row.querySelector('[data-testid="environment-address"]'), plus = row.querySelector('[data-testid="environment-new-tab"]').getBoundingClientRect();
+        return { right: box.right, plusRight: plus.right, cut: address.scrollWidth > address.clientWidth };
+      });
+      return { body: [body.scrollWidth, body.clientWidth], dialogRight: dialog.getBoundingClientRect().right, rows };
+    });
+    expect(sizes.body[0]).toBeLessThanOrEqual(sizes.body[1]);
+    for (const row of sizes.rows) {
+      expect(row.right).toBeLessThanOrEqual(sizes.dialogRight);
+      expect(row.plusRight).toBeLessThanOrEqual(row.right);
+      expect(row.cut).toBe(true);
+    }
     await page.close();
   });
 

@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "תמונה בתוך תמונה לסרטון של הכרטיסייה הנוכחית",
   "highlightToolbar": "הדגשה",
   "highlightCopy": "העתקה",
+  "highlightColorCustom": "צבע מותאם אישית",
+  "highlightColorPick": "בחירת צבע…",
   "highlightCopyLink": "העתקה עם קישור",
   "highlightCopied": "הועתק",
   "highlightLinkCopied": "הועתק עם קישור לטקסט",

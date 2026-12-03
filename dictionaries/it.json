@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "Picture in picture per il video della scheda attuale",
   "highlightToolbar": "Evidenzia",
   "highlightCopy": "Copia",
+  "highlightColorCustom": "Colore personalizzato",
+  "highlightColorPick": "Scegli un colore…",
   "highlightCopyLink": "Copia con link",
   "highlightCopied": "Copiato",
   "highlightLinkCopied": "Copiato con un link al testo",

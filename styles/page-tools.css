@@ -293,7 +293,7 @@
 .tool-dialog-page-site { font-size: 12px; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tool-dialog-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; }
 .tool-dialog-heading { margin: 0; font-size: 13px; font-weight: 600; color: var(--md-on-surface); }
-.tool-dialog-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tool-dialog-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; } /* (its rows no wider than the dialog: a long address ends in …) */
 .tool-dialog-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding-block: 4px; padding-inline: 12px 6px; border-radius: var(--radius-medium); background: var(--md-surface-container); border: 1px solid var(--line); }
 .tool-dialog-item.current { border-color: color-mix(in srgb, var(--md-primary) 45%, var(--line)); }
 .tool-dialog-icon {

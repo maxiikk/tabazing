@@ -99,6 +99,12 @@ describe('restored', () => {
       await load();
       expect(marks()).toEqual([]);
       expect([...highlights.get('windowful-blue')].map((range) => range.toString())).toEqual(['brown fox']);
+      state.items = [item({ color: '#a0b1c2' })];
+      chrome.storage.onChanged._emit({ highlights: { newValue: {} } }, 'local');
+      await settle(200);
+      expect(highlights.get('windowful-blue').size).toBe(0);
+      expect([...highlights.get('windowful-custom-a0b1c2')].map((range) => range.toString())).toEqual(['brown fox']);
+      expect(sent().filter((message) => message.action === 'colors').map((message) => message.colors)).toEqual([['#a0b1c2']]);
       window.__tabazingHighlighter.stop();
       expect(highlights.size).toBe(0);
     } finally { vi.unstubAllGlobals(); }
@@ -128,13 +134,48 @@ describe('the toolbar', () => {
     select('lazy dog');
     await mouseUp();
     expect(find('highlight-toolbar').getAttribute('role')).toBe('toolbar');
-    expect(findAll('highlight-toolbar-color').map((button) => button.dataset.color)).toEqual(['yellow', 'green', 'blue', 'pink', 'purple']);
-    await click(findAll('highlight-toolbar-color')[2]);
+    expect(findAll('highlight-toolbar-color').map((button) => button.dataset.color)).toEqual(['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'cyan', 'green', 'grey']);
+    await click(findAll('highlight-toolbar-color')[5]);
     expect(find('highlight-toolbar')).toBe(null);
     expect(marks().map((mark) => [mark.textContent, mark.dataset.color])).toEqual([['lazy dog', 'blue']]);
     expect(window.getSelection().isCollapsed).toBe(true);
     const added = sent().find((message) => message.action === 'add');
     expect(added).toMatchObject({ type: MESSAGE.HIGHLIGHT, title: document.title, item: { color: 'blue', exact: 'lazy dog', prefix: ' quick brown fox jumps over the ', suffix: '.Second paragraph here.', start: 35, end: 43, note: '' } });
+  });
+
+  it('a colour of one’s own: chosen in the picker, styled by the background once, then offered beside the others', async () => {
+    state.texts = { ...TEXTS, customColor: 'Custom colour', pickColor: 'Choose a colour…' };
+    await load();
+    select('lazy dog');
+    await mouseUp();
+    expect(find('highlight-toolbar-pick').getAttribute('aria-label')).toBe('Choose a colour…');
+    const input = find('highlight-toolbar-pick-input');
+    input.click = vi.fn();
+    await click(find('highlight-toolbar-pick'));
+    expect(input.click).toHaveBeenCalled(); // (jsdom has no showPicker)
+    expect(find('highlight-toolbar')).not.toBe(null);
+    input.value = '#12AB34';
+    input.dispatchEvent(new Event('change'));
+    await settle();
+    expect(marks().map((mark) => [mark.textContent, mark.dataset.color])).toEqual([['lazy dog', '#12ab34']]);
+    expect(sent().find((message) => message.action === 'add')).toMatchObject({ item: { color: '#12ab34', exact: 'lazy dog' } });
+    expect(sent().filter((message) => message.action === 'colors')).toEqual([{ type: MESSAGE.HIGHLIGHT, action: 'colors', colors: ['#12ab34'] }]);
+    select('quick');
+    await mouseUp();
+    const own = findAll('highlight-toolbar-color').at(-1);
+    expect([own.dataset.color, own.getAttribute('aria-label')]).toEqual(['#12ab34', 'Custom colour']);
+    await click(own);
+    expect(marks().filter((mark) => mark.dataset.color === '#12ab34').map((mark) => mark.textContent)).toEqual(['quick', 'lazy dog']);
+    expect(sent().filter((message) => message.action === 'colors')).toHaveLength(1);
+  });
+
+  it('the colour of one’s own used last (on any page, says the background) is offered from the start', async () => {
+    state.custom = '#336699';
+    await load();
+    select('quick');
+    await mouseUp();
+    expect(findAll('highlight-toolbar-color').map((button) => button.dataset.color).at(-1)).toBe('#336699');
+    expect(find('highlight-toolbar-pick-input').value).toBe('#336699');
   });
 
   it('Esc hides it; ← → Home End move along its buttons; it doesn’t show when Settings say so', async () => {
@@ -177,6 +218,7 @@ describe('a highlight’s popover', () => {
     await load();
     await click(marks()[0]);
     expect(find('highlight-popover')).not.toBe(null);
+    expect(findAll('highlight-popover-color').map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', ...Array(8).fill('false')]);
     await click(findAll('highlight-popover-color')[4]);
     expect(marks().map((mark) => mark.dataset.color)).toEqual(['purple', 'purple']);
     expect(sent().find((message) => message.action === 'update')).toMatchObject({ id: 'first001', color: 'purple' });
@@ -187,6 +229,22 @@ describe('a highlight’s popover', () => {
     await click(find('highlight-toast-undo'));
     expect(marks().map((mark) => mark.textContent)).toEqual(['brown', ' fox']);
     expect(sent().find((message) => message.action === 'restore')).toMatchObject({ items: [{ id: 'first001' }] });
+  });
+
+  it('one in a colour of one’s own: that colour is offered, pressed; the picker changes it to another', async () => {
+    state.items = [item({ color: '#a0b1c2' })];
+    await load();
+    await click(marks()[0]);
+    const own = findAll('highlight-popover-color').at(-1);
+    expect([own.dataset.color, own.getAttribute('aria-pressed')]).toEqual(['#a0b1c2', 'true']);
+    const input = find('highlight-popover-pick-input');
+    expect(input.value).toBe('#a0b1c2');
+    input.value = '#0f0f0f';
+    input.dispatchEvent(new Event('change'));
+    await settle();
+    expect(marks().map((mark) => mark.dataset.color)).toEqual(['#0f0f0f', '#0f0f0f']);
+    expect(sent().find((message) => message.action === 'update')).toMatchObject({ id: 'first001', color: '#0f0f0f' });
+    expect(findAll('highlight-popover-color').at(-1).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('its note: written in the popover, saved with Enter', async () => {

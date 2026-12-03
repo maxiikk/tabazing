@@ -61,6 +61,26 @@ it('select, Alt+Shift+H: highlighted and kept; drawn again when the page loads a
   await poll(() => drawn(page)).toEqual(['lazy dog']);
 });
 
+it('a colour of one’s own: drawn in its own highlight, which the style the background puts in colours', async () => {
+  const page = await open('/article');
+  await select(page, 'Another paragraph');
+  await poll(() => page.evaluate(() => !!document.querySelector('windowful-highlighter'))).toBe(true);
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('KeyH');
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Alt');
+  await poll(kept).toContainEqual(['Article', expect.arrayContaining(['Another paragraph'])]);
+  await extension.run(async () => {
+    const { highlights } = await chrome.storage.local.get('highlights');
+    for (const kept of Object.values(highlights)) for (const item of kept.items) if (item.exact === 'Another paragraph') item.color = '#123456';
+    await chrome.storage.local.set({ highlights });
+  });
+  const custom = () => page.evaluate(() => (CSS.highlights.get('windowful-custom-123456') ? [...CSS.highlights.get('windowful-custom-123456')].map((range) => range.toString()) : null));
+  await poll(custom).toEqual(['Another paragraph']);
+  await poll(() => page.evaluate(() => getComputedStyle(document.querySelectorAll('p')[1], '::highlight(windowful-custom-123456)').backgroundColor)).toBe('rgba(18, 52, 86, 0.38)');
+});
+
 it('a page without highlights gets nothing but the hook', async () => {
   const page = await open('/plain');
   await sleep(QUIET_MILLISECONDS);

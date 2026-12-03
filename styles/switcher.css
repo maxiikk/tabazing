@@ -1344,16 +1344,19 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
 .archive-dialog .grid.list { --card-width: 320px; }
 
 /* ---------- Highlights: the text highlighted on pages, by page (switcher.js openHighlights) ---------- */
-[data-color="yellow"] { --highlight: #f5c400; } [data-color="green"] { --highlight: #2fb867; } [data-color="blue"] { --highlight: #3d8bff; }
-[data-color="pink"] { --highlight: #f0479a; } [data-color="purple"] { --highlight: #9b6bff; }
+[data-color="yellow"] { --highlight: #f5c400; } [data-color="orange"] { --highlight: #f08c00; } [data-color="red"] { --highlight: #e5484d; }
+[data-color="pink"] { --highlight: #f0479a; } [data-color="purple"] { --highlight: #9b6bff; } [data-color="blue"] { --highlight: #3d8bff; }
+[data-color="cyan"] { --highlight: #1fb5cc; } [data-color="green"] { --highlight: #2fb867; } [data-color="grey"] { --highlight: #8e8e93; }
+[data-color="custom"] { --highlight: #9b6bff; }
 .highlights-view .archive-panel { width: min(840px, 94vw); }
 .highlights-view .archive-title .count-badge:empty { display: none; }
-.highlights-colors { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; }
+.highlights-colors { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 0 4px; }
 .highlights-color {
-  width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid var(--md-surface-container-high);
+  width: 20px; height: 20px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid var(--md-surface-container-high);
   background: var(--highlight); box-shadow: 0 0 0 1px color-mix(in srgb, var(--highlight) 70%, var(--line)); opacity: .55;
   transition: opacity .12s, transform .12s var(--ease), box-shadow .12s;
 }
+.highlights-color[data-color="custom"] { background: conic-gradient(#e5484d, #f5c400, #2fb867, #1fb5cc, #3d8bff, #9b6bff, #f0479a, #e5484d); }
 .highlights-color:hover { opacity: .9; transform: scale(1.08); }
 .highlights-color[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--highlight); }
 .highlights-colors:not(:has([aria-pressed="true"])) .highlights-color { opacity: 1; } /* none chosen: all shown */

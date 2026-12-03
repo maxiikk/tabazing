@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "Bild im Bild für das Video des aktuellen Tabs",
   "highlightToolbar": "Hervorheben",
   "highlightCopy": "Kopieren",
+  "highlightColorCustom": "Eigene Farbe",
+  "highlightColorPick": "Farbe wählen…",
   "highlightCopyLink": "Mit Link kopieren",
   "highlightCopied": "Kopiert",
   "highlightLinkCopied": "Mit Link zum Text kopiert",

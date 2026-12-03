@@ -9699,12 +9699,12 @@ async function openHighlights({ page = '' } = {}) {
   const colors = makeElement('div', 'highlights-colors', null, 'highlights-colors');
   colors.setAttribute('role', 'group');
   colors.setAttribute('aria-label', translate('highlightsColors'));
-  for (const color of HIGHLIGHT_COLORS) {
+  for (const color of [...HIGHLIGHT_COLORS, 'custom']) { // (custom: every colour of one's own)
     const chip = makeElement('button', 'highlights-color', null, 'highlights-color');
     chip.type = 'button';
     chip.dataset.color = color;
     chip.setAttribute('aria-pressed', 'false');
-    chip.title = translate('groupColorName', { color });
+    chip.title = color === 'custom' ? translate('highlightColorCustom') : translate('groupColorName', { color });
     chip.setAttribute('aria-label', chip.title);
     chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) highlightsColor(color); });
     colors.append(chip);
@@ -9750,7 +9750,7 @@ function highlightGroups() {
   const groups = [];
   for (const [key, page] of Object.entries(view.pages)) {
     const pageText = [customTitle(page.url), page.title, page.url, noteAt(key)].join('\n');
-    let items = page.items.filter((item) => (!view.colors.size || view.colors.has(item.color))
+    let items = page.items.filter((item) => (!view.colors.size || view.colors.has(item.color.startsWith('#') ? 'custom' : item.color))
       && (!words.length || ((text) => words.every((word) => text.includes(word)))(fold(pageText + '\n' + item.exact + '\n' + item.note))));
     if (!items.length) continue;
     items = recent ? [...items].sort((first, second) => second.t - first.t) : orderOnPage(items);
@@ -9829,6 +9829,7 @@ function highlightsRow(view, key, page, item) {
   entry.element = row;
   row.id = 'highlight-' + item.id;
   row.dataset.color = item.color;
+  if (item.color.startsWith('#')) row.style.setProperty('--highlight', item.color);
   row.setAttribute('role', 'option');
   row.title = translate('highlightsOpenTip');
   const quote = makeElement('blockquote', 'highlights-item-text', item.exact, 'highlights-item-text');

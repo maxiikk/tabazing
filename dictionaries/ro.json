@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "Picture-in-picture pentru videoclipul filei curente",
   "highlightToolbar": "Evidențiază",
   "highlightCopy": "Copiază",
+  "highlightColorCustom": "Culoare personalizată",
+  "highlightColorPick": "Alege o culoare…",
   "highlightCopyLink": "Copiază cu link",
   "highlightCopied": "Copiat",
   "highlightLinkCopied": "Copiat cu un link la text",

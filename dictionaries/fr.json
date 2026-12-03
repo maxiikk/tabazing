@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "Picture-in-picture pour la vidéo de l’onglet actuel",
   "highlightToolbar": "Surligner",
   "highlightCopy": "Copier",
+  "highlightColorCustom": "Couleur personnalisée",
+  "highlightColorPick": "Choisir une couleur…",
   "highlightCopyLink": "Copier avec le lien",
   "highlightCopied": "Copié",
   "highlightLinkCopied": "Copié avec un lien vers le texte",

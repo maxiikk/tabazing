@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { KEY, LIMITS } from '../../utils/constants.js';
 import {
-  HIGHLIGHT_COLORS, highlightKey, cleanHighlight, getHighlights, highlightCounts, addHighlight, editHighlight, removeHighlights, restoreHighlights,
+  HIGHLIGHT_COLORS, isHighlightColor, customHighlightCss, highlightKey, cleanHighlight, getHighlights, highlightCounts, addHighlight, editHighlight, removeHighlights, restoreHighlights,
   mergeHighlights, textFragmentLink, highlightsMarkdown, orderOnPage, highlightAnchoring,
 } from '../../utils/highlights.js';
 
@@ -34,13 +34,31 @@ describe('kept by page', () => {
   it('cleanHighlight keeps what is valid: no text or a bad id is nothing; an unknown colour is yellow; long text is cut', () => {
     expect(cleanHighlight({ id: 'abcdef12', exact: '   ' })).toBe(null);
     expect(cleanHighlight({ id: 'x', exact: 'text' })).toBe(null);
-    const clean = cleanHighlight({ id: 'abcdef12', exact: 'x'.repeat(LIMITS.HIGHLIGHT_TEXT_MAX + 5), color: 'red', prefix: 'p'.repeat(50), start: 3, end: 1, note: '  hi  ', extra: 1 });
+    const clean = cleanHighlight({ id: 'abcdef12', exact: 'x'.repeat(LIMITS.HIGHLIGHT_TEXT_MAX + 5), color: 'magenta', prefix: 'p'.repeat(50), start: 3, end: 1, note: '  hi  ', extra: 1 });
     expect(clean.color).toBe(HIGHLIGHT_COLORS[0]);
     expect(clean.exact).toHaveLength(LIMITS.HIGHLIGHT_TEXT_MAX);
     expect(clean.prefix).toHaveLength(LIMITS.HIGHLIGHT_CONTEXT);
     expect(clean.end).toBe(3 + LIMITS.HIGHLIGHT_TEXT_MAX);
     expect(clean.note).toBe('hi');
     expect(clean).not.toHaveProperty('extra');
+  });
+
+  it('a colour of one’s own is #rrggbb, kept in lower case; anything else like it is yellow', () => {
+    const colorOf = (color) => cleanHighlight({ id: 'abcdef12', exact: 'text', color }).color;
+    expect(colorOf('#A0B1C2')).toBe('#a0b1c2');
+    expect(colorOf('grey')).toBe('grey');
+    for (const color of ['#abc', '#a0b1c2ff', 'a0b1c2', 'rgb(1, 2, 3)', '#a0b1cg']) expect(colorOf(color)).toBe('yellow');
+    expect(isHighlightColor('#a0b1c2')).toBe(true);
+    expect(isHighlightColor('#A0B1C2')).toBe(false);
+  });
+
+  it('customHighlightCss: the page’s style for colours of one’s own, each once; nothing else gets in', () => {
+    const css = customHighlightCss(['#ff8000', 'blue', '#ff8000', '#000"} body{x', 7]);
+    expect(css.split('\n')).toEqual([
+      '::highlight(windowful-custom-ff8000) { background-color: rgba(255, 128, 0, 0.38); color: inherit; }',
+      'windowful-highlight[data-color="#ff8000"] { background-color: rgba(255, 128, 0, 0.38); }',
+    ]);
+    expect(customHighlightCss(['red'])).toBe('');
   });
 
   it('edits its colour and note; removes some and puts them back as they were (Undo)', async () => {

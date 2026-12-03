@@ -2,6 +2,25 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.33.0",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          "**More highlight colours**: orange, red, cyan and grey join yellow, pink, purple, blue and green in the toolbar that shows as you select text, and in a highlight’s own menu.",
+          "**A colour of your own** for highlights: the rainbow button (**Choose a colour…**) opens the browser’s colour picker. The colour you used last then waits beside the others, on every page, and the **Highlights** dialog has a rainbow chip that shows every highlight in a colour of your own."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "**Switch environment**: a long address (a preview’s host, a deep path) no longer stretches the list sideways. It ends in … inside its row, and its + stays in view."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.32.0",
     "date": "2026-12-03",
     "sections": [
@@ -633,26 +652,6 @@ export const RELEASES = [
           "Changing the sort keeps the selected card in view.",
           "While ticking cards, the selected card no longer slides under the floating actions bar.",
           "Ctrl+Z after closing a tab selects the tab it brought back."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.17.9",
-    "date": "2026-10-23",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "In the command palette, Esc and the arrow keys while typing with an input method (Japanese, Chinese…) went to the palette, and Esc could close Tabazing: they now go to the input method.",
-          "Holding Esc or Backspace a moment too long went through several layers (leaving the palette, clearing the search, closing Tabazing): each press now steps back one layer.",
-          "A long search without spaces (a token, a mangled address) no longer runs off the side of the results.",
-          "The results list now puts tabs whose title matches before those that match only by their address, as intended.",
-          "While searching, “Recently closed” no longer changes its heading to “Closed in the last 7 days” without showing more.",
-          "A word typed with punctuation (“don't” with a plain apostrophe, “my_repo”) now finds its tab.",
-          "On a Mac, characters typed with Option in the middle of a search (such as @ on some layouts) are no longer refused.",
-          "The palette’s media actions now say so when the page doesn’t act on them, instead of closing silently.",
-          "After a click elsewhere hid the search results, clicking in the search box or pressing ↓ shows them again."
         ]
       }
     ]

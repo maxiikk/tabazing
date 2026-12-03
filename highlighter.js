@@ -1,5 +1,5 @@
 // Page highlights (classic content script, no imports): draws the page's highlights on it; the toolbar over text being
-// selected (five colours, a note, copy, copy with a link to the very place); a highlight's popover (its colour, its note,
+// selected (nine colours and one of one's own, a note, copy, copy with a link to the very place); a highlight's popover (its colour, its note,
 // copy, delete with Undo); and the panel beside the page with its highlights and its note. Never declared in the manifest:
 // the background injects it into a page's top frame only when the page has highlights or one is being made, right after
 // highlightAnchoring() (utils/highlights.js) has set window.__tabazingAnchoring.
@@ -20,8 +20,12 @@
   const anchoring = window.__tabazingAnchoring;
   if (!anchoring) return;
 
-  const COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'];
-  const SWATCHES = { yellow: '#ffd60a', green: '#34c759', blue: '#409cff', pink: '#ff4f9a', purple: '#a66bff' };
+  const COLORS = ['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'cyan', 'green', 'grey']; // keep in sync with HIGHLIGHT_COLORS in utils/highlights.js
+  const SWATCHES = { yellow: '#ffd60a', orange: '#ff9f0a', red: '#ff453a', pink: '#ff4f9a', purple: '#a66bff', blue: '#409cff', cyan: '#32c8e0', green: '#34c759', grey: '#98989d' };
+  const CUSTOM = /^#[0-9a-f]{6}$/; // a colour of one's own
+  const PICKER_START = '#ff7a00'; // (what the colour picker first shows, before one was chosen)
+  const swatchOf = (color) => SWATCHES[color] || (CUSTOM.test(color) ? color : SWATCHES.yellow);
+  const highlightName = (color) => 'windowful-' + (CUSTOM.test(color) ? 'custom-' + color.slice(1) : color);
   const PAINTS = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
   const MARK = 'windowful-highlight';
   const TOAST_MILLISECONDS = 6000;
@@ -48,16 +52,19 @@
     @keyframes rise { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
     @keyframes slide { from { opacity: 0; transform: translateX(var(--from, 16px)); } }
     @media (prefers-reduced-motion: reduce) { .bar, .pop, .panel, .toast { animation: none; } }
-    .swatch { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
+    .swatch { width: 24px; height: 28px; border: 0; border-radius: 8px; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
     .swatch::before { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); transition: transform 0.12s; }
     .swatch:hover::before, .swatch:focus-visible::before { transform: scale(1.18); }
     .swatch[aria-pressed="true"]::before { box-shadow: 0 0 0 2px rgba(27, 29, 37, 1), 0 0 0 4px var(--swatch); }
+    .picker::before { background: conic-gradient(#ff453a, #ffd60a, #34c759, #32c8e0, #409cff, #a66bff, #ff4f9a, #ff453a); }
+    .pick { position: relative; display: inline-grid; flex: none; }
+    .pick input { position: absolute; inset-block-end: 0; inset-inline-start: 0; width: 100%; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
     .icon { height: 28px; min-width: 30px; border: 0; border-radius: 8px; background: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 7px; cursor: pointer; }
     .icon:hover, .swatch:hover { background: rgba(255, 255, 255, 0.1); }
     .icon.danger:hover { background: rgba(255, 92, 92, 0.18); color: #ff8f8f; }
     .divider { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.16); margin: 0 4px; flex: none; }
-    .pop { display: flex; flex-direction: column; gap: 6px; padding: 6px; width: 288px; max-width: calc(100vw - 16px); }
-    .row { display: flex; align-items: center; gap: 1px; }
+    .pop { display: flex; flex-direction: column; gap: 4px; padding: 6px; width: 292px; max-width: calc(100vw - 16px); }
+    .row { display: flex; align-items: center; gap: 1px; flex-wrap: wrap; }
     .spacer { flex: 1; }
     .note-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 168px; overflow: auto; margin: 0 2px 2px; padding: 7px 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.07); font-size: 12.5px; color: #e4e7ee; cursor: text; border: 0; text-align: start; width: calc(100% - 4px); }
     textarea { font: inherit; color: inherit; width: 100%; min-height: 76px; max-height: 220px; resize: vertical; padding: 8px 10px; border-radius: 9px; margin: 0; display: block; }
@@ -114,6 +121,7 @@
   let pageNote = '';
   let toolbarOn = true; // Settings: the toolbar shows on every selection (off: only the right-click menu and Alt+Shift+H)
   let lastColor = COLORS[0];
+  let lastCustom = null; // the colour of one's own used last (offered beside the others)
   let watchUntil = 0;
   let focusWanted = null; // a highlight to go to once it is found (from the switcher)
   const placed = new Map(); // id -> { range, marks, start, end }: the ones found on the page
@@ -129,16 +137,38 @@
       const made = Object.fromEntries([...COLORS, 'noted', 'focus'].map((name) => [name, new Highlight()]));
       made.noted.priority = 1;
       made.focus.priority = 2;
-      for (const [name, highlight] of Object.entries(made)) CSS.highlights.set('windowful-' + name, highlight);
+      for (const [name, highlight] of Object.entries(made)) CSS.highlights.set(highlightName(name), highlight);
       return made;
     } catch { return null; } // (a browser that has the API but won't take ours from here: the elements, then)
   })();
+  // A colour's highlight: one of one's own gets its own as it is first used.
+  function brush(color) {
+    if (!registry[color]) { registry[color] = new Highlight(); CSS.highlights.set(highlightName(color), registry[color]); }
+    return registry[color];
+  }
+  // A colour of one's own is styled by the background (scripting.insertCSS, like the others), asked once for each.
+  const styled = new Set();
+  let unstyled = null;
+  function styleColor(color) {
+    if (!CUSTOM.test(color) || styled.has(color)) return;
+    styled.add(color);
+    if (!unstyled) {
+      unstyled = [];
+      queueMicrotask(() => {
+        const colors = unstyled;
+        unstyled = null;
+        ask({ action: 'colors', colors }).catch(() => colors.forEach((x) => styled.delete(x)));
+      });
+    }
+    unstyled.push(color);
+  }
   function paint(item, at, page) {
     const range = anchoring.toRange(page, at.start, at.end);
     if (!range) return false;
     const entry = { range, marks: [], start: at.start, end: at.end };
+    styleColor(item.color);
     if (registry) {
-      registry[item.color].add(range);
+      brush(item.color).add(range);
       if (item.note) registry.noted.add(range);
     } else {
       for (const { node, from, to } of anchoring.pieces(page, at.start, at.end)) {
@@ -170,9 +200,10 @@
   function repaint(item) {
     const entry = placed.get(item.id);
     if (!entry) return;
+    styleColor(item.color);
     if (registry) {
-      for (const color of COLORS) registry[color].delete(entry.range);
-      registry[item.color].add(entry.range);
+      for (const [name, highlight] of Object.entries(registry)) if (name !== 'noted' && name !== 'focus') highlight.delete(entry.range);
+      brush(item.color).add(entry.range);
       if (item.note) registry.noted.add(entry.range); else registry.noted.delete(entry.range);
     } else {
       for (const mark of entry.marks) {
@@ -245,6 +276,7 @@
       if (answer.lang) layer.lang = answer.lang;
       if (!panel || !panel.note.matches(':focus')) pageNote = typeof answer.note === 'string' ? answer.note : '';
       if (typeof answer.focus === 'string') focusWanted = answer.focus;
+      if (typeof answer.custom === 'string' && CUSTOM.test(answer.custom)) lastCustom = answer.custom;
       if (!watchUntil) watchUntil = Date.now() + (Number.isFinite(answer.watch) ? answer.watch : 10000);
       sync(answer.items);
       if (focusWanted && placed.has(focusWanted)) { const id = focusWanted; focusWanted = null; reveal(id); }
@@ -288,13 +320,35 @@
     const button = make('button', 'swatch', null, testid);
     button.type = 'button';
     button.dataset.color = color;
-    button.style.setProperty('--swatch', SWATCHES[color]);
-    const label = texts.colors[color] || color;
+    button.style.setProperty('--swatch', swatchOf(color));
+    const label = CUSTOM.test(color) ? texts.customColor || color : texts.colors[color] || color;
     button.title = label;
     button.setAttribute('aria-label', label);
     if (pressed !== undefined) button.setAttribute('aria-pressed', String(pressed));
     button.addEventListener('click', (event) => { event.stopPropagation(); action(color); });
     return button;
+  }
+  // The colours offered: the nine, and one of one's own (`own`, else the one used last) when there is one.
+  const choices = (own) => [...COLORS, ...[CUSTOM.test(own) ? own : lastCustom].filter(Boolean)];
+  // Choose a colour of one's own: the browser's colour picker, opened by a button (its input sits under it, where the picker opens).
+  function picker(testid, color, action) {
+    const box = make('span', 'pick');
+    const button = make('button', 'swatch picker', null, testid);
+    button.type = 'button';
+    button.title = texts.pickColor || '';
+    button.setAttribute('aria-label', texts.pickColor || '');
+    const input = make('input', null, null, testid + '-input');
+    input.type = 'color';
+    input.value = color || lastCustom || PICKER_START;
+    input.tabIndex = -1;
+    input.setAttribute('aria-hidden', 'true');
+    input.addEventListener('change', () => { const chosen = input.value.toLowerCase(); if (CUSTOM.test(chosen)) action(chosen); });
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      try { if (typeof input.showPicker === 'function') input.showPicker(); else input.click(); } catch { input.click(); }
+    });
+    box.append(button, input);
+    return box;
   }
   // ←/→ (the other way round right to left), Home and End move along a row of buttons; one of them is in the Tab order.
   function rove(group) {
@@ -350,7 +404,8 @@
     const element = make('div', 'bar', null, 'highlight-toolbar');
     element.setAttribute('role', 'toolbar');
     element.setAttribute('aria-label', texts.toolbar || '');
-    for (const color of COLORS) element.append(swatch(color, 'highlight-toolbar-color', (chosen) => create(chosen)));
+    for (const color of choices()) element.append(swatch(color, 'highlight-toolbar-color', (chosen) => create(chosen)));
+    element.append(picker('highlight-toolbar-pick', lastCustom, (chosen) => create(chosen)));
     element.append(make('span', 'divider'));
     element.append(iconButton('note', texts.addNote, 'highlight-toolbar-note', () => create(lastColor, { withNote: true })));
     element.append(iconButton('copy', texts.copy, 'highlight-toolbar-copy', () => copyQuote(toolbar && toolbar.range, false)));
@@ -378,6 +433,7 @@
     hideToolbar();
     if (!quote) return;
     lastColor = color;
+    if (CUSTOM.test(color)) lastCustom = color;
     const item = { id: newId(), color, ...quote, note: '', t: Date.now() };
     items.push(item);
     paint(item, quote, page);
@@ -433,10 +489,10 @@
     element.setAttribute('role', 'dialog');
     element.setAttribute('aria-label', texts.toolbar || '');
     popover = { element, id };
-    const row = make('div', 'row');
     const colors = make('div', 'row', null, 'highlight-popover-colors');
     colors.setAttribute('role', 'group');
-    for (const color of COLORS) colors.append(swatch(color, 'highlight-popover-color', (chosen) => recolor(id, chosen), item.color === color));
+    for (const color of choices(item.color)) colors.append(swatch(color, 'highlight-popover-color', (chosen) => recolor(id, chosen), item.color === color));
+    colors.append(picker('highlight-popover-pick', CUSTOM.test(item.color) ? item.color : null, (chosen) => recolor(id, chosen)));
     rove(colors);
     const tools = make('div', 'row');
     tools.append(
@@ -446,8 +502,7 @@
       iconButton('trash', texts.remove, 'highlight-popover-delete', () => remove([id]), 'icon danger'),
     );
     rove(tools);
-    row.append(colors, make('span', 'divider'), tools);
-    element.append(row);
+    element.append(colors, tools);
     if (editing) {
       const box = make('textarea', null, null, 'highlight-popover-note-box');
       box.value = item.note;
@@ -491,6 +546,7 @@
     const item = itemOf(id);
     if (!item) return;
     lastColor = color;
+    if (CUSTOM.test(color)) lastCustom = color;
     if (item.color !== color) {
       item.color = color;
       repaint(item);
@@ -616,7 +672,7 @@
     for (const item of found) {
       const row = make('button', 'item goes', null, 'highlights-panel-item');
       row.type = 'button';
-      row.style.setProperty('--swatch', SWATCHES[item.color]);
+      row.style.setProperty('--swatch', swatchOf(item.color));
       row.dataset.id = item.id;
       const text = make('span');
       text.append(make('span', 'quote', item.exact));
@@ -629,7 +685,7 @@
       rows.push(make('span', 'label', texts.orphaned), make('p', 'hint', texts.orphanedHint));
       for (const item of lost) {
         const row = make('div', 'item orphan', null, 'highlights-panel-orphan');
-        row.style.setProperty('--swatch', SWATCHES[item.color]);
+        row.style.setProperty('--swatch', swatchOf(item.color));
         const text = make('span');
         text.append(make('span', 'quote', item.exact));
         if (item.note) text.append(make('span', 'item-note', item.note));
@@ -754,7 +810,7 @@
     try { chrome.storage.onChanged.removeListener(onStorage); chrome.runtime.onMessage.removeListener(onMessage); } catch {}
     if (observer) observer.disconnect();
     for (const id of [...placed.keys()]) unpaint(id);
-    if (registry) for (const name of Object.keys(registry)) if (CSS.highlights.get('windowful-' + name) === registry[name]) CSS.highlights.delete('windowful-' + name);
+    if (registry) for (const name of Object.keys(registry)) if (CSS.highlights.get(highlightName(name)) === registry[name]) CSS.highlights.delete(highlightName(name));
     host.remove();
     if (window.__tabazingHighlighter === api) delete window.__tabazingHighlighter;
   }

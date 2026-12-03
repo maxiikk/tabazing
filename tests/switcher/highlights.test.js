@@ -72,6 +72,19 @@ it('the box finds by the text, a highlight’s note or the page’s note; the ch
   expect(quotes()).toHaveLength(3);
 });
 
+it('a highlight in a colour of one’s own shows in it; the Custom colour chip finds every one of them', async () => {
+  const pages = { [highlightKey(ARTICLE)]: { url: ARTICLE, title: 'Article', t: 3000, items: [item('article01', 'own colour', { color: '#123456', t: 2000 }), item('article02', 'named', { color: 'orange', t: 3000 })] } };
+  const switcher = await boot({ tabs, beforeImport: () => chrome.storage.local.set({ [KEY.HIGHLIGHTS]: pages }) });
+  await open(switcher);
+  expect(allByTestId('highlights-color').map((chip) => chip.dataset.color)).toEqual(['yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'cyan', 'green', 'grey', 'custom']);
+  const own = allByTestId('highlights-item').find((row) => row.dataset.color === '#123456');
+  expect(own.style.getPropertyValue('--highlight')).toBe('#123456');
+  const custom = allByTestId('highlights-color').at(-1);
+  expect(custom.getAttribute('aria-label')).toBe(translate('highlightColorCustom'));
+  custom.click();
+  expect(quotes()).toEqual(['own colour']);
+});
+
 it('a click on a highlight opens its page there (the background goes to it)', async () => {
   const switcher = await seeded();
   await open(switcher);

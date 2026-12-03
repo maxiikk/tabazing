@@ -2272,6 +2272,8 @@
   "commandPictureInPicture": "صورة داخل صورة لفيديو علامة التبويب الحالية",
   "highlightToolbar": "تمييز",
   "highlightCopy": "نسخ",
+  "highlightColorCustom": "لون مخصص",
+  "highlightColorPick": "اختيار لون…",
   "highlightCopyLink": "نسخ مع الرابط",
   "highlightCopied": "تم النسخ",
   "highlightLinkCopied": "تم النسخ مع رابط إلى النص",

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.33.0] - 2026-12-03
+
+### Added
+
+- **More highlight colours**: orange, red, cyan and grey join yellow, pink, purple, blue and green in the toolbar that shows as you select text, and in a highlight’s own menu.
+- **A colour of your own** for highlights: the rainbow button (**Choose a colour…**) opens the browser’s colour picker. The colour you used last then waits beside the others, on every page, and the **Highlights** dialog has a rainbow chip that shows every highlight in a colour of your own.
+
+### Fixed
+
+- **Switch environment**: a long address (a preview’s host, a deep path) no longer stretches the list sideways. It ends in … inside its row, and its + stays in view.
+
 ## [6.32.0] - 2026-12-03
 
 ### Added
@@ -1172,7 +1183,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.32.0]: https://github.com/maxiikk/tabazing/compare/8462587...HEAD
+[6.33.0]: https://github.com/maxiikk/tabazing/compare/9633bd1...HEAD
+[6.32.0]: https://github.com/maxiikk/tabazing/compare/8462587...9633bd1
 [6.31.0]: https://github.com/maxiikk/tabazing/compare/5447799...8462587
 [6.30.0]: https://github.com/maxiikk/tabazing/compare/8d3baed...5447799
 [6.29.2]: https://github.com/maxiikk/tabazing/compare/1d10f9a...8d3baed
