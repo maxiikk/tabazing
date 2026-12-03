@@ -11,6 +11,7 @@
 //   backup/archive.json         the archived tabs (also in bookmarks.json, under the archive folder): [{ url, title, t }]
 //   backup/snoozed.json         snoozed tabs: [{ url, title, at, pinned, group }]
 //   backup/highlights.json      text highlighted on pages: [{ url, title, items: [{ id, color, exact, prefix, suffix, start, end, note, t }] }]
+//   backup/sticky-notes.json    sticky notes on pages: [{ url, title, items: [{ id, text, color, x, y, width, height, viewportWidth, anchor, collapsed, t, edited }] }]
 //   backup/workspaces.json      workspaces: [{ name, color, key, icon, tabs: [{ url, title, pinned }], sites, groups, pinned }]
 //                               (utils/workspaces.js; one made before 6.25 has `pages`, its addresses, instead of `tabs`)
 //   backup/snippets.json        text snippets: [{ name, abbreviation, body, folder, uses, used }] (utils/snippets.js)
@@ -30,6 +31,7 @@
 //   - workspaces: added when none here has the same name (their key kept when no workspace has it); one that has it gets
 //     the backup's tabs it doesn't have;
 //   - highlights: added to their page; one there already (the same id on the same page) takes the backup's colour and note;
+//   - sticky notes: added to their page; one there already (the same id on the same page) takes the backup's text, colour and place;
 //   - snippets: added unless one here has the same name and text;
 //   - settings: only with `settings: true`, and only the valid ones.
 // The caps on stars, notes, names and snoozed tabs never drop anything that is there: what doesn't fit is left out. An entry
@@ -41,9 +43,10 @@ import { folderTypeOf, topFolder } from './browser.js';
 import { getWorkspaces, mergeWorkspaces } from './workspaces.js';
 import { getHighlights, mergeHighlights } from './highlights.js';
 import { getSnippets, mergeSnippets } from './snippets.js';
+import { getStickyNotes, mergeStickyNotes } from './sticky-notes.js';
 
 export const BACKUP_DIRECTORY = 'backup';
-export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces', 'highlights', 'snippets'];
+export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces', 'highlights', 'sticky-notes', 'snippets'];
 const MAX_FILE = 50 * 1024 * 1024; // a backup file bigger than this isn't one of ours
 const MAX_DEPTH = 100; // folders in folders: deeper than this isn't a real bookmarks tree
 const isUrlAllowed = (url) => typeof url === 'string' && url.length > 0 && url.length <= 8192 && /^[a-z][\w+.-]*:/i.test(url);
@@ -79,9 +82,9 @@ export function readBackup(files) {
 // ---------------------------------------------------------------- export
 /** Everything Windowful tabs keeps, as the backup's files ([{ name, data }], their paths in the zip). */
 export async function makeBackup({ version = '' } = {}) {
-  const [preferences, notes, bookmarkNotes, stars, snoozed, archived, tree, workspaces, titles, highlights, snippets] = await Promise.all([
+  const [preferences, notes, bookmarkNotes, stars, snoozed, archived, tree, workspaces, titles, highlights, stickyNotes, snippets] = await Promise.all([
     getPreferences(), getNotes(), getBookmarkNotes(), getStars(), getSnoozed(), chrome.bookmarks ? getArchived().catch(() => []) : [],
-    chrome.bookmarks ? chrome.bookmarks.getTree().catch(() => []) : [], getWorkspaces().catch(() => ({ list: [] })), getTitles(), getHighlights(), getSnippets().catch(() => ({ list: [] })),
+    chrome.bookmarks ? chrome.bookmarks.getTree().catch(() => []) : [], getWorkspaces().catch(() => ({ list: [] })), getTitles(), getHighlights(), getStickyNotes().catch(() => ({})), getSnippets().catch(() => ({ list: [] })),
   ]);
   const { iconTips, ...settings } = preferences; // (a counter, not a setting)
   // bookmarks as a tree of titles (ids are this computer's own); the notes on them by their address and folders
@@ -106,12 +109,13 @@ export async function makeBackup({ version = '' } = {}) {
     snoozed: snoozed.map((x) => ({ url: x.url, title: x.title, at: x.at, pinned: x.pinned, group: x.group })),
     workspaces: workspaces.list.map(({ name, color, key, icon, tabs, sites, groups, pinned }) => ({ name, color, key, icon, tabs: tabs.map(({ url, title, pinned: tabPinned }) => ({ url, title, pinned: tabPinned })), sites, groups, pinned })), // (ids are this computer's own)
     highlights: Object.values(highlights).map(({ url, title, items }) => ({ url, title, items })),
+    'sticky-notes': Object.values(stickyNotes).map(({ url, title, items }) => ({ url, title, items })),
     snippets: snippets.list.map(({ name, abbreviation, body, folder, uses, used }) => ({ name, abbreviation, body, folder, uses, used })),
   };
   const info = { app: 'Windowful tabs', version, made: new Date().toISOString(), files: Object.keys(data).map((key) => key + '.json') };
   const files = [{ name: `${BACKUP_DIRECTORY}/info.json`, data: JSON.stringify(info, null, 2) }];
   for (const [key, value] of Object.entries(data)) files.push({ name: `${BACKUP_DIRECTORY}/${key}.json`, data: JSON.stringify(value, null, 2) });
-  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, highlights: data.highlights.reduce((total, page) => total + page.items.length, 0), snippets: data.snippets.length, bookmarks: 0 };
+  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, highlights: data.highlights.reduce((total, page) => total + page.items.length, 0), stickyNotes: data['sticky-notes'].reduce((total, page) => total + page.items.length, 0), snippets: data.snippets.length, bookmarks: 0 };
   const count = (node) => { for (const child of node.children || []) { if (child.url) counts.bookmarks++; else count(child); } };
   marks.forEach(count);
   return { files, counts };
@@ -134,7 +138,7 @@ export function restoreBackup(backup, options = {}) {
   return run;
 }
 async function restore(backup, { settings = false, now = Date.now() } = {}) {
-  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), highlights: empty(), snippets: empty(), settings: false };
+  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), highlights: empty(), stickyNotes: empty(), snippets: empty(), settings: false };
   const list = (key) => (Array.isArray(backup[key]) ? backup[key] : []);
   // ---- bookmarks and folders
   // Every bookmark here and each one made, by its address as Chrome keeps it (so "#inbox" and "#sent" are two):
@@ -263,6 +267,8 @@ async function restore(backup, { settings = false, now = Date.now() } = {}) {
   Object.assign(report.workspaces, await mergeWorkspaces(list('workspaces')));
   // ---- highlights on pages: added to their page (an entry that isn't one counts as left out)
   Object.assign(report.highlights, await mergeHighlights(list('highlights')));
+  // ---- sticky notes on pages: the same
+  Object.assign(report.stickyNotes, await mergeStickyNotes(list('sticky-notes')));
 
   // ---- snippets: those whose name and text aren't here yet
   Object.assign(report.snippets, await mergeSnippets(list('snippets'), now));

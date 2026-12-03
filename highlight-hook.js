@@ -4,7 +4,8 @@
 // of the page's highlights (unless Settings turned the shortcuts on web pages off). Once the highlighter is there (the
 // background puts it in at once on a page that has highlights), it does all that itself and this stands aside.
 //
-// It reads nothing of the page but whether text is selected, and only reacts to real input (isTrusted).
+// It reads nothing of the page but whether text is selected (and where it was last right-clicked, for a sticky note put
+// there from the menu), and only reacts to real input (isTrusted).
 // Idempotent, as hotkey.js: a live copy makes later copies no-ops; one orphaned by an extension reload is replaced.
 (() => {
   const HIGHLIGHT = 'tabazing:highlight'; // keep in sync with MESSAGE.HIGHLIGHT in utils/constants.js
@@ -14,6 +15,7 @@
   if (existing) existing.stop();
 
   const KEYS = { KeyH: 'highlight', KeyL: 'panel' };
+  const api = { alive, stop, onSelect, onKey, lastMenu: null };
   let preferences = null; // read when Alt goes down or text is selected
   const readPreferences = () => chrome.storage.local.get('prefs').then((stored) => (preferences = stored.prefs || {}), () => (preferences = preferences || {}));
   const highlighter = () => { const loaded = window.__tabazingHighlighter; return loaded && loaded.alive() ? loaded : null; };
@@ -49,13 +51,20 @@
     if (loaded) loaded.run(action); else load(action);
   }
 
+  // Where the page was right-clicked last, on screen: a sticky note added from the right-click menu goes there.
+  function onMenu(event) {
+    if (event.isTrusted) api.lastMenu = { x: event.clientX, y: event.clientY, t: Date.now() };
+  }
+
   document.addEventListener('mouseup', onSelect, true);
   document.addEventListener('keyup', onSelect, true);
+  document.addEventListener('contextmenu', onMenu, { capture: true, passive: true });
   window.addEventListener('keydown', onKey, true);
   function stop() {
     document.removeEventListener('mouseup', onSelect, true);
     document.removeEventListener('keyup', onSelect, true);
+    document.removeEventListener('contextmenu', onMenu, { capture: true });
     window.removeEventListener('keydown', onKey, true);
   }
-  window.__tabazingHighlightHook = { alive, stop, onSelect, onKey };
+  window.__tabazingHighlightHook = api;
 })();

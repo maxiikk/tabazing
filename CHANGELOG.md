@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.37.0] - 2026-12-03
+
+### Added
+
+- **Sticky notes on pages**: the new **Sticky note** page tool (**Ctrl+Alt+P**, the Page tools card, or the page’s right-click menu **Page tools ▸ Sticky note**, which puts it where you clicked) sticks a note on the page, ready to write in. It is there again whenever you open the page, in any tab, after a restart too, and what you write is saved as you type.
+  - Drag its top bar to move it and its corner to resize it, choose one of seven colours, fold it into a small bubble, or delete it (with **Undo**). Everything works from the keyboard too: the arrows move it, **Enter** writes, **Delete** deletes.
+  - **It stays where you put it**: a note is stuck to the part of the page under it, so it moves with it when the page changes above it, and keeps its place as the window is resized. It never goes off the page, never makes the page longer or wider, and isn’t printed.
+  - Up to 50 notes a page. They aren’t kept in private windows, and are part of **Backup & Restore**.
 ## [6.36.0] - 2026-12-03
 
 ### Added
@@ -1242,7 +1250,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.36.0]: https://github.com/maxiikk/tabazing/compare/637f6a9...HEAD
+[6.37.0]: https://github.com/maxiikk/tabazing/compare/f73a8e6...HEAD
+[6.36.0]: https://github.com/maxiikk/tabazing/compare/637f6a9...f73a8e6
 [6.35.0]: https://github.com/maxiikk/tabazing/compare/6e32e90...637f6a9
 [6.34.0]: https://github.com/maxiikk/tabazing/compare/083ad36...6e32e90
 [6.33.1]: https://github.com/maxiikk/tabazing/compare/82ca4a5...083ad36

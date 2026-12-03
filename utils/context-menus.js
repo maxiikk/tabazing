@@ -25,7 +25,7 @@ export const MENU_MEDIA = Object.freeze(['video', 'audio', 'image']);
  * Measure, Screenshot, Hide elements, Edit page text, Page outline), then, after a line, the ones for making pages (Responsive
  * views, Live reload, Switch environment, Layout debugger, Site data, Page errors, Broken links: from MENU_DEVELOPER_TOOLS on).
  */
-export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
+export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
 const MENU_DEVELOPER_TOOLS = 'responsive';
 
 // A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".

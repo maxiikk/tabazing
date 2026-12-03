@@ -2,6 +2,25 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.37.0",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Sticky notes on pages**: the new **Sticky note** page tool (**Ctrl+Alt+P**, the Page tools card, or the page’s right-click menu **Page tools ▸ Sticky note**, which puts it where you clicked) sticks a note on the page, ready to write in. It is there again whenever you open the page, in any tab, after a restart too, and what you write is saved as you type.",
+            "items": [
+              "Drag its top bar to move it and its corner to resize it, choose one of seven colours, fold it into a small bubble, or delete it (with **Undo**). Everything works from the keyboard too: the arrows move it, **Enter** writes, **Delete** deletes.",
+              "**It stays where you put it**: a note is stuck to the part of the page under it, so it moves with it when the page changes above it, and keeps its place as the window is resized. It never goes off the page, never makes the page longer or wider, and isn’t printed.",
+              "Up to 50 notes a page. They aren’t kept in private windows, and are part of **Backup & Restore**."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.36.0",
     "date": "2026-12-03",
     "sections": [
@@ -660,27 +679,6 @@ export const RELEASES = [
           "Opening over a page is close to instant, also while the computer is at full load. In tests with 60 tabs the cards were on screen about 55 ms after the key on an idle machine (it was about 480 ms), about 125 ms with every processor core busy (about 570 ms), and between 130 and 230 ms when Chrome had put Tabazing's background to sleep as well (about 400 ms). Tabazing's invisible copy in the page you are looking at is now also painted ahead, so a shortcut only has to put it on screen; the background tells it of the key press itself instead of through the page (a busy page no longer holds it up); and nothing is asked of the browser one thing after the other before it shows.",
           "The current page's preview is refreshed as Tabazing opens only when the browser can take the screenshot quickly (about a tenth of a second, counted from when Alt went down). On a computer too busy for that, Tabazing opens at once and the page keeps the preview it has, until the next time you look at that tab. Before, opening waited for the screenshot, up to 0.4 s.",
           "A switcher prepared in a page is brought up to date each time its tab is shown again, so it opens with the tabs as they are now more often, instead of redrawing a moment after it shows."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.20.1",
-    "date": "2026-10-27",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "Currency conversion in the command palette, with today’s exchange rates (`10 usd in eur`, `$10 to €`, `100 rub`): 160+ currencies from open.er-api.com, updated daily; Enter copies the amount.",
-          "The weather in the command palette: `weather Athens` (or `Athens weather`, `Wetter Berlin`, `καιρός Αθήνα`…) shows the temperature and the sky now, what it feels like, the wind and the humidity, from Open-Meteo; °F for places in the United States."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "Tabazing shows up faster: the screenshot of the page you are on is taken as soon as you press Alt, so when the letter (Q, W, E or R) follows, the switcher no longer waits for it.",
-          "Tabazing handles shortcuts and switches more promptly right after taking a screenshot: the sharp copy for the big preview is now saved as JPEG, which takes a fraction of the time WebP did (it was holding everything else up for up to a quarter of a second), and on screens up to 1920 pixels wide the screenshot is kept as it was taken.",
-          "Privacy: the command palette’s money and weather answers are the only things Tabazing fetches from the internet, and only when you ask for them (the place you typed is sent to Open-Meteo); nothing about your tabs is sent anywhere. The extension’s pages may connect to those services only."
         ]
       }
     ]

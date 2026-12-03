@@ -326,6 +326,7 @@ const ICON = {
   eyeOff: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.2 4C3.4 4.8 1.5 8 1.5 8S3.9 12.5 8 12.5c1.2 0 2.3-.4 3.2-.9M9.6 3.7C13 4.4 14.5 8 14.5 8s-.5 1-1.5 2.1M6.6 6.6a2 2 0 0 0 2.8 2.8M2.5 2.5l11 11" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   textEdit: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4V2.5h8V4M6 2.5v9M4.5 11.5h3M11.4 7.4l2 2-3.9 3.9H7.5v-2z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   outline: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5 3.5h9M7.5 8h6.5M7.5 12.5h6.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M2.5 3.5h.01M5 8h.01M5 12.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  stickyNote: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 2.5h11v7l-4 4h-7z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M9.5 13.5v-4h4M5 5.5h6M5 7.8h3.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   swap: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   upload: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 13V5.4M4.8 8.4 8 5.2l3.2 3.2M3 2.8h10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   wifi: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.8 6.3a8.8 8.8 0 0 1 12.4 0M4 8.7a5.6 5.6 0 0 1 8 0M6.2 11a2.5 2.5 0 0 1 3.6 0" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1" fill="currentColor"/></svg>',
@@ -10007,7 +10008,7 @@ const backupOpen = () => !!document.querySelector('.backup-view');
 const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
-  { key: 'workspaces', label: 'backupKindWorkspaces' }, { key: 'highlights', label: 'backupKindHighlights' }, { key: 'snippets', label: 'backupKindSnippets' },
+  { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'snippets', label: 'backupKindSnippets' },
 ];
 function openBackup() {
   closePops();
@@ -13160,6 +13161,7 @@ const PAGE_TOOLS = [
   { id: 'hide', icon: 'eyeOff', label: 'pageToolHide', group: 'tab', inPage: true },
   { id: 'edit', icon: 'textEdit', label: 'pageToolEdit', group: 'tab', inPage: true },
   { id: 'outline', icon: 'outline', label: 'pageToolOutline', group: 'tab', inPage: true },
+  { id: 'sticky-notes', icon: 'stickyNote', label: 'pageToolStickyNotes', group: 'tab', inPage: true },
   { id: 'responsive', icon: 'devices', label: 'pageToolResponsive', group: 'tab', inPage: true, webOnly: true, developer: true },
   { id: 'live-reload', icon: 'liveReload', label: 'pageToolLiveReload', group: 'tab', needsPage: true, developer: true, run: () => openLiveReloadDialog() },
   { id: 'environments', icon: 'environments', label: 'pageToolEnvironments', group: 'tab', needsPage: true, webOnly: true, developer: true, run: () => openEnvironmentsDialog() },
@@ -13172,7 +13174,7 @@ const PAGE_TOOLS = [
 // Each tool's second line, under its name.
 const PAGE_TOOL_HINT_LABELS = {
   qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure',
-  screenshot: 'pageToolHintScreenshot', hide: 'pageToolHintHide', edit: 'pageToolHintEdit', outline: 'pageToolHintOutline',
+  screenshot: 'pageToolHintScreenshot', hide: 'pageToolHintHide', edit: 'pageToolHintEdit', outline: 'pageToolHintOutline', 'sticky-notes': 'pageToolHintStickyNotes',
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
   'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
 };
