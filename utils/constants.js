@@ -25,7 +25,7 @@ export const MESSAGE = Object.freeze({
   CANCEL: 'tabazing:cancel', // background -> switcher: its launch is called off (its page didn't show it in time: the popup window is used): { launch: token }
   LOOKUP: 'tabazing:lookup', // switcher -> background: today's exchange rates ({ what: 'rates' }), or the weather ({ what: 'weather', place, lang })
   PAGE_TEXT: 'tabazing:page-text', // content script (hotkey.js) -> background: the text the page shows ({ text }); answered { more: false } when it isn't wanted
-  PAGE_KEY: 'tabazing:page-key', // content script (hotkey.js) -> background: a shortcut on a web page ({ action: 'copy' | 'copied' | 'star' | 'pin' | 'mute' | 'duplicate' | 'last' | 'site' | 'jump' | 'workspace' | 'workspace-add' | 'workspace-previous' | 'workspace-next-in-order' | 'workspace-previous-in-order', key?, ok? })
+  PAGE_KEY: 'tabazing:page-key', // content script (hotkey.js) -> background: a shortcut on a web page ({ action: 'copy' | 'copied' | 'star' | 'pin' | 'mute' | 'duplicate' | 'last' | 'site' | 'jump' | 'workspace' | 'workspace-add' | 'workspace-previous' | 'workspace-next-in-order' | 'workspace-previous-in-order' | 'tool', key?, tool? (a page tool: Ctrl+Alt with a letter), ok? })
   PAGE_TOAST: 'tabazing:page-toast', // background -> a page's top frame (hotkey.js): show this short note ({ text, dir, lang })
   CHOICE: 'tabazing:choice',  // switcher -> background: a search result was chosen for these words ({ typed, key }): the search learns it (utils/choices.js)
   RELATED: 'tabazing:related', // switcher -> background: the open tabs whose text names this tab's pull request, work item... or that this one's names ({ tabId }), answered { related: [{ tabId, why }] }
@@ -48,6 +48,13 @@ export const MESSAGE = Object.freeze({
   // (answered { ok }), { action: 'stop', tabIds? } (none: all), { action: 'list' } (answered { reloads: KEY.LIVE_RELOADS });
   // live-reload.js -> background { action: 'stop' } (its Stop button)
   LIVE_RELOAD: 'tabazing:live-reload',
+  // Site data (utils/site-data.js): the switcher -> background { action: 'read' | 'set' | 'remove' | 'clear', tabId, kind?, name?, value?, domain?, path? }
+  SITE_DATA: 'tabazing:site-data',
+  // Page errors (utils/page-errors.js): error-relay.js -> background { action: 'report', report: JSON } (its page's errors, the
+  // same name as error-hook.js's DOM event); the switcher -> background { action: 'list' | 'on' | 'clear', on?, tabIds? }
+  PAGE_ERRORS: 'tabazing:page-errors',
+  // Broken links (utils/link-check.js): the switcher -> background { action: 'collect' | 'mark', tabId, urls?, focus? } or { action: 'check', url }
+  LINK_CHECK: 'tabazing:link-check',
   // Time on sites (utils/usage.js): the switcher -> background { action: 'flush' | 'focus-start' (minutes) | 'focus-end' | 'delete-site' (site) |
   // 'delete-all' }; the "Time’s up" page (limit.js) -> background { action: 'limit-state' | 'limit-more' | 'limit-ignore' | 'focus-end', site }
   USAGE: 'tabazing:usage',
@@ -158,6 +165,8 @@ export const KEY = Object.freeze({
   RESPONSIVE_VIEWS: 'responsiveViews', // storage.session: { [tabId]: ruleIds } the Responsive views pages open and the rules that let their frames load (utils/responsive-tabs.js)
   RESPONSIVE_DEVICES: 'responsiveDevices', // storage.local: [{ device, rotated, width?, height? }] the screen sizes the Responsive views page shows (utils/responsive-devices.js)
   LAYOUT_GRID: 'layoutGrid', // storage.local: { columns, gutter, width } the layout debugger's grid (page-tools.js)
+  PAGE_ERRORS_ON: 'pageErrorsOn', // storage.local: true while Page errors collects what goes wrong on the pages (utils/page-errors.js)
+  PAGE_ERRORS: 'pageErrors', // storage.session: { [tabId]: { url, items: [{ kind, message, source, line, column, stack, status, type, count, first, last }] } } (utils/page-errors.js)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -190,9 +199,10 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // QR code dialog, of the page ('qr') or of a text ('qr:https://…', a link or a selected text, up to LAUNCH_LINK_MAX), and
 // their colour dialog ('color', on a colour just picked: 'color:ff8800'); Time on sites ('usage'); the watched
 // pages: 'watch', or the form of a watch to add ('watch:draft', KEY.WATCH_DRAFT); the snippets,
-// on one of them ('snippets:abc', just saved from a page's menu) or not; the page tools' Live reload and Switch environment
-// dialogs ('live-reload', 'environments').
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments']);
+// on one of them ('snippets:abc', just saved from a page's menu) or not; the page tools' Live reload, Switch environment,
+// Site data, Page errors, Broken links and URL parameters dialogs ('live-reload', 'environments', 'site-data', 'page-errors',
+// 'broken-links', 'url-parameters').
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
 /** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;

@@ -21,6 +21,7 @@ import { isVersion } from './releases.js';
 import { cleanSite } from './usage.js';
 import { downloadPreferences } from './download-manager.js';
 import './link-preview.js'; // (the link preview's rules: globalThis.__tabazingLinkRules)
+import { cleanPageToolKeys } from './page-tool-keys.js';
 
 const sessionArea = chrome.storage.session;
 const localArea = chrome.storage.local;
@@ -1040,7 +1041,8 @@ function cleanPreferences(raw) {
     workspaceLazy: on(raw.workspaceLazy), // a workspace's tabs opened again load only when you go to them
     workspaceFollow: on(raw.workspaceFollow), // one of a workspace's tabs that goes to another page takes it along (its address and title follow)
     showWorkspaceTags: on(raw.showWorkspaceTags), // a tab's workspace on its card, outside that workspace
-    pageKeys: on(raw.pageKeys), // the shortcuts on web pages (Alt+Shift+C, S, Z, F, J, P, M, D, A, `, 0-9: hotkey.js)
+    pageKeys: on(raw.pageKeys), // the shortcuts on web pages (Alt+Shift+C, S, Z, F, J, P, M, D, A, `, 0-9; Ctrl+Alt with a letter, the page tools: hotkey.js)
+    pageToolKeys: cleanPageToolKeys(raw.pageToolKeys), // the page tools' shortcuts you changed ({ tool: combo }, '' for none; utils/page-tool-keys.js)
     browserMenus: on(raw.browserMenus), // the items on the browser's right-click menus of pages, links (and Firefox's tabs): utils/context-menus.js
     animations: on(raw.animations), // off: nothing moves or fades (Lite mode without leaving out the previews)
     showNumbers: on(raw.showNumbers), // the 1-9 on the first cards (Alt+1-9 work either way)

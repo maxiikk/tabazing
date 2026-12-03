@@ -1,6 +1,7 @@
 // In-page fallback for Alt+Q / Alt+W / Alt+E and Alt+R (classic content script, can't use imports), the
 // state of the Alt key, which the overlay reads when it opens (a quick Alt+Q tap may be over by then), and the
-// shortcuts on web pages (Alt+Shift with a letter or a digit: copy the page's link, star it, the last tab, a workspace…).
+// shortcuts on web pages (Alt+Shift with a letter or a digit: copy the page's link, star it, the last tab, a workspace…;
+// Ctrl+Alt with a letter: a page tool).
 // Chrome's shortcut system can leave a key unassigned when another extension
 // or app already owns it; this makes Alt+Q work on web pages anyway.
 //
@@ -54,8 +55,19 @@
   const KEYS = { KeyQ: [-1, true], KeyW: [1, true], KeyE: [0, false] };
   // Alt+R (Option+R on a Mac): the command palette.
   const isPalette = (event) => event.code === 'KeyR' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey;
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
   function onKey(event) {
     if (!event.isTrusted || event.repeat) return;
+    // Ctrl+Alt (⌃⌥ on a Mac) with a letter, Shift or not: a page tool (unless Settings turned the shortcuts on web pages off).
+    // On Windows, Ctrl+Alt is AltGr with a keyboard layout that has AltGr characters, and the browser may say so instead.
+    const ctrlAlt = !event.metaKey && ((event.ctrlKey && event.altKey) || (!IS_MAC && typeof event.getModifierState === 'function' && event.getModifierState('AltGraph')));
+    const tool = ctrlAlt && /^Key[A-Z]$/.test(event.code) ? toolKeys.get('Control+Alt+' + (event.shiftKey ? 'Shift+' : '') + event.code.slice(3)) : null;
+    if (tool) {
+      if (pageKeysOn === false || !alive() || typingIn(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return pageKey('tool', undefined, tool);
+    }
     // Alt+Shift with a letter or a digit: a shortcut on web pages (unless Settings turned them off: then the page's own).
     const pageAction = event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey ? PAGE_KEYS[event.code] || workspacePageKey(event.code) : null;
     if (pageAction) {
@@ -97,10 +109,27 @@
   let workspaceKeys = new Set(); // the digits a workspace has (0 too, while there is one)
   let workspaceBefore = false; // is there a workspace to go back to (or all tabs, from the one in use)?
   let workspaceCount = 0; // how many workspaces there are
+  // The page tools' shortcuts (utils/page-tool-keys.js, which can't be imported here): Settings -> Shortcuts changes them
+  // (prefs.pageToolKeys: only what was changed, '' for none; a shortcut given there wins over a default).
+  const TOOL_KEYS = {
+    qr: 'Control+Alt+Q', scan: 'Control+Alt+Shift+Q', color: 'Control+Alt+C', colors: 'Control+Alt+Shift+C', inspect: 'Control+Alt+I',
+    measure: 'Control+Alt+M', screenshot: 'Control+Alt+S', hide: 'Control+Alt+H', edit: 'Control+Alt+E', outline: 'Control+Alt+O',
+    responsive: 'Control+Alt+R', 'live-reload': 'Control+Alt+W', environments: 'Control+Alt+N', layout: 'Control+Alt+G',
+    'site-data': 'Control+Alt+K', 'page-errors': 'Control+Alt+J', 'broken-links': 'Control+Alt+B', 'url-parameters': 'Control+Alt+U',
+  };
+  const isToolCombo = (value) => typeof value === 'string' && /^Control\+Alt\+(Shift\+)?[A-Z]$/.test(value);
+  function toolKeysOf(own) {
+    const mine = own && typeof own === 'object' ? own : {}, out = new Map(), changed = Object.keys(TOOL_KEYS).filter((tool) => tool in mine);
+    for (const tool of changed) if (isToolCombo(mine[tool]) && !out.has(mine[tool])) out.set(mine[tool], tool);
+    for (const tool of Object.keys(TOOL_KEYS)) if (!changed.includes(tool) && !out.has(TOOL_KEYS[tool])) out.set(TOOL_KEYS[tool], tool);
+    return out;
+  }
+  let toolKeys = toolKeysOf({});
   function readPageKeys() {
     if (!alive()) return;
     chrome.storage.local.get(['prefs', 'workspaceKeys']).then((stored) => {
       pageKeysOn = !(stored.prefs && stored.prefs.pageKeys === false);
+      toolKeys = toolKeysOf(stored.prefs && stored.prefs.pageToolKeys);
       const workspaces = stored.workspaceKeys || {};
       workspaceKeys = new Set(Array.isArray(workspaces.digits) ? workspaces.digits.filter((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9) : []);
       workspaceBefore = workspaces.previous === true;
@@ -112,8 +141,8 @@
     const target = event.composedPath ? event.composedPath()[0] : event.target;
     return !!target && (inEditor(target) || /^(INPUT|TEXTAREA|SELECT)$/.test(target.nodeName || ''));
   };
-  function pageKey(action, key) {
-    chrome.runtime.sendMessage({ type: PAGE_KEY, action, ...(key === undefined ? {} : { key }) }).then(async (reply) => {
+  function pageKey(action, key, tool) {
+    chrome.runtime.sendMessage({ type: PAGE_KEY, action, ...(key === undefined ? {} : { key }), ...(tool === undefined ? {} : { tool }) }).then(async (reply) => {
       if (reply && typeof reply.copy === 'string') chrome.runtime.sendMessage({ type: PAGE_KEY, action: 'copied', ok: await copyText(reply.copy) }).catch(() => {});
     }).catch(() => {});
   }

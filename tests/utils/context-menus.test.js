@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MENU_PAGES, MENU_SNOOZES, MENU_PAGE_TOOLS, menuItems, menuStates, pageMember, menuChoice, menuSnoozeAt, applyMenus, forgetMenuStates, forgetMenus } from '../../utils/context-menus.js';
 // The page tools' submenu: the switcher's tools, a line, then the ones for making pages.
-const PAGE_TOOL_ITEMS = [...MENU_PAGE_TOOLS.slice(0, MENU_PAGE_TOOLS.indexOf('responsive')).map((tool) => 'page-tools:' + tool), 'page-tools:separator', 'page-tools:responsive', 'page-tools:live-reload', 'page-tools:environments', 'page-tools:layout'];
+const PAGE_TOOL_ITEMS = [...MENU_PAGE_TOOLS.slice(0, MENU_PAGE_TOOLS.indexOf('responsive')).map((tool) => 'page-tools:' + tool), 'page-tools:separator', 'page-tools:responsive', 'page-tools:live-reload', 'page-tools:environments', 'page-tools:layout', 'page-tools:site-data', 'page-tools:page-errors', 'page-tools:broken-links', 'page-tools:url-parameters'];
 import { cleanWorkspace } from '../../utils/workspaces.js';
 import { KEY } from '../../utils/constants.js';
 
@@ -15,7 +15,7 @@ const TEXTS = {
   media: 'Media downloader', mediaItems: { show: 'Show this page’s media…', video: 'Download the best video', audio: 'Download the best audio', image: 'Download all pictures (ZIP)' },
   mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link', network: 'Inspect network', preview: 'Preview link',
   highlight: 'Highlight', highlightNote: 'Highlight with note', highlightsPanel: 'Page highlights',
-  pageTools: 'Page tools', pageToolItems: { qr: 'QR code', scan: 'Scan QR codes', color: 'Pick a colour', inspect: 'Inspect fonts & styles', measure: 'Measure', screenshot: 'Screenshot', hide: 'Hide elements', edit: 'Edit page text', outline: 'Page outline', responsive: 'Responsive views', 'live-reload': 'Live reload', environments: 'Switch environment', layout: 'Layout debugger' },
+  pageTools: 'Page tools', pageToolItems: { qr: 'QR code', scan: 'Scan QR codes', color: 'Pick a colour', inspect: 'Inspect fonts & styles', measure: 'Measure', screenshot: 'Screenshot', hide: 'Hide elements', edit: 'Edit page text', outline: 'Page outline', responsive: 'Responsive views', 'live-reload': 'Live reload', environments: 'Switch environment', layout: 'Layout debugger', 'site-data': 'Site data', 'page-errors': 'Page errors', 'broken-links': 'Broken links', 'url-parameters': 'URL parameters' },
   qrImage: 'Scan QR code', qrLink: 'QR code for this link', qrText: 'QR code for this text',
   usage: 'Time on sites', usageItems: { show: 'Show time on sites', focusStart: 'Start focus', focusEnd: 'End focus' }, more: 'More',
   watchPage: 'Watch this page for changes…', watchPart: 'Watch a part of this page…', watched: 'Watched pages',
@@ -43,7 +43,7 @@ describe('menuItems', () => {
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
       'Archive this tab', 'Watch this page for changes…', 'Watch a part of this page…', 'Copy title and link (Markdown)', 'Show this site’s tabs', 'Inspect network',
       'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Preview link', 'Find media at this link',
-      'Page tools', 'QR code', 'Scan QR codes', 'Pick a colour', 'Inspect fonts && styles', 'Measure', 'Screenshot', 'Hide elements', 'Edit page text', 'Page outline', 'Responsive views', 'Live reload', 'Switch environment', 'Layout debugger', 'Scan QR code', 'QR code for this link', 'QR code for this text',
+      'Page tools', 'QR code', 'Scan QR codes', 'Pick a colour', 'Inspect fonts && styles', 'Measure', 'Screenshot', 'Hide elements', 'Edit page text', 'Page outline', 'Responsive views', 'Live reload', 'Switch environment', 'Layout debugger', 'Site data', 'Page errors', 'Broken links', 'URL parameters', 'Scan QR code', 'QR code for this link', 'QR code for this text',
       'Highlight', 'Highlight with note', 'Page highlights', 'Save selection as a snippet',
       'Save this window as a workspace', 'Close duplicate tabs', 'Downloads', 'Media downloader', 'Download manager', 'Time on sites', 'Show time on sites', 'Start focus', 'End focus', 'Watched pages', 'More', 'Inspect network', 'Snippets', 'Settings', 'What’s new',
     ]);

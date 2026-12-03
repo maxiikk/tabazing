@@ -155,3 +155,46 @@ describe('live reload', () => {
     expect(chrome.storage.session._data.has(KEY.LIVE_RELOADS)).toBe(false);
   });
 });
+
+describe('Site data, Page errors and Broken links: asked by the switcher only', () => {
+  async function reply(message, sender) {
+    const { result, respond } = send(message, sender);
+    if (result !== true) return undefined;
+    for (let i = 0; i < 30 && !respond.mock.calls.length; i++) await flush();
+    return respond.mock.calls[0][0];
+  }
+
+  it('a page asking gets no answer; the switcher gets the tab’s cookies, its errors, its links', async () => {
+    const { tab } = seed('https://shop.test/');
+    chrome._data.cookies.push({ name: 'cart', value: '3', domain: 'shop.test', hostOnly: true, path: '/', secure: true, httpOnly: false, session: true, storeId: '0' });
+    chrome.scripting.executeScript.mockImplementation(async () => [{ result: null }]); // (the page's own storage unreadable)
+    for (const type of [MESSAGE.SITE_DATA, MESSAGE.LINK_CHECK]) expect(send({ type, action: 'read', tabId: tab.id }, fromPage(tab)).result).toBeUndefined();
+    expect(send({ type: MESSAGE.PAGE_ERRORS, action: 'list' }, fromPage(tab)).result).toBeUndefined();
+    expect(send({ type: MESSAGE.SITE_DATA, action: 7 }, fromSwitcherPage()).result).toBeUndefined();
+    expect(await reply({ type: MESSAGE.SITE_DATA, action: 'read', tabId: tab.id }, fromSwitcherPage())).toMatchObject({ ok: true, readable: false, cookies: [expect.objectContaining({ name: 'cart', value: '3' })] });
+    expect(await reply({ type: MESSAGE.PAGE_ERRORS, action: 'list' }, fromSwitcherPage())).toEqual({ ok: true, on: false, tabs: {} });
+    expect(await reply({ type: MESSAGE.LINK_CHECK, action: 'collect', tabId: tab.id }, fromSwitcherPage())).toEqual({ ok: false });
+  });
+
+  it('Page errors: a report from a page’s top frame is kept while they are collected; one from a frame in it, or while off, is not', async () => {
+    const { tab } = seed('https://shop.test/');
+    const report = JSON.stringify([{ kind: 'error', message: 'x is not defined', source: 'https://shop.test/app.js', line: 3, column: 9 }]);
+    send({ type: MESSAGE.PAGE_ERRORS, action: 'report', report }, fromPage(tab));
+    await flush(20);
+    expect(await reply({ type: MESSAGE.PAGE_ERRORS, action: 'on', on: true }, fromSwitcherPage())).toEqual({ ok: true, on: true });
+    send({ type: MESSAGE.PAGE_ERRORS, action: 'report', report }, { ...fromPage(tab), frameId: 2 });
+    send({ type: MESSAGE.PAGE_ERRORS, action: 'report', report }, fromPage(tab));
+    await flush(20);
+    const { tabs } = await reply({ type: MESSAGE.PAGE_ERRORS, action: 'list' }, fromSwitcherPage());
+    expect(tabs[tab.id].items).toEqual([expect.objectContaining({ kind: 'error', message: 'x is not defined', count: 1 })]);
+  });
+
+  it('Page errors: a request of the tab’s answered with an error goes in its list', async () => {
+    const { tab } = seed('https://shop.test/');
+    await reply({ type: MESSAGE.PAGE_ERRORS, action: 'on', on: true }, fromSwitcherPage());
+    chrome.webRequest.onResponseStarted._emit({ tabId: tab.id, frameId: 0, type: 'xmlhttprequest', url: 'https://shop.test/api/cart', statusCode: 500, statusLine: 'HTTP/1.1 500 Internal Server Error', method: 'GET' });
+    await flush(20);
+    const { tabs } = await reply({ type: MESSAGE.PAGE_ERRORS, action: 'list' }, fromSwitcherPage());
+    expect(tabs[tab.id].items).toEqual([expect.objectContaining({ kind: 'network', status: 500 })]);
+  });
+});

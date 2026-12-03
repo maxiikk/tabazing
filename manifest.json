@@ -165,10 +165,11 @@
     "downloads.ui",
     "offscreen",
     "webRequest",
-    "declarativeNetRequestWithHostAccess"
+    "declarativeNetRequestWithHostAccess",
+    "cookies"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.33.1",
+  "version": "6.34.0",
   "web_accessible_resources": [
     {
       "matches": [

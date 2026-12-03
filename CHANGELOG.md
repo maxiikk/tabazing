@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.34.0] - 2026-12-03
+
+### Added
+
+- **Four new page tools for developers**, in the wrench button?s **For developers** row, the command palette and the right-click menu?s **Page tools ?**:
+  - **Site data:** the cookies, local storage, session storage, IndexedDB databases, caches and service workers of the page?s site, without opening DevTools. Filter them, edit a value in place (**Ctrl+Enter** saves), delete one or add one, **Copy as JSON**, or **Clear site data** (it asks first).
+  - **Page errors:** turn it on, and the errors of every tab gather in one place as they happen: script errors, unhandled promises, `console.error`, failed requests and what the Content Security Policy blocks. The same error again counts up instead of filling the list. Copy one, or all as JSON for a bug report.
+  - **Broken links:** checks every link and image on the page, with its progress, and lists the broken ones first (404s, no answer, a missing `#part`, an image that didn?t load), then those that ask to sign in, those redirected and the working ones. Show one on the page, or outline every broken one at once; copy the list.
+  - **URL parameters:** the address?s parameters a row each, to edit, switch off, add, sort or remove, the new address shown as you type. Apply it in this tab, open it in a new one, or set the change on **every tab of the site** at once (`debug=true` everywhere).
+- **A shortcut for every page tool**: **Ctrl+Alt** with a letter (**??** on a Mac) starts it straight away on the page you are on, without opening Windowful tabs, and also while it is open. For example **Ctrl+Alt+S** Screenshot, **Ctrl+Alt+C** Pick a colour, **Ctrl+Alt+I** Inspect, **Ctrl+Alt+N** Switch environment, **Ctrl+Alt+U** URL parameters. Each tile shows its shortcut; change them in Settings ? Shortcuts ? **Page tools**.
+
+### Changed
+
+- The **Page tools** grid is much wider, four tools a row in most windows, so every tool shows at once without scrolling. **?** and **?** go to the tile under or above.
+- **The arrow keys move through every list** of the page tools and of Settings: the addresses of **Switch environment**, the rows of Site data, Page errors, Broken links and URL parameters, the QR codes found, the colours, the page tools? shortcuts and more. **? ?** go to the same button or field of the next row, **? ?** between a row?s buttons, **Home** / **End** to the first or last.
+
+### Fixed
+
+- The page tools? shortcuts now work on Windows with a keyboard layout that has an **AltGr** key (Greek, German, Polish?), where the browser reports Ctrl+Alt as AltGr. In a text field, an AltGr key that types a character there (?, @, ?) still types it.
+
 ## [6.33.1] - 2026-12-03
 
 ### Fixed
@@ -1189,7 +1209,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.33.1]: https://github.com/maxiikk/tabazing/compare/82ca4a5...HEAD
+[6.34.0]: https://github.com/maxiikk/tabazing/compare/083ad36...HEAD
+[6.33.1]: https://github.com/maxiikk/tabazing/compare/82ca4a5...083ad36
 [6.33.0]: https://github.com/maxiikk/tabazing/compare/9633bd1...82ca4a5
 [6.32.0]: https://github.com/maxiikk/tabazing/compare/8462587...9633bd1
 [6.31.0]: https://github.com/maxiikk/tabazing/compare/5447799...8462587

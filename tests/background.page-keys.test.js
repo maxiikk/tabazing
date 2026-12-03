@@ -203,3 +203,31 @@ describe('shortcuts on web pages', () => {
     expect(background().goToWorkspaceInOrder).toBeTypeOf('function');
   });
 });
+
+describe('the page tools’ shortcuts (Ctrl+Alt with a letter)', () => {
+  const started = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.func === background().startPageTools).map(([options]) => options.args[0].tool);
+
+  it('a dialog of the switcher’s opens on the page’s tab; a tool that runs in the page starts there; an unknown one does nothing', async () => {
+    const { tab } = seed('https://shop.test/');
+    await pageKey(tab, { action: 'tool', tool: 'url-parameters' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'url-parameters' });
+    await vi.advanceTimersByTimeAsync(2000);
+    await pageKey(tab, { action: 'tool', tool: 'colors' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'color' });
+    await pageKey(tab, { action: 'tool', tool: 'outline' });
+    expect(started()).toEqual(['outline']);
+    chrome.scripting.executeScript.mockClear();
+    const sent = await pageKey(tab, { action: 'tool', tool: 'format-disk' });
+    expect(sent.respond).toHaveBeenCalledWith({});
+    expect(started()).toEqual([]);
+  });
+
+  it('Responsive views on a file: said on the page', async () => {
+    const { tab } = seed('file:///C:/site/index.html');
+    await pageKey(tab, { action: 'tool', tool: 'responsive' });
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+    expect(toasts().at(-1)).toEqual([tab.id, 'This tool works on web pages (http or https) only', { frameId: 0 }]);
+  });
+});

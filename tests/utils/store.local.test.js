@@ -392,7 +392,7 @@ describe('prefs', () => {
     pinnedFirst: true, showClosed: true, showSnoozed: true, showAge: true, showGroups: true, groupWrap: false, ownWindow: false, titleLines: 2,
     searchHistory: true, searchBookmarks: true, lite: false, iconTips: 0,
     searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
-    markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false, pageKeys: true, browserMenus: true,
+    markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false, pageKeys: true, pageToolKeys: {}, browserMenus: true,
     workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
     animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
     cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
@@ -459,6 +459,8 @@ describe('prefs', () => {
     expect(await store.getPreferences()).toMatchObject({ autoSleep: 0, autoArchive: 0, noDuplicates: false });
     localArea._data.set(KEY.PREFERENCES, { workspaceWindow: 'other', workspaceJoin: true, workspaceLeave: 'Close' });
     expect(await store.getPreferences()).toMatchObject({ workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep' });
+    localArea._data.set(KEY.PREFERENCES, { pageToolKeys: { qr: 'Control+Alt+Shift+X', outline: '', scan: 'Alt+Q', ruler: 'Control+Alt+Y' } });
+    expect((await store.getPreferences()).pageToolKeys).toEqual({ qr: 'Control+Alt+Shift+X', outline: '' });
     localArea._data.set(KEY.PREFERENCES, { cardButtons: 'never', cardPicture: 'SHOT', pictureHeight: 2, cardSpacing: null, textSize: 'huge', showHost: true, showUsedTime: 'true', cardSize: 'medium' });
     expect(await store.getPreferences()).toEqual(defaults);
   });

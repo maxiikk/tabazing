@@ -2,6 +2,40 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.34.0",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Four new page tools for developers**, in the wrench button?s **For developers** row, the command palette and the right-click menu?s **Page tools ?**:",
+            "items": [
+              "**Site data:** the cookies, local storage, session storage, IndexedDB databases, caches and service workers of the page?s site, without opening DevTools. Filter them, edit a value in place (**Ctrl+Enter** saves), delete one or add one, **Copy as JSON**, or **Clear site data** (it asks first).",
+              "**Page errors:** turn it on, and the errors of every tab gather in one place as they happen: script errors, unhandled promises, `console.error`, failed requests and what the Content Security Policy blocks. The same error again counts up instead of filling the list. Copy one, or all as JSON for a bug report.",
+              "**Broken links:** checks every link and image on the page, with its progress, and lists the broken ones first (404s, no answer, a missing `#part`, an image that didn?t load), then those that ask to sign in, those redirected and the working ones. Show one on the page, or outline every broken one at once; copy the list.",
+              "**URL parameters:** the address?s parameters a row each, to edit, switch off, add, sort or remove, the new address shown as you type. Apply it in this tab, open it in a new one, or set the change on **every tab of the site** at once (`debug=true` everywhere)."
+            ]
+          },
+          "**A shortcut for every page tool**: **Ctrl+Alt** with a letter (**??** on a Mac) starts it straight away on the page you are on, without opening Windowful tabs, and also while it is open. For example **Ctrl+Alt+S** Screenshot, **Ctrl+Alt+C** Pick a colour, **Ctrl+Alt+I** Inspect, **Ctrl+Alt+N** Switch environment, **Ctrl+Alt+U** URL parameters. Each tile shows its shortcut; change them in Settings ? Shortcuts ? **Page tools**."
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "The **Page tools** grid is much wider, four tools a row in most windows, so every tool shows at once without scrolling. **?** and **?** go to the tile under or above.",
+          "**The arrow keys move through every list** of the page tools and of Settings: the addresses of **Switch environment**, the rows of Site data, Page errors, Broken links and URL parameters, the QR codes found, the colours, the page tools? shortcuts and more. **? ?** go to the same button or field of the next row, **? ?** between a row?s buttons, **Home** / **End** to the first or last."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "The page tools? shortcuts now work on Windows with a keyboard layout that has an **AltGr** key (Greek, German, Polish?), where the browser reports Ctrl+Alt as AltGr. In a text field, an AltGr key that types a character there (?, @, ?) still types it."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.33.1",
     "date": "2026-12-03",
     "sections": [
@@ -624,24 +658,6 @@ export const RELEASES = [
           "Letters typed right after opening are no longer lost: they all land in the search box.",
           "Opening soon after a page loads no longer waits for every preview and “Recently closed” to be read first.",
           "A second Alt+Q / Alt+W while Tabazing was still starting up could be dropped: it now counts."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.18.1",
-    "date": "2026-10-23",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "Ctrl+H or Ctrl+Shift+O over Backup & Restore left two dialogs stacked, the visible one not responding: the history or bookmarks now come in its place.",
-          "The archive opens with the keyboard on its list; Enter on its × closes it instead of opening (and un-archiving) a page.",
-          "The shortcuts card (ⓘ) can be scrolled with the keyboard, so every shortcut can be read.",
-          "In Arabic and Hebrew, the first-run card and the Alt+Q tip on pages are laid out right to left.",
-          "Settings → Accent colour: screen readers now hear each colour’s name in your language instead of a colour code, and the arrow keys move between the colours (one Tab stop).",
-          "The search box’s hint is no longer cut off in Greek and Arabic, and dialog subtitles cut short show their whole text on hover.",
-          "Settings restored from a backup (Lite mode, the language) now apply at once."
         ]
       }
     ]

@@ -2,8 +2,8 @@
    The header's card of tools under its button, the QR code dialog, the colour dialog and the developers' dialogs (Live reload, Switch environment). The tools that run in the page
    itself (page-tools.js) draw their own look inside their closed shadow root. */
 
-/* ---- the card: a grid of tiles, two a row, each with its icon, name, what it does and its digit */
-.popover.page-tools-popover { width: 420px; max-width: calc(100vw - 24px); padding: 12px; gap: 10px; grid-template-rows: auto minmax(0, 1fr); }
+/* ---- the card: a grid of tiles, as many a row as the window has room for (four in most), each with its icon, name, what it does and its digit */
+.popover.page-tools-popover { width: min(1000px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 14px; gap: 10px; grid-template-rows: auto minmax(0, 1fr); }
 .page-tools-head { flex: none; display: flex; align-items: center; gap: 12px; padding-inline: 4px; min-width: 0; }
 .page-tools-head h4 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
 .page-tools-site {
@@ -14,7 +14,7 @@
 .page-tools-favicon { flex: none; width: 14px; height: 14px; border-radius: 3px; }
 /* (in a short window the card is cut to fit and its tiles scroll) */
 .page-tools-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px; margin: -2px; }
-.page-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.page-tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr)); gap: 6px; }
 /* the second part, for who builds pages: under a small heading */
 .page-tools-section {
   display: flex; align-items: center; gap: 10px; margin: 8px 4px 2px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--foreground-3);
@@ -45,6 +45,10 @@
 .page-tool[data-tool="live-reload"] { --tint: #22c55e; }
 .page-tool[data-tool="environments"] { --tint: #a855f7; }
 .page-tool[data-tool="layout"] { --tint: #e11d48; }
+.page-tool[data-tool="site-data"] { --tint: #d97706; }
+.page-tool[data-tool="page-errors"] { --tint: #dc2626; }
+.page-tool[data-tool="broken-links"] { --tint: #0891b2; }
+.page-tool[data-tool="url-parameters"] { --tint: #65a30d; }
 .page-tool-icon {
   flex: none; width: 38px; height: 38px; border-radius: var(--radius-small); display: grid; place-items: center;
   background: color-mix(in srgb, var(--tint) 18%, transparent); color: color-mix(in srgb, var(--tint) 75%, var(--md-on-surface));
@@ -57,6 +61,19 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 }
 .page-tool-key { position: absolute; top: 7px; inset-inline-end: 7px; font-size: 10px; padding: 0 5px; opacity: .75; }
+/* its shortcut on web pages (Settings -> Shortcuts -> Page tools), under what it does */
+.page-tool-shortcut { align-self: flex-start; margin-block-start: 3px; font-size: 10.5px; padding: 0 5px; color: color-mix(in srgb, var(--tint) 70%, var(--md-on-surface)); border-color: color-mix(in srgb, var(--tint) 35%, var(--line)); background: color-mix(in srgb, var(--tint) 8%, transparent); white-space: nowrap; }
+
+/* Settings -> Shortcuts -> Page tools: a row a tool, its shortcut a button that records another */
+.page-tool-keys { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 4px 12px; }
+.page-tool-keys.off { opacity: .55; }
+.page-tool-keys-row { display: flex; align-items: center; gap: 8px; min-height: 36px; min-width: 0; }
+.page-tool-keys-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--md-on-surface-variant); }
+.page-tool-keys-icon svg { width: 16px; height: 16px; }
+.page-tool-keys-name { flex: 1 1 auto; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.button.page-tool-keys-button { flex: none; min-width: 92px; justify-content: center; font: 500 12px ui-monospace, 'SF Mono', Consolas, monospace; }
+.button.page-tool-keys-button.none { font-family: inherit; color: var(--foreground-3); }
+.button.page-tool-keys-button.recording { font-family: inherit; border-color: var(--md-primary); color: var(--md-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-primary) 25%, transparent); }
 
 /* ---- the QR code dialog: the code on the start side, what it says and how it looks on the end side */
 .dialog:has(.qr-form) { width: min(780px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
@@ -276,10 +293,11 @@
 .color-form .color-note { margin: 0; font-size: 13px; color: var(--foreground-3); }
 .dialog .color-form .row { margin-top: 14px; justify-content: flex-start; }
 
-/* ---- the developers' dialogs: Live reload and Switch environment (a body that scrolls, the buttons under it) */
+/* ---- the developers' dialogs: Live reload, Switch environment, Site data, Page errors, Broken links and URL parameters (a body that scrolls, the buttons under it) */
 .dialog:has(.live-reload-form), .dialog:has(.environments-form) { width: min(560px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
-.live-reload-form, .environments-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.dialog .live-reload-form .row, .dialog .environments-form .row { margin-top: 14px; justify-content: flex-start; flex-wrap: wrap; }
+.dialog:has(.site-data-form), .dialog:has(.page-errors-form), .dialog:has(.broken-links-form), .dialog:has(.url-parameters-form) { width: min(720px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+.live-reload-form, .environments-form, .site-data-form, .page-errors-form, .broken-links-form, .url-parameters-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.dialog .live-reload-form .row, .dialog .environments-form .row, .dialog .site-data-form .row, .dialog .page-errors-form .row, .dialog .broken-links-form .row, .dialog .url-parameters-form .row { margin-top: 14px; justify-content: flex-start; flex-wrap: wrap; }
 .tool-dialog-body {
   flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px;
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; margin-inline: -8px; padding-inline: 8px; padding-block: 4px;
@@ -303,6 +321,9 @@
 .tool-dialog-icon:hover { background: var(--md-surface-container-highest); color: var(--md-on-surface); }
 .tool-dialog-icon svg { width: 15px; height: 15px; }
 .button.quiet.tool-dialog-delete { color: var(--md-error); }
+.tool-dialog-icon.tool-dialog-delete:hover { color: var(--md-error); }
+.tool-dialog-icon:disabled { opacity: .4; cursor: default; }
+.tool-dialog-icon:disabled:hover { background: none; color: var(--md-on-surface-variant); }
 .live-reload-running { display: flex; flex-direction: column; gap: 6px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
 .live-reload-running[hidden] { display: none; }
 .button.live-reload-stop { flex: none; }
@@ -349,3 +370,120 @@
   .page-tool, .qr-tab, .qr-choice, .color-big, .color-swatch, .color-format, .color-format-copy { transition: none; }
   .color-big:hover, .color-swatch:hover { transform: none; }
 }
+
+/* ---- Site data: a chip a kind, a filter, and a row an item (its name and flags, its value in monospace, where and how big) */
+.site-data-tools { display: flex; align-items: center; gap: 8px; }
+.site-data-tools .site-data-filter { flex: 1 1 auto; padding-block: 7px; font-size: 13px; }
+.site-data-tools .button[hidden] { display: none; }
+.site-data-tools .button svg { width: 13px; height: 13px; }
+.site-data-item { align-items: flex-start; padding-block: 8px; }
+.site-data-item.adding { display: block; padding: 10px 12px; }
+.site-data-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.site-data-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.site-data-name { min-width: 0; font: 600 13px/1.4 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--md-on-surface); overflow-wrap: anywhere; }
+.site-data-flag { flex: none; padding: 0 6px; border-radius: var(--radius-full); font-size: 10.5px; font-weight: 600; line-height: 17px; background: var(--md-secondary-container); color: var(--md-on-surface-variant); }
+.site-data-value {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+  font: 12px/1.45 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--md-on-surface-variant); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text;
+}
+.site-data-value.empty { font-style: italic; color: var(--foreground-3); }
+.site-data-meta { font-size: 11.5px; color: var(--foreground-3); overflow-wrap: anywhere; }
+.site-data-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.site-data-editor { display: flex; flex-direction: column; gap: 6px; margin-block: 4px; }
+.dialog textarea.site-data-value-input { margin: 0; min-height: 0; resize: vertical; font: 12.5px/1.45 ui-monospace, 'SF Mono', Consolas, monospace; overflow-wrap: anywhere; }
+.site-data-new-name { padding-block: 7px; font: 13px ui-monospace, 'SF Mono', Consolas, monospace; }
+.site-data-editor-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.site-data-editor-hint { margin-inline-end: auto; font-size: 11.5px; color: var(--foreground-3); }
+.site-data-none, .broken-links-none { list-style: none; padding: 14px 4px; text-align: center; }
+
+/* ---- Page errors: a switch, chips a kind, then a group a tab, an error a row (its kind as a badge; a click shows its stack) */
+.page-errors-switch { position: relative; display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; font-size: 13.5px; font-weight: 500; color: var(--md-on-surface); cursor: pointer; }
+.page-errors-switch input { position: absolute; opacity: 0; inline-size: 36px; block-size: 20px; margin: 0; cursor: pointer; }
+.page-errors-switch-track {
+  position: relative; flex: none; inline-size: 36px; block-size: 20px; border-radius: var(--radius-full); background: var(--md-surface-container-highest);
+  box-shadow: inset 0 0 0 1px var(--md-outline); transition: background-color .15s var(--ease);
+}
+.page-errors-switch-track::after {
+  content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 14px; block-size: 14px; border-radius: 50%;
+  background: var(--md-outline); transition: transform .15s var(--ease), background-color .15s var(--ease);
+}
+.page-errors-switch input:checked + .page-errors-switch-track { background: var(--md-primary); box-shadow: none; }
+.page-errors-switch input:checked + .page-errors-switch-track::after { background: var(--md-on-primary, #fff); transform: translateX(16px); }
+[dir="rtl"] .page-errors-switch input:checked + .page-errors-switch-track::after { transform: translateX(-16px); }
+.page-errors-switch input:focus-visible + .page-errors-switch-track { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.page-errors-groups { display: flex; flex-direction: column; gap: 10px; }
+.page-errors-group { border: 1px solid var(--line); border-radius: var(--radius-medium); background: var(--md-surface-container); overflow: hidden; }
+.page-errors-group.current { border-color: color-mix(in srgb, var(--md-primary) 45%, var(--line)); }
+.page-errors-tab { display: flex; align-items: center; gap: 10px; padding-block: 6px; padding-inline: 12px 6px; border-block-end: 1px solid var(--line); }
+.page-errors-list { list-style: none; margin: 0; padding: 0; }
+.page-errors-item { --kind: #ef4444; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-block-end: 1px solid var(--line); }
+.page-errors-item:last-child { border-block-end: 0; }
+.page-errors-item[data-kind="rejection"] { --kind: #f97316; }
+.page-errors-item[data-kind="console"] { --kind: #eab308; }
+.page-errors-item[data-kind="network"] { --kind: #8b5cf6; }
+.page-errors-item[data-kind="csp"] { --kind: #06b6d4; }
+.page-errors-item .tool-dialog-icon { margin: 4px 6px 0 0; }
+.page-errors-show {
+  min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 8px 12px; border: 0; background: none; color: var(--md-on-surface);
+  text-align: start; font: inherit; cursor: pointer; border-radius: 0;
+}
+.page-errors-show:disabled { cursor: default; }
+.page-errors-show:hover:not(:disabled), .page-errors-show:focus-visible { background: var(--md-surface-container-highest); }
+.page-errors-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.page-errors-kind {
+  flex: none; padding: 1px 7px; border-radius: var(--radius-full); font-size: 10.5px; font-weight: 700; line-height: 16px;
+  background: color-mix(in srgb, var(--kind) 18%, transparent); color: color-mix(in srgb, var(--kind) 70%, var(--md-on-surface));
+}
+.page-errors-message { min-width: 0; font: 12.5px/1.45 ui-monospace, 'SF Mono', Consolas, monospace; overflow-wrap: anywhere; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.page-errors-show[aria-expanded="true"] .page-errors-message { display: block; }
+.page-errors-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 11.5px; color: var(--foreground-3); }
+.page-errors-where { min-width: 0; font-family: ui-monospace, 'SF Mono', Consolas, monospace; overflow-wrap: anywhere; }
+.page-errors-count { font-weight: 700; color: color-mix(in srgb, var(--kind) 70%, var(--md-on-surface)); }
+.page-errors-time { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.page-errors-stack {
+  grid-column: 1 / -1; margin: 0 12px 10px; padding: 8px 10px; max-height: 220px; overflow: auto; border-radius: var(--radius-small);
+  background: var(--md-surface-container-highest); font: 11.5px/1.5 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--md-on-surface-variant); white-space: pre; user-select: text;
+}
+
+/* ---- Broken links: how far the check is, chips a verdict, a row a link (its status as a badge) */
+.broken-links-progress { display: flex; flex-direction: column; gap: 6px; }
+.broken-links-bar { block-size: 6px; border-radius: var(--radius-full); background: var(--md-surface-container-highest); overflow: hidden; }
+.broken-links-fill { display: block; block-size: 100%; inline-size: 0; border-radius: inherit; background: var(--md-primary); transition: inline-size .2s var(--ease); }
+.broken-links-progress.done .broken-links-bar { display: none; }
+.broken-links-item { --verdict: #22c55e; align-items: center; padding-block: 6px; }
+.broken-links-item[data-verdict="broken"] { --verdict: #ef4444; }
+.broken-links-item[data-verdict="restricted"] { --verdict: #eab308; }
+.broken-links-item[data-verdict="redirected"] { --verdict: #3b82f6; }
+.broken-links-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.broken-links-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.broken-links-status-badge {
+  flex: none; min-inline-size: 34px; padding: 1px 7px; border-radius: var(--radius-full); text-align: center; font-size: 11px; font-weight: 700; line-height: 17px; font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--verdict) 18%, transparent); color: color-mix(in srgb, var(--verdict) 70%, var(--md-on-surface));
+}
+.broken-links-name { min-width: 0; font-size: 13px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.broken-links-count { flex: none; font-size: 11.5px; color: var(--foreground-3); }
+.broken-links-url { min-width: 0; font: 12px/1.4 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.broken-links-final { color: color-mix(in srgb, var(--verdict) 60%, var(--foreground-3)); }
+@media (prefers-reduced-motion: reduce) {
+  .page-errors-switch-track, .page-errors-switch-track::after, .broken-links-fill { transition: none; }
+}
+
+/* URL parameters: the new address above (as typed), a row a parameter (on/off, name = value, remove): added, changed and turned off ones marked on their start edge */
+.url-parameters-preview { display: flex; align-items: flex-start; gap: 6px; padding: 8px 6px 8px 12px; border-radius: var(--radius-medium); background: var(--md-surface-container-highest); }
+.url-parameters-address { flex: 1 1 auto; min-width: 0; padding-block: 6px; font: 12.5px/1.45 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--md-on-surface); overflow-wrap: anywhere; text-align: start; }
+.url-parameters-item { gap: 6px; padding-inline: 8px 4px; border-inline-start: 3px solid transparent; }
+.url-parameters-item[data-changed="added"] { border-inline-start-color: var(--md-primary); }
+.url-parameters-item[data-changed="changed"] { border-inline-start-color: #d97706; }
+.url-parameters-item[data-changed="off"] { border-inline-start-color: var(--foreground-3); }
+.url-parameters-item.off .url-parameters-name, .url-parameters-item.off .url-parameters-value { opacity: .5; text-decoration: line-through; }
+.url-parameters-use { flex: none; width: 16px; height: 16px; margin: 0 4px; accent-color: var(--md-primary); cursor: pointer; }
+.dialog .url-parameters-item .qr-input { margin: 0; min-width: 0; padding-block: 6px; font: 12.5px ui-monospace, 'SF Mono', Consolas, monospace; }
+.dialog .url-parameters-item .url-parameters-name { flex: 2 1 0; }
+.dialog .url-parameters-item .url-parameters-value { flex: 3 1 0; }
+.url-parameters-equals { flex: none; color: var(--foreground-3); font-family: ui-monospace, 'SF Mono', Consolas, monospace; }
+.url-parameters-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.url-parameters-tools .button svg { width: 13px; height: 13px; }
+.url-parameters-hash-row { display: flex; align-items: center; gap: 8px; }
+.url-parameters-hash-mark { flex: none; font: 600 14px ui-monospace, 'SF Mono', Consolas, monospace; color: var(--foreground-3); }
+.dialog .url-parameters-hash { flex: 1 1 auto; margin: 0; min-width: 0; padding-block: 7px; font: 12.5px ui-monospace, 'SF Mono', Consolas, monospace; }
+.url-parameters-buttons .button[hidden] { display: none; }

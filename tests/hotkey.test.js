@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MESSAGE } from '../utils/constants.js';
 import { updateWorkspaces } from '../utils/workspaces.js';
+import { PAGE_TOOL_KEY_DEFAULTS } from '../utils/page-tool-keys.js';
 
 // hotkey.js is a classic content script (an IIFE, no imports): run its source in the jsdom window.
 const SOURCE = readFileSync(resolve(process.cwd(), 'hotkey.js'), 'utf8');
@@ -97,12 +98,13 @@ describe('hotkey.js', () => {
     const pressR = (modifiers, trusted) => key('keydown', { code: 'KeyR', key: 'r', altKey: true, ...modifiers }, trusted);
     pressR({ altKey: false }); // plain R: typing
     pressR({ shiftKey: true });
-    pressR({ ctrlKey: true });
     pressR({ metaKey: true });
     pressR({ repeat: true });
     const event = pressR({}, false);
     expect(sent()).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
+    pressR({ ctrlKey: true }); // (Ctrl+Alt+R: a page tool's, not the palette)
+    expect(sent()).toEqual([{ type: MESSAGE.PAGE_KEY, action: 'tool', tool: 'responsive' }]);
   });
 
   it('ignores events the page dispatches itself (untrusted)', () => {
@@ -115,8 +117,9 @@ describe('hotkey.js', () => {
   it('ignores other keys, Ctrl/Meta combos, no Alt, and auto-repeat', () => {
     press('KeyT');
     press('KeyQ', { altKey: false });
-    press('KeyQ', { ctrlKey: true });
     press('KeyQ', { metaKey: true });
+    press('KeyQ', { ctrlKey: true, metaKey: true });
+    press('KeyT', { ctrlKey: true });
     press('KeyQ', { repeat: true });
     key('keyup', { code: 'KeyQ', altKey: true });
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
@@ -392,6 +395,55 @@ describe('shortcuts on web pages (Alt+Shift with a letter or a digit)', () => {
     expect(host.isConnected).toBe(true);
     vi.advanceTimersByTime(8000);
     expect(document.getElementById('windowful-tabs-toast')).toBe(null);
+  });
+});
+
+describe('the page tools’ shortcuts (Ctrl+Alt with a letter, ⌃⌥ on a Mac)', () => {
+  const tools = () => sent().filter((message) => message.type === MESSAGE.PAGE_KEY).map((message) => message.tool);
+  const readKeys = async () => { key('keydown', { key: 'Alt', code: 'AltLeft', altKey: true }); await new Promise((resolve) => setTimeout(resolve, 0)); };
+  it('each default asks the background for its tool, Shift for the sibling; the key is the page’s no more', () => {
+    for (const [code, shiftKey, tool] of [['KeyQ', false, 'qr'], ['KeyQ', true, 'scan'], ['KeyC', true, 'colors'], ['KeyU', false, 'url-parameters'], ['KeyB', false, 'broken-links']]) {
+      const event = press(code, { ctrlKey: true, shiftKey });
+      expect(event.defaultPrevented, code).toBe(true);
+      expect(sent().at(-1)).toEqual({ type: MESSAGE.PAGE_KEY, action: 'tool', tool });
+    }
+    expect(sent().some((message) => message.type === MESSAGE.HOTKEY)).toBe(false);
+  });
+  it('a letter no tool has stays the page’s, as does ⌘ with it', () => {
+    expect(press('KeyT', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(press('KeyR', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+    expect(press('KeyQ', { ctrlKey: true, metaKey: true }).defaultPrevented).toBe(false);
+    expect(tools()).toEqual([]);
+  });
+  it('Ctrl+Alt reported as AltGr (Windows, a keyboard layout with AltGr characters) is taken as Ctrl+Alt', () => {
+    expect(press('KeyN', { altKey: false, key: 'ν', modifierAltGraph: true }).defaultPrevented).toBe(true);
+    expect(press('KeyO', { altKey: true, ctrlKey: true, key: 'o', modifierAltGraph: true }).defaultPrevented).toBe(true);
+    expect(tools()).toEqual(['environments', 'outline']);
+  });
+  it('follows Settings: a shortcut given wins over a default, none takes it away, junk is left out', async () => {
+    await chrome.storage.local.set({ prefs: { pageToolKeys: { 'url-parameters': 'Control+Alt+Q', outline: '', qr: 'Ctrl+Q' } } });
+    await readKeys();
+    press('KeyQ', { ctrlKey: true });
+    expect(press('KeyO', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(press('KeyU', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(tools()).toEqual(['url-parameters']);
+  });
+  it('not while typing in a field, nor when the shortcuts on web pages are off', async () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    const event = new KeyboardEvent('keydown', { code: 'KeyQ', key: 'q', altKey: true, ctrlKey: true, bubbles: true, cancelable: true });
+    trusted.add(event);
+    field.dispatchEvent(event);
+    field.remove();
+    expect(event.defaultPrevented).toBe(false);
+    await chrome.storage.local.set({ prefs: { pageKeys: false } });
+    await readKeys();
+    expect(press('KeyQ', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(tools()).toEqual([]);
+  });
+  it('its defaults are utils/page-tool-keys.js’s (it can’t import them)', () => {
+    const table = SOURCE.match(/const TOOL_KEYS = (\{[\s\S]*?\});/)[1];
+    expect(new Function('return ' + table)()).toEqual({ ...PAGE_TOOL_KEY_DEFAULTS });
   });
 });
 

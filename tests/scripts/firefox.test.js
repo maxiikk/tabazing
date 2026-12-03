@@ -1,7 +1,7 @@
 // scripts/firefox.js: the Firefox copy's manifest (`npm run firefox`): the background as a script, Firefox's own
 // settings, nothing only Chrome knows; and what goes into the copy is what Chrome loads.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { firefoxManifest, PARTS, ROOT, GECKO_ID, FIREFOX_MIN, CHROME_ONLY_PERMISSIONS } from '../../scripts/firefox.js';
 
@@ -50,5 +50,7 @@ describe('the Firefox copy', () => {
     for (const part of PARTS) expect(existsSync(join(ROOT, part)), part).toBe(true);
     const named = [MANIFEST.background.service_worker, ...MANIFEST.content_scripts.flatMap((script) => script.js), ...MANIFEST.web_accessible_resources.flatMap((resource) => resource.resources)];
     for (const file of named) expect(PARTS.some((part) => file === part || file.startsWith(part + '/')), file).toBe(true);
+    // (and every script of the root's: those the background puts into pages, the pages' own; not the test runner's settings)
+    for (const file of readdirSync(ROOT).filter((name) => name.endsWith('.js') && !name.startsWith('vitest.'))) expect(PARTS, file).toContain(file);
   });
 });

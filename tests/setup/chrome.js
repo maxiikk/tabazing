@@ -67,7 +67,7 @@ function area(name) {
 }
 
 // ---- tabs, windows, bookmarks, history, sessions: plain arrays tests can seed
-const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, downloadItems: new Map(), offscreen: false, sessionRules: new Map(), lang: 'en' };
+const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, downloadItems: new Map(), offscreen: false, sessionRules: new Map(), cookies: [], contentScripts: new Map(), lang: 'en' };
 
 function freshBookmarks() {
   return {
@@ -380,7 +380,35 @@ const chrome = {
     getAll: vi.fn(async () => ({ permissions: MANIFEST.permissions, origins: MANIFEST.host_permissions })),
     onAdded: event(), onRemoved: event(),
   },
-  scripting: { executeScript: vi.fn(async () => [{ result: undefined }]), insertCSS: vi.fn(async () => {}) },
+  // Content scripts registered (chrome._data.contentScripts, by id): one id registered twice is refused, as in Chrome.
+  scripting: {
+    executeScript: vi.fn(async () => [{ result: undefined }]), insertCSS: vi.fn(async () => {}),
+    registerContentScripts: vi.fn(async (scripts) => {
+      if (scripts.some((script) => data.contentScripts.has(script.id))) throw new Error('Duplicate script ID');
+      for (const script of scripts) data.contentScripts.set(script.id, clone(script));
+    }),
+    getRegisteredContentScripts: vi.fn(async ({ ids } = {}) => [...data.contentScripts.values()].filter((script) => !ids || ids.includes(script.id)).map(clone)),
+    unregisterContentScripts: vi.fn(async ({ ids } = {}) => { for (const id of ids || [...data.contentScripts.keys()]) data.contentScripts.delete(id); }),
+  },
+  // Cookies (chrome._data.cookies: { name, value, domain, path, ... }), one store ('0') with every tab. A cookie is sent to an
+  // address of its host (or under its domain, when it starts with a dot) and its path.
+  cookies: {
+    getAllCookieStores: vi.fn(async () => [{ id: '0', tabIds: data.tabs.map((tab) => tab.id) }]),
+    getAll: vi.fn(async ({ url, domain, name } = {}) => data.cookies.filter((cookie) => (!name || cookie.name === name) && (!domain || cookieFor(cookie, domain)) && (!url || (cookieFor(cookie, new URL(url).hostname) && new URL(url).pathname.startsWith(cookie.path || '/')))).map(clone)),
+    remove: vi.fn(async ({ url, name }) => {
+      const parsed = new URL(url), at = data.cookies.findIndex((cookie) => cookie.name === name && cookieFor(cookie, parsed.hostname) && (cookie.path || '/') === parsed.pathname);
+      if (at < 0) return null;
+      data.cookies.splice(at, 1);
+      return { url, name };
+    }),
+    set: vi.fn(async (details) => {
+      const parsed = new URL(details.url), cookie = { domain: details.domain || parsed.hostname, path: details.path || '/', hostOnly: !details.domain, ...clone(details) };
+      delete cookie.url;
+      data.cookies = data.cookies.filter((other) => !(other.name === cookie.name && other.domain === cookie.domain && other.path === cookie.path));
+      data.cookies.push(cookie);
+      return clone(cookie);
+    }),
+  },
   // The browser's downloads: each one asked for, by id (chrome._data.downloads); the list the browser shows (DownloadItems,
   // chrome._data.downloadItems: chrome._addDownloadItem), which search reads and erase takes from.
   downloads: {
@@ -438,6 +466,8 @@ const chrome = {
 };
 
 // ---- test helpers
+// Is a cookie sent to host? Its own host, or one under its domain when that starts with a dot.
+const cookieFor = (cookie, host) => (cookie.domain.startsWith('.') ? host === cookie.domain.slice(1) || host.endsWith(cookie.domain) : host === cookie.domain);
 chrome._data = data;
 chrome._addWindow = (options) => makeWindow(options);
 chrome._addTab = (options) => makeTab(options);
@@ -479,6 +509,8 @@ chrome._reset = () => {
   data.downloadItems.clear();
   data.offscreen = false;
   data.sessionRules.clear();
+  data.cookies = [];
+  data.contentScripts.clear();
   chrome.runtime.lastError = undefined;
   // mockReset also undoes a test's mockImplementation (vitest 3+: back to the original implementation)
   const walk = (object) => { for (const value of Object.values(object)) { if (typeof value === 'function' && value.mock) value.mockReset(); else if (value && typeof value === 'object' && !(value instanceof Map) && value !== data) walk(value); } };

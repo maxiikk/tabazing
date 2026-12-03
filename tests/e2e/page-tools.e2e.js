@@ -149,6 +149,39 @@ describe('the page tools', () => {
     await page.close();
   });
 
+  it('the Page tools card is wide enough for every tool at once: four a row, no scrolling, ↓ to the one under', async () => {
+    const page = await openToolsPage();
+    const frame = await scenario.openSwitcher(page);
+    expect(await clickFor(() => frame.$('[data-testid="page-tools-button"]'), () => frame.$('[data-testid="page-tools-popover"]'))).toBeTruthy();
+    await settled(await frame.$('[data-testid="page-tools-popover"]'));
+    const layout = await frame.evaluate(() => {
+      const body = document.querySelector('[data-testid="page-tools-body"]'), popover = document.querySelector('[data-testid="page-tools-popover"]').getBoundingClientRect();
+      const tiles = [...document.querySelectorAll('[data-testid="page-tool"]')].map((tile) => tile.getBoundingClientRect());
+      return { scrolls: body.scrollHeight > body.clientHeight + 1, inside: popover.left >= 0 && popover.right <= innerWidth && popover.bottom <= innerHeight,
+        firstRow: tiles.filter((tile) => Math.abs(tile.top - tiles[0].top) < 2).length };
+    });
+    expect(layout).toEqual({ scrolls: false, inside: true, firstRow: 4 });
+    await page.keyboard.press('ArrowDown');
+    expect(await frame.evaluate(() => document.activeElement.dataset.tool)).toBe('inspect');
+    await page.close();
+  });
+
+  it('the shortcuts on the page: Ctrl+Alt+N opens Switch environment over it, Ctrl+Alt+O starts the outlines in it', async () => {
+    const page = await openToolsPage();
+    await page.mouse.click(700, 600); // (the page has the keyboard)
+    const press = async (code) => { await page.keyboard.down('Control'); await page.keyboard.down('Alt'); await page.keyboard.press(code); await page.keyboard.up('Alt'); await page.keyboard.up('Control'); };
+    await press('KeyN');
+    expect(await shownSwitcher(page, () => !!document.querySelector('[data-testid="environments-form"]'), { timeout: 8000 })).toBeTruthy();
+    for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await sleep(250); } // (the dialog, then the switcher)
+    expect(await scenario.switcherClosed(page)).toBe(true);
+    await page.mouse.click(700, 600);
+    await press('KeyO');
+    expect(await waitFor(() => toolsHost(page))).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    await page.close();
+  });
+
   it('Screenshot: Enter takes the visible page, Ctrl+S downloads it as a PNG named after the site', async () => {
     const page = await openToolsPage();
     const before = await extension.run(() => chrome.downloads.search({}).then((items) => items.length));

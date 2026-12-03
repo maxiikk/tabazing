@@ -53,15 +53,28 @@ describe('the button and its tools', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(allByTestId('page-tool', byTestId('page-tools-grid')).map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline']);
     expect(byTestId('page-tools-developer-heading').textContent).toBe(translate('pageToolsForDevelopers'));
-    expect(allByTestId('page-tool', byTestId('page-tools-developer-grid')).map((element) => element.dataset.tool)).toEqual(['responsive', 'live-reload', 'environments', 'layout']);
+    expect(allByTestId('page-tool', byTestId('page-tools-developer-grid')).map((element) => element.dataset.tool)).toEqual(['responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
     expect(allByTestId('page-tool-key').map((element) => element.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
     expect(byTestId('page-tool-label', tile('color')).textContent).toBe(translate('pageToolColor'));
     expect(byTestId('page-tools-site').textContent).toBe('shop.example');
     expect(document.activeElement).toBe(tile('qr'));
     key('ArrowRight');
     expect(document.activeElement).toBe(tile('scan'));
+    // (jsdom lays nothing out: the tiles placed as four a row, a gap and the developers' grid under them)
+    allByTestId('page-tool').forEach((element, i) => {
+      const index = i < 10 ? i : i - 10, top = (i < 10 ? 0 : 260) + Math.floor(index / 4) * 70, left = (index % 4) * 230;
+      element.getBoundingClientRect = () => ({ top, bottom: top + 64, left, right: left + 224, width: 224, height: 64 });
+    });
     key('ArrowDown');
-    expect(document.activeElement).toBe(tile('colors'));
+    expect(document.activeElement).toBe(tile('measure'));
+    key('ArrowRight');
+    key('ArrowRight');
+    key('ArrowDown'); // (hide: the row under it has two, the nearest across)
+    expect(document.activeElement).toBe(tile('outline'));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(tile('live-reload'));
+    key('ArrowUp');
+    expect(document.activeElement).toBe(tile('outline'));
     key('Escape');
     expect(byTestId('page-tools-popover')).toBeNull();
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -98,7 +111,7 @@ describe('the button and its tools', () => {
     await openOn({ title: 'Settings', url: 'chrome://settings/' });
     byTestId('page-tools-button').click();
     expect(byTestId('page-tools-site').textContent).toBe(translate('pageToolsCantRun'));
-    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'responsive', 'live-reload', 'environments', 'layout']);
+    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'broken-links', 'url-parameters']);
     expect(document.activeElement).toBe(tile('qr'));
     tile('color').click();
     await tick(5);
@@ -111,10 +124,28 @@ describe('the button and its tools', () => {
     expect(byTestId('qr-download-svg').disabled).toBe(true);
   });
 
+  it('each tile shows its shortcut on web pages (Settings’ own when changed, none when taken away or the shortcuts are off)', async () => {
+    await openOn(PAGE, { stored: { prefs: { pageToolKeys: { 'url-parameters': 'Control+Alt+Shift+U', outline: '' } } } });
+    byTestId('page-tools-button').click();
+    await waitFor(() => byTestId('page-tools-popover'));
+    const shortcutOf = (id) => byTestId('page-tool-shortcut', tile(id));
+    expect(shortcutOf('qr').textContent).toBe('Ctrl+Alt+Q');
+    expect(shortcutOf('qr').title).toBe(translate('pageToolShortcutTitle'));
+    expect(tile('qr').getAttribute('aria-keyshortcuts')).toBe('1 Control+Alt+Q');
+    expect(shortcutOf('colors').textContent).toBe('Ctrl+Alt+Shift+C');
+    expect(shortcutOf('url-parameters').textContent).toBe('Ctrl+Alt+Shift+U');
+    expect(tile('url-parameters').getAttribute('aria-keyshortcuts')).toBe('Control+Alt+Shift+U'); // (past the tenth: no digit)
+    expect(shortcutOf('outline')).toBeNull();
+    await openOn(PAGE, { stored: { prefs: { pageKeys: false } } });
+    byTestId('page-tools-button').click();
+    await waitFor(() => byTestId('page-tools-popover'));
+    expect(allByTestId('page-tool-shortcut')).toEqual([]);
+  });
+
   it('every tool is an action of the command palette', async () => {
     const switcher = await openOn();
     const ids = switcher.PALETTE_ACTIONS.map((action) => action.id).filter((id) => id.startsWith('page-tool-'));
-    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline', 'page-tool-responsive', 'page-tool-live-reload', 'page-tool-environments', 'page-tool-layout']);
+    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline', 'page-tool-responsive', 'page-tool-live-reload', 'page-tool-environments', 'page-tool-layout', 'page-tool-site-data', 'page-tool-page-errors', 'page-tool-broken-links', 'page-tool-url-parameters']);
   });
 });
 
@@ -479,6 +510,42 @@ describe('the switch environment dialog', () => {
     await waitFor(() => closedMessage());
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://localhost:3000/cart?id=7', index: tab.index + 1, active: true, openerTabId: tab.id }));
     expect(closedMessage().reason).toBe('switch');
+  });
+
+  it('the arrows move through the list: ↓ ↑ between the addresses (on the same button), → ← to a row’s +, Home / End', async () => {
+    await openEnvironments([STAGING], [SET]);
+    const go = (i) => byTestId('environment-go', bases()[i]), plus = (i) => byTestId('environment-new-tab', bases()[i]);
+    expect(document.activeElement).toBe(go(0));
+    expect(key('ArrowDown').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(go(1));
+    key('ArrowRight');
+    expect(document.activeElement).toBe(plus(1));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(plus(2));
+    key('ArrowDown'); // (the last: it stays)
+    expect(document.activeElement).toBe(plus(2));
+    key('ArrowLeft');
+    key('Home');
+    expect(document.activeElement).toBe(go(0));
+    key('End');
+    expect(document.activeElement).toBe(go(2));
+    key('ArrowUp');
+    expect(document.activeElement).toBe(go(1));
+    expect(closedMessage()).toBeFalsy();
+  });
+
+  it('editing a set: ↓ ↑ from an address field to the next one’s; ← → stay the field’s caret', async () => {
+    await openEnvironments([STAGING], [SET]);
+    byTestId('environments-edit').click();
+    await waitFor(() => byTestId('environments-save'));
+    const urls = allByTestId('environments-base-url');
+    urls[0].focus();
+    key('ArrowDown');
+    expect(document.activeElement).toBe(urls[1]);
+    expect(key('ArrowLeft').defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(urls[1]);
+    key('ArrowUp');
+    expect(document.activeElement).toBe(urls[0]);
   });
 
   it('the page’s own address does nothing; Edit, then Delete, forgets the set', async () => {

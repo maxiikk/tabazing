@@ -831,6 +831,40 @@ describe('Settings -> Shortcuts', () => {
     expect(new Set(allByTestId('keys-group-title', inside).map((x) => x.id)).size).toBe(switcher.shortcutGroups().length);
     expect(allByTestId('keys-group-title', inside).every((x) => x.id.startsWith('skg-'))).toBe(true);
   });
+
+  it('the page tools’ shortcuts: each tool’s, recorded with the next Ctrl+Alt and a letter; one taken moves; Delete leaves none; Reset', async () => {
+    await boot({ tabs: defaultTabs });
+    const pane = await open();
+    const change = (tool) => allByTestId('settings-page-tool-key', pane).find((element) => element.dataset.tool === tool);
+    expect(allByTestId('settings-page-tool-key-name', pane).map((x) => x.textContent)).toContain(translate('pageToolUrlParameters'));
+    expect(change('qr').textContent).toBe('Ctrl+Alt+Q');
+    expect(change('scan').textContent).toBe('Ctrl+Alt+Shift+Q');
+    change('url-parameters').focus();
+    change('url-parameters').click();
+    expect(change('url-parameters').getAttribute('aria-pressed')).toBe('true');
+    expect(change('url-parameters').textContent).toBe(translate('settingsPageToolKeyPress'));
+    key('q', { altKey: true }); // (no Ctrl: not one, still waiting)
+    expect(toastText()).toBe(translate('settingsPageToolKeyInvalid', { keys: 'Ctrl+Alt' }));
+    expect(change('url-parameters').getAttribute('aria-pressed')).toBe('true');
+    key('q', { ctrlKey: true, altKey: true });
+    await vi.waitFor(async () => expect((await preferences()).pageToolKeys).toEqual({ 'url-parameters': 'Control+Alt+Q', qr: '' }));
+    expect(toastText()).toBe(translate('settingsPageToolKeyMoved', { key: 'Ctrl+Alt+Q', name: translate('pageToolUrlParameters'), other: translate('pageToolQr') }));
+    expect(change('url-parameters').textContent).toBe('Ctrl+Alt+Q');
+    expect(change('qr').textContent).toBe(translate('settingsPageToolKeyNone'));
+    change('outline').focus();
+    change('outline').click();
+    key('Escape'); // (gives up; Settings stay)
+    expect(byTestId('settings')).not.toBe(null);
+    expect(change('outline').textContent).toBe('Ctrl+Alt+O');
+    change('outline').click();
+    key('Delete');
+    await vi.waitFor(async () => expect((await preferences()).pageToolKeys).toEqual({ 'url-parameters': 'Control+Alt+Q', qr: '', outline: '' }));
+    expect(toastText()).toBe(translate('settingsPageToolKeyRemoved', { name: translate('pageToolOutline') }));
+    byTestId('settings-page-tool-keys-reset', pane).click();
+    await vi.waitFor(async () => expect((await preferences()).pageToolKeys).toEqual({}));
+    expect(change('qr').textContent).toBe('Ctrl+Alt+Q');
+    expect(toastText()).toBe(translate('settingsPageToolKeysRestored'));
+  });
 });
 
 describe('the toolbar-icon tip', () => {
@@ -863,14 +897,15 @@ describe('the shortcuts card (ⓘ)', () => {
     expect(popover.getAttribute('aria-modal')).toBe('true');
     expect(byTestId('keys-button').getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(byTestId('keys-close'));
-    expect(allByTestId('keys-group-title').map((x) => x.textContent)).toEqual([translate('keysGroupOpen'), translate('keysGroupMove'), translate('keysGroupAction'), translate('keysGroupSearch'), translate('keysGroupPalette'), translate('keysGroupViews'), translate('keysGroupWorkspaces'), translate('keysGroupPage'), translate('keysGroupEscape')]);
+    expect(allByTestId('keys-group-title').map((x) => x.textContent)).toEqual([translate('keysGroupOpen'), translate('keysGroupMove'), translate('keysGroupAction'), translate('keysGroupSearch'), translate('keysGroupPalette'), translate('keysGroupViews'), translate('keysGroupWorkspaces'), translate('keysGroupPage'), translate('keysGroupPageTools'), translate('keysGroupEscape')]);
     const keys = allByTestId('keys-key').map((x) => x.textContent);
-    for (const keyCombo of ['Alt+Q', 'Alt+W', 'Alt+E', 'Alt+Tab', 'Alt+1', 'Ctrl+←', 'Enter', 'Shift+Enter', 'Space', 'Del', 'Ctrl+Z', 'Alt+S', 'Alt+P', 'Shift+F10', 'Ctrl+Space', 'Ctrl+F', 'Esc']) expect(keys, keyCombo).toContain(keyCombo);
+    for (const keyCombo of ['Alt+Q', 'Alt+W', 'Alt+E', 'Alt+Tab', 'Alt+1', 'Ctrl+←', 'Enter', 'Shift+Enter', 'Space', 'Del', 'Ctrl+Z', 'Alt+S', 'Alt+P', 'Shift+F10', 'Ctrl+Space', 'Ctrl+F', 'Esc', 'Ctrl+Alt+Q', 'Ctrl+Alt+Shift+C', 'Ctrl+Alt+U']) expect(keys, keyCombo).toContain(keyCombo);
     for (const phrase of [translate('keyboardClick', { key: 'Shift' }), translate('keyboardClick', { key: 'Ctrl' }), translate('keyboardClickBox', { key: 'Shift' }), translate('keyboardRight'), translate('keyboardMiddle'), translate('keyboardLetGo', { key: 'Alt' }), translate('keyboardWheel', { key: 'Alt' })]) expect(keys, phrase).toContain(phrase);
     const actions = allByTestId('keys-action').map((x) => x.textContent);
     expect(actions).toContain(translate('keyPreviousTab'));
     expect(actions).toContain(translate('keyNextTab'));
     expect(actions).toContain(translate('keyEscape'));
+    expect(actions).toContain(translate('pageToolUrlParameters'));
     expect(byTestId('keys-settings-note', popover).textContent).toBe(translate('keysInSettings')); // where the keys that open Windowful tabs change
     byTestId('keys-button').click();
     await tick(20);

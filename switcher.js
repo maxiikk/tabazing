@@ -60,6 +60,8 @@ import { parseColor, toHex, colorTexts, relativeLuminance, contrastRatio, contra
 import { WIFI_SECURITIES, wifiText, contactText, describeCode } from './utils/qr-presets.js';
 import { LIVE_RELOAD_SECONDS, cleanLiveReload } from './utils/live-reload-tabs.js';
 import { ENVIRONMENTS_MAX, BASES_MAX, cleanBase, getEnvironments, saveEnvironments, newEnvironmentId, matchEnvironment, addressAt, environmentKind, suggestBases } from './utils/environments.js';
+import { PAGE_TOOL_IDS, pageToolCombo, pageToolKeys, withPageToolKey, pageToolKeyLabel } from './utils/page-tool-keys.js';
+import { readParameters, buildAddress, parameterChanges, hasChanges, applyChanges } from './utils/url-parameters.js';
 import { USAGE_IDLE_CHOICES, USAGE_DAYS_CHOICES, WEEK_START_CHOICES, LIMIT_MORE_CHOICES } from './utils/store.js';
 import { RANGES as USAGE_RANGES, MINUTE_MILLISECONDS, MORE_MINUTES, periodOf, summarize, weekStartOf, usageDayKey, addDays, dateOfDay, dayOf as usageDayOf, formatDuration as formatSpent, formatClock, limitFor, ruleTime, matchingRule, cleanSite } from './utils/usage.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
@@ -333,6 +335,10 @@ const ICON = {
   liveReload: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13 7.6A5 5 0 0 0 4 4.6M3 8.4a5 5 0 0 0 9 3M3.6 2.2v2.6h2.6M12.4 13.8v-2.6H9.8" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/></svg>',
   environments: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 3h11v3.4h-11zM2.5 9.6h11V13h-11z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M4.6 4.7h.01M4.6 11.3h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 6.4v3.2M8.6 8.2 10 9.6l1.4-1.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   layout: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 2.5h11v11h-11zM2.5 6h11M6.5 6v7.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-dasharray="2 1.4"/></svg>',
+  siteData: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.6 8.4A5.7 5.7 0 1 1 7.6 2.3a2 2 0 0 0 2.6 2.4 2 2 0 0 0 2.4 2.5 2 2 0 0 0 1 1.2Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="5.6" cy="7" r=".9" fill="currentColor"/><circle cx="8.6" cy="10.4" r=".9" fill="currentColor"/><circle cx="5.4" cy="10.9" r=".7" fill="currentColor"/></svg>',
+  pageErrors: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.3 5.2h5.4a.5.5 0 0 1 .5.5v3.5a3.2 3.2 0 0 1-6.4 0V5.7a.5.5 0 0 1 .5-.5ZM6 5.2a2 2 0 0 1 4 0M8 7.4v5M2.5 8.3h2.3M11.2 8.3h2.3M3 5l1.9 1.2M13 5l-1.9 1.2M3 12.2l2-1M13 12.2l-2-1" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  urlParameters: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.5h4M9.5 4.5h4M2.5 8h7M12.5 8h1M2.5 11.5h2M7.5 11.5h6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="8" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="11" cy="8" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="6" cy="11.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
+  brokenLinks: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.6 4.8 7.9 3.5a2.8 2.8 0 0 1 4 4l-1.3 1.3M9.4 11.2l-1.3 1.3a2.8 2.8 0 0 1-4-4l1.3-1.3M2.5 2.5l1.6 1.6M13.5 13.5l-1.6-1.6M5.6 1.8v1.6M1.8 5.6h1.6M10.4 14.2v-1.6M14.2 10.4h-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
 };
 
 // ---------------------------------------------------------------- helpers
@@ -371,7 +377,7 @@ const PREFERENCES_FALLBACK = {
   searchPages: true, searchArchive: true, searchClosed: true, searchLimit: 14, showSiteTags: true,
   markUpdated: true, markUnseen: true, learnSearch: true, autoSleep: 0, autoArchive: 0, noDuplicates: false,
   workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
-  pageKeys: true, browserMenus: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
+  pageKeys: true, pageToolKeys: {}, browserMenus: true, animations: true, showNumbers: true, showPlayer: true, showWindowList: true,
   pictureInPictureOnSwitch: false, pictureInPictureCloseOnReturn: true, pictureInPictureEverywhere: false, pictureInPictureSkipButtons: true,
   cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
   showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
@@ -6282,7 +6288,7 @@ function openMediaList() {
   popover.setAttribute('role', 'dialog');
   popover.setAttribute('aria-modal', 'true'); // Tab stays in it (keepFocusIn) until it closes
   popover.setAttribute('aria-label', translate('mediaList'));
-  const rows = makeElement('div', 'media-list', null, 'media-rows');
+  const rows = arrowRows(makeElement('div', 'media-list', null, 'media-rows'));
   popover.append(makeElement('h4', '', translate('mediaList'), 'media-list-title'), rows);
   popover.addEventListener('click', (event) => event.stopPropagation());
   popover.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popover.close(); } });
@@ -8559,7 +8565,7 @@ function usageSettings(preferences, { select, field, check, fine, section, numbe
     const limits = usagePreference('usageLimits');
     const rules = Object.keys(limits).sort();
     if (!rules.length) return limitList.replaceChildren(fine(translate('settingsLimitsNone'), 'settings-limits-none'));
-    const list = makeElement('ul', 'usage-site-chips usage-limit-list', null, 'settings-limits');
+    const list = arrowRows(makeElement('ul', 'usage-site-chips usage-limit-list', null, 'settings-limits'), { grid: true });
     for (const rule of rules) {
       const limit = limits[rule];
       const item = makeElement('li', 'usage-limit-item', null, 'settings-limit');
@@ -8606,7 +8612,7 @@ function usageSiteList(key, testid, label, { fine, suggest = false }) {
   const box = makeElement('div', 'usage-site-list', null, testid);
   const heading = makeElement('span', 'usage-site-list-label', label, testid + '-label');
   heading.id = testid + '-label';
-  const chips = makeElement('ul', 'usage-site-chips', null, testid + '-chips');
+  const chips = arrowRows(makeElement('ul', 'usage-site-chips', null, testid + '-chips'), { grid: true });
   chips.setAttribute('aria-labelledby', heading.id);
   const form = makeElement('div', 'usage-site-add', null, testid + '-add');
   const input = makeElement('input', '', null, testid + '-input');
@@ -10637,7 +10643,7 @@ function snippetSettingsPane(view) {
   });
   showClipboard();
   // the shortcut that opens the picker in a page's field
-  const commands = makeElement('ul', 'command-list', null, 'snippets-commands');
+  const commands = arrowRows(makeElement('ul', 'command-list', null, 'snippets-commands'));
   const command = COMMANDS.find((item) => item.name === 'insert-snippet');
   commands.append(commandRow(command, ''));
   Promise.resolve().then(() => chrome.commands.getAll()).then((all) => { const found = (all || []).find((item) => item.name === command.name); if (commands.isConnected) commands.replaceChildren(commandRow(command, (found && found.shortcut) || '')); }).catch(() => {});
@@ -13134,7 +13140,8 @@ function fancySelect(select, { inPop = false } = {}) {
 // contrast, the colours picked last, the page's palette) and the tools that run in the page itself, page-tools.js, started
 // by the background (the colour picker, the inspector, measuring, screenshots, hiding elements, editing the page's text, the
 // page's outline, the QR codes on screen, the layout debugger). Then those for who builds pages: Responsive views (the page
-// at several screen sizes side by side, its own page), Live reload and Switch environment (dialogs here, about the page).
+// at several screen sizes side by side, its own page), Live reload, Switch environment, Site data, Page errors, Broken
+// links and URL parameters (dialogs here, about the page; Page errors about every tab).
 // One row per tool: another tool is one row more. `inPage`: it runs in the page (only a web page), and Windowful tabs gives
 // the page back for it; `needsPage`: a dialog about the page (only a web page); `webOnly`: not a file either (http(s) only);
 // `developer`: in the popover's second part; `group`: the palette's (about the page, or Windowful tabs' own).
@@ -13153,12 +13160,17 @@ const PAGE_TOOLS = [
   { id: 'live-reload', icon: 'liveReload', label: 'pageToolLiveReload', group: 'tab', needsPage: true, developer: true, run: () => openLiveReloadDialog() },
   { id: 'environments', icon: 'environments', label: 'pageToolEnvironments', group: 'tab', needsPage: true, webOnly: true, developer: true, run: () => openEnvironmentsDialog() },
   { id: 'layout', icon: 'layout', label: 'pageToolLayout', group: 'tab', inPage: true, developer: true },
+  { id: 'site-data', icon: 'siteData', label: 'pageToolSiteData', group: 'tab', needsPage: true, webOnly: true, developer: true, run: () => openSiteDataDialog() },
+  { id: 'page-errors', icon: 'pageErrors', label: 'pageToolPageErrors', group: 'tab', developer: true, run: () => openPageErrorsDialog() },
+  { id: 'broken-links', icon: 'brokenLinks', label: 'pageToolBrokenLinks', group: 'tab', needsPage: true, developer: true, run: () => openBrokenLinksDialog() },
+  { id: 'url-parameters', icon: 'urlParameters', label: 'pageToolUrlParameters', group: 'tab', needsPage: true, developer: true, run: () => openUrlParametersDialog() },
 ];
 // Each tool's second line, under its name.
 const PAGE_TOOL_HINT_LABELS = {
   qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure',
   screenshot: 'pageToolHintScreenshot', hide: 'pageToolHintHide', edit: 'pageToolHintEdit', outline: 'pageToolHintOutline',
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
+  'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
 };
 // The in-page tools need a web page (not the browser's own pages, nor another extension's).
 const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };
@@ -13176,6 +13188,21 @@ async function runPageTool(tool) {
   if (!tool.inPage) { closePops(); return tool.run(); }
   try { await startPageTool(tool.id); } catch (error) { return toast(translate('pageToolsCantRun'), error); }
   finish('cancel');
+}
+// A page tool's shortcut (Ctrl+Alt with a letter, as on the page), wherever the switcher has the keyboard: that tool, on the
+// page it was opened over. In a field, not when AltGr types something there with it: a sign (€, @) or an accented letter (ń, ą).
+function pageToolKey(event) {
+  const combo = pageToolCombo(event, IS_MAC);
+  const tool = combo ? PAGE_TOOLS.find((candidate) => pageToolShortcuts()[candidate.id] === combo) : null;
+  if (!tool) return false;
+  const target = event.target instanceof Element ? event.target : null;
+  const typing = !!target && (target.matches('input, textarea, select') || target.isContentEditable);
+  const typesOwn = event.key.length === 1 && (!/\p{L}/u.test(event.key) || event.key.normalize('NFD').length > 1);
+  if (typing && typesOwn) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat && keysAllowed()) runPageTool(tool);
+  return true;
 }
 // A value copied (the note says which), the focus left where it was (copyText's fallback moves it).
 async function copyValue(text, note) {
@@ -13218,6 +13245,7 @@ function openPageTools() {
   developerGrid.setAttribute('aria-labelledby', 'page-tools-developer-heading');
   const developerHeading = makeElement('h5', 'page-tools-section', translate('pageToolsForDevelopers'), 'page-tools-developer-heading');
   developerHeading.id = 'page-tools-developer-heading';
+  const shortcuts = pageToolShortcuts();
   PAGE_TOOLS.forEach((tool, i) => {
     const tile = makeElement('button', 'page-tool', null, 'page-tool');
     tile.type = 'button';
@@ -13226,14 +13254,20 @@ function openPageTools() {
     icon.append(svgOf(ICON[tool.icon]));
     const text = makeElement('span', 'page-tool-text', null, 'page-tool-text');
     text.append(makeElement('span', 'page-tool-label', translate(tool.label), 'page-tool-label'), makeElement('span', 'page-tool-hint', translate(PAGE_TOOL_HINT_LABELS[tool.id]), 'page-tool-hint'));
+    if (shortcuts[tool.id]) {
+      const shortcut = makeElement('kbd', 'page-tool-shortcut', pageToolKeyText(shortcuts[tool.id]), 'page-tool-shortcut');
+      shortcut.title = translate('pageToolShortcutTitle');
+      text.append(shortcut);
+    }
     tile.append(icon, text);
-    if (i < 10) {
-      const digit = String((i + 1) % 10); // (the tenth: 0)
+    const digit = i < 10 ? String((i + 1) % 10) : ''; // (the tenth: 0)
+    if (digit) {
       const key = makeElement('kbd', 'page-tool-key', digit, 'page-tool-key');
       key.setAttribute('aria-hidden', 'true');
       tile.append(key);
-      tile.setAttribute('aria-keyshortcuts', digit);
     }
+    const keys = [digit, shortcuts[tool.id]].filter(Boolean).join(' ');
+    if (keys) tile.setAttribute('aria-keyshortcuts', keys);
     if (!pageToolAllowed(tool)) { tile.setAttribute('aria-disabled', 'true'); tile.classList.add('disabled'); }
     tile.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) runPageTool(tool); });
     (tool.developer ? developerGrid : grid).append(tile);
@@ -13261,9 +13295,8 @@ function openPageTools() {
       tiles[to].focus({ preventScroll: true });
       return;
     }
-    const columns = 2;
     const to = event.key === 'ArrowRight' || event.key === 'ArrowLeft' ? at + ahead(event.key)
-      : event.key === 'ArrowDown' ? at + columns : event.key === 'ArrowUp' ? at - columns
+      : event.key === 'ArrowDown' || event.key === 'ArrowUp' ? tileAcross(tiles, at, event.key === 'ArrowDown')
         : event.key === 'Home' ? 0 : event.key === 'End' ? tiles.length - 1 : null;
     if (to === null) return;
     event.preventDefault();
@@ -13283,6 +13316,54 @@ function openPageTools() {
   dropFrom(popover, anchor.getBoundingClientRect(), { fit: true });
   setTimeout(() => { if (popover.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
   (grid.querySelector('.page-tool:not(.disabled)') || grid.firstChild).focus({ preventScroll: true });
+}
+// The tile under the one at `at` (↓; above it: ↑), by where they show, as the window's width sets the rows: in the next row
+// that way (across both grids), the one nearest across. None that way: it stays.
+function tileAcross(tiles, at, down) {
+  if (at < 0) return 0;
+  const boxes = tiles.map((tile) => tile.getBoundingClientRect()), from = boxes[at], middle = (box) => box.left + box.width / 2;
+  const ahead = boxes.map((box, i) => ({ box, i })).filter(({ box, i }) => i !== at && (down ? box.top >= from.bottom - 1 : box.bottom <= from.top + 1));
+  if (!ahead.length) return at;
+  const rowTop = down ? Math.min(...ahead.map(({ box }) => box.top)) : Math.max(...ahead.map(({ box }) => box.top));
+  const row = ahead.filter(({ box }) => Math.abs(box.top - rowTop) < 2);
+  return row.reduce((best, item) => (Math.abs(middle(item.box) - middle(from)) < Math.abs(middle(best.box) - middle(from)) ? item : best)).i;
+}
+
+// The arrow keys through a list's rows (`rows`: which of `list`'s elements are its rows, those hidden left out): ↑ ↓ to the
+// row below or above, on the same control of it as near as it has one (the address field of the next address, the delete
+// button of the next item), Home / End to the first or last row, ← → between a row's own controls. `grid`: rows laid out as
+// tiles (swatches, chips), ↑ ↓ to the one under or above as they show. The keys a control needs itself stay its own: a text
+// field's caret (← → Home End; ↑ ↓ still move), a radio group's, a select's, a slider's and a text area's.
+const ROW_CONTROLS = 'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+const OWN_ARROWS = 'textarea, select, [contenteditable="true"], [contenteditable=""], input[type="radio"], input[type="range"], input[type="number"], input[type="date"], input[type="time"], .fancy-select';
+const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]):not([type="file"]):not([type="image"])';
+const usableControl = (control) => !control.disabled && !control.closest('[hidden], [inert]') && control.getAttribute('aria-hidden') !== 'true';
+function rowControls(row) {
+  const own = row.matches(ROW_CONTROLS) && usableControl(row) ? [row] : [];
+  return [...own, ...[...row.querySelectorAll(ROW_CONTROLS)].filter(usableControl)];
+}
+function arrowRows(list, { rows = ':scope > *', grid = false } = {}) {
+  list.addEventListener('keydown', (event) => {
+    const { key, target } = event;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key) || !(target instanceof Element) || target.closest(OWN_ARROWS)) return;
+    const field = target.matches(TEXT_FIELD);
+    if (field && key !== 'ArrowDown' && key !== 'ArrowUp') return;
+    const all = [...list.querySelectorAll(rows)].filter((row) => !row.closest('[hidden]') && rowControls(row).length);
+    const at = all.findIndex((row) => row === target || row.contains(target));
+    if (at < 0) return;
+    const own = rowControls(all[at]), column = Math.max(0, own.indexOf(target));
+    const pick = (row) => { const controls = row ? rowControls(row) : []; return controls[Math.min(column, controls.length - 1)]; };
+    const step = key === 'ArrowLeft' || key === 'ArrowRight' ? ahead(key) : 0;
+    const to = step ? own[column + step] || (grid ? pick(all[at + step]) : null)
+      : key === 'Home' ? pick(all[0]) : key === 'End' ? pick(all.at(-1))
+        : grid ? pick(all[tileAcross(all, at, key === 'ArrowDown')]) : pick(all[at + (key === 'ArrowDown' ? 1 : -1)]);
+    if (!to || to === target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    to.focus();
+  });
+  return list;
 }
 
 // ---- the QR code dialog: Create (a code for the page, a text, a Wi-Fi network or a contact, drawn here as it is typed,
@@ -13536,7 +13617,7 @@ function openQrDialog({ text, mode = 'create' } = {}) {
   const zoneButtons = makeElement('div', 'qr-drop-buttons', null, 'qr-drop-buttons');
   zoneButtons.append(choose, scanPage);
   zone.append(zoneIcon, makeElement('p', 'qr-drop-text', translate('qrScanDrop'), 'qr-drop-text'), zoneButtons, file);
-  const results = makeElement('div', 'qr-results', null, 'qr-results');
+  const results = arrowRows(makeElement('div', 'qr-results', null, 'qr-results'), { rows: '.qr-result' });
   results.setAttribute('aria-live', 'polite');
   zone.addEventListener('dragover', (event) => { event.preventDefault(); zone.classList.add('over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('over'));
@@ -13717,9 +13798,9 @@ async function openColorDialog(initial = '') {
   named.append(nameLine, field, copyAs);
   top.append(swatch, named);
 
-  const formats = makeElement('div', 'color-formats', null, 'color-formats');
+  const formats = arrowRows(makeElement('div', 'color-formats', null, 'color-formats'));
   // "Copy as…": the colour as code for other places (CSS, SCSS, Tailwind, SwiftUI, Android…), shown on asking.
-  const codeList = makeElement('div', 'color-formats color-code', null, 'color-code');
+  const codeList = arrowRows(makeElement('div', 'color-formats color-code', null, 'color-code'));
   codeList.id = 'color-code';
   codeList.hidden = true;
   const contrast = makeElement('div', 'color-contrast', null, 'color-contrast');
@@ -13732,14 +13813,14 @@ async function openColorDialog(initial = '') {
     drawRecent();
   });
   recentHead.append(makeElement('h4', 'color-heading', translate('colorRecent'), 'color-recent-heading'), clear);
-  const recentList = makeElement('div', 'color-swatches', null, 'color-recent');
+  const recentList = arrowRows(makeElement('div', 'color-swatches', null, 'color-recent'), { grid: true });
   const drawRecent = () => {
     clear.hidden = !recent.length;
     recentList.replaceChildren(...(recent.length ? recent.map((hex) => colorSwatch(hex, 'color-recent-swatch', setColor)) : [makeElement('p', 'color-note', translate('colorRecentNone'), 'color-recent-none')]));
   };
 
   const paletteSection = makeElement('div', 'color-section', null, 'color-palette-section');
-  const paletteList = makeElement('div', 'color-swatches', null, 'color-palette');
+  const paletteList = arrowRows(makeElement('div', 'color-swatches', null, 'color-palette'), { grid: true });
   paletteSection.append(makeElement('h4', 'color-heading', translate('colorPalette'), 'color-palette-heading'), paletteList);
   paletteSection.hidden = !pageToolsAllowed();
 
@@ -13911,7 +13992,7 @@ async function openLiveReloadDialog() {
     const head = makeElement('div', 'tool-dialog-section-head', null, 'live-reload-running-head');
     head.append(makeElement('h4', 'tool-dialog-heading', translate('liveReloadTabs', { count: ids.length }), 'live-reload-running-heading'));
     if (ids.length > 1) head.append(button('live-reload-stop-all', translate('liveReloadStopAll'), 'quiet small', () => stop(null)));
-    const list = makeElement('ul', 'tool-dialog-list', null, 'live-reload-list');
+    const list = arrowRows(makeElement('ul', 'tool-dialog-list', null, 'live-reload-list'));
     for (const id of ids) {
       const other = state.tabs.find((x) => x.id === id), record = reloads[id];
       const item = makeElement('li', 'tool-dialog-item' + (id === tab.id ? ' current' : ''), null, 'live-reload-tab');
@@ -13970,7 +14051,7 @@ async function openEnvironmentsDialog() {
         finish('cancel');
       } catch (error) { toast(translate('actionFailed'), error); }
     };
-    const list = makeElement('ul', 'tool-dialog-list environments-list', null, 'environments-list');
+    const list = arrowRows(makeElement('ul', 'tool-dialog-list environments-list', null, 'environments-list'));
     match.set.bases.forEach((base, i) => {
       const here = base.id === match.base.id, kind = environmentKind(base.url);
       const item = makeElement('li', 'tool-dialog-item environment' + (here ? ' current' : ''), null, 'environment');
@@ -14023,7 +14104,7 @@ async function openEnvironmentsDialog() {
     const body = makeElement('div', 'tool-dialog-body', null, 'environments-body');
     body.append(dialogPage(tab, 'environments-page'), makeElement('p', 'tool-dialog-intro', translate('environmentsNone'), 'environments-none'));
     if (sets.length) {
-      const list = makeElement('ul', 'tool-dialog-list', null, 'environments-sets');
+      const list = arrowRows(makeElement('ul', 'tool-dialog-list', null, 'environments-sets'));
       for (const set of sets) {
         const item = makeElement('li', 'tool-dialog-item', null, 'environments-set');
         const text = makeElement('span', 'tool-dialog-page-text', null, 'environments-set-text');
@@ -14056,7 +14137,7 @@ async function openEnvironmentsDialog() {
     name.placeholder = siteOf(set.bases[0] && set.bases[0].url) || siteOf(url);
     name.maxLength = 60;
     name.spellcheck = false;
-    const bases = makeElement('div', 'environments-bases', null, 'environments-bases');
+    const bases = arrowRows(makeElement('div', 'environments-bases', null, 'environments-bases'));
     const addRow = (base) => {
       const line = makeElement('div', 'environments-base', null, 'environments-base');
       const label = makeElement('input', 'qr-input environments-base-label', null, 'environments-base-label');
@@ -14151,6 +14232,604 @@ async function openEnvironmentsDialog() {
   switchView();
 }
 
+// Chips (qrChoices) drawn anew, with their counts: the focus stays on the one that had it.
+function replaceChoices(old, made) {
+  const focused = old.contains(document.activeElement) ? document.activeElement.value : null;
+  old.replaceWith(made);
+  const radio = focused === null ? null : [...made.querySelectorAll('input')].find((input) => input.value === focused);
+  if (radio) radio.focus({ preventScroll: true });
+  return made;
+}
+// A list drawn anew: the focus goes back to the same control of the same row (its test id in the row with that data-key),
+// else to the same control of the list, and the body keeps its scroll.
+function keepPlace(scroller, draw) {
+  const active = document.activeElement, row = active && active.closest ? active.closest('[data-key]') : null;
+  const testid = active && active.dataset ? active.dataset.testid : '', key = row ? row.dataset.key : null, top = scroller.scrollTop;
+  draw();
+  scroller.scrollTop = top;
+  if (!testid || (active.isConnected && scroller.contains(active))) return;
+  const rows = key === null ? [] : [...scroller.querySelectorAll('[data-key]')].filter((element) => element.dataset.key === key);
+  const again = rows.length ? rows[0].querySelector(`[data-testid="${testid}"]`) : null;
+  if (again) again.focus({ preventScroll: true });
+}
+const toolIconButton = (testid, label, icon, action, className = '') => {
+  const element = makeElement('button', ('tool-dialog-icon ' + className).trim(), null, testid);
+  element.type = 'button';
+  element.title = label;
+  element.setAttribute('aria-label', label);
+  element.append(svgOf(ICON[icon]));
+  element.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) action(); });
+  return element;
+};
+
+// ---- Site data (a page tool): what the page's site keeps in the browser (utils/site-data.js): its cookies, its local and
+// session storage, and the rest (IndexedDB databases, cache storage, service workers), each to read, copy, change or
+// delete; how much room it all takes; all of it cleared at once. A chip a kind, with how many; a filter over names and values.
+const SITE_DATA_SECTIONS = ['cookie', 'local', 'session', 'other'];
+const SITE_DATA_SECTION_LABELS = { cookie: 'siteDataCookies', local: 'siteDataLocal', session: 'siteDataSession', other: 'siteDataOther' };
+const SAME_SITE_FLAGS = { lax: 'SameSite=Lax', strict: 'SameSite=Strict', no_restriction: 'SameSite=None' };
+const sendSiteData = (action, values = {}) => chrome.runtime.sendMessage({ type: MESSAGE.SITE_DATA, action, ...values }).catch(() => null);
+// A section's rows: { key, kind, name, value, truncated, editable, flags, meta, cookie? }.
+function siteDataRows(data, section) {
+  const characters = (size) => translate('siteDataCharacters', { count: size });
+  if (section === 'cookie') {
+    return data.cookies.map((cookie) => ({
+      key: 'cookie:' + cookie.name + '@' + cookie.domain + cookie.path, kind: 'cookie', name: cookie.name, value: cookie.value, truncated: cookie.truncated, editable: true, cookie,
+      flags: [cookie.httpOnly && 'HttpOnly', cookie.secure && 'Secure', SAME_SITE_FLAGS[cookie.sameSite]].filter(Boolean),
+      meta: cookie.expires === null ? translate('siteDataCookieSession', { where: cookie.domain + cookie.path, size: characters(cookie.size) })
+        : translate('siteDataCookieMeta', { where: cookie.domain + cookie.path, size: characters(cookie.size), time: fullTime(cookie.expires) }),
+    }));
+  }
+  if (section === 'local' || section === 'session') {
+    return data[section].map((item) => ({ key: section + ':' + item.name, kind: section, name: item.name, value: item.value, truncated: item.truncated, editable: true, flags: [], meta: characters(item.size) }));
+  }
+  return [
+    ...data.databases.map((database) => ({ key: 'database:' + database.name, kind: 'database', name: database.name, value: null, flags: [],
+      meta: database.version === null ? translate('siteDataDatabase') : translate('siteDataDatabaseVersion', { version: database.version }) })),
+    ...data.caches.map((cache) => ({ key: 'cache:' + cache.name, kind: 'cache', name: cache.name, value: null, flags: [],
+      meta: cache.count === null ? translate('siteDataCache') : translate('siteDataCacheEntries', { count: cache.count }) })),
+    ...data.workers.map((worker) => ({ key: 'worker:' + worker.name, kind: 'worker', name: worker.name, value: worker.script || null, flags: [], meta: translate('siteDataWorker') })),
+  ];
+}
+async function openSiteDataDialog(section = 'cookie') {
+  closePops();
+  const tab = sourceTab();
+  if (!tab || !/^https?:/i.test(urlOf(tab))) return toast(translate('pageToolsWebOnly'));
+  let data = await sendSiteData('read', { tabId: tab.id });
+  if (!data || !data.ok) return toast(translate('pageToolsCantRun'));
+  let filter = '', editing = null, adding = false;
+  const form = makeElement('form', 'site-data-form', null, 'site-data-form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  const title = makeElement('h3', '', translate('pageToolSiteData'), 'dialog-title');
+  title.id = 'dlg-title';
+  const summary = makeElement('p', 'tool-dialog-note', null, 'site-data-summary');
+  let sections = makeElement('div', 'qr-choices', null, 'site-data-sections');
+  const search = makeElement('input', 'qr-input site-data-filter', null, 'site-data-filter');
+  search.type = 'search';
+  search.placeholder = translate('siteDataFilter');
+  search.setAttribute('aria-label', translate('siteDataFilter'));
+  search.addEventListener('input', () => { filter = search.value.trim().toLocaleLowerCase(); draw(); });
+  const add = iconButton('site-data-add', 'plus', translate('siteDataAdd'), 'quiet small', () => { adding = true; editing = null; draw(); focusIn(list, '.site-data-new-name'); });
+  const tools = makeElement('div', 'site-data-tools', null, 'site-data-tools');
+  tools.append(search, add);
+  const list = arrowRows(makeElement('ul', 'tool-dialog-list site-data-list', null, 'site-data-list'));
+  list.setAttribute('aria-labelledby', 'dlg-title');
+  const body = makeElement('div', 'tool-dialog-body', null, 'site-data-body');
+  body.append(dialogPage(tab, 'site-data-page'), summary, sections, tools, list);
+
+  const reread = async () => {
+    const answer = await sendSiteData('read', { tabId: tab.id });
+    if (!form.isConnected) return false;
+    if (!answer || !answer.ok) { toast(translate('pageToolsCantRun')); return false; }
+    data = answer;
+    keepPlace(body, draw);
+    return true;
+  };
+  const change = async (action, row, value) => {
+    const answer = await sendSiteData(action, { tabId: tab.id, kind: row.kind, name: row.name, ...(row.cookie ? { domain: row.cookie.domain, path: row.cookie.path } : {}), ...(action === 'set' ? { value } : {}) });
+    if (!answer || !answer.ok) { toast(translate('actionFailed')); return false; }
+    if (answer.blocked) toast(translate('siteDataBlocked'));
+    editing = null;
+    adding = false;
+    await reread();
+    return true;
+  };
+  const clear = () => confirmDialog({
+    title: translate('siteDataClearTitle'), text: translate('siteDataClearText', { site: siteOf(urlOf(tab)) }), testid: 'site-data-clear-confirm',
+    actions: [{ testid: 'site-data-clear-yes', label: translate('siteDataClear'), className: 'danger', run: async () => {
+      const answer = await sendSiteData('clear', { tabId: tab.id });
+      toast(!answer || !answer.ok ? translate('actionFailed') : translate(answer.blocked ? 'siteDataClearedBlocked' : 'siteDataCleared'));
+      await openSiteDataDialog(section);
+    } }],
+  });
+  const copyAll = () => {
+    const { origin, cookies, local, session, databases, caches, workers, usage, quota } = data;
+    copyValue(JSON.stringify({ origin, cookies, localStorage: local, sessionStorage: session, indexedDB: databases, cacheStorage: caches, serviceWorkers: workers, usage, quota }, null, 2), translate('siteDataCopied'));
+  };
+  const row = makeElement('div', 'row', null, 'site-data-buttons');
+  row.append(button('site-data-close', translate('keysClose'), 'quiet', closeDialog), button('site-data-clear', translate('siteDataClear'), 'quiet tool-dialog-delete', clear),
+    makeElement('span', 'grow', null, 'site-data-spacer'), button('site-data-copy', translate('siteDataCopyAll'), '', copyAll),
+    button('site-data-refresh', translate('siteDataRefresh'), 'primary', async () => { if (await reread()) toast(translate('siteDataRefreshed')); }));
+  form.append(title, body, row);
+
+  // The editor of a value (or of a new item's name and value): Ctrl+Enter saves.
+  function editor(item) {
+    const box = makeElement('div', 'site-data-editor', null, 'site-data-editor');
+    const name = item ? null : makeElement('input', 'qr-input site-data-new-name', null, 'site-data-new-name');
+    if (name) { name.placeholder = translate('siteDataName'); name.setAttribute('aria-label', translate('siteDataName')); }
+    const value = makeElement('textarea', 'qr-input site-data-value-input', null, 'site-data-value-input');
+    value.value = item ? item.value : '';
+    value.rows = Math.min(8, Math.max(2, Math.ceil(value.value.length / 60)));
+    value.setAttribute('aria-label', translate('siteDataValue'));
+    value.spellcheck = false;
+    const save = async () => {
+      if (name && !name.value) { name.setAttribute('aria-invalid', 'true'); return name.focus(); }
+      await change('set', item || { kind: section, name: name.value }, value.value);
+    };
+    const keys = (event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); save(); } };
+    value.addEventListener('keydown', keys);
+    if (name) name.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); value.focus(); } });
+    const buttons = makeElement('div', 'site-data-editor-buttons', null, 'site-data-editor-buttons');
+    buttons.append(makeElement('span', 'site-data-editor-hint', translate('siteDataSaveKey', { key: IS_MAC ? '⌘↩' : 'Ctrl+Enter' }), 'site-data-editor-hint'),
+      button('site-data-cancel', translate('cancel'), 'quiet small', () => { editing = null; adding = false; keepPlace(body, draw); }), button('site-data-save', translate('siteDataSave'), 'primary small', save));
+    box.append(...(name ? [name] : []), value, buttons);
+    return box;
+  }
+  function draw() {
+    const counts = Object.fromEntries(SITE_DATA_SECTIONS.map((which) => [which, siteDataRows(data, which).length]));
+    sections = replaceChoices(sections, qrChoices('section', translate('pageToolSiteData'), SITE_DATA_SECTIONS.map((which) => ({
+      value: which, label: translate('siteDataSectionCount', { name: translate(SITE_DATA_SECTION_LABELS[which]), count: counts[which] }),
+    })), section, (value) => { section = value; editing = null; adding = false; draw(); }, 'site-data-'));
+    summary.textContent = !data.readable ? translate('siteDataCookiesOnly')
+      : data.usage === null ? translate('siteDataOrigin', { origin: data.origin })
+      : translate('siteDataUsage', { origin: data.origin, usage: formatBytes(data.usage, uiLang()), quota: formatBytes(data.quota || 0, uiLang()) });
+    add.hidden = !(section === 'local' || section === 'session') || !data.readable;
+    const rows = siteDataRows(data, section).filter((item) => !filter || item.name.toLocaleLowerCase().includes(filter) || (item.value || '').toLocaleLowerCase().includes(filter));
+    const items = rows.map((item) => {
+      const element = makeElement('li', 'tool-dialog-item site-data-item', null, 'site-data-item');
+      element.dataset.key = item.key;
+      element.dataset.kind = item.kind;
+      const text = makeElement('div', 'site-data-text', null, 'site-data-text');
+      const head = makeElement('div', 'site-data-head', null, 'site-data-head');
+      head.append(makeElement('span', 'site-data-name', item.name || translate('siteDataNoName'), 'site-data-name'), ...item.flags.map((flag) => makeElement('span', 'site-data-flag', flag, 'site-data-flag')));
+      text.append(head);
+      if (editing === item.key) text.append(editor(item));
+      else if (item.value !== null) {
+        const value = makeElement('code', 'site-data-value' + (item.value ? '' : ' empty'), item.value || translate('siteDataEmptyValue'), 'site-data-value');
+        value.title = item.truncated ? translate('siteDataTruncated') : '';
+        text.append(value);
+      }
+      text.append(makeElement('span', 'site-data-meta', item.meta, 'site-data-meta'));
+      const actions = makeElement('div', 'site-data-actions', null, 'site-data-actions');
+      if (item.value !== null) actions.append(toolIconButton('site-data-copy-value', translate('siteDataCopyValue'), 'duplicate', () => copyValue(item.value)));
+      if (item.editable && editing !== item.key) {
+        const edit = toolIconButton('site-data-edit', translate(item.truncated ? 'siteDataTruncated' : 'siteDataEdit'), 'note', () => { editing = item.key; adding = false; draw(); focusIn(list, '.site-data-value-input'); });
+        edit.disabled = !!item.truncated;
+        actions.append(edit);
+      }
+      actions.append(toolIconButton('site-data-delete', translate('siteDataDelete'), 'trash', () => change('remove', item), 'tool-dialog-delete'));
+      element.append(text, actions);
+      return element;
+    });
+    if (adding) {
+      const element = makeElement('li', 'tool-dialog-item site-data-item adding', null, 'site-data-new');
+      element.dataset.key = 'new';
+      element.append(editor(null));
+      items.unshift(element);
+    }
+    if (!items.length) {
+      const readable = section === 'cookie' || data.readable;
+      items.push(makeElement('li', 'tool-dialog-note site-data-none', translate(filter ? 'siteDataNoMatch' : readable ? 'siteDataNone' : 'siteDataUnreadable'), 'site-data-none'));
+    }
+    list.replaceChildren(...items);
+  }
+  draw();
+  showDialog('site-data', [form]);
+  search.focus({ preventScroll: true });
+}
+
+// ---- Page errors (a page tool): what went wrong on the open tabs, in one list (utils/page-errors.js): errors thrown,
+// promises rejected with nothing to catch them, console.error calls, failed requests and those answered with an error, and
+// what the page's Content Security Policy refused. Collected once its switch is on (and from then on, on every page). A
+// tab a group (this page's first, then the one with the latest error), each error once with how many times; a click shows
+// its stack. Read again every moment while the dialog is open.
+const PAGE_ERROR_FILTERS = ['all', 'error', 'console', 'network', 'csp'];
+const PAGE_ERROR_FILTER_LABELS = { all: 'pageErrorsAll', error: 'pageErrorsErrors', console: 'pageErrorsConsole', network: 'pageErrorsNetwork', csp: 'pageErrorsCsp' };
+const PAGE_ERROR_KIND_LABELS = { error: 'pageErrorsKindError', rejection: 'pageErrorsKindRejection', console: 'pageErrorsKindConsole', network: 'pageErrorsKindNetwork', csp: 'pageErrorsKindCsp' };
+const PAGE_ERRORS_POLL_MILLISECONDS = 1500;
+const sendPageErrors = (action, values = {}) => chrome.runtime.sendMessage({ type: MESSAGE.PAGE_ERRORS, action, ...values }).catch(() => null);
+const pageErrorShown = (filter) => (item) => filter === 'all' || item.kind === filter || (filter === 'error' && item.kind === 'rejection');
+// Where it happened: the file, its line and column (a request's whole address).
+const pageErrorWhere = (item) => (!item.source ? '' : item.kind === 'network' || item.line === null ? item.source : [item.source, item.line, ...(item.column === null ? [] : [item.column])].join(':'));
+async function openPageErrorsDialog() {
+  closePops();
+  const tab = sourceTab();
+  let answer = await sendPageErrors('list');
+  if (!answer || !answer.ok) return toast(translate('actionFailed'));
+  let filter = 'all', seen = '', timer = 0;
+  const expanded = new Set();
+  const form = makeElement('form', 'page-errors-form', null, 'page-errors-form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  const title = makeElement('h3', '', translate('pageToolPageErrors'), 'dialog-title');
+  title.id = 'dlg-title';
+  const intro = makeElement('p', 'tool-dialog-intro', translate('pageErrorsIntro'), 'page-errors-intro');
+  const toggle = makeElement('label', 'page-errors-switch', null, 'page-errors-switch');
+  const on = makeElement('input', '', null, 'page-errors-on');
+  on.type = 'checkbox';
+  on.setAttribute('role', 'switch');
+  on.addEventListener('change', async () => {
+    const changed = await sendPageErrors('on', { on: on.checked });
+    if (!changed || !changed.ok) { on.checked = !on.checked; return toast(translate('actionFailed')); }
+    toast(translate(changed.on ? 'pageErrorsTurnedOn' : 'pageErrorsTurnedOff'));
+    await poll();
+  });
+  toggle.append(on, makeElement('span', 'page-errors-switch-track', null, 'page-errors-switch-track'), makeElement('span', 'page-errors-switch-label', translate('pageErrorsCollect'), 'page-errors-switch-label'));
+  const note = makeElement('p', 'tool-dialog-note', null, 'page-errors-note');
+  let filters = makeElement('div', 'qr-choices', null, 'page-errors-filter');
+  const groups = arrowRows(makeElement('div', 'page-errors-groups', null, 'page-errors-groups'), { rows: '.page-errors-tab, .page-errors-list > li' });
+  const body = makeElement('div', 'tool-dialog-body', null, 'page-errors-body');
+  body.append(intro, toggle, note, filters, groups);
+  const listed = () => Object.entries(answer.tabs || {}).map(([id, record]) => ({ id: Number(id), tab: state.tabs.find((other) => other.id === Number(id)), items: (record && record.items) || [] }))
+    .filter((group) => group.tab && group.items.length)
+    .sort((a, b) => (b.id === (tab && tab.id)) - (a.id === (tab && tab.id)) || Math.max(...b.items.map((item) => item.last)) - Math.max(...a.items.map((item) => item.last)));
+  const clear = async (tabIds) => {
+    const done = await sendPageErrors('clear', tabIds ? { tabIds } : {});
+    if (!done || !done.ok) return toast(translate('actionFailed'));
+    await poll();
+  };
+  const copyAll = () => {
+    const report = listed().map((group) => ({ title: tabName(group.tab), url: urlOf(group.tab), errors: group.items.filter(pageErrorShown(filter)) })).filter((group) => group.errors.length);
+    if (!report.length) return toast(translate('pageErrorsNothingToCopy'));
+    copyValue(JSON.stringify(report, null, 2), translate('pageErrorsCopied'));
+  };
+  const row = makeElement('div', 'row', null, 'page-errors-buttons');
+  row.append(button('page-errors-close', translate('keysClose'), 'quiet', closeDialog), button('page-errors-clear-all', translate('pageErrorsClearAll'), 'quiet tool-dialog-delete', () => clear(null)),
+    makeElement('span', 'grow', null, 'page-errors-spacer'), button('page-errors-copy', translate('pageErrorsCopyAll'), 'primary', copyAll));
+  form.append(title, body, row);
+
+  const alive = () => state.modal === 'page-errors' && form.isConnected;
+  async function poll() {
+    const fresh = await sendPageErrors('list');
+    if (!alive()) return;
+    if (fresh && fresh.ok) answer = fresh;
+    const now = JSON.stringify([answer.on, answer.tabs, state.tabs.length]);
+    if (now !== seen) keepPlace(body, draw);
+  }
+  function item(group, error) {
+    const key = [group.id, error.kind, error.source, error.line, error.column, error.message].join('\n');
+    const element = makeElement('li', 'page-errors-item', null, 'page-errors-item');
+    element.dataset.key = key;
+    element.dataset.kind = error.kind;
+    const open = expanded.has(key), where = pageErrorWhere(error);
+    const show = makeElement('button', 'page-errors-show', null, 'page-errors-show');
+    show.type = 'button';
+    show.setAttribute('aria-expanded', String(open));
+    show.disabled = !error.stack;
+    show.addEventListener('click', (event) => { event.stopPropagation(); if (expanded.has(key)) expanded.delete(key); else expanded.add(key); keepPlace(body, draw); });
+    const head = makeElement('span', 'page-errors-head', null, 'page-errors-head');
+    head.append(makeElement('span', 'page-errors-kind', translate(PAGE_ERROR_KIND_LABELS[error.kind]), 'page-errors-kind'),
+      makeElement('span', 'page-errors-message', error.message, 'page-errors-message'));
+    const meta = makeElement('span', 'page-errors-meta', null, 'page-errors-meta');
+    if (where) meta.append(makeElement('span', 'page-errors-where', where, 'page-errors-where'));
+    if (error.count > 1) meta.append(makeElement('span', 'page-errors-count', translate('pageErrorsTimes', { count: error.count }), 'page-errors-count'));
+    const time = makeElement('time', 'page-errors-time', new Date(error.last).toLocaleTimeString(uiLang(), { timeStyle: 'medium' }), 'page-errors-time');
+    time.dateTime = new Date(error.last).toISOString();
+    time.title = fullTime(error.last);
+    meta.append(time);
+    show.append(head, meta);
+    element.append(show, toolIconButton('page-errors-copy-one', translate('pageErrorsCopy'), 'duplicate', () => copyValue([error.message, where, error.stack].filter(Boolean).join('\n'), translate('pageErrorsCopiedOne'))));
+    if (open && error.stack) element.append(makeElement('pre', 'page-errors-stack', error.stack, 'page-errors-stack'));
+    return element;
+  }
+  function draw() {
+    seen = JSON.stringify([answer.on, answer.tabs, state.tabs.length]);
+    on.checked = answer.on === true;
+    note.textContent = translate(answer.on ? 'pageErrorsOnNote' : 'pageErrorsOffNote');
+    const all = listed(), items = all.flatMap((group) => group.items);
+    filters = replaceChoices(filters, qrChoices('filter', translate('pageErrorsFilter'), PAGE_ERROR_FILTERS.map((which) => ({
+      value: which, label: translate('pageErrorsFilterCount', { name: translate(PAGE_ERROR_FILTER_LABELS[which]), count: items.filter(pageErrorShown(which)).length }),
+    })), filter, (value) => { filter = value; keepPlace(body, draw); }, 'page-errors-'));
+    filters.hidden = !items.length;
+    const shown = all.map((group) => ({ ...group, items: group.items.filter(pageErrorShown(filter)) })).filter((group) => group.items.length);
+    if (!shown.length) {
+      return groups.replaceChildren(makeElement('p', 'tool-dialog-note page-errors-none', translate(!answer.on && !items.length ? 'pageErrorsOffEmpty' : items.length ? 'pageErrorsNoneOfKind' : 'pageErrorsNone'), 'page-errors-none'));
+    }
+    groups.replaceChildren(...shown.map((group) => {
+      const section = makeElement('section', 'page-errors-group' + (group.id === (tab && tab.id) ? ' current' : ''), null, 'page-errors-group');
+      section.dataset.key = 'tab:' + group.id;
+      const head = makeElement('div', 'page-errors-tab', null, 'page-errors-tab');
+      const icon = makeElement('img', 'tool-dialog-favicon', null, 'page-errors-tab-favicon');
+      icon.alt = '';
+      icon.src = favicon(urlOf(group.tab));
+      const text = makeElement('span', 'tool-dialog-page-text', null, 'page-errors-tab-text');
+      text.append(makeElement('span', 'tool-dialog-page-title', tabName(group.tab), 'page-errors-tab-title'), makeElement('span', 'tool-dialog-page-site', translate('pageErrorsTabCount', { count: group.items.reduce((sum, error) => sum + error.count, 0) }), 'page-errors-tab-count'));
+      head.append(icon, text);
+      if (group.id !== (tab && tab.id)) head.append(toolIconButton('page-errors-go', translate('liveReloadGoTo'), 'goto', () => switchToTab(group.tab)));
+      head.append(toolIconButton('page-errors-reload', translate('pageErrorsReload'), 'reload', async () => { await chrome.tabs.reload(group.id).catch(() => toast(translate('actionFailed'))); }),
+        toolIconButton('page-errors-clear', translate('pageErrorsClear'), 'trash', () => clear([group.id]), 'tool-dialog-delete'));
+      const list = makeElement('ul', 'page-errors-list', null, 'page-errors-list');
+      list.append(...group.items.slice().reverse().map((error) => item(group, error)));
+      section.append(head, list);
+      return section;
+    }));
+  }
+  draw();
+  showDialog('page-errors', [form]);
+  on.focus({ preventScroll: true });
+  const tick = () => { if (!alive()) return; poll().finally(() => { if (alive()) timer = setTimeout(tick, PAGE_ERRORS_POLL_MILLISECONDS); }); };
+  clearTimeout(timer);
+  timer = setTimeout(tick, PAGE_ERRORS_POLL_MILLISECONDS);
+}
+
+// ---- Broken links (a page tool): the page's links checked, a few at a time (utils/link-check.js), those that lead nowhere
+// listed first: an error status or no answer, a part of the page that isn't there, a picture that didn't load; then those
+// that ask to sign in or refuse (they may well work for who is signed in), those sent elsewhere, and the fine ones. Each can
+// be shown on the page (outlined and scrolled to), opened or copied; all those broken outlined at once.
+const LINK_VERDICTS = ['broken', 'restricted', 'redirected', 'fine'];
+const LINK_VERDICT_LABELS = { broken: 'brokenLinksBroken', restricted: 'brokenLinksRestricted', redirected: 'brokenLinksRedirected', fine: 'brokenLinksFine' };
+const LINK_ERROR_LABELS = { timeout: 'brokenLinksTimeout', network: 'brokenLinksNoAnswer', invalid: 'brokenLinksInvalid', fragment: 'brokenLinksMissingPart', image: 'brokenLinksImage' };
+const LINK_CHECKS_AT_ONCE = 6;
+const sendLinkCheck = (action, values = {}) => chrome.runtime.sendMessage({ type: MESSAGE.LINK_CHECK, action, ...values }).catch(() => null);
+const linkStatus = (link) => (link.status ? String(link.status) : translate(LINK_ERROR_LABELS[link.error] || 'brokenLinksNoAnswer'));
+async function openBrokenLinksDialog() {
+  closePops();
+  const tab = sourceTab();
+  if (!tab || !isWeb(tab)) return toast(translate('pageToolsCantRun'));
+  sendLinkCheck('mark', { tabId: tab.id, urls: [] }); // (the outlines of the last time off)
+  let links = [], run = 0, filter = 'broken', drawTimer = 0, reading = true;
+  const form = makeElement('form', 'broken-links-form', null, 'broken-links-form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  const title = makeElement('h3', '', translate('pageToolBrokenLinks'), 'dialog-title');
+  title.id = 'dlg-title';
+  const progress = makeElement('div', 'broken-links-progress', null, 'broken-links-progress');
+  const bar = makeElement('div', 'broken-links-bar', null, 'broken-links-bar');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-labelledby', 'broken-links-status');
+  const fill = makeElement('span', 'broken-links-fill', null, 'broken-links-fill');
+  bar.append(fill);
+  const status = makeElement('p', 'tool-dialog-note broken-links-status', null, 'broken-links-status');
+  status.id = 'broken-links-status';
+  status.setAttribute('aria-live', 'polite');
+  progress.append(bar, status);
+  let filters = makeElement('div', 'qr-choices', null, 'broken-links-filter');
+  const list = arrowRows(makeElement('ul', 'tool-dialog-list broken-links-list', null, 'broken-links-list'));
+  list.setAttribute('aria-labelledby', 'dlg-title');
+  const body = makeElement('div', 'tool-dialog-body', null, 'broken-links-body');
+  body.append(dialogPage(tab, 'broken-links-page'), progress, filters, list);
+  const alive = () => state.modal === 'broken-links' && form.isConnected;
+  const broken = () => links.filter((link) => link.verdict === 'broken');
+  const showOnPage = async (urls, focus) => {
+    const answer = await sendLinkCheck('mark', { tabId: tab.id, urls, focus });
+    if (!answer || !answer.ok || !answer.count) return toast(translate('brokenLinksNotOnPage'));
+    finish('cancel'); // the page back, with them outlined
+  };
+  const copyReport = () => {
+    const rows = links.filter((link) => link.verdict && link.verdict !== 'fine').map((link) => [translate(LINK_VERDICT_LABELS[link.verdict]), linkStatus(link), link.url, link.final || '', link.text].join('\t'));
+    if (!rows.length) return toast(translate('brokenLinksNothingToCopy'));
+    copyValue(rows.join('\n'), translate('brokenLinksCopied', { count: rows.length }));
+  };
+  const showAll = button('broken-links-show-all', translate('brokenLinksShowAll'), 'primary', () => { const urls = broken().map((link) => link.url); return urls.length ? showOnPage(urls, urls[0]) : toast(translate('brokenLinksNoneBroken')); });
+  const row = makeElement('div', 'row', null, 'broken-links-buttons');
+  row.append(button('broken-links-close', translate('keysClose'), 'quiet', closeDialog), makeElement('span', 'grow', null, 'broken-links-spacer'),
+    button('broken-links-copy', translate('brokenLinksCopy'), 'quiet', copyReport), button('broken-links-again', translate('brokenLinksAgain'), '', () => check()), showAll);
+  form.append(title, body, row);
+
+  const drawSoon = () => { if (!drawTimer) drawTimer = setTimeout(() => { drawTimer = 0; if (alive()) keepPlace(body, draw); }, 150); };
+  async function check() {
+    const mine = ++run;
+    reading = true;
+    links = [];
+    draw();
+    const found = await sendLinkCheck('collect', { tabId: tab.id });
+    if (mine !== run || !alive()) return;
+    reading = false;
+    if (!found || !found.ok) { links = []; status.textContent = translate('brokenLinksCantRead'); return; }
+    links = [
+      ...found.fragments.map((link) => ({ ...link, kind: 'fragment', count: 1, verdict: 'broken', status: null, error: 'fragment' })),
+      ...found.images.map((link) => ({ ...link, kind: 'image', count: 1, verdict: 'broken', status: null, error: 'image' })),
+      ...found.links.map((link) => ({ ...link, kind: 'link', verdict: null, status: null, error: '' })),
+    ];
+    keepPlace(body, draw);
+    const queue = links.filter((link) => link.kind === 'link');
+    let next = 0;
+    const worker = async () => {
+      while (next < queue.length && mine === run && alive()) {
+        const link = queue[next++];
+        const answer = await sendLinkCheck('check', { url: link.url });
+        if (mine !== run) return;
+        Object.assign(link, answer && answer.verdict ? { verdict: answer.verdict, status: answer.status, final: answer.redirected && answer.url !== link.url ? answer.url : '', error: answer.error || '' }
+          : { verdict: 'broken', status: null, error: 'network' });
+        drawSoon();
+      }
+    };
+    await Promise.all(Array.from({ length: LINK_CHECKS_AT_ONCE }, worker));
+    if (mine === run && alive()) { clearTimeout(drawTimer); drawTimer = 0; keepPlace(body, draw); }
+  }
+  function draw() {
+    const checked = links.filter((link) => link.verdict).length, total = links.length, done = !reading && checked === total;
+    bar.setAttribute('aria-valuemax', String(Math.max(total, 1)));
+    bar.setAttribute('aria-valuenow', String(checked));
+    fill.style.inlineSize = (total ? (checked / total) * 100 : reading ? 0 : 100) + '%';
+    progress.classList.toggle('done', done);
+    status.textContent = reading ? translate('brokenLinksReading')
+      : !done ? translate('brokenLinksChecking', { done: checked, total })
+      : translate('brokenLinksDone', { count: broken().length, total });
+    const counts = Object.fromEntries(LINK_VERDICTS.map((which) => [which, links.filter((link) => link.verdict === which).length]));
+    filters = replaceChoices(filters, qrChoices('filter', translate('brokenLinksFilter'), LINK_VERDICTS.map((which) => ({
+      value: which, label: translate('brokenLinksFilterCount', { name: translate(LINK_VERDICT_LABELS[which]), count: counts[which] }),
+    })), filter, (value) => { filter = value; keepPlace(body, draw); }, 'broken-links-'));
+    filters.hidden = reading;
+    showAll.disabled = !counts.broken;
+    const rows = links.filter((link) => link.verdict === filter).map((link) => {
+      const element = makeElement('li', 'tool-dialog-item broken-links-item', null, 'broken-links-item');
+      element.dataset.key = link.kind + ':' + link.url;
+      element.dataset.verdict = link.verdict;
+      const text = makeElement('div', 'broken-links-text', null, 'broken-links-text');
+      const head = makeElement('div', 'broken-links-head', null, 'broken-links-head');
+      head.append(makeElement('span', 'broken-links-status-badge', linkStatus(link), 'broken-links-status-badge'), makeElement('span', 'broken-links-name', link.text || translate('brokenLinksNoText'), 'broken-links-name'));
+      if (link.count > 1) head.append(makeElement('span', 'broken-links-count', translate('brokenLinksTimes', { count: link.count }), 'broken-links-count'));
+      const address = makeElement('span', 'broken-links-url', link.url, 'broken-links-url');
+      address.title = link.url;
+      text.append(head, address);
+      if (link.final) {
+        const final = makeElement('span', 'broken-links-url broken-links-final', translate('brokenLinksTo', { url: link.final }), 'broken-links-final');
+        final.title = link.final;
+        text.append(final);
+      }
+      element.append(text, toolIconButton('broken-links-show', translate('brokenLinksShow'), 'crosshair', () => showOnPage([link.url], link.url)));
+      if (link.kind !== 'fragment') element.append(toolIconButton('broken-links-open', translate('brokenLinksOpen'), 'goto', () => chrome.tabs.create({ url: link.url, windowId: tab.windowId, index: tab.index + 1, active: false }).then(() => toast(translate('openedCount', { count: 1 })), (error) => toast(translate('actionFailed'), error))));
+      element.append(toolIconButton('broken-links-copy-one', translate('brokenLinksCopyOne'), 'duplicate', () => copyValue(link.url)));
+      return element;
+    });
+    if (!rows.length && !reading) {
+      const stillChecking = !done && filter === 'broken';
+      rows.push(makeElement('li', 'tool-dialog-note broken-links-none', translate(!total ? 'brokenLinksNoLinks' : stillChecking ? 'brokenLinksNoneYet' : 'brokenLinksNoneOfKind'), 'broken-links-none'));
+    }
+    list.replaceChildren(...rows);
+  }
+  draw();
+  showDialog('broken-links', [form]);
+  check();
+}
+
+// ---- URL parameters (a page tool): the page's address as rows, a parameter a row (utils/url-parameters.js), each to change, turn
+// off for a moment or remove, new ones added, the fragment too; the new address shown as you type. Apply loads it in the tab,
+// or makes the same change (what was added, changed or removed) in every tab of the same origin; or it opens in a new tab.
+let urlParameterRowId = 0;
+function urlParameterRows(parameters) {
+  return parameters.map((parameter) => ({ id: ++urlParameterRowId, name: parameter.name, value: parameter.value, raw: parameter.raw, on: true, original: { name: parameter.name, value: parameter.value } }));
+}
+const urlParameterChange = (row) => (!row.original ? 'added' : !row.on ? 'off' : row.name !== row.original.name || row.value !== row.original.value ? 'changed' : '');
+async function openUrlParametersDialog() {
+  closePops();
+  const tab = sourceTab();
+  if (!tab || !/^https?:/i.test(urlOf(tab))) return toast(translate('pageToolsWebOnly'));
+  const read = readParameters(urlOf(tab));
+  if (!read) return toast(translate('pageToolsCantRun'));
+  const origin = new URL(urlOf(tab)).origin;
+  const sameOrigin = () => state.tabs.filter((other) => { try { return /^https?:/i.test(urlOf(other)) && new URL(urlOf(other)).origin === origin; } catch { return false; } });
+  let rows = urlParameterRows(read.parameters);
+  const form = makeElement('form', 'url-parameters-form', null, 'url-parameters-form');
+  form.addEventListener('submit', (event) => { event.preventDefault(); apply(); });
+  const title = makeElement('h3', '', translate('pageToolUrlParameters'), 'dialog-title');
+  title.id = 'dlg-title';
+  const preview = makeElement('div', 'url-parameters-preview', null, 'url-parameters-preview');
+  const address = makeElement('output', 'url-parameters-address', null, 'url-parameters-address');
+  address.dir = 'ltr';
+  address.setAttribute('aria-label', translate('urlParametersAddress'));
+  preview.append(address, toolIconButton('url-parameters-copy-address', translate('urlParametersCopy'), 'duplicate', () => copyValue(newAddress())));
+  const list = arrowRows(makeElement('ul', 'tool-dialog-list url-parameters-list', null, 'url-parameters-list'));
+  list.setAttribute('aria-labelledby', 'dlg-title');
+  const hash = makeElement('input', 'qr-input url-parameters-hash', null, 'url-parameters-hash');
+  hash.dir = 'ltr';
+  hash.value = read.hash;
+  hash.placeholder = translate('urlParametersHash');
+  hash.setAttribute('aria-label', translate('urlParametersHash'));
+  hash.spellcheck = false;
+  hash.addEventListener('input', () => update());
+  const hashLabel = makeElement('label', 'url-parameters-hash-row', null, 'url-parameters-hash-row');
+  hashLabel.append(makeElement('span', 'url-parameters-hash-mark', '#', 'url-parameters-hash-mark'), hash);
+  const add = iconButton('url-parameters-add', 'plus', translate('urlParametersAdd'), 'quiet small', () => {
+    rows.push({ id: ++urlParameterRowId, name: '', value: '', on: true, original: null });
+    draw();
+    const added = list.lastElementChild && list.lastElementChild.querySelector('[data-testid="url-parameters-name"]');
+    if (added) added.focus();
+  });
+  const sort = iconButton('url-parameters-sort', 'sort', translate('urlParametersSort'), 'quiet small', () => {
+    rows = [...rows].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    keepPlace(body, draw);
+  });
+  const clear = iconButton('url-parameters-clear', 'trash', translate('urlParametersClear'), 'quiet small', () => { rows = []; draw(); add.focus(); });
+  const tools = makeElement('div', 'url-parameters-tools', null, 'url-parameters-tools');
+  tools.append(add, sort, clear);
+  const body = makeElement('div', 'tool-dialog-body', null, 'url-parameters-body');
+  body.append(dialogPage(tab, 'url-parameters-page'), preview, list, tools, hashLabel);
+
+  const newAddress = () => buildAddress(read.base, rows, hash.value.trim().replace(/^#/, ''));
+  const changes = () => parameterChanges(read.parameters, rows);
+  const applyAll = button('url-parameters-apply-all', '', 'quiet', () => applyEverywhere());
+  const openNew = button('url-parameters-new-tab', translate('urlParametersNewTab'), 'quiet', () => chrome.tabs.create({ url: newAddress(), windowId: tab.windowId, index: tab.index + 1 })
+    .then(() => finish('switch'), (error) => toast(translate('actionFailed'), error)));
+  const applyButton = button('url-parameters-apply', translate('urlParametersApply'), 'primary', () => apply());
+  const buttons = makeElement('div', 'row', null, 'url-parameters-buttons');
+  buttons.append(button('url-parameters-close', translate('keysClose'), 'quiet', closeDialog), makeElement('span', 'grow', null, 'url-parameters-spacer'), openNew, applyAll, applyButton);
+  form.append(title, body, buttons);
+
+  function update() {
+    const url = newAddress(), changed = url !== urlOf(tab), others = sameOrigin().length;
+    address.value = url;
+    address.textContent = url;
+    address.title = url;
+    for (const element of list.querySelectorAll('[data-key]')) {
+      const row = rows.find((item) => String(item.id) === element.dataset.key);
+      if (row) element.dataset.changed = urlParameterChange(row);
+    }
+    applyButton.disabled = !changed;
+    applyAll.hidden = others < 2;
+    applyAll.textContent = translate('urlParametersApplyAll', { count: others });
+    applyAll.disabled = !hasChanges(changes());
+    sort.disabled = rows.length < 2;
+    clear.disabled = !rows.length;
+  }
+  function draw() {
+    const items = rows.map((row) => {
+      const element = makeElement('li', 'tool-dialog-item url-parameters-item', null, 'url-parameters-item');
+      element.dataset.key = String(row.id);
+      const use = makeElement('input', 'url-parameters-use', null, 'url-parameters-use');
+      use.type = 'checkbox';
+      use.checked = row.on;
+      use.title = translate('urlParametersUse');
+      use.setAttribute('aria-label', translate('urlParametersUse'));
+      use.addEventListener('change', () => { row.on = use.checked; element.classList.toggle('off', !row.on); update(); });
+      const field = (testid, key, label) => {
+        const input = makeElement('input', 'qr-input url-parameters-' + key, null, testid);
+        input.dir = 'ltr';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        input.value = row[key];
+        input.placeholder = label;
+        input.setAttribute('aria-label', label);
+        input.addEventListener('input', () => { row[key] = input.value; update(); });
+        return input;
+      };
+      const remove = toolIconButton('url-parameters-remove', translate('urlParametersRemove'), 'close', () => {
+        const at = rows.indexOf(row);
+        rows = rows.filter((item) => item !== row);
+        draw();
+        const next = list.children[Math.min(at, rows.length - 1)];
+        const target = next && next.querySelector('[data-testid="url-parameters-remove"]');
+        (target || add).focus();
+      }, 'tool-dialog-delete');
+      element.classList.toggle('off', !row.on);
+      element.append(use, field('url-parameters-name', 'name', translate('urlParametersName')), makeElement('span', 'url-parameters-equals', '=', 'url-parameters-equals'),
+        field('url-parameters-value', 'value', translate('urlParametersValue')), remove);
+      return element;
+    });
+    if (!items.length) items.push(makeElement('li', 'tool-dialog-note url-parameters-none', translate('urlParametersNone'), 'url-parameters-none'));
+    list.replaceChildren(...items);
+    update();
+  }
+  function apply() {
+    const url = newAddress();
+    if (url === urlOf(tab)) return toast(translate('urlParametersUnchanged'));
+    chrome.tabs.update(tab.id, { url }).then(() => finish('cancel'), (error) => toast(translate('actionFailed'), error));
+  }
+  async function applyEverywhere() {
+    const made = changes();
+    if (!hasChanges(made)) return toast(translate('urlParametersUnchanged'));
+    const updates = sameOrigin().map((other) => ({ id: other.id, url: other.id === tab.id ? newAddress() : applyChanges(urlOf(other), made), was: urlOf(other) })).filter((item) => item.url !== item.was);
+    const results = await Promise.allSettled(updates.map((item) => chrome.tabs.update(item.id, { url: item.url })));
+    const count = results.filter((result) => result.status === 'fulfilled').length;
+    if (!count && updates.length) return toast(translate('actionFailed'));
+    toast(translate('urlParametersAppliedAll', { count }));
+    finish('cancel');
+  }
+  draw();
+  showDialog('url-parameters', [form]);
+  focusIn(list, '[data-testid="url-parameters-value"]');
+  if (!rows.length) add.focus();
+}
 // ---------------------------------------------------------------- the command palette
 // Alt+R from any page (background.js: the 'open-palette' command), or inside Windowful tabs '>' as the
 // first character in the search box, or Ctrl+K (⌘K). A panel at the top centre (html.palette-open: the rest is
@@ -15592,6 +16271,10 @@ const SHOWN_AT_LAUNCH = {
   qr: (detail) => openQrDialog({ text: detail }),
   'live-reload': () => openLiveReloadDialog().catch((error) => toast(translate('actionFailed'), error)),
   environments: () => openEnvironmentsDialog().catch((error) => toast(translate('actionFailed'), error)),
+  'site-data': () => openSiteDataDialog().catch((error) => toast(translate('actionFailed'), error)),
+  'page-errors': () => openPageErrorsDialog().catch((error) => toast(translate('actionFailed'), error)),
+  'broken-links': () => openBrokenLinksDialog().catch((error) => toast(translate('actionFailed'), error)),
+  'url-parameters': () => openUrlParametersDialog().catch((error) => toast(translate('actionFailed'), error)),
   color: (detail) => openColorDialog(detail ? '#' + detail : '').catch((error) => toast(translate('actionFailed'), error)),
   usage: () => openUsage().catch((error) => toast(translate('actionFailed'), error)),
   watch: (detail) => showWatchesAtLaunch(detail).catch((error) => toast(translate('actionFailed'), error)),
@@ -16090,6 +16773,92 @@ function settingsKey(event) {
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSettings(); }
 }
 
+// ---- Settings -> Shortcuts -> Page tools: each page tool's shortcut on web pages (hotkey.js; utils/page-tool-keys.js), its
+// button to record another: the next Ctrl+Alt (⌃⌥ on a Mac) with a letter, Shift or not (Esc gives up, Backspace or Delete
+// leaves the tool without one). A shortcut another tool had moves to this one (that one has none then).
+const PAGE_TOOL_KEY_PREFIX = IS_MAC ? '⌃⌥' : 'Ctrl+Alt';
+const pageToolKeyText = (combo) => pageToolKeyLabel(combo, IS_MAC);
+// Each tool's shortcut ('' for none), none at all while the shortcuts on web pages are off.
+const pageToolShortcuts = () => (preference('pageKeys') === false ? Object.fromEntries(PAGE_TOOL_IDS.map((id) => [id, ''])) : pageToolKeys(preference('pageToolKeys')));
+let toolKeyRecording = null; // { tool, button } while a shortcut is being recorded
+function pageToolKeySettings(section, fine) {
+  const list = arrowRows(makeElement('ul', 'page-tool-keys', null, 'settings-page-tool-keys'), { grid: true });
+  list.setAttribute('aria-labelledby', 'settings-page-tool-keys-section');
+  const reset = button('settings-page-tool-keys-reset', translate('settingsPageToolKeysReset'), 'settings-button', () => setPageToolKeys({}, translate('settingsPageToolKeysRestored')));
+  const box = section('settings-page-tool-keys-section', translate('settingsPageToolKeys'), fine(translate('settingsPageToolKeysNote', { keys: PAGE_TOOL_KEY_PREFIX }), 'settings-page-tool-keys-note'), list, reset);
+  drawPageToolKeys(list);
+  return box;
+}
+function drawPageToolKeys(list = document.querySelector('[data-testid="settings-page-tool-keys"]')) {
+  if (!list) return;
+  const keys = pageToolKeys(preference('pageToolKeys')), off = preference('pageKeys') === false;
+  list.classList.toggle('off', off);
+  keepPlace(list, () => list.replaceChildren(...PAGE_TOOLS.map((tool) => {
+    const row = makeElement('li', 'page-tool-keys-row', null, 'settings-page-tool-key-row');
+    row.dataset.key = tool.id;
+    const icon = makeElement('span', 'page-tool-keys-icon', null, 'settings-page-tool-key-icon');
+    icon.dataset.tool = tool.id;
+    icon.append(svgOf(ICON[tool.icon]));
+    const name = makeElement('span', 'page-tool-keys-name', translate(tool.label), 'settings-page-tool-key-name');
+    name.id = 'page-tool-key-name-' + tool.id;
+    const change = makeElement('button', 'button small page-tool-keys-button' + (keys[tool.id] ? '' : ' none'), keys[tool.id] ? pageToolKeyText(keys[tool.id]) : translate('settingsPageToolKeyNone'), 'settings-page-tool-key');
+    change.type = 'button';
+    change.id = 'page-tool-key-' + tool.id;
+    change.dataset.tool = tool.id;
+    change.title = translate('settingsPageToolKeyChange');
+    change.setAttribute('aria-labelledby', name.id + ' ' + change.id);
+    change.setAttribute('aria-pressed', 'false');
+    change.addEventListener('click', (event) => { event.stopPropagation(); if (!pointerAllowed()) return; if (toolKeyRecording && toolKeyRecording.button === change) stopToolKeyRecording(); else startToolKeyRecording(tool, change); });
+    change.addEventListener('blur', () => { if (toolKeyRecording && toolKeyRecording.button === change) stopToolKeyRecording(); });
+    row.append(icon, name, change);
+    return row;
+  })));
+}
+function startToolKeyRecording(tool, change) {
+  if (toolKeyRecording) stopToolKeyRecording();
+  toolKeyRecording = { tool, button: change, text: change.textContent };
+  change.textContent = translate('settingsPageToolKeyPress');
+  change.classList.add('recording');
+  change.setAttribute('aria-pressed', 'true');
+  toast(translate('settingsPageToolKeyRecording', { keys: PAGE_TOOL_KEY_PREFIX }));
+}
+function stopToolKeyRecording() {
+  const recording = toolKeyRecording;
+  toolKeyRecording = null;
+  if (!recording || !recording.button.isConnected) return;
+  recording.button.textContent = recording.text;
+  recording.button.classList.remove('recording');
+  recording.button.setAttribute('aria-pressed', 'false');
+}
+// A key while one is recorded (onKeyDown, before anything else has it).
+function recordToolKey(event) {
+  if (event.key === 'Tab') { stopToolKeyRecording(); return keepFocusIn(event); } // (the focus moves on, as always)
+  if (MODIFIERS.has(event.key) || event.key === 'Shift' || event.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.repeat) return;
+  const { tool } = toolKeyRecording;
+  if (event.key === 'Escape') { stopToolKeyRecording(); return toast(translate('paletteKeyCancelled')); }
+  if (event.key === 'Backspace' || event.key === 'Delete') { stopToolKeyRecording(); return setPageToolKey(tool, ''); }
+  const combo = pageToolCombo(event, IS_MAC);
+  if (!combo) return toast(translate('settingsPageToolKeyInvalid', { keys: PAGE_TOOL_KEY_PREFIX })); // (still waiting)
+  stopToolKeyRecording();
+  return setPageToolKey(tool, combo);
+}
+async function setPageToolKey(tool, combo) {
+  const own = preference('pageToolKeys'), before = pageToolKeys(own);
+  const other = combo ? PAGE_TOOLS.find((item) => item.id !== tool.id && before[item.id] === combo) : null;
+  const name = translate(tool.label), key = pageToolKeyText(combo);
+  await setPageToolKeys(withPageToolKey(own, tool.id, combo), !combo ? translate('settingsPageToolKeyRemoved', { name })
+    : other ? translate('settingsPageToolKeyMoved', { key, name, other: translate(other.label) }) : translate('settingsPageToolKeySet', { key, name }));
+}
+async function setPageToolKeys(own, note) {
+  state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), pageToolKeys: own };
+  await updatePreferences({ pageToolKeys: own }).catch(() => {});
+  drawPageToolKeys();
+  toast(note);
+}
+
 // The categories' contents: { look, cards, search, behave, keys }, each a panel of controls that save themselves.
 function settingsPanes(preferences, anchor) {
   const pane = (id, ...nodes) => { const paneElement = makeElement('div', 'settings-pane', null, 'settings-panel-' + id); paneElement.append(...nodes); return paneElement; };
@@ -16276,7 +17045,7 @@ function settingsPanes(preferences, anchor) {
   chromeH.id = 'settings-keys-chrome';
   const chromeHead = makeElement('div', 'settings-section-head', null, 'settings-keys-chrome-header');
   chromeHead.append(chromeH, button('settings-keys-change-all', translate('settingsKeysChangeAll'), 'small', openShortcutSettings));
-  const commandList = makeElement('ul', 'command-list', null, 'settings-command-list');
+  const commandList = arrowRows(makeElement('ul', 'command-list', null, 'settings-command-list'));
   commandList.setAttribute('aria-labelledby', 'settings-keys-chrome');
   const chromeSection = makeElement('section', 'settings-section', null, 'settings-keys-chrome');
   chromeSection.setAttribute('aria-labelledby', 'settings-keys-chrome');
@@ -16350,7 +17119,8 @@ function settingsPanes(preferences, anchor) {
     palette: pane('palette', ...paletteSettings(preferences, { select, field, check, fine, section })),
     downloads: pane('downloads', ...downloadSettings(preferences, { select, field, check, fine, section })),
     preview: pane('preview', ...previewSettings(preferences, { select, field, check, fine, section })),
-    keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys'), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'), chromeSection, inside),
+    keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys', () => drawPageToolKeys()), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'),
+      pageToolKeySettings(section, fine), chromeSection, inside),
   };
 }
 
@@ -16403,7 +17173,7 @@ function paletteSettings(preferences, { select, field, check, fine, section }) {
   const drawMine = () => {
     const actions = paletteAllActions();
     const entries = Object.entries(preference('paletteKeys'));
-    const list = makeElement('ul', 'palette-key-list', null, 'settings-palette-keys');
+    const list = arrowRows(makeElement('ul', 'palette-key-list', null, 'settings-palette-keys'));
     list.setAttribute('aria-labelledby', 'settings-palette-mine');
     for (const [id, combo] of entries) {
       const action = actions.find((x) => x.id === id);
@@ -16482,7 +17252,7 @@ function previewSettings(preferences, { select, field, check, fine, section }) {
   const rules = globalThis.__tabazingLinkRules;
   const sites = makeElement('div', 'preview-sites', null, 'settings-preview-sites');
   const drawSites = () => {
-    const list = makeElement('ul', 'preview-site-list', null, 'settings-preview-site-list');
+    const list = arrowRows(makeElement('ul', 'preview-site-list', null, 'settings-preview-site-list'), { grid: true });
     list.setAttribute('aria-labelledby', 'settings-preview-off');
     for (const site of preference('linkPreviewOffSites') || []) {
       const item = makeElement('li', 'preview-site-item', null, 'settings-preview-site');
@@ -16698,7 +17468,7 @@ function workspaceEditorBody(workspace, membership) {
   // Its tabs, in their order (the order they open in): each one's page, whether it is open; up, down, out.
   const membersTitle = makeElement('h4', 'workspace-members-title', translate('workspaceMembers', { count: workspace.tabs.length }), 'workspace-members-title');
   membersTitle.id = 'workspace-members-' + id;
-  const members = makeElement('ol', 'workspace-members', null, 'workspace-members');
+  const members = arrowRows(makeElement('ol', 'workspace-members', null, 'workspace-members'));
   members.setAttribute('aria-labelledby', membersTitle.id);
   workspace.tabs.forEach((member, i) => members.append(memberRow(workspace, member, i, membership)));
   const windowTabs = memberTabsOf(CONTEXT.sourceWindow);
@@ -16919,8 +17689,14 @@ function shortcutGroups() {
       [[shiftAltKey('P')], translate('keyPagePin')], [[shiftAltKey('M')], translate('keyPageMute')], [[shiftAltKey('D')], translate('keyPageDuplicate')], [[shiftAltKey(1), '…', shiftAltKey(0)], translate('keyPageWorkspace')],
       [[shiftAltKey('A')], translate('keyPageAddToWorkspace')], [[shiftAltKey('`')], translate('keyPagePreviousWorkspace')], [[shiftAltKey(']'), shiftAltKey('[')], translate('keyWorkspaceStep')],
     ]],
+    ...pageToolShortcutGroup(),
     ['esc', translate('keysGroupEscape'), [[['Esc'], translate('keyEscape')]]],
   ];
+}
+// The page tools' shortcuts on web pages, as they are now (none: no group).
+function pageToolShortcutGroup() {
+  const keys = pageToolShortcuts(), rows = PAGE_TOOLS.filter((tool) => keys[tool.id]).map((tool) => [[pageToolKeyText(keys[tool.id])], translate(tool.label)]);
+  return rows.length ? [['tools', translate('keysGroupPageTools'), rows]] : [];
 }
 // shortcutGroups() as sections of keys and what they do: the ⓘ card's body, and Settings -> Shortcuts.
 // `idPrefix` keeps the headings' ids apart.
@@ -17080,6 +17856,8 @@ function onKeyDown(event) {
   }
   if (!launched) { if (event.key === 'Alt' && !event.repeat && takeLaunch) releaseWaiting = false; return; } // (Alt pressed again: held, after all)
   trackAlt(event);
+  if (toolKeyRecording && toolKeyRecording.button.isConnected) return recordToolKey(event); // (Settings -> Shortcuts -> Page tools)
+  if (pageToolKey(event)) return;
   // Tab moves the focus through the page's controls, within the top layer; only while Alt is still held
   // from Alt+Q / Alt+W does it step through the cards, like Alt+Tab (below).
   if (event.key === 'Tab' && !state.holding) return keepFocusIn(event);
@@ -18079,6 +18857,9 @@ export {
   highlightCopy, highlightsMarkdownOf, highlightsCopy, highlightsSave, deleteHighlight, refreshHighlights, closeHighlights, highlightsKey,
   PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, pageToolAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
   dialogPage, focusIn, liveReloadEvery, liveReloadHow, sendLiveReload, openLiveReloadDialog, ENVIRONMENT_KIND_LABELS, environmentLabel, openEnvironmentsDialog,
+  replaceChoices, keepPlace, toolIconButton, siteDataRows, sendSiteData, openSiteDataDialog, pageErrorShown, pageErrorWhere, sendPageErrors, openPageErrorsDialog,
+  linkStatus, sendLinkCheck, openBrokenLinksDialog, urlParameterRows, urlParameterChange, openUrlParametersDialog,
+  pageToolShortcuts, pageToolKeySettings, drawPageToolKeys, startToolKeyRecording, stopToolKeyRecording, recordToolKey, setPageToolKey, setPageToolKeys, pageToolShortcutGroup,
   usageOpen, openUsage, closeUsage, drawUsage, loadUsage, usageKey, usageChart, usageSelect, usageShowSite, usageShowAll, usageSettings, usageSiteList, usageHide, usageDeleteSite,
   startFocusFromSwitcher, endFocusFromSwitcher, focusChanged, loadFocusPill, renderFocusPill, openUsageSettings,
   setUsagePreferences, readFocus, usagePeriod, usageOverview, usageTile, hourRange, usageChooseRange, usageFillList, usageDetail, usageLimitEditor, usageSiteActions, usageFocusCard, usageRemoveButton,

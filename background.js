@@ -67,6 +67,7 @@ import {
   limitDayOf, limitStatus, ruleTime, isFocusing, nextPhase, minutesLeft, MINUTE_MILLISECONDS, WARNING_MILLISECONDS,
 } from './utils/usage.js';
 import { WATCH_ALARM } from './utils/constants.js';
+import { PAGE_TOOL_IDS } from './utils/page-tool-keys.js';
 import { watchPicker } from './utils/watch-picker.js';
 import { getWatches, markWatchesSeen, unseenCount, watchName } from './utils/watch-store.js';
 import { normalizeText, changeSummary, samePage as samePageWatched } from './utils/page-watch.js';
@@ -79,6 +80,9 @@ import { DEFAULT_ACCENT, isAccent, isLightAccent } from './utils/accent.js';
 import { PEEK_PORT, linkPreviewMessage, linkPreviewPort, linkPreviewTabRemoved, clearLinkPreviews, showInTab } from './utils/link-preview-tabs.js';
 import { startLiveReload, stopLiveReload, readLiveReloads, liveReloadTabUpdated, liveReloadTabRemoved } from './utils/live-reload-tabs.js';
 import { openResponsiveViews, isResponsiveUrl, responsivePort, responsiveTabRemoved, clearResponsiveViews } from './utils/responsive-tabs.js';
+import { siteDataAction } from './utils/site-data.js';
+import { pageErrorsAction, notePageErrors, notePageResponse, notePageRequestError, pageErrorsTabRemoved, syncPageErrorScripts } from './utils/page-errors.js';
+import { linkCheckAction } from './utils/link-check.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -306,6 +310,7 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
   linkPreviewTabRemoved(tabId);
   liveReloadTabRemoved(tabId).catch(() => {});
   responsiveTabRemoved(tabId);
+  pageErrorsTabRemoved(tabId).catch(() => {});
   loadedAt.delete(tabId);
   createdAt.delete(tabId);
   firstPageSeen.delete(tabId);
@@ -328,6 +333,9 @@ chrome.tabs.onReplaced.addListener((addedId, removedId) => {
 // The media downloader: every response a tab gets, sorted out by its headers (what is media is kept for the tab's list), and
 // downloads asked to be shown in their folder once done.
 chrome.webRequest.onResponseStarted.addListener(noteMediaResponse, { urls: ['<all_urls>'] }, ['responseHeaders']);
+// Page errors (while it collects): a tab's requests answered with an error, or that failed.
+chrome.webRequest.onResponseStarted.addListener((details) => { notePageResponse(details).catch(() => {}); }, { urls: ['<all_urls>'] });
+chrome.webRequest.onErrorOccurred.addListener((details) => { notePageRequestError(details).catch(() => {}); }, { urls: ['<all_urls>'] });
 chrome.downloads.onChanged.addListener((delta) => { downloadChanged(delta).catch(() => {}); downloadWatchChanged(delta).catch(() => {}); });
 // The download manager (utils/download-watch.js): the toolbar icon while downloads run, the rules, what a finished one does.
 watchDownloads({ preferences: currentPreferences, badgeChanged: () => { updateBadge(); updateBadgeColor(); }, finished: downloadFinished });
@@ -557,6 +565,7 @@ chrome.runtime.onStartup.addListener(async () => {
   await markBoot().catch(() => {}); // start of a browser session: tab ids and the "slept" list are new
   clearLinkPreviews().catch(() => {}); // (no link preview is open, and none of its rules stays)
   clearResponsiveViews(); // (nor a Responsive views page: their rules went with the previews')
+  syncPageErrorScripts().catch(() => {});
   await setup();
   // Settings → "Open Windowful tabs when Chrome starts": once Chrome has put the tabs back, show them all.
   const preferences = await getPreferences().catch(() => ({ startup: false }));
@@ -572,6 +581,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   chrome.storage.local.remove('ntpHidden').catch(() => {}); // left by the New Tab page (removed in 6.0.0)
   writeWorkspaceKeys().catch(() => {}); // (what the shortcuts on web pages read of the workspaces: kept apart since 6.25)
   syncSnippetKeys().catch(() => {}); // (and of the snippets: their abbreviations)
+  syncPageErrorScripts().catch(() => {}); // (Page errors' scripts, registered again if it collects)
   if (details.reason === 'install') {
     await updateOnboard({ at: Date.now(), flyout: false, tour: false, seen: VERSION }).catch(() => {});
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
@@ -1426,7 +1436,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 usageInTurn(usageStarted);
 
 // ---------------------------------------------------------------- shortcuts on web pages
-// Alt+Shift with a letter or a digit on a page (hotkey.js), done here for the page's own tab and said on it.
+// Alt+Shift with a letter or a digit on a page (hotkey.js), done here for the page's own tab and said on it; Ctrl+Alt with a
+// letter: a page tool on it ('tool', message.tool).
 const markdownLink = (tab) => '[' + String(tab.title || siteScope(tab.url).name).replace(/([[\]])/g, '\\$1') + '](' + tab.url + ')';
 async function pageKeyAction(tab, message) {
   await loadLang();
@@ -1450,6 +1461,10 @@ async function pageKeyAction(tab, message) {
     case 'workspace-previous': return goToPreviousWorkspace(tab);
     case 'workspace-next-in-order': return goToWorkspaceInOrder(tab, 1);
     case 'workspace-previous-in-order': return goToWorkspaceInOrder(tab, -1);
+    case 'tool':
+      if (!PAGE_TOOL_IDS.includes(message.tool)) return null;
+      if (message.tool === 'colors') { trigger(0, tab, 'icon', false, false, '', 'color'); return null; } // (the switcher's own dialog)
+      return pageTool(tab, message.tool, say);
     default: return null;
   }
 }
@@ -1584,7 +1599,9 @@ async function menuTexts() {
     pageTools: translate('pageToolsTitle'),
     pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure'),
       screenshot: translate('pageToolScreenshot'), hide: translate('pageToolHide'), edit: translate('pageToolEdit'), outline: translate('pageToolOutline'),
-      responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout') },
+      responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout'),
+      'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
+      'url-parameters': translate('pageToolUrlParameters') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
@@ -1855,7 +1872,8 @@ async function runPageTools(tabId, options) {
 // What the page shows on screen, as a PNG data: URL (the tab must be the one its window shows).
 const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
 /**
- * A page tool on `tab` (the one on screen): 'qr', 'live-reload' and 'environments' open the switcher's dialog; 'scan' looks
+ * A page tool on `tab` (the one on screen): 'qr', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links' and
+ * 'url-parameters' open the switcher's dialog; 'scan' looks
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
  * 'outline' and 'layout' start in the page. `say`: a note on the page when it can't be done.
  */
@@ -1871,7 +1889,7 @@ async function pageTool(tab, tool, say) {
   return null;
 }
 // The page tools that are the switcher's own dialogs (launch shows), and the ones that run in a page (page-tools.js).
-const SWITCHER_PAGE_TOOLS = Object.freeze(['qr', 'live-reload', 'environments']);
+const SWITCHER_PAGE_TOOLS = Object.freeze(['qr', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
 const IN_PAGE_TOOLS = Object.freeze(['color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'layout']);
 /**
  * The QR codes in a picture of the page (`imageUrl`: its address, fetched and read whole) or else on screen (outlined where
@@ -2791,6 +2809,23 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       // Live reload: started, stopped and listed by the switcher; stopped by its own pill on the page.
       if (typeof message.action !== 'string') return;
       liveReloadMessage(message, sender).then((reply) => respond(reply || {}), () => respond({}));
+      return true;
+    case MESSAGE.SITE_DATA:
+      // Site data: read, changed and deleted for the switcher's dialog, a web page's only (utils/site-data.js).
+      if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
+      siteDataAction(message).then(respond, () => respond({ ok: false }));
+      return true;
+    case MESSAGE.PAGE_ERRORS:
+      // Page errors: what error-relay.js passes on from its tab's top frame (checked, kept for that tab only); listed, turned
+      // on and off and cleared by the switcher.
+      if (typeof message.action !== 'string') return;
+      if (fromSwitcher(sender)) { pageErrorsAction(message).then(respond, () => respond({ ok: false })); return true; }
+      if (fromContentScript(sender) && sender.frameId === 0 && message.action === 'report') notePageErrors(sender.tab, sender.url, message.report).catch(() => {});
+      return;
+    case MESSAGE.LINK_CHECK:
+      // Broken links: the switcher's dialog gathers a page's links, asks for each, outlines them (utils/link-check.js).
+      if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
+      linkCheckAction(message).then(respond, () => respond({ ok: false }));
       return true;
     case MESSAGE.CHOICE:
       // The switcher's search: this result was chosen for these words (utils/choices.js).
