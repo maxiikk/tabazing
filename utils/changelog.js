@@ -2,6 +2,18 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.33.1",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "kind": "fixed",
+        "items": [
+          "**Choose a colour…** for a highlight now works: instead of the browser’s colour picker (which lost the selected text when it closed), it opens a picker in the toolbar itself. Drag in its shades and along its hues, or type a colour’s code and press **Enter**; your **recent colours** wait under it, to use again with a click."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.33.0",
     "date": "2026-12-03",
     "sections": [
@@ -630,28 +642,6 @@ export const RELEASES = [
           "Settings → Accent colour: screen readers now hear each colour’s name in your language instead of a colour code, and the arrow keys move between the colours (one Tab stop).",
           "The search box’s hint is no longer cut off in Greek and Arabic, and dialog subtitles cut short show their whole text on hover.",
           "Settings restored from a backup (Lite mode, the language) now apply at once."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.18.0",
-    "date": "2026-10-23",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "Home and End select the first and the last card, PgUp and PgDn move about a screen up or down (listed in the shortcuts card ⓘ)."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "Double-clicking a group tile no longer switches to whatever tab ends up under the pointer once the group opens.",
-          "A quick Alt+W between two tabs of the same group switches back to the other tab, like Alt+Tab, instead of opening the group view.",
-          "Changing the sort keeps the selected card in view.",
-          "While ticking cards, the selected card no longer slides under the floating actions bar.",
-          "Ctrl+Z after closing a tab selects the tab it brought back."
         ]
       }
     ]

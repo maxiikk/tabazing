@@ -81,6 +81,46 @@ it('a colour of one’s own: drawn in its own highlight, which the style the bac
   await poll(() => page.evaluate(() => getComputedStyle(document.querySelectorAll('p')[1], '::highlight(windowful-custom-123456)').backgroundColor)).toBe('rgba(18, 52, 86, 0.38)');
 });
 
+// The centre of the element with `testid` in the highlighter's closed shadow root, which only the DevTools protocol sees into.
+async function centreOf(page, testid) {
+  const session = await page.createCDPSession();
+  try {
+    const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true });
+    const find = (node) => {
+      if ((node.attributes || []).some((value, i) => i % 2 === 1 && node.attributes[i - 1] === 'data-testid' && value === testid)) return node;
+      for (const child of [...(node.children || []), ...(node.shadowRoots || [])]) {
+        const found = find(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const node = find(root);
+    if (!node) return null;
+    const { model } = await session.send('DOM.getBoxModel', { backendNodeId: node.backendNodeId });
+    const [x1, y1, , , x3, y3] = model.content;
+    return { x: (x1 + x3) / 2, y: (y1 + y3) / 2 };
+  } finally {
+    await session.detach();
+  }
+}
+
+it('a colour of one’s own chosen in the picker drawn in the page: its code typed, Enter, and the selection is highlighted in it', async () => {
+  const page = await open('/article');
+  await select(page, 'Reading');
+  await poll(() => centreOf(page, 'highlight-toolbar-pick')).not.toBe(null);
+  const pick = await centreOf(page, 'highlight-toolbar-pick');
+  await page.mouse.click(pick.x, pick.y);
+  await poll(() => centreOf(page, 'highlight-color-hex')).not.toBe(null);
+  const field = await centreOf(page, 'highlight-color-hex');
+  await page.mouse.click(field.x, field.y);
+  await page.keyboard.type('#3a7bd5');
+  await page.keyboard.press('Enter');
+  const custom = () => page.evaluate(() => (CSS.highlights.get('windowful-custom-3a7bd5') ? [...CSS.highlights.get('windowful-custom-3a7bd5')].map((range) => range.toString()) : null));
+  await poll(custom).toEqual(['Reading']);
+  await poll(() => page.evaluate(() => getComputedStyle(document.querySelector('h1'), '::highlight(windowful-custom-3a7bd5)').backgroundColor)).toBe('rgba(58, 123, 213, 0.38)');
+  await poll(kept).toContainEqual(['Article', expect.arrayContaining(['Reading'])]);
+});
+
 it('a page without highlights gets nothing but the hook', async () => {
   const page = await open('/plain');
   await sleep(QUIET_MILLISECONDS);

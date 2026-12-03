@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.33.1] - 2026-12-03
+
+### Fixed
+
+- **Choose a colour…** for a highlight now works: instead of the browser’s colour picker (which lost the selected text when it closed), it opens a picker in the toolbar itself. Drag in its shades and along its hues, or type a colour’s code and press **Enter**; your **recent colours** wait under it, to use again with a click.
+
 ## [6.33.0] - 2026-12-03
 
 ### Added
@@ -1183,7 +1189,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.33.0]: https://github.com/maxiikk/tabazing/compare/9633bd1...HEAD
+[6.33.1]: https://github.com/maxiikk/tabazing/compare/82ca4a5...HEAD
+[6.33.0]: https://github.com/maxiikk/tabazing/compare/9633bd1...82ca4a5
 [6.32.0]: https://github.com/maxiikk/tabazing/compare/8462587...9633bd1
 [6.31.0]: https://github.com/maxiikk/tabazing/compare/5447799...8462587
 [6.30.0]: https://github.com/maxiikk/tabazing/compare/8d3baed...5447799

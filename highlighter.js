@@ -24,6 +24,7 @@
   const SWATCHES = { yellow: '#ffd60a', orange: '#ff9f0a', red: '#ff453a', pink: '#ff4f9a', purple: '#a66bff', blue: '#409cff', cyan: '#32c8e0', green: '#34c759', grey: '#98989d' };
   const CUSTOM = /^#[0-9a-f]{6}$/; // a colour of one's own
   const PICKER_START = '#ff7a00'; // (what the colour picker first shows, before one was chosen)
+  const CUSTOMS_SHOWN = 8; // the colours of one's own used lately, offered in the picker
   const swatchOf = (color) => SWATCHES[color] || (CUSTOM.test(color) ? color : SWATCHES.yellow);
   const highlightName = (color) => 'windowful-' + (CUSTOM.test(color) ? 'custom-' + color.slice(1) : color);
   const PAINTS = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
@@ -45,7 +46,7 @@
     .layer { font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #f3f4f8; -webkit-font-smoothing: antialiased; }
     svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     button { font: inherit; color: inherit; margin: 0; }
-    button:focus-visible, textarea:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
+    button:focus-visible, textarea:focus-visible, .pad:focus-visible, .hue:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
     .bar, .pop { position: fixed; z-index: 1; background: rgba(27, 29, 37, 0.97); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 12px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.22); animation: rise 0.14s ease-out; }
     .bar { display: flex; align-items: center; gap: 1px; padding: 4px; }
@@ -57,8 +58,24 @@
     .swatch:hover::before, .swatch:focus-visible::before { transform: scale(1.18); }
     .swatch[aria-pressed="true"]::before { box-shadow: 0 0 0 2px rgba(27, 29, 37, 1), 0 0 0 4px var(--swatch); }
     .picker::before { background: conic-gradient(#ff453a, #ffd60a, #34c759, #32c8e0, #409cff, #a66bff, #ff4f9a, #ff453a); }
-    .pick { position: relative; display: inline-grid; flex: none; }
-    .pick input { position: absolute; inset-block-end: 0; inset-inline-start: 0; width: 100%; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+    .picker[aria-expanded="true"] { background: rgba(255, 255, 255, 0.14); }
+    .bar:has(.custom) { flex-wrap: wrap; }
+    .custom { flex-basis: 100%; display: grid; gap: 8px; padding: 6px 4px 4px; }
+    .bar .custom { margin-top: 3px; border-top: 1px solid rgba(255, 255, 255, 0.09); padding-top: 9px; }
+    .pad { position: relative; height: 112px; border-radius: 8px; cursor: crosshair; touch-action: none;
+      background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue, #f00)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+    .thumb { position: absolute; width: 14px; height: 14px; translate: -50% -50%; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4); pointer-events: none; }
+    .hue { -webkit-appearance: none; appearance: none; width: 100%; height: 12px; margin: 0; border-radius: 6px; cursor: pointer; direction: ltr;
+      background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+    .hue::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4); }
+    .hue::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4); }
+    .custom-line { display: flex; align-items: center; gap: 6px; }
+    .preview { flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--swatch); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+    .hex { flex: 1; min-width: 0; font: 12.5px/1.2 ui-monospace, "SF Mono", Consolas, monospace; color: inherit; padding: 6px 8px; margin: 0;
+      border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); }
+    .hex:focus { outline: none; border-color: #8ab4ff; box-shadow: 0 0 0 3px rgba(138, 180, 255, 0.25); }
+    .hex[aria-invalid="true"] { border-color: #ff8f8f; box-shadow: 0 0 0 3px rgba(255, 143, 143, 0.22); }
+    .custom-line .text-button { flex: none; white-space: nowrap; }
     .icon { height: 28px; min-width: 30px; border: 0; border-radius: 8px; background: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 7px; cursor: pointer; }
     .icon:hover, .swatch:hover { background: rgba(255, 255, 255, 0.1); }
     .icon.danger:hover { background: rgba(255, 92, 92, 0.18); color: #ff8f8f; }
@@ -121,7 +138,8 @@
   let pageNote = '';
   let toolbarOn = true; // Settings: the toolbar shows on every selection (off: only the right-click menu and Alt+Shift+H)
   let lastColor = COLORS[0];
-  let lastCustom = null; // the colour of one's own used last (offered beside the others)
+  let customs = []; // the colours of one's own used lately, newest first (the first is offered beside the others)
+  const usedCustom = (color) => { if (CUSTOM.test(color)) customs = [color, ...customs.filter((x) => x !== color)].slice(0, CUSTOMS_SHOWN); };
   let watchUntil = 0;
   let focusWanted = null; // a highlight to go to once it is found (from the switcher)
   const placed = new Map(); // id -> { range, marks, start, end }: the ones found on the page
@@ -276,7 +294,7 @@
       if (answer.lang) layer.lang = answer.lang;
       if (!panel || !panel.note.matches(':focus')) pageNote = typeof answer.note === 'string' ? answer.note : '';
       if (typeof answer.focus === 'string') focusWanted = answer.focus;
-      if (typeof answer.custom === 'string' && CUSTOM.test(answer.custom)) lastCustom = answer.custom;
+      if (Array.isArray(answer.customs)) customs = answer.customs.filter((x) => typeof x === 'string' && CUSTOM.test(x)).slice(0, CUSTOMS_SHOWN);
       if (!watchUntil) watchUntil = Date.now() + (Number.isFinite(answer.watch) ? answer.watch : 10000);
       sync(answer.items);
       if (focusWanted && placed.has(focusWanted)) { const id = focusWanted; focusWanted = null; reveal(id); }
@@ -329,26 +347,171 @@
     return button;
   }
   // The colours offered: the nine, and one of one's own (`own`, else the one used last) when there is one.
-  const choices = (own) => [...COLORS, ...[CUSTOM.test(own) ? own : lastCustom].filter(Boolean)];
-  // Choose a colour of one's own: the browser's colour picker, opened by a button (its input sits under it, where the picker opens).
-  function picker(testid, color, action) {
-    const box = make('span', 'pick');
+  const choices = (own) => [...COLORS, ...[CUSTOM.test(own) ? own : customs[0]].filter(Boolean)];
+
+  // ---------------------------------------------------------------- a colour of one's own
+  const clamp = (number) => Math.min(1, Math.max(0, number));
+  function hexOf(hue, saturation, value) {
+    const channel = (offset) => {
+      const position = (offset + hue / 60) % 6;
+      return value - value * saturation * Math.max(0, Math.min(position, 4 - position, 1));
+    };
+    return '#' + [channel(5), channel(3), channel(1)].map((part) => Math.round(part * 255).toString(16).padStart(2, '0')).join('');
+  }
+  function shadeOf(hex) {
+    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+    const most = Math.max(red, green, blue), spread = most - Math.min(red, green, blue);
+    const sixth = !spread ? 0 : most === red ? ((green - blue) / spread + 6) % 6 : most === green ? (blue - red) / spread + 2 : (red - green) / spread + 4;
+    return { hue: sixth * 60, saturation: most ? spread / most : 0, value: most, grey: !spread };
+  }
+  // '#abc', 'abc', '#aabbcc' or 'AABBCC' as '#aabbcc'; null when it is none of them.
+  function readHex(text) {
+    const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(text).trim());
+    if (!match) return null;
+    return '#' + (match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join('') : match[1]).toLowerCase();
+  }
+  // The picker, drawn in the page itself (the browser's own window would close with the toolbar when the page is clicked to
+  // close it, the colour lost): a field of shades, a hue, its code, the ones used lately; `apply` gets '#rrggbb'.
+  function colorPanel(start, apply, close) {
+    let chosen = CUSTOM.test(start) ? start : PICKER_START;
+    let { hue, saturation, value } = shadeOf(chosen);
+    const panel = make('div', 'custom', null, 'highlight-color-panel');
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', texts.pickColor || '');
+    const pad = make('div', 'pad', null, 'highlight-color-pad');
+    pad.tabIndex = 0;
+    pad.setAttribute('role', 'slider');
+    pad.setAttribute('aria-label', texts.colorShade || '');
+    const thumb = make('span', 'thumb', null, 'highlight-color-pad-thumb');
+    pad.append(thumb);
+    const hueInput = make('input', 'hue', null, 'highlight-color-hue');
+    hueInput.type = 'range';
+    hueInput.min = '0';
+    hueInput.max = '359';
+    hueInput.setAttribute('aria-label', texts.colorHue || '');
+    const preview = make('span', 'preview', null, 'highlight-color-preview');
+    const field = make('input', 'hex', null, 'highlight-color-hex');
+    field.type = 'text';
+    field.spellcheck = false;
+    field.autocomplete = 'off';
+    field.dir = 'ltr';
+    field.setAttribute('aria-label', texts.colorHex || '');
+    // (its code all selected when it is focused, so what is typed replaces it; the click that focused it leaves it so)
+    let focusing = false;
+    field.addEventListener('mousedown', () => { focusing = root.activeElement !== field; });
+    field.addEventListener('focus', () => field.select());
+    field.addEventListener('mouseup', (event) => { if (focusing) event.preventDefault(); focusing = false; });
+    const use = make('button', 'text-button primary', texts.useColor || '', 'highlight-color-apply');
+    use.type = 'button';
+    function draw({ typing = false } = {}) {
+      pad.style.setProperty('--hue', `hsl(${Math.round(hue)} 100% 50%)`);
+      thumb.style.left = saturation * 100 + '%';
+      thumb.style.top = (1 - value) * 100 + '%';
+      pad.setAttribute('aria-valuetext', chosen);
+      hueInput.value = String(Math.round(hue));
+      preview.style.setProperty('--swatch', chosen);
+      if (!typing) field.value = chosen;
+      field.removeAttribute('aria-invalid');
+    }
+    const shade = () => { chosen = hexOf(hue, saturation, value); draw(); };
+    function done() {
+      const typed = readHex(field.value);
+      if (!typed) { field.setAttribute('aria-invalid', 'true'); field.focus(); return; }
+      apply(typed);
+    }
+    let dragging = false;
+    const fromPointer = (event) => {
+      const box = pad.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      saturation = clamp((event.clientX - box.left) / box.width);
+      value = 1 - clamp((event.clientY - box.top) / box.height);
+      shade();
+    };
+    pad.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      pad.focus();
+      if (pad.setPointerCapture) try { pad.setPointerCapture(event.pointerId); } catch {}
+      dragging = true;
+      fromPointer(event);
+    });
+    pad.addEventListener('pointermove', (event) => { if (dragging) fromPointer(event); });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(type, () => { dragging = false; });
+    pad.addEventListener('keydown', (event) => {
+      const step = event.shiftKey ? 0.1 : 0.02;
+      const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      if (event.key === 'Enter') { event.preventDefault(); apply(chosen); return; }
+      if (!moves[event.key]) return;
+      event.preventDefault();
+      saturation = clamp(saturation + moves[event.key][0]);
+      value = clamp(value + moves[event.key][1]);
+      shade();
+    });
+    hueInput.addEventListener('input', () => { hue = Number(hueInput.value) || 0; shade(); });
+    field.addEventListener('input', () => {
+      const typed = readHex(field.value);
+      if (!typed) return;
+      const read = shadeOf(typed);
+      chosen = typed;
+      ({ saturation, value } = read);
+      if (!read.grey) hue = read.hue; // (a grey has no hue: the one shown stays)
+      draw({ typing: true });
+    });
+    field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); done(); } });
+    use.addEventListener('click', (event) => { event.stopPropagation(); done(); });
+    const line = make('div', 'custom-line', null, 'highlight-color-line');
+    line.append(preview, field, use);
+    panel.append(pad, hueInput, line);
+    if (customs.length) {
+      const recent = make('div', 'row recent', null, 'highlight-color-recent');
+      recent.setAttribute('role', 'group');
+      recent.setAttribute('aria-label', texts.colorRecent || '');
+      for (const color of customs) {
+        const button = swatch(color, 'highlight-color-recent-swatch', apply);
+        button.title = color;
+        button.setAttribute('aria-label', color);
+        recent.append(button);
+      }
+      panel.append(recent);
+    }
+    panel.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+      else if (/^(Arrow|Home$|End$)/.test(event.key)) event.stopPropagation(); // (its own: not the toolbar's ← →)
+    });
+    draw();
+    return panel;
+  }
+  // The button that opens the picker in `holder()` (the toolbar, a highlight's popover), from `start()`; `place()` puts the
+  // holder by its text again as it grows or shrinks.
+  function picker(testid, start, action, holder, place) {
     const button = make('button', 'swatch picker', null, testid);
     button.type = 'button';
     button.title = texts.pickColor || '';
     button.setAttribute('aria-label', texts.pickColor || '');
-    const input = make('input', null, null, testid + '-input');
-    input.type = 'color';
-    input.value = color || lastCustom || PICKER_START;
-    input.tabIndex = -1;
-    input.setAttribute('aria-hidden', 'true');
-    input.addEventListener('change', () => { const chosen = input.value.toLowerCase(); if (CUSTOM.test(chosen)) action(chosen); });
+    button.setAttribute('aria-expanded', 'false');
+    let panel = null;
+    function close() {
+      if (!panel) return;
+      panel.remove();
+      panel = null;
+      holder().style.removeProperty('width');
+      button.setAttribute('aria-expanded', 'false');
+      place();
+      button.focus();
+    }
     button.addEventListener('click', (event) => {
       event.stopPropagation();
-      try { if (typeof input.showPicker === 'function') input.showPicker(); else input.click(); } catch { input.click(); }
+      if (panel) { close(); return; }
+      const into = holder();
+      if (into.offsetWidth) into.style.width = into.offsetWidth + 'px'; // (the panel wraps under the buttons, as wide as they are)
+      panel = colorPanel(start(), action, close);
+      const row = button.parentElement.closest('.row'); // (in a row of the holder's: under it, else under the buttons)
+      into.insertBefore(panel, row && row.parentElement === into ? row.nextSibling : null);
+      button.setAttribute('aria-expanded', 'true');
+      place();
+      if (!event.detail) panel.querySelector('.pad').focus(); // (opened with the keyboard)
     });
-    box.append(button, input);
-    return box;
+    return button;
   }
   // ←/→ (the other way round right to left), Home and End move along a row of buttons; one of them is in the Tab order.
   function rove(group) {
@@ -405,12 +568,12 @@
     element.setAttribute('role', 'toolbar');
     element.setAttribute('aria-label', texts.toolbar || '');
     for (const color of choices()) element.append(swatch(color, 'highlight-toolbar-color', (chosen) => create(chosen)));
-    element.append(picker('highlight-toolbar-pick', lastCustom, (chosen) => create(chosen)));
+    element.append(picker('highlight-toolbar-pick', () => customs[0], (chosen) => create(chosen), () => element, () => { if (toolbar) putBy(element, rectOf(toolbar.range)); }));
     element.append(make('span', 'divider'));
     element.append(iconButton('note', texts.addNote, 'highlight-toolbar-note', () => create(lastColor, { withNote: true })));
     element.append(iconButton('copy', texts.copy, 'highlight-toolbar-copy', () => copyQuote(toolbar && toolbar.range, false)));
     element.append(iconButton('link', texts.copyLink, 'highlight-toolbar-link', () => copyQuote(toolbar && toolbar.range, true)));
-    element.addEventListener('mousedown', (event) => event.preventDefault()); // (keeps the page's selection)
+    element.addEventListener('mousedown', (event) => { if (!event.target.closest('input')) event.preventDefault(); }); // (keeps the page's selection; its fields take the mouse)
     element.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); hideToolbar(); } });
     rove(element);
     layer.append(element);
@@ -433,7 +596,7 @@
     hideToolbar();
     if (!quote) return;
     lastColor = color;
-    if (CUSTOM.test(color)) lastCustom = color;
+    usedCustom(color);
     const item = { id: newId(), color, ...quote, note: '', t: Date.now() };
     items.push(item);
     paint(item, quote, page);
@@ -492,7 +655,8 @@
     const colors = make('div', 'row', null, 'highlight-popover-colors');
     colors.setAttribute('role', 'group');
     for (const color of choices(item.color)) colors.append(swatch(color, 'highlight-popover-color', (chosen) => recolor(id, chosen), item.color === color));
-    colors.append(picker('highlight-popover-pick', CUSTOM.test(item.color) ? item.color : null, (chosen) => recolor(id, chosen)));
+    colors.append(picker('highlight-popover-pick', () => (CUSTOM.test(item.color) ? item.color : customs[0]), (chosen) => recolor(id, chosen), () => element,
+      () => { if (placed.has(id)) putBy(element, rectOf(placed.get(id).range)); }));
     rove(colors);
     const tools = make('div', 'row');
     tools.append(
@@ -546,7 +710,7 @@
     const item = itemOf(id);
     if (!item) return;
     lastColor = color;
-    if (CUSTOM.test(color)) lastCustom = color;
+    usedCustom(color);
     if (item.color !== color) {
       item.color = color;
       repaint(item);

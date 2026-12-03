@@ -2534,13 +2534,15 @@ async function paintHighlights(tab) {
 chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   if (changes.status === 'complete' || (changes.url && tab.status === 'complete')) paintHighlights(tab).catch(() => {});
 });
+const CUSTOM_HIGHLIGHT_COLORS_SHOWN = 8; // keep in sync with CUSTOMS_SHOWN in highlighter.js
 // The texts highlighter.js shows, in the language of Windowful tabs.
 async function highlighterTexts() {
   await loadLang();
   return {
     toolbar: translate('highlightToolbar'), addNote: translate('noteAdd'), editNote: translate('noteEdit'),
     colors: Object.fromEntries(HIGHLIGHT_COLORS.map((color) => [color, translate('groupColorName', { color })])),
-    customColor: translate('highlightColorCustom'), pickColor: translate('highlightColorPick'),
+    customColor: translate('highlightColorCustom'), pickColor: translate('highlightColorPick'), useColor: translate('highlightColorUse'),
+    colorHex: translate('highlightColorHex'), colorHue: translate('highlightColorHue'), colorShade: translate('highlightColorShade'), colorRecent: translate('highlightColorRecent'),
     copy: translate('highlightCopy'), copyLink: translate('highlightCopyLink'), copied: translate('highlightCopied'), linkCopied: translate('highlightLinkCopied'),
     copyFailed: translate('highlightCopyFailed'), remove: translate('highlightDelete'), removed: translate('highlightDeleted'), undo: translate('undo'),
     notePlaceholder: translate('highlightNotePlaceholder'), cancel: translate('cancel'), save: translate('bookmarksViewSave'),
@@ -2555,11 +2557,12 @@ async function highlightState(tab) {
   const key = highlightKey(tab.url);
   const focus = highlightFocus.get(tab.id);
   highlightFocus.delete(tab.id);
-  // (the colour of one's own used last, on any page: the toolbar offers it again)
-  let custom = null;
-  for (const page of Object.values(pages)) for (const item of page.items) if (item.color.startsWith('#') && (!custom || item.t > custom.t)) custom = item;
+  // (the colours of one's own used lately, on any page, newest first: the toolbar offers the first again, the picker them all)
+  const owns = [];
+  for (const page of Object.values(pages)) for (const item of page.items) if (item.color.startsWith('#')) owns.push(item);
+  const customs = [...new Set(owns.sort((first, second) => second.t - first.t).map((item) => item.color))].slice(0, CUSTOM_HIGHLIGHT_COLORS_SHOWN);
   return {
-    texts, items: (pages[key] && pages[key].items) || [], ...(custom && { custom: custom.color }), note: (notes[key] && notes[key].n) || '', toolbar: preferences.highlightToolbar !== false,
+    texts, items: (pages[key] && pages[key].items) || [], customs, note: (notes[key] && notes[key].n) || '', toolbar: preferences.highlightToolbar !== false,
     ...pageDirection(), watch: LIMITS.HIGHLIGHT_WATCH_MILLISECONDS, ...(typeof focus === 'string' ? { focus } : {}),
   };
 }

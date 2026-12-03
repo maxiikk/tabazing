@@ -143,20 +143,29 @@ describe('the toolbar', () => {
     expect(added).toMatchObject({ type: MESSAGE.HIGHLIGHT, title: document.title, item: { color: 'blue', exact: 'lazy dog', prefix: ' quick brown fox jumps over the ', suffix: '.Second paragraph here.', start: 35, end: 43, note: '' } });
   });
 
-  it('a colour of one’s own: chosen in the picker, styled by the background once, then offered beside the others', async () => {
-    state.texts = { ...TEXTS, customColor: 'Custom colour', pickColor: 'Choose a colour…' };
+  it('a colour of one’s own: chosen in the picker drawn in the page (its code typed, or its shades), styled by the background once, then offered beside the others', async () => {
+    state.texts = { ...TEXTS, customColor: 'Custom colour', pickColor: 'Choose a colour…', useColor: 'Use this colour', colorHex: 'Colour code' };
     await load();
     select('lazy dog');
     await mouseUp();
-    expect(find('highlight-toolbar-pick').getAttribute('aria-label')).toBe('Choose a colour…');
-    const input = find('highlight-toolbar-pick-input');
-    input.click = vi.fn();
-    await click(find('highlight-toolbar-pick'));
-    expect(input.click).toHaveBeenCalled(); // (jsdom has no showPicker)
-    expect(find('highlight-toolbar')).not.toBe(null);
-    input.value = '#12AB34';
-    input.dispatchEvent(new Event('change'));
+    const pick = find('highlight-toolbar-pick');
+    expect([pick.getAttribute('aria-label'), pick.getAttribute('aria-expanded')]).toEqual(['Choose a colour…', 'false']);
+    await click(pick);
+    expect(pick.getAttribute('aria-expanded')).toBe('true');
+    expect(find('highlight-toolbar').contains(find('highlight-color-panel'))).toBe(true);
+    const field = find('highlight-color-hex');
+    expect([field.value, field.getAttribute('aria-label')]).toEqual(['#ff7a00', 'Colour code']);
+    window.getSelection().removeAllRanges(); // (as the page's selection goes when its field is clicked)
+    field.value = 'nope';
+    await click(find('highlight-color-apply'));
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(marks()).toEqual([]);
+    field.value = '12AB34';
+    field.dispatchEvent(new Event('input'));
+    expect(find('highlight-color-preview').style.getPropertyValue('--swatch')).toBe('#12ab34');
+    keyDown(field, 'Enter');
     await settle();
+    expect(find('highlight-toolbar')).toBe(null);
     expect(marks().map((mark) => [mark.textContent, mark.dataset.color])).toEqual([['lazy dog', '#12ab34']]);
     expect(sent().find((message) => message.action === 'add')).toMatchObject({ item: { color: '#12ab34', exact: 'lazy dog' } });
     expect(sent().filter((message) => message.action === 'colors')).toEqual([{ type: MESSAGE.HIGHLIGHT, action: 'colors', colors: ['#12ab34'] }]);
@@ -169,13 +178,43 @@ describe('the toolbar', () => {
     expect(sent().filter((message) => message.action === 'colors')).toHaveLength(1);
   });
 
-  it('the colour of one’s own used last (on any page, says the background) is offered from the start', async () => {
-    state.custom = '#336699';
+  it('the picker’s shades: arrows move in the field of shades, the hue slider turns it, Enter takes it; Esc closes only the picker', async () => {
+    await load();
+    select('quick');
+    await mouseUp();
+    await click(find('highlight-toolbar-pick'));
+    const pad = find('highlight-color-pad');
+    const hue = find('highlight-color-hue');
+    hue.value = '240';
+    hue.dispatchEvent(new Event('input'));
+    for (let i = 0; i < 50; i++) keyDown(pad, 'ArrowRight'); // (saturation all the way)
+    for (let i = 0; i < 50; i++) keyDown(pad, 'ArrowUp'); // (brightness all the way)
+    expect([find('highlight-color-hex').value, pad.getAttribute('aria-valuetext')]).toEqual(['#0000ff', '#0000ff']);
+    keyDown(pad, 'Escape');
+    expect(find('highlight-color-panel')).toBe(null);
+    expect(find('highlight-toolbar')).not.toBe(null);
+    expect(root.activeElement).toBe(find('highlight-toolbar-pick'));
+    await click(find('highlight-toolbar-pick'));
+    find('highlight-color-hue').value = '120';
+    find('highlight-color-hue').dispatchEvent(new Event('input'));
+    keyDown(find('highlight-color-pad'), 'Enter');
+    await settle();
+    expect(sent().find((message) => message.action === 'add')).toMatchObject({ item: { exact: 'quick' } });
+    expect(marks()[0].dataset.color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(find('highlight-toolbar')).toBe(null);
+  });
+
+  it('the colours of one’s own used lately (on any page, says the background): the first offered from the start, all of them in the picker', async () => {
+    state.customs = ['#336699', '#aa0000'];
     await load();
     select('quick');
     await mouseUp();
     expect(findAll('highlight-toolbar-color').map((button) => button.dataset.color).at(-1)).toBe('#336699');
-    expect(find('highlight-toolbar-pick-input').value).toBe('#336699');
+    await click(find('highlight-toolbar-pick'));
+    expect(find('highlight-color-hex').value).toBe('#336699');
+    expect(findAll('highlight-color-recent-swatch').map((button) => button.getAttribute('aria-label'))).toEqual(['#336699', '#aa0000']);
+    await click(findAll('highlight-color-recent-swatch')[1]);
+    expect(marks().map((mark) => [mark.textContent, mark.dataset.color])).toEqual([['quick', '#aa0000']]);
   });
 
   it('Esc hides it; ← → Home End move along its buttons; it doesn’t show when Settings say so', async () => {
@@ -237,11 +276,13 @@ describe('a highlight’s popover', () => {
     await click(marks()[0]);
     const own = findAll('highlight-popover-color').at(-1);
     expect([own.dataset.color, own.getAttribute('aria-pressed')]).toEqual(['#a0b1c2', 'true']);
-    const input = find('highlight-popover-pick-input');
-    expect(input.value).toBe('#a0b1c2');
-    input.value = '#0f0f0f';
-    input.dispatchEvent(new Event('change'));
-    await settle();
+    await click(find('highlight-popover-pick'));
+    const panel = find('highlight-color-panel');
+    expect(panel.previousElementSibling).toBe(find('highlight-popover-colors')); // (under the colours)
+    const field = find('highlight-color-hex');
+    expect(field.value).toBe('#a0b1c2');
+    field.value = '#0F0F0F';
+    await click(find('highlight-color-apply'));
     expect(marks().map((mark) => mark.dataset.color)).toEqual(['#0f0f0f', '#0f0f0f']);
     expect(sent().find((message) => message.action === 'update')).toMatchObject({ id: 'first001', color: '#0f0f0f' });
     expect(findAll('highlight-popover-color').at(-1).getAttribute('aria-pressed')).toBe('true');
