@@ -64,7 +64,7 @@ import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js'
 import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage } from './utils/media-downloads.js';
 import { selectionInsights } from './utils/selection-insights.js';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_PAGE_CSS, customHighlightCss, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
-import { STICKY_COLORS, stickyPlacement, stickyKey, getStickyNotes, addStickyNote, editStickyNote, removeStickyNotes, restoreStickyNotes } from './utils/sticky-notes.js';
+import { STICKY_COLORS, stickyPlacement, stickyKey, getStickyNotes, addStickyNote, editStickyNote, removeStickyNotes, restoreStickyNotes, setStickyHidden } from './utils/sticky-notes.js';
 import {
   dayOf as usageDayOf, usageDayKey, siteOf, matchingRule, ruleMatches, splitByHour, addTime, addVisit, addFocus, daysToRemove, segmentSpan, isNewVisit,
   limitDayOf, limitStatus, ruleTime, isFocusing, nextPhase, minutesLeft, MINUTE_MILLISECONDS, WARNING_MILLISECONDS,
@@ -1602,6 +1602,7 @@ async function menuTexts() {
     pageTools: translate('pageToolsTitle'),
     pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure'),
       screenshot: translate('pageToolScreenshot'), hide: translate('pageToolHide'), edit: translate('pageToolEdit'), outline: translate('pageToolOutline'), 'sticky-notes': translate('pageToolStickyNotes'),
+      'sticky-notes-hide': translate('pageToolStickyNotesHide'),
       responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout'),
       'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
       'url-parameters': translate('pageToolUrlParameters') },
@@ -1707,7 +1708,7 @@ async function menuClicked(info, clicked) {
       return null;
     case 'highlights-panel': await highlightInPage(shown, 'panel'); return null;
     case 'page-tools':
-      if (detail === 'sticky-notes') return addStickyNoteInPage(tab, say, 'menu');
+      if (detail === 'sticky-notes') return stickyNotesInPage(tab, say, { action: 'add', from: 'menu' });
       return MENU_PAGE_TOOLS.includes(detail) ? pageTool(tab, detail, say) : null;
     case 'qr-image': return scanForCodes(tab, say, info.srcUrl);
     case 'qr-link': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.linkUrl), null) : null;
@@ -1880,12 +1881,14 @@ const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format
  * A page tool on `tab` (the one on screen): 'qr', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links' and
  * 'url-parameters' open the switcher's dialog; 'scan' looks
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
- * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it. `say`: a note on the page when it can't be done.
+ * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it, 'sticky-notes-hide' puts its notes away or
+ * shows them again. `say`: a note on the page when it can't be done.
  */
 async function pageTool(tab, tool, say) {
   if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
   if (tool === 'scan') return scanForCodes(tab, say);
-  if (tool === 'sticky-notes') return addStickyNoteInPage(tab, say);
+  if (tool === 'sticky-notes') return stickyNotesInPage(tab, say, { action: 'add' });
+  if (tool === 'sticky-notes-hide') return stickyNotesInPage(tab, say, { action: 'toggle' });
   if (tool === 'responsive') {
     if (!isResponsiveUrl(tab.url)) say(translate('pageToolsWebOnly'));
     else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
@@ -1937,7 +1940,7 @@ async function pageToolsMessage(message, sender) {
     if (message.action !== 'start' || !['qr', ...MENU_PAGE_TOOLS].includes(message.tool)) return { ok: false };
     // (a page no extension may touch, like the browser's web store: said by the switcher, which is still there)
     if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-tools.js'] }).then(() => true, () => false))) return { ok: false };
-    if (message.tool === 'sticky-notes' && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
+    if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'responsive' && !isResponsiveUrl(tab.url)) return { ok: false };
     await loadLang();
     const say = (text) => pageToast(tab.id, text);
@@ -2777,11 +2780,12 @@ const fromSwitcher = (sender) => isOwnUrl(sender.url, SWITCHER_PAGE);
 // ---------------------------------------------------------------- sticky notes on pages (utils/sticky-notes.js)
 // sticky-notes.js goes into a page's top frame only when the page has notes (as it finishes loading) or one is being added
 // (the Sticky note page tool). As with highlights, what a page changes is about its own tab's page only.
-let stickyKeys = null; // a promise of the keys of the pages that have notes, read again once they change
-const pagesWithStickyNotes = () => (stickyKeys ||= getStickyNotes().then((pages) => new Set(Object.keys(pages)), () => { stickyKeys = null; return new Set(); }));
+let stickyKeys = null; // a promise of the keys of the pages that have notes shown (not put away), read again once they change
+const pagesWithStickyNotes = () => (stickyKeys ||= getStickyNotes().then((pages) => new Set(Object.keys(pages).filter((key) => !pages[key].hidden)), () => { stickyKeys = null; return new Set(); }));
 const stuckTabs = new Set(); // tabs whose page was given sticky-notes.js (it may have gone since: a page loaded again)
+const stickyFocus = new Map(); // tabId -> the note to go to as its page shows it (the switcher's Sticky notes)
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.STICKY_NOTES]) stickyKeys = null; });
-chrome.tabs.onRemoved.addListener((tabId) => stuckTabs.delete(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => { stuckTabs.delete(tabId); stickyFocus.delete(tabId); });
 const canStick = (tab) => canHighlight(tab);
 // Tell the page's notes something: resolves to whether they were there to hear it.
 const tellStickyNotes = (tabId, message) => chrome.tabs.sendMessage(tabId, { type: MESSAGE.STICKY_NOTES, ...message }, { frameId: 0 }).then((answer) => answer === true, () => false);
@@ -2807,16 +2811,38 @@ async function paintStickyNotes(tab) {
 chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
   if (changes.status === 'complete' || (changes.url && tab.status === 'complete')) paintStickyNotes(tab).catch(() => {});
 });
-/** The Sticky note page tool: a new note on the page (where it was right-clicked, from the menu: `from` 'menu'). */
-async function addStickyNoteInPage(tab, say, from = '') {
+/**
+ * The Sticky note page tools, in the page: a new note (`message` { action: 'add', from }: where it was right-clicked, from
+ * the menu: `from` 'menu'), or its notes put away or shown again ({ action: 'toggle' }).
+ */
+async function stickyNotesInPage(tab, say, message) {
   await loadLang();
   if (tab.incognito) { say(translate('stickyNotesPrivate')); return null; }
-  const message = { action: 'add', from };
   if (canStick(tab) && ((stuckTabs.has(tab.id) && await tellStickyNotes(tab.id, message)) || ((await injectStickyNotes(tab)) && await tellStickyNotes(tab.id, message)))) return null;
   say(translate('pageToolsCantRun'));
   return null;
 }
-// The texts sticky-notes.js shows, in the language of Windowful tabs.
+// The switcher's Sticky notes: show the page (its tab, else a new one) and go to the note there.
+async function openStickyNote(url, id) {
+  const key = stickyKey(url);
+  if (!key || !INJECTABLE.test(url)) return { ok: false };
+  const tabs = await chrome.tabs.query({});
+  let tab = tabs.find((other) => !other.incognito && stickyKey(other.url || other.pendingUrl || '') === key);
+  if (!tab) {
+    tab = await chrome.tabs.create({ url });
+    if (typeof id === 'string') stickyFocus.set(tab.id, id);
+    return { ok: true };
+  }
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  if (typeof id !== 'string') return { ok: true };
+  stickyFocus.set(tab.id, id);
+  if (tab.status !== 'complete' || tab.discarded) return { ok: true }; // (its page asks for it as it finishes loading)
+  if (stuckTabs.has(tab.id) && await tellStickyNotes(tab.id, { action: 'reveal', id })) stickyFocus.delete(tab.id);
+  else await injectStickyNotes(tab);
+  return { ok: true };
+}
+// The texts sticky-notes.js shows, in the language of Windowful tabs (`today` and `yesterday` with "{time}" to fill in).
 async function stickyNoteTexts() {
   await loadLang();
   return {
@@ -2824,6 +2850,9 @@ async function stickyNoteTexts() {
     color: translate('stickyNoteColor'), colors: Object.fromEntries(STICKY_COLORS.map((color) => [color, translate('groupColorName', { color })])),
     collapse: translate('stickyNoteCollapse'), expand: translate('stickyNoteExpand'), remove: translate('stickyNoteDelete'), removed: translate('stickyNoteDeleted'),
     undo: translate('undo'), full: translate('stickyNotesFull', { count: LIMITS.STICKY_NOTES_PER_PAGE_MAX }),
+    duplicate: translate('stickyNoteDuplicate'), copy: translate('stickyNoteCopy'), copied: translate('stickyNoteCopied'), copyFailed: translate('stickyNoteCopyFailed'),
+    hidden: translate('stickyNotesHidden'), show: translate('stickyNotesShow'), none: translate('stickyNotesNone'),
+    today: translate('stickyNoteToday', { time: '{time}' }), yesterday: translate('stickyNoteYesterday', { time: '{time}' }),
   };
 }
 // What a page's sticky-notes.js asks, about the page its tab shows.
@@ -2833,7 +2862,9 @@ async function stickyFromPage(tab, message) {
     case 'state': {
       const [pages, texts] = await Promise.all([getStickyNotes(), stickyNoteTexts()]);
       const page = pages[stickyKey(url)];
-      return { texts, items: page ? page.items : [], ...pageDirection() };
+      const focus = stickyFocus.get(tab.id);
+      stickyFocus.delete(tab.id);
+      return { texts, items: page ? page.items : [], hidden: !!(page && page.hidden), ...pageDirection(), ...(typeof focus === 'string' ? { focus } : {}) };
     }
     case 'add': {
       if (!message.item || typeof message.item !== 'object') return {};
@@ -2849,6 +2880,7 @@ async function stickyFromPage(tab, message) {
       return { item: await editStickyNote(url, message.id, message.change) };
     case 'remove': return { removed: Array.isArray(message.ids) ? await removeStickyNotes(url, message.ids.filter((id) => typeof id === 'string').slice(0, LIMITS.STICKY_NOTES_PER_PAGE_MAX)) : [] };
     case 'restore': return { count: Array.isArray(message.items) ? await restoreStickyNotes(url, title, message.items.slice(0, LIMITS.STICKY_NOTES_PER_PAGE_MAX)) : 0 };
+    case 'hide': return { hidden: await setStickyHidden(url, message.hidden === true) };
     default: return {};
   }
 }
@@ -3146,8 +3178,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       highlightFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
     case MESSAGE.STICKY_NOTES:
-      // A page's sticky notes ask about its own top frame's page only.
-      if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canStick(sender.tab)) return;
+      // Sticky notes: the switcher goes to one; a page's notes ask about its own top frame's page only.
+      if (typeof message.action !== 'string') return;
+      if (fromSwitcher(sender)) {
+        if (message.action !== 'open' || typeof message.url !== 'string') return;
+        openStickyNote(message.url, message.id).then(respond, () => respond({ ok: false }));
+        return true;
+      }
+      if (!fromContentScript(sender) || sender.frameId !== 0 || !canStick(sender.tab)) return;
       stickyFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
     case MESSAGE.WATCH:
@@ -3377,7 +3415,7 @@ export {
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS, BADGE_DOWNLOAD_COLORS, downloadsOnBadge, downloadFinished, previewFromMenu,
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
-  pagesWithStickyNotes, stuckTabs, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, addStickyNoteInPage, stickyNoteTexts, stickyFromPage,
+  pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,
   startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,

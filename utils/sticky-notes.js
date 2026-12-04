@@ -175,6 +175,9 @@ export function cleanStickyNote(raw) {
     viewportWidth: Math.round(within(raw.viewportWidth, 0, COORDINATE_MAX, 0)),
     anchor: cleanAnchor(raw.anchor),
     collapsed: raw.collapsed === true,
+    // (resized by hand: it keeps its height; else it grows with its text. One kept before this was known: when not as tall as a new one)
+    sized: typeof raw.sized === 'boolean' ? raw.sized : Number.isFinite(raw.height) && Math.round(raw.height) !== SIZES.height,
+    z: Math.round(within(raw.z, 0, COORDINATE_MAX, 0)), // its place in the pile: the one brought forward last is the highest
     t,
     edited: isTime(raw.edited) ? raw.edited : t,
   };
@@ -191,10 +194,13 @@ function cleanPage(raw) {
     if (items.length >= LIMITS.STICKY_NOTES_PER_PAGE_MAX) break;
   }
   if (!items.length) return null;
-  return { url: raw.url.slice(0, LIMITS.MAX_URL_KEY), title: cleanTitle(raw.title), t: isTime(raw.t) ? raw.t : Math.max(0, ...items.map((x) => x.edited)), items };
+  return {
+    url: raw.url.slice(0, LIMITS.MAX_URL_KEY), title: cleanTitle(raw.title), t: isTime(raw.t) ? raw.t : Math.max(0, ...items.map((x) => x.edited)), items,
+    ...(raw.hidden === true && { hidden: true }),
+  };
 }
 
-/** Every page's notes: { [key]: { url, title, t, items } }. */
+/** Every page's notes: { [key]: { url, title, t, items, hidden? } } (`hidden`: put away on the page, until shown again). */
 export async function getStickyNotes() {
   const stored = (await chrome.storage.local.get(KEY.STICKY_NOTES))[KEY.STICKY_NOTES];
   const out = {};
@@ -234,14 +240,15 @@ export function addStickyNote(url, title, raw) {
     if (!page || page.items.length >= LIMITS.STICKY_NOTES_PER_PAGE_MAX) return null;
     const id = raw && typeof raw.id === 'string' && ID.test(raw.id) && !page.items.some((x) => x.id === raw.id) ? raw.id : newStickyId();
     const now = Date.now();
-    const item = cleanStickyNote({ ...raw, id, t: now, edited: now });
+    const item = cleanStickyNote({ ...raw, id, t: now, edited: now, z: Math.max(0, ...page.items.map((x) => x.z + 1)) });
     page.items.push(item);
     page.t = now;
+    delete page.hidden; // (a note added shows the page's notes again)
     return item;
   });
 }
-// What a note may have changed: its text, colour, place, size and whether it is folded.
-const CHANGEABLE = ['text', 'color', 'x', 'y', 'width', 'height', 'viewportWidth', 'anchor', 'collapsed'];
+// What a note may have changed: its text, colour, place, size (by hand or not), whether it is folded, its place in the pile.
+const CHANGEABLE = ['text', 'color', 'x', 'y', 'width', 'height', 'viewportWidth', 'anchor', 'collapsed', 'sized', 'z'];
 /** A note changed (any of CHANGEABLE): resolves to it as kept now, or null when it isn't there. */
 export function editStickyNote(url, id, change = {}) {
   const key = stickyKey(url);
@@ -257,6 +264,19 @@ export function editStickyNote(url, id, change = {}) {
     return item;
   });
 }
+/** The page's notes put away (`hidden`) or shown again: resolves to whether they are hidden now, or null when it has none. */
+export function setStickyHidden(url, hidden) {
+  const key = stickyKey(url);
+  return updateStickyNotes((pages) => {
+    const page = pages[key];
+    if (!page) return null;
+    if (hidden) page.hidden = true;
+    else delete page.hidden;
+    return !!hidden;
+  });
+}
+/** How many notes each page has: { [key]: count }. */
+export const stickyCounts = (pages) => Object.fromEntries(Object.entries(pages).map(([key, page]) => [key, page.items.length]));
 /** Take these notes (ids) off the page: resolves to them (for Undo: restoreStickyNotes). */
 export function removeStickyNotes(url, ids) {
   const key = stickyKey(url), gone = new Set(ids);

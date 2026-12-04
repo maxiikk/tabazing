@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MESSAGE } from '../utils/constants.js';
 import { addStickyNote, getStickyNotes, stickyKey } from '../utils/sticky-notes.js';
-import { environment, flush, freshWorker, seed, send, fromPage } from './helpers/background.js';
+import { environment, flush, freshWorker, seed, send, fromPage, fromSwitcherPage } from './helpers/background.js';
 
 freshWorker();
 const settle = async () => { await vi.advanceTimersByTimeAsync(50); await flush(20); };
@@ -33,15 +33,48 @@ describe('shown where there are some', () => {
     const { tab } = seed('https://plain.example/');
     const say = vi.fn();
     chrome.tabs.sendMessage.mockResolvedValue(true);
-    await environment.background.addStickyNoteInPage(structuredClone(tab), say, 'menu');
+    await environment.background.stickyNotesInPage(structuredClone(tab), say, { action: 'add', from: 'menu' });
     expect(injected()).toEqual(['stickyPlacement', 'sticky-notes.js']);
     expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(tab.id, { type: MESSAGE.STICKY_NOTES, action: 'add', from: 'menu' }, { frameId: 0 });
     expect(say).not.toHaveBeenCalled();
-    await environment.background.addStickyNoteInPage({ ...structuredClone(tab), incognito: true }, say);
+    await environment.background.stickyNotesInPage({ ...structuredClone(tab), incognito: true }, say, { action: 'add' });
     expect(say).toHaveBeenLastCalledWith('Sticky notes aren’t kept in private windows');
     const { tab: own } = seed(environment.background.SWITCHER_URL);
-    await environment.background.addStickyNoteInPage(structuredClone(own), say);
+    await environment.background.stickyNotesInPage(structuredClone(own), say, { action: 'add' });
     expect(say).toHaveBeenLastCalledWith('Page tools can’t run on this page');
+  });
+
+  it('the hide page tool tells the page to put its notes away or show them; a page with its notes put away isn’t given them as it loads', async () => {
+    const { tab } = seed('https://noted.example/page');
+    chrome.tabs.sendMessage.mockResolvedValue(true);
+    await environment.background.pageTool(structuredClone(tab), 'sticky-notes-hide', vi.fn());
+    expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(tab.id, { type: MESSAGE.STICKY_NOTES, action: 'toggle' }, { frameId: 0 });
+    chrome.tabs.sendMessage.mockReset();
+    chrome.scripting.executeScript.mockClear();
+    environment.background.stuckTabs.clear();
+    await addStickyNote(tab.url, 'Noted', { text: 'hi' });
+    expect(await ask({ action: 'hide', hidden: true }, fromPage(tab))).toEqual({ hidden: true });
+    expect(await ask({ action: 'state' }, fromPage(tab))).toMatchObject({ hidden: true, items: [{ text: 'hi' }] });
+    await complete(tab);
+    expect(injected()).toEqual([]);
+    expect(await ask({ action: 'hide', hidden: false }, fromPage(tab))).toEqual({ hidden: false });
+    await complete(tab);
+    expect(injected()).toEqual(['stickyPlacement', 'sticky-notes.js']);
+  });
+
+  it('the switcher goes to a note: its page’s tab shown and told to go there, else a new tab asks for it as it loads', async () => {
+    const { tab } = seed('https://page.example/a');
+    chrome.tabs.sendMessage.mockResolvedValue(true);
+    environment.background.stuckTabs.add(tab.id);
+    expect(await ask({ action: 'open', url: 'https://page.example/a#x', id: 'abcdef01' }, fromSwitcherPage())).toEqual({ ok: true });
+    expect(chrome.tabs.update).toHaveBeenCalledWith(tab.id, { active: true });
+    expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(tab.id, { type: MESSAGE.STICKY_NOTES, action: 'reveal', id: 'abcdef01' }, { frameId: 0 });
+    expect(await ask({ action: 'open', url: 'https://elsewhere.example/b', id: 'note0002' }, fromSwitcherPage())).toEqual({ ok: true });
+    const { id } = await chrome.tabs.create.mock.results.at(-1).value;
+    const opened = fromPage({ ...structuredClone(tab), id, url: 'https://elsewhere.example/b' });
+    expect(await ask({ action: 'state' }, opened)).toMatchObject({ focus: 'note0002' });
+    expect(await ask({ action: 'state' }, opened)).not.toHaveProperty('focus');
+    expect(await ask({ action: 'open', url: 'javascript:alert(1)', id: 'x' }, fromSwitcherPage())).toEqual({ ok: false });
   });
 });
 

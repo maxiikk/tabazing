@@ -39,8 +39,8 @@ export const MESSAGE = Object.freeze({
   // page highlights (utils/highlights.js): highlight-hook.js and highlighter.js -> background ({ action: 'load' | 'state' | 'add' | 'update' | 'remove' | 'restore' | 'note', ... }),
   // the switcher -> background ({ action: 'open', url, id }), and background -> highlighter.js ({ action: 'focus' | 'panel' | 'highlight', ... })
   HIGHLIGHT: 'tabazing:highlight',
-  // sticky notes (utils/sticky-notes.js): sticky-notes.js -> background ({ action: 'state' | 'add' | 'update' | 'remove' | 'restore', ... }), and
-  // background -> sticky-notes.js ({ action: 'add' | 'refresh' })
+  // sticky notes (utils/sticky-notes.js): sticky-notes.js -> background ({ action: 'state' | 'add' | 'update' | 'remove' | 'restore' | 'hide', ... }), the switcher -> background
+  // ({ action: 'open', url, id }), and background -> sticky-notes.js ({ action: 'add' | 'refresh' | 'toggle' | 'reveal', ... })
   STICKY_NOTES: 'tabazing:sticky-notes',
   // The page tools (page-tools.js, run in a page on demand): switcher -> background { action: 'start', tool: one of MENU_PAGE_TOOLS, tabId }
   // or { action: 'palette', tabId } (the colours the page uses, answered { colors }); page -> background { action: 'capture' } (the visible part of
@@ -149,7 +149,7 @@ export const KEY = Object.freeze({
   DOWNLOADED: 'downloaded',   // storage.local: string[] the media downloader's rows downloaded (their keys), newest last (LIMITS.DOWNLOADED_MAX)
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
   HIGHLIGHTS: 'highlights',   // storage.local: { [normalized url]: { url, title, t, items: [{ id, color, exact, prefix, suffix, start, end, note, t }] } } text highlighted on pages (utils/highlights.js)
-  STICKY_NOTES: 'stickyNotes', // storage.local: { [normalized url]: { url, title, t, items: [{ id, text, color, x, y, width, height, viewportWidth, anchor, collapsed, t, edited }] } } notes stuck on pages (utils/sticky-notes.js)
+  STICKY_NOTES: 'stickyNotes', // storage.local: { [normalized url]: { url, title, t, hidden?, items: [{ id, text, color, x, y, width, height, viewportWidth, anchor, collapsed, sized, z, t, edited }] } } notes stuck on pages (utils/sticky-notes.js)
   PICKED_COLORS: 'pickedColors', // storage.local: string[] the colours last picked with the page tools ('#RRGGBB'), newest first (utils/colors.js RECENT_COLORS_MAX)
   USAGE_DAYS: 'usageDays',    // storage.local: string[] the days whose time on sites is kept ('YYYY-MM-DD', each under usageDayKey); background only writes
   USAGE_SEGMENT: 'usageSegment', // storage.session: { site, tabId, start, last, since } the time on the active site not counted yet, and { previous: { site, endedAt } }

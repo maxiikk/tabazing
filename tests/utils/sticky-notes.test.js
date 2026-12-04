@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { KEY, LIMITS } from '../../utils/constants.js';
 import {
   STICKY_COLORS, stickyPlacement, stickyKey, cleanStickyNote, getStickyNotes, addStickyNote, editStickyNote, removeStickyNotes,
-  restoreStickyNotes, mergeStickyNotes,
+  restoreStickyNotes, mergeStickyNotes, setStickyHidden, stickyCounts,
 } from '../../utils/sticky-notes.js';
 
 const URL = 'https://example.com/docs?b=2&a=1#intro';
@@ -54,6 +54,31 @@ describe('kept by page', () => {
     later.mockRestore();
     expect(await editStickyNote(URL, 'missing1', { text: 'x' })).toBe(null);
     expect((await getStickyNotes())[stickyKey(URL)].items).toEqual([written]);
+  });
+
+  it('resized by hand or not (one kept before that was known: when not as tall as a new one); its place in the pile', async () => {
+    expect(cleanStickyNote({ id: 'abcdef12' })).toMatchObject({ sized: false, z: 0 });
+    expect(cleanStickyNote({ id: 'abcdef12', height: SIZES.height + 40 }).sized).toBe(true);
+    expect(cleanStickyNote({ id: 'abcdef12', height: SIZES.height + 40, sized: false, z: -4 })).toMatchObject({ sized: false, z: 0 });
+    const first = await addStickyNote(URL, 'Docs', { text: 'one', z: 40 });
+    const second = await addStickyNote(URL, 'Docs', { text: 'two' });
+    expect([first.z, second.z]).toEqual([0, 1]);
+    expect(await editStickyNote(URL, first.id, { z: 2, sized: true, height: 300 })).toMatchObject({ z: 2, sized: true, height: 300 });
+  });
+
+  it('a page’s notes put away stay so until shown again or a note is added there; counted by page', async () => {
+    expect(await setStickyHidden(URL, true)).toBe(null);
+    await addStickyNote(URL, 'Docs', { text: 'one' });
+    await addStickyNote('https://other.example/', 'Other', { text: 'a' });
+    await addStickyNote('https://other.example/', 'Other', { text: 'b' });
+    expect(await setStickyHidden(URL, true)).toBe(true);
+    expect((await getStickyNotes())[stickyKey(URL)].hidden).toBe(true);
+    expect(await setStickyHidden(URL, false)).toBe(false);
+    expect((await getStickyNotes())[stickyKey(URL)]).not.toHaveProperty('hidden');
+    await setStickyHidden(URL, true);
+    await addStickyNote(URL, 'Docs', { text: 'two' });
+    expect((await getStickyNotes())[stickyKey(URL)]).not.toHaveProperty('hidden');
+    expect(stickyCounts(await getStickyNotes())).toEqual({ [stickyKey(URL)]: 2, [stickyKey('https://other.example/')]: 2 });
   });
 
   it('removed notes come back as they were with Undo, and a page with none left is gone', async () => {

@@ -1,17 +1,18 @@
 // The page tools' own shortcuts on web pages (hotkey.js): Ctrl+Alt with a letter (⌃⌥ on a Mac: ⌘⌥ with a letter is the
 // browser's, its developer tools), Shift with it for a tool's sibling (Scan beside QR code, Page colours beside Pick a
-// colour). As aria-keyshortcuts writes them: 'Control+Alt+Q', 'Control+Alt+Shift+Q'. By the key's place (event.code), so
-// the same in every keyboard layout. Left out of the defaults: T, L, D and Z (Linux's terminal, lock and desktop, ChromeOS's
-// screen reader), and Shift+R (GNOME's screen recording).
+// colour, Hide sticky notes beside Sticky note). As aria-keyshortcuts writes them: 'Control+Alt+Q', 'Control+Alt+Shift+Q'.
+// By the key's place (event.code), so the same in every keyboard layout. Left out of the defaults: T, L, D and Z (Linux's
+// terminal, lock and desktop, ChromeOS's screen reader), and Shift+R (GNOME's screen recording).
 // Settings -> Shortcuts changes them: prefs.pageToolKeys keeps only what you changed ({ tool: combo }, '' for none).
 
 /** Every page tool, in the Page tools card's order (switcher.js PAGE_TOOLS). */
 export const PAGE_TOOL_IDS = Object.freeze(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes',
-  'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
+  'sticky-notes-hide', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
 // Keep in sync with TOOL_KEYS in hotkey.js (tests/hotkey.test.js checks).
 export const PAGE_TOOL_KEY_DEFAULTS = Object.freeze({
   qr: 'Control+Alt+Q', scan: 'Control+Alt+Shift+Q', color: 'Control+Alt+C', colors: 'Control+Alt+Shift+C', inspect: 'Control+Alt+I',
   measure: 'Control+Alt+M', screenshot: 'Control+Alt+S', hide: 'Control+Alt+H', edit: 'Control+Alt+E', outline: 'Control+Alt+O', 'sticky-notes': 'Control+Alt+P',
+  'sticky-notes-hide': 'Control+Alt+Shift+P',
   responsive: 'Control+Alt+R', 'live-reload': 'Control+Alt+W', environments: 'Control+Alt+N', layout: 'Control+Alt+G',
   'site-data': 'Control+Alt+K', 'page-errors': 'Control+Alt+J', 'broken-links': 'Control+Alt+B', 'url-parameters': 'Control+Alt+U',
 });

@@ -10,7 +10,8 @@ import { stickyPlacement, STICKY_COLORS } from '../utils/sticky-notes.js';
 const SOURCE = readFileSync(resolve(process.cwd(), 'sticky-notes.js'), 'utf8');
 const TEXTS = {
   note: 'Sticky note', placeholder: 'Write a note…', move: 'Move', resize: 'Resize', color: 'Note colour', colors: Object.fromEntries(STICKY_COLORS.map((color) => [color, color])),
-  collapse: 'Fold', expand: 'Open', remove: 'Delete', removed: 'Note deleted', undo: 'Undo', full: 'Full',
+  collapse: 'Fold', expand: 'Open', remove: 'Delete', removed: 'Note deleted', undo: 'Undo', full: 'Full', duplicate: 'Duplicate', copy: 'Copy text', copied: 'Copied',
+  copyFailed: 'Couldn?t copy', hidden: 'Notes hidden', show: 'Show', none: 'No notes here', today: 'Today {time}', yesterday: 'Yesterday {time}',
 };
 const note = (more) => ({ id: 'note0001', text: 'Remember the footer', color: 'yellow', x: 100, y: 300, width: 240, height: 180, viewportWidth: 1024, anchor: null, collapsed: false, t: 1, edited: 1, ...more });
 
@@ -43,6 +44,7 @@ beforeEach(() => {
     if (message.action === 'add') return { item: message.item };
     if (message.action === 'remove') return { removed: state.items.filter((x) => message.ids.includes(x.id)) };
     if (message.action === 'restore') return { count: message.items.length };
+    if (message.action === 'hide') { state.hidden = message.hidden; return { hidden: message.hidden }; }
     return {};
   });
 });
@@ -81,7 +83,7 @@ describe('restored', () => {
   });
 
   it('never wider than the window, nor past the page’s end', async () => {
-    state.items = [note({ x: 5000, y: 9000, width: 400 })];
+    state.items = [note({ x: 5000, y: 9000, width: 400, sized: true })];
     await load();
     await settle(20); // (placed in the next frame)
     const [element] = findAll('sticky-note');
@@ -106,7 +108,7 @@ describe('added, written, deleted', () => {
     await settle(200);
     expect(actions()).not.toContain('update');
     await settle(400);
-    expect(sent().filter((message) => message.action === 'update')).toEqual([expect.objectContaining({ id: added.item.id, change: { text: 'Check the hero image' } })]);
+    expect(sent().filter((message) => message.action === 'update')).toEqual([expect.objectContaining({ id: added.item.id, change: { text: 'Check the hero image', edited: expect.any(Number) } })]);
   });
 
   it('a new note left empty goes away, also when the page does', async () => {
@@ -130,6 +132,7 @@ describe('added, written, deleted', () => {
     state.items = [note()];
     await load();
     await click(find('sticky-note-delete'));
+    await settle(200); // (it lifts off first)
     expect(findAll('sticky-note')).toHaveLength(0);
     expect(sent().find((message) => message.action === 'remove')).toMatchObject({ ids: ['note0001'] });
     expect(find('sticky-notes-toast').textContent).toContain('Note deleted');
@@ -161,7 +164,7 @@ describe('by keyboard', () => {
     keyDown(handle, 'Enter');
     expect(root.activeElement).toBe(find('sticky-note-text', element));
     keyDown(handle, 'Delete');
-    await settle();
+    await settle(200);
     expect(findAll('sticky-note')).toHaveLength(0);
   });
 
@@ -192,5 +195,129 @@ describe('by keyboard', () => {
     await click(find('sticky-note-bubble'));
     expect(find('sticky-note').classList.contains('folded')).toBe(false);
     expect(sent().filter((message) => message.action === 'update').map((message) => message.change)).toEqual([{ collapsed: true }, { collapsed: false }]);
+  });
+});
+
+describe('the text shown', () => {
+  it('a "- [ ] " line is a box to tick (which changes the text), a web address a link, markup only text; a click elsewhere writes', async () => {
+    const text = '- [ ] milk\n- [x] bread\nsee https://example.com/list). <b>bold</b>';
+    state.items = [note({ text })];
+    await load();
+    const [first, second] = findAll('sticky-note-check');
+    expect([first.getAttribute('aria-checked'), second.getAttribute('aria-checked')]).toEqual(['false', 'true']);
+    const link = find('sticky-note-link');
+    expect([link.href, link.target, link.rel]).toEqual(['https://example.com/list', '_blank', 'noopener noreferrer']);
+    expect(find('sticky-note-display').querySelector('b')).toBeNull();
+    expect(find('sticky-note-display').textContent).toContain('<b>bold</b>');
+    await click(first);
+    expect(findAll('sticky-note-check')[0].getAttribute('aria-checked')).toBe('true');
+    expect(sent().find((message) => message.action === 'update')).toMatchObject({ change: { text: text.replace('[ ]', '[x]') } });
+    expect(find('sticky-note').classList.contains('editing')).toBe(false);
+    await click(findAll('sticky-note-line')[2]);
+    expect(find('sticky-note').classList.contains('editing')).toBe(true);
+    expect(root.activeElement).toBe(find('sticky-note-text'));
+    expect(find('sticky-note-text').value).toBe(text.replace('[ ]', '[x]'));
+  });
+
+  it('its band says when it was last written; folded, its first words show beside it', async () => {
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0));
+    const at = (...parts) => new Date(...parts).getTime();
+    state.items = [
+      note({ edited: at(2026, 5, 15, 11, 0) }), note({ id: 'note0002', edited: at(2026, 5, 14, 9, 5) }), note({ id: 'note0003', edited: at(2026, 2, 3) }),
+      note({ id: 'note0004', edited: at(2024, 2, 3), collapsed: true, text: '- [ ] milk\n  and   bread' }),
+    ];
+    await load();
+    expect(findAll('sticky-note-when').map((element) => element.textContent.replace(/\s/g, ' '))).toEqual([
+      expect.stringMatching(/^Today 11:00/), expect.stringMatching(/^Yesterday 9:05/), 'Mar 3', 'Mar 3, 2024',
+    ]);
+    expect(find('sticky-note-peek', findAll('sticky-note')[3]).textContent).toBe('milk and bread');
+  });
+});
+
+describe('more', () => {
+  it('the note used goes on top of the others, kept so', async () => {
+    state.items = [note({ z: 3 }), note({ id: 'note0002', z: 5 })];
+    await load();
+    const [first, second] = findAll('sticky-note');
+    expect([first.style.zIndex, second.style.zIndex]).toEqual(['3', '5']);
+    find('sticky-note-handle', first).focus();
+    await settle();
+    expect(first.style.zIndex).toBe('6');
+    expect(sent().filter((message) => message.action === 'update')).toEqual([expect.objectContaining({ id: 'note0001', change: { z: 6 } })]);
+    find('sticky-note-handle', second).focus();
+    find('sticky-note-handle', first).focus();
+    await settle();
+    expect(sent().filter((message) => message.action === 'update').map((message) => message.change.z)).toEqual([6, 7, 8]);
+  });
+
+  it('grows with its text until it is resized by hand', async () => {
+    state.items = [note()];
+    await load();
+    const [element] = findAll('sticky-note');
+    expect([element.style.height, element.style.minHeight]).toEqual(['', '180px']);
+    keyDown(find('sticky-note-resize'), 'ArrowDown');
+    expect([element.style.height, element.style.minHeight]).toEqual(['190px', '']);
+    await settle(500);
+    expect(sent().find((message) => message.action === 'update')).toMatchObject({ change: { width: 240, height: 190, sized: true } });
+  });
+
+  it('Ctrl+D on its band adds a copy a little further down; Ctrl+C (or its button) copies its text', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      state.items = [note({ color: 'green', sized: true })];
+      await load();
+      const handle = find('sticky-note-handle');
+      keyDown(handle, 'd', { code: 'KeyD', ctrlKey: true });
+      await settle();
+      expect(sent().find((message) => message.action === 'add').item).toMatchObject({ text: 'Remember the footer', color: 'green', x: 128, y: 328, width: 240, height: 180, sized: true });
+      expect(findAll('sticky-note')).toHaveLength(2);
+      keyDown(handle, 'c', { code: 'KeyC', ctrlKey: true });
+      await settle();
+      expect(writeText).toHaveBeenLastCalledWith('Remember the footer');
+      expect(find('sticky-notes-toast').textContent).toBe('Copied');
+      await click(find('sticky-note-copy'));
+      expect(writeText).toHaveBeenCalledTimes(2);
+    } finally { delete navigator.clipboard; }
+  });
+
+  it('the page tool puts the page’s notes away (kept so) and shows them again, as does the toast’s Show; none there says so', async () => {
+    state.items = [note()];
+    await load();
+    await window.__tabazingStickyNotes.run('toggle');
+    await settle(200);
+    expect(findAll('sticky-note')).toHaveLength(0);
+    expect(state.hidden).toBe(true);
+    expect(find('sticky-notes-toast').textContent).toContain('Notes hidden');
+    await click(find('sticky-notes-undo'));
+    await settle();
+    expect(state.hidden).toBe(false);
+    expect(findAll('sticky-note')).toHaveLength(1);
+    await window.__tabazingStickyNotes.run('toggle');
+    await window.__tabazingStickyNotes.run('toggle');
+    await settle(200);
+    expect(findAll('sticky-note')).toHaveLength(1);
+    window.__tabazingStickyNotes.stop();
+    state.items = [];
+    chrome.runtime.sendMessage.mockClear();
+    await load();
+    await window.__tabazingStickyNotes.run('toggle');
+    expect(find('sticky-notes-toast').textContent).toBe('No notes here');
+    expect(actions()).toEqual(['state']);
+  });
+
+  it('the switcher going to a note: shown (also when put away), its band focused and flashed', async () => {
+    state.items = [note(), note({ id: 'note0002', x: 400 })];
+    state.hidden = true;
+    await load();
+    expect(findAll('sticky-note')).toHaveLength(0);
+    window.__tabazingStickyNotes.run('reveal', { id: 'note0002' });
+    await settle(100);
+    const [, second] = findAll('sticky-note');
+    expect(state.hidden).toBe(false);
+    expect(root.activeElement).toBe(find('sticky-note-handle', second));
+    expect(second.classList.contains('flash')).toBe(true);
+    await settle(1500);
+    expect(second.classList.contains('flash')).toBe(false);
   });
 });

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.38.0] - 2026-12-04
+
+### Added
+
+- **Sticky notes in Windowful tabs**: **Sticky notes** in the menu (☰), the command palette’s **Open sticky notes**, or the note mark on a card (the cards of pages with notes show how many) opens all your notes, grouped by page, each on paper of its colour.
+  - **Search** them by their text and pages, and show only some **colours**.
+  - Click a page to open it (its tab if it is open), or a note to go to it on its page: it is scrolled into view and flashes. **↑ ↓** move between them, **Enter** opens one.
+  - **Copy** a note’s text, or delete it with its bin (**Undo** brings it back).
+- **Checkboxes and links in notes**: a line starting with `- [ ] ` or `- [x] ` shows as a checkbox you can tick, and web addresses are links you can click. The note stays plain text: click it to edit it as written.
+- **Duplicate** a note (its button, or **Ctrl+D** on its top bar) and **Copy** its text (its button, or **Ctrl+C**).
+- **Hide or show sticky notes** (**Ctrl+Alt+Shift+P**, or right-click ▸ **Page tools ▸ Hide or show sticky notes**) puts a page’s notes away, remembered for that page until you show them again.
+
+### Changed
+
+- **Sticky notes look new**: softer paper colours that read well on light and dark pages, a strip of tape, a gently curled corner, a shadow that lifts while you drag, and a top bar that shows when the note was last changed (**Today 12:30**, **Yesterday** or the date). They pop in and out gently (still, if your system asks for less motion).
+- A note now grows with its text until you resize it by hand, and the one you click comes to the front of the others and stays there.
+- A folded note’s bubble shows the note’s first words when you point at it.
+
 ## [6.37.0] - 2026-12-03
 
 ### Added
@@ -15,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Drag its top bar to move it and its corner to resize it, choose one of seven colours, fold it into a small bubble, or delete it (with **Undo**). Everything works from the keyboard too: the arrows move it, **Enter** writes, **Delete** deletes.
   - **It stays where you put it**: a note is stuck to the part of the page under it, so it moves with it when the page changes above it, and keeps its place as the window is resized. It never goes off the page, never makes the page longer or wider, and isn’t printed.
   - Up to 50 notes a page. They aren’t kept in private windows, and are part of **Backup & Restore**.
+
 ## [6.36.0] - 2026-12-03
 
 ### Added
@@ -1250,7 +1269,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.37.0]: https://github.com/maxiikk/tabazing/compare/f73a8e6...HEAD
+[6.38.0]: https://github.com/maxiikk/tabazing/compare/30ae87c...HEAD
+[6.37.0]: https://github.com/maxiikk/tabazing/compare/f73a8e6...30ae87c
 [6.36.0]: https://github.com/maxiikk/tabazing/compare/637f6a9...f73a8e6
 [6.35.0]: https://github.com/maxiikk/tabazing/compare/6e32e90...637f6a9
 [6.34.0]: https://github.com/maxiikk/tabazing/compare/083ad36...6e32e90

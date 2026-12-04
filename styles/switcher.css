@@ -1412,6 +1412,50 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
 .highlight-mark:hover { background: color-mix(in srgb, #f5c400 32%, transparent); }
 @media (max-width: 760px) { .highlights-colors { order: 3; } }
 
+/* ---------- Sticky notes: the notes stuck on pages, by page, each on its paper (switcher.js openStickyNotes) ---------- */
+/* each colour's paper as on the page (sticky-notes.js PAPERS): its top, its bottom, its ink and its accent */
+[data-paper="yellow"] { --paper: #fff9cf; --paper-end: #fdeb9b; --paper-ink: #3b3110; --paper-accent: #e9b100; }
+[data-paper="pink"] { --paper: #ffe6ef; --paper-end: #fbcadc; --paper-ink: #4a1a2f; --paper-accent: #e8558f; }
+[data-paper="blue"] { --paper: #e5f1ff; --paper-end: #c9dffa; --paper-ink: #13304f; --paper-accent: #3b86e3; }
+[data-paper="green"] { --paper: #e6f7de; --paper-end: #c9e8bb; --paper-ink: #1c3a1f; --paper-accent: #3aa556; }
+[data-paper="purple"] { --paper: #f1e9ff; --paper-end: #dbcdfa; --paper-ink: #2c2052; --paper-accent: #8660ea; }
+[data-paper="orange"] { --paper: #ffecdb; --paper-end: #fbd0aa; --paper-ink: #4a2710; --paper-accent: #ec7f27; }
+[data-paper="grey"] { --paper: #f6f6f8; --paper-end: #e0e0e7; --paper-ink: #292a33; --paper-accent: #8a8b98; }
+.sticky-notes-view .archive-panel { width: min(900px, 94vw); }
+.sticky-notes-view .archive-title .count-badge:empty { display: none; }
+.sticky-notes-color { --highlight: var(--paper-accent); background: linear-gradient(170deg, var(--paper), var(--paper-end)); }
+.sticky-notes-page-hidden { font-style: italic; }
+.sticky-notes-papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; padding: 4px 2px 2px; }
+.sticky-notes-item {
+  position: relative; display: grid; grid-template-rows: 1fr auto; gap: 6px; min-height: 108px; padding: 14px 12px 6px; cursor: pointer; color: var(--paper-ink);
+  background: linear-gradient(170deg, var(--paper), var(--paper-end)); border-radius: 3px; border-end-end-radius: 14px;
+  box-shadow: 0 1px 1px rgba(36, 28, 8, .12), 0 3px 8px -2px rgba(36, 28, 8, .18);
+  transition: transform .14s var(--ease), box-shadow .14s var(--ease);
+}
+/* a strip of tape at the top */
+.sticky-notes-item::before {
+  content: ''; position: absolute; top: -5px; inset-inline: 0; width: 46px; height: 12px; margin-inline: auto; border-radius: 2px;
+  background: color-mix(in srgb, var(--paper-accent) 38%, rgba(255, 255, 255, .55)); box-shadow: 0 1px 1px rgba(0, 0, 0, .06);
+}
+.sticky-notes-item:hover { transform: translateY(-2px); box-shadow: 0 2px 2px rgba(36, 28, 8, .12), 0 10px 20px -6px rgba(36, 28, 8, .28); }
+.sticky-notes-item[aria-selected="true"] { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.sticky-notes-item-text {
+  margin: 0; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden;
+}
+.sticky-notes-item-text.blank { font-style: italic; opacity: .55; }
+.sticky-notes-item .highlights-item-ago { color: inherit; opacity: .6; }
+.sticky-notes-item .quick-button { width: 26px; height: 26px; box-shadow: none; opacity: 0; color: inherit; background: transparent; }
+.sticky-notes-item .quick-button:hover { background: color-mix(in srgb, var(--paper-ink) 10%, transparent); }
+.sticky-notes-item:hover .quick-button, .sticky-notes-item[aria-selected="true"] .quick-button, .sticky-notes-item .quick-button:focus-visible { opacity: 1; }
+.sticky-notes-item .quick-button:disabled { opacity: 0 !important; pointer-events: none; }
+.sticky-notes-item .quick-button.delete:hover { background: var(--md-error-container); color: var(--md-on-error-container); }
+@media (prefers-reduced-motion: reduce) { .sticky-notes-item, .sticky-notes-item:hover { transition: none; transform: none; } }
+/* a tab's card: how many sticky notes its page has (a click opens them) */
+.sticky-mark { border-color: color-mix(in srgb, #e9b100 50%, transparent); background: linear-gradient(170deg, #fff9cf, #fdeb9b); color: #3b3110; }
+.sticky-mark svg { color: #a77f00; }
+.sticky-mark:hover { background: linear-gradient(170deg, #fff4b0, #fbe07a); }
+
 /* ---------- the search's results: a paper that drops down from the search field ---------- */
 .dropdown .dropdown-row + .dropdown-row, .palette-list .dropdown-row + .dropdown-row { margin-top: 2px; }
 .dropdown {

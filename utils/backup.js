@@ -11,7 +11,7 @@
 //   backup/archive.json         the archived tabs (also in bookmarks.json, under the archive folder): [{ url, title, t }]
 //   backup/snoozed.json         snoozed tabs: [{ url, title, at, pinned, group }]
 //   backup/highlights.json      text highlighted on pages: [{ url, title, items: [{ id, color, exact, prefix, suffix, start, end, note, t }] }]
-//   backup/sticky-notes.json    sticky notes on pages: [{ url, title, items: [{ id, text, color, x, y, width, height, viewportWidth, anchor, collapsed, t, edited }] }]
+//   backup/sticky-notes.json    sticky notes on pages: [{ url, title, items: [{ id, text, color, x, y, width, height, viewportWidth, anchor, collapsed, sized, z, t, edited }] }]
 //   backup/workspaces.json      workspaces: [{ name, color, key, icon, tabs: [{ url, title, pinned }], sites, groups, pinned }]
 //                               (utils/workspaces.js; one made before 6.25 has `pages`, its addresses, instead of `tabs`)
 //   backup/snippets.json        text snippets: [{ name, abbreviation, body, folder, uses, used }] (utils/snippets.js)

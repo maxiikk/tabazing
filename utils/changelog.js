@@ -2,6 +2,36 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.38.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Sticky notes in Windowful tabs**: **Sticky notes** in the menu (☰), the command palette’s **Open sticky notes**, or the note mark on a card (the cards of pages with notes show how many) opens all your notes, grouped by page, each on paper of its colour.",
+            "items": [
+              "**Search** them by their text and pages, and show only some **colours**.",
+              "Click a page to open it (its tab if it is open), or a note to go to it on its page: it is scrolled into view and flashes. **↑ ↓** move between them, **Enter** opens one.",
+              "**Copy** a note’s text, or delete it with its bin (**Undo** brings it back)."
+            ]
+          },
+          "**Checkboxes and links in notes**: a line starting with `- [ ] ` or `- [x] ` shows as a checkbox you can tick, and web addresses are links you can click. The note stays plain text: click it to edit it as written.",
+          "**Duplicate** a note (its button, or **Ctrl+D** on its top bar) and **Copy** its text (its button, or **Ctrl+C**).",
+          "**Hide or show sticky notes** (**Ctrl+Alt+Shift+P**, or right-click ▸ **Page tools ▸ Hide or show sticky notes**) puts a page’s notes away, remembered for that page until you show them again."
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "**Sticky notes look new**: softer paper colours that read well on light and dark pages, a strip of tape, a gently curled corner, a shadow that lifts while you drag, and a top bar that shows when the note was last changed (**Today 12:30**, **Yesterday** or the date). They pop in and out gently (still, if your system asks for less motion).",
+          "A note now grows with its text until you resize it by hand, and the one you click comes to the front of the others and stays there.",
+          "A folded note’s bubble shows the note’s first words when you point at it."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.37.0",
     "date": "2026-12-03",
     "sections": [
@@ -665,20 +695,6 @@ export const RELEASES = [
         "items": [
           "Tabazing is now called Windowful tabs. Everything you had stays as it was: settings, shortcuts, stars, notes, snoozed tabs, the archive and your previews.",
           "Backups are now named `windowful-tabs-backup-<date>.zip`; backups made by Tabazing still restore."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.20.2",
-    "date": "2026-11-15",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Opening over a page is close to instant, also while the computer is at full load. In tests with 60 tabs the cards were on screen about 55 ms after the key on an idle machine (it was about 480 ms), about 125 ms with every processor core busy (about 570 ms), and between 130 and 230 ms when Chrome had put Tabazing's background to sleep as well (about 400 ms). Tabazing's invisible copy in the page you are looking at is now also painted ahead, so a shortcut only has to put it on screen; the background tells it of the key press itself instead of through the page (a busy page no longer holds it up); and nothing is asked of the browser one thing after the other before it shows.",
-          "The current page's preview is refreshed as Tabazing opens only when the browser can take the screenshot quickly (about a tenth of a second, counted from when Alt went down). On a computer too busy for that, Tabazing opens at once and the page keeps the preview it has, until the next time you look at that tab. Before, opening waited for the screenshot, up to 0.4 s.",
-          "A switcher prepared in a page is brought up to date each time its tab is shown again, so it opens with the tabs as they are now more often, instead of redrawing a moment after it shows."
         ]
       }
     ]

@@ -44,6 +44,7 @@ import { WEATHER_UNITS, WEATHER_FRESH_MILLISECONDS, weatherIcon, cleanPlace, pla
 import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js';
 import { fold } from './utils/page-text.js';
 import { HIGHLIGHT_COLORS, highlightKey, getHighlights, highlightCounts, removeHighlights, restoreHighlights, highlightsMarkdown, orderOnPage, textFragmentLink } from './utils/highlights.js';
+import { STICKY_COLORS, getStickyNotes, stickyCounts, removeStickyNotes, restoreStickyNotes } from './utils/sticky-notes.js';
 import { snoozeTimes, whenLabel } from './utils/snooze.js';
 import { WINDOW_NAMES, getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, setWindowName } from './utils/window-names.js';
 import { siteInfo, siteScope, SITE_ADDRESSES } from './utils/sites.js';
@@ -152,6 +153,8 @@ const state = {
   notes: {},       // normalized URL -> { u, n, t } notes on tabs
   highlightCounts: {}, // normalized URL -> how many highlights its page has (utils/highlights.js), for the cards' mark
   highlightsView: null, // the Highlights dialog while it is open (openHighlights)
+  stickyCounts: {}, // normalized URL -> how many sticky notes its page has (utils/sticky-notes.js), for the cards' mark
+  stickyNotesView: null, // the Sticky notes dialog while it is open (openStickyNotes)
   allWindows: false, // Settings: show the tabs of every window (else only the one Windowful tabs was opened in)
   private: false, // opened in a private window: it lists only private windows' tabs (sameProfile)
   otherWindows: [], // ids of the other normal windows ("Merge" pulls their tabs in)
@@ -327,6 +330,7 @@ const ICON = {
   textEdit: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4V2.5h8V4M6 2.5v9M4.5 11.5h3M11.4 7.4l2 2-3.9 3.9H7.5v-2z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   outline: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5 3.5h9M7.5 8h6.5M7.5 12.5h6.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M2.5 3.5h.01M5 8h.01M5 12.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   stickyNote: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 2.5h11v7l-4 4h-7z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M9.5 13.5v-4h4M5 5.5h6M5 7.8h3.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  stickyNoteOff: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4.5 2.5h9v7l-.8.8M10.6 12.4l-1.1 1.1h-7v-9" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M1.8 1.8l12.4 12.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   swap: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   upload: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 13V5.4M4.8 8.4 8 5.2l3.2 3.2M3 2.8h10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   wifi: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.8 6.3a8.8 8.8 0 0 1 12.4 0M4 8.7a5.6 5.6 0 0 1 8 0M6.2 11a2.5 2.5 0 0 1 3.6 0" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1" fill="currentColor"/></svg>',
@@ -411,7 +415,8 @@ async function load(preferences = null, { previews = true } = {}) {
   const windowNamesRead = getWindowNames().catch(() => ({}));
   const preferencesRead = preferences ? Promise.resolve(preferences) : getPreferences().catch(() => PREFERENCES_FALLBACK);
   // (alongside: tabs not visited yet, the names given to tabs, how many highlights pages have)
-  const marksRead = Promise.all([getUnseen().catch(() => ({})), getTitles().catch(() => ({})), getHighlights().then(highlightCounts).catch(() => ({}))]);
+  const marksRead = Promise.all([getUnseen().catch(() => ({})), getTitles().catch(() => ({})), getHighlights().then(highlightCounts).catch(() => ({})),
+    getStickyNotes().then(stickyCounts).catch(() => ({}))]);
   const workspacesRead = getWorkspaces().catch(() => ({ list: [], current: null, last: null }));
   // This window's tabs show, or all windows' (Settings). Only this window's: the others' too while there are workspaces, to
   // know which are open, and where; asked for in the same question when a small read says there are (haveWorkspaces), not
@@ -455,7 +460,7 @@ async function load(preferences = null, { previews = true } = {}) {
     getWorkspaceTabs().catch(() => ({})),
   ]);
   state.changed = changed;
-  [state.unseen, state.titles, state.highlightCounts] = await marksRead;
+  [state.unseen, state.titles, state.highlightCounts, state.stickyCounts] = await marksRead;
   takeWorkspaces(workspaces);
   state.workspaceTabs = workspaceTabs;
   state.workspaceOthers = workspaces.list.length ? sortByUse((await othersRead).filter((tab) => tab.windowId !== CONTEXT.sourceWindow && sameProfile(tab) && !isOwnUrl(urlOf(tab))), mru) : [];
@@ -1423,6 +1428,21 @@ function highlightMark(url) {
   mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openHighlights({ page: urlKey(url) }).catch((error) => toast(translate('actionFailed'), error)); });
   return mark;
 }
+// How many sticky notes the page has (utils/sticky-notes.js), and their mark beside the highlights': a click opens the
+// Sticky notes dialog on that page.
+const stickyCountOf = (url) => (url && state.stickyCounts[urlKey(url)]) || 0;
+function stickyMark(url) {
+  const count = stickyCountOf(url);
+  if (!count) return null;
+  const mark = makeElement('button', 'highlight-mark sticky-mark', null, 'card-sticky-notes');
+  mark.type = 'button';
+  mark.tabIndex = -1; // (the keyboard has the dialog: the menu, the palette)
+  mark.append(svgOf(ICON.stickyNote), makeElement('span', '', String(count), 'card-sticky-notes-count'));
+  mark.title = translate('cardStickyNotes', { count });
+  mark.setAttribute('aria-label', mark.title);
+  mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openStickyNotes({ page: urlKey(url) }).catch((error) => toast(translate('actionFailed'), error)); });
+  return mark;
+}
 // The colour a grouped tab's card is edged in, outside its group's own view ('': none).
 const groupEdge = (tab) => (preference('showGroupEdge') !== false && tab.groupId >= 0 && tab.groupId !== state.inGroup && state.groups.has(tab.groupId) ? groupColor(state.groups.get(tab.groupId)) : '');
 // A sleeping tab's moon in its row, when sleeping tabs aren't dimmed (on a picture its "Asleep" says it).
@@ -1445,7 +1465,7 @@ function cardSignature(entry, index) {
     getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : '',
     isUnseen(tab), customTitle(url), workspaceTagSignature(tab), pictureInPictureCard(tab.id),
     preference('cardButtons'), preference('cardPicture'), preference('showHost'), preference('showFavicons'), preference('showTags'), preference('showNotePreview'), usedTime(tab), groupEdge(tab), preference('dimAsleep'),
-    highlightCountOf(url)].join('\u0001');
+    highlightCountOf(url), stickyCountOf(url)].join('\u0001');
 }
 // The same for a workspace's closed tab's card.
 function memberSignature(entry) {
@@ -1507,6 +1527,8 @@ function buildCard(entry, index) {
     head.append(makeElement('span', 'title', title || host || translate('untitled'), 'card-title'));
     const highlights = highlightMark(entry.url);
     if (highlights) head.append(highlights);
+    const stickyNotes = stickyMark(entry.url);
+    if (stickyNotes) head.append(stickyNotes);
     // Its tags (days since it was used, its window, pinned, back from snooze) sit on the picture, top left, as
     // small pills; in a list, compact in the row. The header keeps its room for the title. (Settings -> Cards: none at all.)
     const flags = makeElement('span', 'flags', null, 'card-flags');
@@ -9682,6 +9704,7 @@ async function openHighlights({ page = '' } = {}) {
   if (archiveOpen()) closeArchive();
   if (historyOpen()) closeHistory();
   if (bookmarksOpen()) closeBookmarks();
+  if (stickyNotesOpen()) closeStickyNotes();
   const [pages, notes] = await Promise.all([getHighlights(), getNotes().catch(() => state.notes)]);
   if (state.done) return;
   state.notes = notes;
@@ -9998,6 +10021,269 @@ function highlightsKey(event) {
   if (key === 'End') return highlightsSelect(view.rows.length - 1);
   if (key === 'PageDown' || key === 'PageUp') return highlightsSelect(view.selected + (key === 'PageDown' ? 5 : -5));
   if (key === 'ArrowDown' || key === 'ArrowUp') return highlightsSelect(view.selected + (key === 'ArrowDown' ? 1 : -1));
+}
+
+// ---- Sticky notes (the menu, after Highlights; the palette; the mark on a tab's card): the notes stuck on pages
+// (sticky-notes.js, kept by utils/sticky-notes.js), grouped by page: its icon, title, site, how many, whether they are
+// hidden there. Each note on its paper, newest first. The box finds notes by their text, or by their page's title or
+// address; the colour chips show only those colours. A click (Enter) goes to the note on its page (the background's
+// openStickyNote: shown, scrolled to and flashed); the page's title opens the page; Ctrl+C copies a note's text; its bin
+// (Del) deletes it, with Undo (Ctrl+Z). Typing anywhere goes to the box; Esc empties it, then closes.
+const stickyNotesOpen = () => !!document.querySelector('.sticky-notes-view');
+async function openStickyNotes({ page = '' } = {}) {
+  closeDrawer(false);
+  if (settingsOpen()) closeSettings();
+  if (backupOpen()) closeBackup();
+  closePops();
+  closeBig();
+  hideTip();
+  state.dropdown.hidden = true;
+  renderDropdown();
+  if (archiveOpen()) closeArchive();
+  if (historyOpen()) closeHistory();
+  if (bookmarksOpen()) closeBookmarks();
+  if (highlightsOpen()) closeHighlights();
+  const pages = await getStickyNotes();
+  if (state.done) return;
+  state.stickyCounts = stickyCounts(pages);
+  document.querySelectorAll('.sticky-notes-view').forEach((element) => element.remove());
+  const { back, panel } = viewDialog('sticky-notes-view', 'sticky-notes-overlay', 'sticky-notes-heading', closeStickyNotes);
+  const head = makeElement('div', 'archive-head', null, 'sticky-notes-header');
+  const title = makeElement('h2', 'archive-title', translate('stickyNotesTitle'), 'sticky-notes-title');
+  title.id = 'sticky-notes-heading';
+  const count = makeElement('span', 'count-badge', '', 'sticky-notes-count');
+  title.append(count);
+  const x = makeElement('button', 'archive-close', null, 'sticky-notes-close');
+  x.type = 'button';
+  x.append(svgOf(ICON.close));
+  x.title = translate('stickyNotesClose') + ' (Esc)';
+  x.setAttribute('aria-label', translate('stickyNotesClose'));
+  x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeStickyNotes(); });
+  head.append(title, dialogSubtitle(translate('stickyNotesSubtitle'), 'sticky-notes-subtitle'), x);
+  // the bar: the search box and a chip per colour
+  const tools = makeElement('div', 'bookmarks-view-tools', null, 'sticky-notes-tools');
+  const find = searchField('sticky-notes-search', translate('stickyNotesSearch'), translate('stickyNotesSearchAria'));
+  find.input.setAttribute('aria-controls', 'sticky-notes-list');
+  let findTimer = null;
+  const runFind = () => { clearTimeout(findTimer); findTimer = null; const view = state.stickyNotesView; if (view && view.query !== find.input.value.trim()) { view.query = find.input.value.trim(); drawStickyNotes({ select: 0 }); } };
+  find.input.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(runFind, 120); });
+  const colors = makeElement('div', 'highlights-colors', null, 'sticky-notes-colors');
+  colors.setAttribute('role', 'group');
+  colors.setAttribute('aria-label', translate('stickyNotesColors'));
+  for (const color of STICKY_COLORS) {
+    const chip = makeElement('button', 'highlights-color sticky-notes-color', null, 'sticky-notes-color');
+    chip.type = 'button';
+    chip.dataset.paper = color;
+    chip.setAttribute('aria-pressed', 'false');
+    chip.title = translate('groupColorName', { color });
+    chip.setAttribute('aria-label', chip.title);
+    chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) stickyNotesColor(color); });
+    colors.append(chip);
+  }
+  tools.append(find.box, colors);
+  const body = makeElement('div', 'archive-body', null, 'sticky-notes-body');
+  const list = makeElement('div', 'highlights-list sticky-notes-list', null, 'sticky-notes-list');
+  list.id = 'sticky-notes-list';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-labelledby', 'sticky-notes-heading');
+  const empty = makeElement('p', 'empty highlights-empty', '', 'sticky-notes-empty');
+  body.append(empty, list);
+  panel.append(head, tools, body);
+  elements.app.append(back);
+  state.stickyNotesView = { pages, query: '', colors: new Set(), groups: [], rows: [], selected: 0, back, body, list, empty, count, find: find.input, chips: colors, flushFind: runFind };
+  updateInert();
+  drawStickyNotes({ page });
+  find.input.focus({ preventScroll: true });
+}
+// The pages shown and their notes shown, newest first: [{ key, page, items }].
+function stickyNotesGroups() {
+  const view = state.stickyNotesView;
+  const words = fold(view.query).split(/\s+/).filter(Boolean);
+  const groups = [];
+  for (const [key, page] of Object.entries(view.pages)) {
+    const pageText = [customTitle(page.url), page.title, page.url].join('\n');
+    const items = page.items.filter((item) => (!view.colors.size || view.colors.has(item.color))
+      && (!words.length || ((text) => words.every((word) => text.includes(word)))(fold(pageText + '\n' + item.text))))
+      .sort((first, second) => second.edited - first.edited);
+    if (items.length) groups.push({ key, page, items, latest: items[0].edited });
+  }
+  return groups.sort((first, second) => second.latest - first.latest);
+}
+// Draw the list again (the pages read, the box, the chips). The selection stays on the same note, else at the same
+// place; `select`: on that row; `page`: on that page's newest note (a card's mark opened the dialog).
+function drawStickyNotes({ select = null, page = '' } = {}) {
+  const view = state.stickyNotesView;
+  if (!view) return;
+  const was = view.rows[view.selected];
+  const total = Object.values(view.pages).reduce((sum, entry) => sum + entry.items.length, 0);
+  view.groups = stickyNotesGroups();
+  view.rows = [];
+  view.list.replaceChildren(...view.groups.map((group, i) => stickyNotesGroup(group, i)));
+  view.count.textContent = String(total);
+  view.empty.textContent = translate(total ? 'stickyNotesNoMatch' : 'stickyNotesEmpty');
+  view.empty.hidden = view.rows.length > 0;
+  view.chips.querySelectorAll('button').forEach((chip) => chip.setAttribute('aria-pressed', String(view.colors.has(chip.dataset.paper))));
+  let index = select;
+  if (index === null && page) index = view.rows.findIndex((row) => row.key === page);
+  if (index === null || index < 0) index = was ? view.rows.findIndex((row) => row.item.id === was.item.id) : 0;
+  if (index < 0) index = view.selected;
+  stickyNotesSelect(index, !!page || select !== null);
+}
+// A page: its head (icon, title, site, how many, hidden there or not), then its notes.
+function stickyNotesGroup(group, i) {
+  const view = state.stickyNotesView;
+  const { key, page, items } = group;
+  const section = makeElement('div', 'highlights-page', null, 'sticky-notes-page');
+  section.setAttribute('role', 'group');
+  const head = makeElement('div', 'highlights-page-head', null, 'sticky-notes-page-head');
+  const icon = makeElement('img', 'favicon', null, 'sticky-notes-page-favicon');
+  icon.src = favicon(page.url);
+  icon.alt = '';
+  const text = makeElement('div', 'highlights-page-text', null, 'sticky-notes-page-text');
+  const title = makeElement('button', 'highlights-page-title', customTitle(page.url) || page.title || hostOf(page.url) || translate('untitled'), 'sticky-notes-page-title');
+  title.type = 'button';
+  title.id = 'sticky-notes-page-' + i;
+  title.title = translate('stickyNotesOpenPage') + '\n' + page.url;
+  title.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openStickyNoteAt({ page, item: null }); });
+  section.setAttribute('aria-labelledby', title.id);
+  const meta = makeElement('span', 'highlights-page-meta', null, 'sticky-notes-page-meta');
+  meta.append(makeElement('span', '', siteOf(page.url) || hostOf(page.url), 'sticky-notes-page-site'), ' · ', makeElement('span', '', translate('stickyNotesCount', { count: page.items.length }), 'sticky-notes-page-count'));
+  if (page.hidden) meta.append(' · ', makeElement('span', 'sticky-notes-page-hidden', translate('stickyNotesHiddenThere'), 'sticky-notes-page-hidden'));
+  text.append(title, meta);
+  head.append(icon, text);
+  const notes = makeElement('div', 'sticky-notes-papers', null, 'sticky-notes-papers');
+  notes.append(...items.map((item) => stickyNotesRow(view, key, page, item)));
+  section.append(head, notes);
+  return section;
+}
+// A note's text as the list shows it: its to-do lines with their boxes (☐ ☑), at most a few lines.
+const stickyNoteShown = (text) => text.replace(/^([ \t]*)- \[ \] /gm, '$1☐ ').replace(/^([ \t]*)- \[[xX]\] /gm, '$1☑ ');
+// A note, on its paper: its text, when it was written; its buttons copy its text, and delete it.
+function stickyNotesRow(view, key, page, item) {
+  const entry = { key, page, item };
+  const row = makeElement('div', 'sticky-notes-item', null, 'sticky-notes-item');
+  entry.element = row;
+  row.id = 'sticky-note-' + item.id;
+  row.dataset.paper = item.color;
+  row.setAttribute('role', 'option');
+  row.title = translate('stickyNotesOpenTip');
+  const words = item.text.trim();
+  const quote = makeElement('p', 'sticky-notes-item-text' + (words ? '' : ' blank'), words ? stickyNoteShown(words) : translate('stickyNotesBlank'), 'sticky-notes-item-text');
+  const foot = makeElement('div', 'highlights-item-foot', null, 'sticky-notes-item-foot');
+  foot.append(makeElement('span', 'highlights-item-ago', timeAgo(item.edited / 1000) || '', 'sticky-notes-item-ago'));
+  const actions = makeElement('div', 'highlights-item-actions', null, 'sticky-notes-item-actions');
+  const copy = makeElement('button', 'quick-button', null, 'sticky-notes-item-copy');
+  copy.type = 'button';
+  copy.title = translate('stickyNoteCopy') + (IS_MAC ? ' (⌘C)' : ' (Ctrl+C)');
+  copy.setAttribute('aria-label', translate('stickyNoteCopy'));
+  copy.append(svgOf(ICON.duplicate));
+  copy.disabled = !words;
+  copy.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) stickyNoteCopy(entry).catch((error) => toast(translate('copyFailed'), error)); });
+  const remove = deleteButton(translate('stickyNoteDelete'), 'sticky-notes-item-delete', () => deleteStickyNote(entry).catch((error) => toast(translate('actionFailed'), error)));
+  remove.classList.add('quick-button');
+  actions.append(copy, remove);
+  foot.append(actions);
+  row.append(quote, foot);
+  mouseOnly(row); // (its keys: Ctrl+C, Del)
+  row.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openStickyNoteAt(entry); });
+  row.addEventListener('mousemove', () => { const index = view.rows.indexOf(entry); if (index >= 0 && index !== view.selected) stickyNotesSelect(index, false); });
+  view.rows.push(entry);
+  return row;
+}
+function stickyNotesSelect(i, scroll = true) {
+  const view = state.stickyNotesView;
+  if (!view || !view.rows.length) { if (view) { view.list.removeAttribute('aria-activedescendant'); view.find.removeAttribute('aria-activedescendant'); } return; }
+  view.selected = Math.max(0, Math.min(view.rows.length - 1, i));
+  view.rows.forEach((row, index) => row.element.setAttribute('aria-selected', String(index === view.selected)));
+  const selected = view.rows[view.selected].element;
+  view.list.setAttribute('aria-activedescendant', selected.id);
+  view.find.setAttribute('aria-activedescendant', selected.id);
+  if (scroll) selected.scrollIntoView({ block: 'nearest' });
+}
+// A colour chip: only that colour shown (with others chosen, those too); again: not any more.
+function stickyNotesColor(color) {
+  const view = state.stickyNotesView;
+  if (!view) return;
+  if (view.colors.has(color)) view.colors.delete(color); else view.colors.add(color);
+  drawStickyNotes({ select: 0 });
+}
+// Go to the note on its page (its tab when it is open, else a new one), or only to the page (its title).
+async function openStickyNoteAt(entry) {
+  if (state.done) return;
+  try { await chrome.runtime.sendMessage({ type: MESSAGE.STICKY_NOTES, action: 'open', url: entry.page.url, id: entry.item ? entry.item.id : undefined }); } catch {}
+  finish('switch');
+}
+async function stickyNoteCopy(entry) {
+  if (!entry.item.text.trim()) return;
+  const ok = await copyText(entry.item.text);
+  if (state.stickyNotesView) state.stickyNotesView.find.focus({ preventScroll: true }); // (copyText's fallback put the focus in the search box behind)
+  toast(translate(ok ? 'stickyNoteCopied' : 'copyFailed'));
+}
+// Delete a note (its bin, Del): off its page too, if it is open (sticky-notes.js follows the storage). Undo puts it back.
+async function deleteStickyNote(entry) {
+  const removed = await removeStickyNotes(entry.page.url, [entry.item.id]);
+  if (!removed.length) return;
+  await refreshStickyNotes();
+  toast(translate('stickyNoteDeleted'), null, { label: translate('undo'), run: async () => { await restoreStickyNotes(entry.page.url, entry.page.title, removed); await refreshStickyNotes(); } });
+}
+// The notes read again (changed here, on a page, or by a restore): the cards' marks, and the dialog when it is open.
+async function refreshStickyNotes() {
+  const pages = await getStickyNotes();
+  if (state.done) return;
+  const counts = stickyCounts(pages);
+  const changed = JSON.stringify(counts) !== JSON.stringify(state.stickyCounts);
+  state.stickyCounts = counts;
+  if (state.stickyNotesView) { state.stickyNotesView.pages = pages; drawStickyNotes(); }
+  if (changed) redraw();
+}
+function closeStickyNotes() {
+  closePops();
+  document.querySelectorAll('.sticky-notes-view').forEach((element) => element.remove());
+  state.stickyNotesView = null;
+  updateInert();
+  viewBack(byId('sticky-notes-button')).focus({ preventScroll: true });
+}
+// While the dialog is open it has the keyboard, as Highlights' does (highlightsKey).
+function stickyNotesKey(event) {
+  const key = event.key, view = state.stickyNotesView;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!view || (target && target.closest('.menu, .popover'))) return;
+  if (MODIFIERS.has(key)) return;
+  if (target && target.closest('button') && (key === 'Enter' || key === ' ')) return; // its buttons press
+  const inBox = target === view.find;
+  const empty = !view.find.value;
+  const ctrlPressed = event.ctrlKey || event.metaKey;
+  const stop = () => { event.preventDefault(); event.stopPropagation(); };
+  if (key === 'Escape') {
+    stop();
+    if (view.find.value) { view.find.value = ''; view.flushFind(); view.find.focus({ preventScroll: true }); return; }
+    return closeStickyNotes();
+  }
+  const copyKey = ctrlPressed && !event.shiftKey && !event.altKey && event.code === 'KeyC' && (!inBox || empty || view.find.selectionStart === view.find.selectionEnd);
+  const navigationKey = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Enter'].includes(key) || ((key === 'Home' || key === 'End' || key === 'Delete') && (!inBox || empty)) || copyKey
+    || (ctrlPressed && !event.shiftKey && !event.altKey && event.code === 'KeyZ' && (!inBox || empty));
+  if (inBox && !navigationKey) return; // typing
+  if (key === 'Tab') return;
+  if (!inBox && key.length === 1 && key !== ' ' && !ctrlPressed && !event.altKey) { view.find.focus({ preventScroll: true }); return; } // typing goes to the box
+  stop();
+  if (key === 'Enter') view.flushFind(); // (what was just typed, found first)
+  if (ctrlPressed && event.code === 'KeyZ') { if (!event.repeat) toastUndo(); return; }
+  const entry = view.rows[view.selected];
+  if (!entry) return;
+  if (copyKey) { if (!event.repeat) stickyNoteCopy(entry).catch((error) => toast(translate('copyFailed'), error)); return; }
+  if (key === 'Delete' || (IS_MAC && event.metaKey && key === 'Backspace')) {
+    if (event.repeat) return;
+    if (!keysAllowed()) return finish('cancel');
+    return deleteStickyNote(entry).catch((error) => toast(translate('actionFailed'), error));
+  }
+  if (key === 'Enter') {
+    if (!keysAllowed()) return finish('cancel');
+    return openStickyNoteAt(entry);
+  }
+  if (key === 'Home') return stickyNotesSelect(0);
+  if (key === 'End') return stickyNotesSelect(view.rows.length - 1);
+  if (key === 'PageDown' || key === 'PageUp') return stickyNotesSelect(view.selected + (key === 'PageDown' ? 5 : -5));
+  if (key === 'ArrowDown' || key === 'ArrowUp') return stickyNotesSelect(view.selected + (key === 'ArrowDown' ? 1 : -1));
 }
 
 // ---- Backup & Restore (in the menu): everything Windowful tabs keeps, downloaded as one zip (utils/backup.js), and back
@@ -10872,6 +11158,7 @@ async function openHistory() {
   if (archiveOpen()) closeArchive();
   if (bookmarksOpen()) closeBookmarks();
   if (highlightsOpen()) closeHighlights();
+  if (stickyNotesOpen()) closeStickyNotes();
   historyPool = null; // read again: the history may have grown since
   const view = await getView().catch(() => ({}));
   if (state.done) return;
@@ -11400,6 +11687,7 @@ async function openBookmarks() {
   if (archiveOpen()) closeArchive();
   if (historyOpen()) closeHistory();
   if (highlightsOpen()) closeHighlights();
+  if (stickyNotesOpen()) closeStickyNotes();
   const [tree, notes, view] = await Promise.all([chrome.bookmarks.getTree(), getBookmarkNotes().catch(() => ({})), getView().catch(() => ({}))]);
   if (state.done) return;
   state.bookmarkNotes = notes;
@@ -13162,6 +13450,7 @@ const PAGE_TOOLS = [
   { id: 'edit', icon: 'textEdit', label: 'pageToolEdit', group: 'tab', inPage: true },
   { id: 'outline', icon: 'outline', label: 'pageToolOutline', group: 'tab', inPage: true },
   { id: 'sticky-notes', icon: 'stickyNote', label: 'pageToolStickyNotes', group: 'tab', inPage: true },
+  { id: 'sticky-notes-hide', icon: 'stickyNoteOff', label: 'pageToolStickyNotesHide', group: 'tab', inPage: true },
   { id: 'responsive', icon: 'devices', label: 'pageToolResponsive', group: 'tab', inPage: true, webOnly: true, developer: true },
   { id: 'live-reload', icon: 'liveReload', label: 'pageToolLiveReload', group: 'tab', needsPage: true, developer: true, run: () => openLiveReloadDialog() },
   { id: 'environments', icon: 'environments', label: 'pageToolEnvironments', group: 'tab', needsPage: true, webOnly: true, developer: true, run: () => openEnvironmentsDialog() },
@@ -13175,6 +13464,7 @@ const PAGE_TOOLS = [
 const PAGE_TOOL_HINT_LABELS = {
   qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure',
   screenshot: 'pageToolHintScreenshot', hide: 'pageToolHintHide', edit: 'pageToolHintEdit', outline: 'pageToolHintOutline', 'sticky-notes': 'pageToolHintStickyNotes',
+  'sticky-notes-hide': 'pageToolHintStickyNotesHide',
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
   'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
 };
@@ -14989,6 +15279,7 @@ const PALETTE_ACTIONS = [
   { id: 'open-history', group: 'tabazing', icon: 'history', opensView: true, when: () => !!chrome.history, title: () => translate('paletteOpenHistory'), keywords: () => translate('paletteKeywordsOpenHistory'), shortcut: () => (IS_MAC ? 'Control+Y' : 'Control+H'), error: () => translate('actionFailed'), run: () => openHistory() },
   { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), shortcut: () => (IS_MAC ? 'Control+Alt+B' : 'Control+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
   { id: 'open-highlights', group: 'tabazing', icon: 'highlight', opensView: true, title: () => translate('paletteOpenHighlights'), keywords: () => translate('paletteKeywordsOpenHighlights'), error: () => translate('actionFailed'), run: () => openHighlights() },
+  { id: 'open-sticky-notes', group: 'tabazing', icon: 'stickyNote', opensView: true, title: () => translate('paletteOpenStickyNotes'), keywords: () => translate('paletteKeywordsOpenStickyNotes'), error: () => translate('actionFailed'), run: () => openStickyNotes() },
   { id: 'settings', group: 'tabazing', icon: 'gear', opensView: true, title: () => translate('paletteSettings'), keywords: () => translate('paletteKeywordsSettings'), run: () => openSettings(elements.menuButton) },
   { id: 'keys', group: 'tabazing', icon: 'keyboard', opensView: true, title: () => translate('keysTitle'), keywords: () => translate('paletteKeywordsKeys'), run: () => openShortcuts() },
   { id: 'whats-new', group: 'tabazing', icon: 'sparkle', opensView: true, title: () => translate('whatsNewMenu'), keywords: () => translate('paletteKeywordsWhatsNew'), subtitle: () => translate('whatsNewVersion', { version: VERSION }), run: () => showWhatsNew() },
@@ -15547,6 +15838,7 @@ function openPalette({ from = 'switcher', text = '', saved = elements.search.val
   if (historyOpen()) closeHistory();
   if (bookmarksOpen()) closeBookmarks();
   if (highlightsOpen()) closeHighlights();
+  if (stickyNotesOpen()) closeStickyNotes();
   if (backupOpen()) closeBackup();
   if (usageOpen()) closeUsage();
   if (snippetsOpen()) closeSnippets();
@@ -18415,6 +18707,7 @@ function onKeyDown(event) {
   if (drawerOpen()) return drawerKey(event);
   if (backupOpen()) return backupKey(event);
   if (highlightsOpen()) return highlightsKey(event);
+  if (stickyNotesOpen()) return stickyNotesKey(event);
   if (usageOpen()) return usageKey(event);
   if (snippetsOpen()) return snippetsKey(event);
   if (bookmarksOpen()) return bookmarksViewKey(event);
@@ -18620,7 +18913,7 @@ function altReleased() {
   if (!handedOver) { releaseWaiting = true; return; }
   // (a workspace's closed tab selected, its only cards being those: letting go doesn't open one, Windowful tabs stays; nor
   // with a menu or a small card open meanwhile: it is for using first)
-  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || highlightsOpen() || drawerOpen() || backupOpen() || usageOpen() || snippetsOpen() || settingsOpen() || watchOpen() || document.querySelector('.menu, .popover')
+  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || highlightsOpen() || stickyNotesOpen() || drawerOpen() || backupOpen() || usageOpen() || snippetsOpen() || settingsOpen() || watchOpen() || document.querySelector('.menu, .popover')
     || elements.search.value || !state.entries.length || (state.entries[state.selected] || {}).kind === 'member') return stopHolding();
   state.holding = false;
   keysAllowed() ? choose(state.selected) : finish('cancel');
@@ -18789,6 +19082,7 @@ function listen() {
   on(byId('history-button'), () => openHistory().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
   on(byId('highlights-button'), () => openHighlights().catch((error) => toast(translate('actionFailed'), error)));
+  on(byId('sticky-notes-button'), () => openStickyNotes().catch((error) => toast(translate('actionFailed'), error)));
   on(elements.keysButton, () => openShortcuts());
   on(elements.downloadsButton, () => openDownloads());
   on(elements.pageToolsButton, () => openPageTools());
@@ -18909,6 +19203,7 @@ function listen() {
     if (area === 'local' && changes[KEY.WATCHES] && !state.done) watchesChanged(); // a watched page looked at, changed, or a watch edited
     if (area !== 'local' || state.done) return;
     if (changes[KEY.HIGHLIGHTS]) refreshHighlights().catch(() => {}); // a page highlighted, or a restore: the cards' marks, the dialog
+    if (changes[KEY.STICKY_NOTES]) refreshStickyNotes().catch(() => {}); // a note stuck, changed or taken off, or a restore: the same
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
     if (changes[KEY.SNIPPETS]) getSnippets().then((data) => { state.snippetList = data.list; snippetsChanged(data); if (state.palette) renderPalette(); }).catch(() => {}); // (here, in a page, by the background)
@@ -19382,6 +19677,8 @@ export {
   pageOf, markFolders, bookmarkDialog, noteBits, groupTag, groupMenu, newGroup, editGroup, groupEditor, ungroupTabs, groupToWindow, collapseGroup, sourceGroup, groupEntry, openBigGroup, nextColor,
   highlightCountOf, highlightMark, highlightsOpen, openHighlights, highlightGroups, drawHighlights, highlightsGroup, highlightsRow, highlightsSelect, highlightsColor, openHighlightAt, highlightsNote,
   highlightCopy, highlightsMarkdownOf, highlightsCopy, highlightsSave, deleteHighlight, refreshHighlights, closeHighlights, highlightsKey,
+  stickyCountOf, stickyMark, stickyNotesOpen, openStickyNotes, stickyNotesGroups, drawStickyNotes, stickyNotesGroup, stickyNoteShown, stickyNotesRow, stickyNotesSelect, stickyNotesColor,
+  openStickyNoteAt, stickyNoteCopy, deleteStickyNote, refreshStickyNotes, closeStickyNotes, stickyNotesKey,
   PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, pageToolAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
   dialogPage, focusIn, liveReloadEvery, liveReloadHow, sendLiveReload, openLiveReloadDialog, ENVIRONMENT_KIND_LABELS, environmentLabel, openEnvironmentsDialog,
   replaceChoices, keepPlace, toolIconButton, siteDataRows, sendSiteData, openSiteDataDialog, pageErrorShown, pageErrorWhere, sendPageErrors, openPageErrorsDialog,
