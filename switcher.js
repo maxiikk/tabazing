@@ -348,6 +348,7 @@ const ICON = {
   pageErrors: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.3 5.2h5.4a.5.5 0 0 1 .5.5v3.5a3.2 3.2 0 0 1-6.4 0V5.7a.5.5 0 0 1 .5-.5ZM6 5.2a2 2 0 0 1 4 0M8 7.4v5M2.5 8.3h2.3M11.2 8.3h2.3M3 5l1.9 1.2M13 5l-1.9 1.2M3 12.2l2-1M13 12.2l-2-1" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   urlParameters: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.5h4M9.5 4.5h4M2.5 8h7M12.5 8h1M2.5 11.5h2M7.5 11.5h6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="8" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="11" cy="8" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="6" cy="11.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   brokenLinks: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.6 4.8 7.9 3.5a2.8 2.8 0 0 1 4 4l-1.3 1.3M9.4 11.2l-1.3 1.3a2.8 2.8 0 0 1-4-4l1.3-1.3M2.5 2.5l1.6 1.6M13.5 13.5l-1.6-1.6M5.6 1.8v1.6M1.8 5.6h1.6M10.4 14.2v-1.6M14.2 10.4h-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+    accessibility: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="4.7" r="1.1" fill="currentColor"/><path d="M4.7 6.7 8 7.4l3.3-.7M8 7.4v2.3l-1.6 2.8M8 9.7l1.6 2.8" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 // ---------------------------------------------------------------- helpers
@@ -13461,6 +13462,7 @@ const PAGE_TOOLS = [
   { id: 'page-errors', icon: 'pageErrors', label: 'pageToolPageErrors', group: 'tab', developer: true, run: () => openPageErrorsDialog() },
   { id: 'broken-links', icon: 'brokenLinks', label: 'pageToolBrokenLinks', group: 'tab', needsPage: true, developer: true, run: () => openBrokenLinksDialog() },
   { id: 'url-parameters', icon: 'urlParameters', label: 'pageToolUrlParameters', group: 'tab', needsPage: true, developer: true, run: () => openUrlParametersDialog() },
+  { id: 'accessibility', icon: 'accessibility', label: 'pageToolAccessibility', group: 'tab', inPage: true, developer: true },
 ];
 // Each tool's second line, under its name.
 const PAGE_TOOL_HINT_LABELS = {
@@ -13469,6 +13471,7 @@ const PAGE_TOOL_HINT_LABELS = {
   'sticky-notes-hide': 'pageToolHintStickyNotesHide', draw: 'pageToolHintDraw',
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
   'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
+  accessibility: 'pageToolHintAccessibility',
 };
 // The in-page tools need a web page (not the browser's own pages, nor another extension's).
 const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };

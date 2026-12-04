@@ -7,7 +7,7 @@
 
 /** Every page tool, in the Page tools card's order (switcher.js PAGE_TOOLS). */
 export const PAGE_TOOL_IDS = Object.freeze(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes',
-  'sticky-notes-hide', 'draw', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
+  'sticky-notes-hide', 'draw', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters', 'accessibility']);
 // Keep in sync with TOOL_KEYS in hotkey.js (tests/hotkey.test.js checks).
 export const PAGE_TOOL_KEY_DEFAULTS = Object.freeze({
   qr: 'Control+Alt+Q', scan: 'Control+Alt+Shift+Q', color: 'Control+Alt+C', colors: 'Control+Alt+Shift+C', inspect: 'Control+Alt+I',
@@ -15,6 +15,7 @@ export const PAGE_TOOL_KEY_DEFAULTS = Object.freeze({
   'sticky-notes-hide': 'Control+Alt+Shift+P', draw: 'Control+Alt+A',
   responsive: 'Control+Alt+R', 'live-reload': 'Control+Alt+W', environments: 'Control+Alt+N', layout: 'Control+Alt+G',
   'site-data': 'Control+Alt+K', 'page-errors': 'Control+Alt+J', 'broken-links': 'Control+Alt+B', 'url-parameters': 'Control+Alt+U',
+  accessibility: 'Control+Alt+Y',
 });
 export const isPageToolCombo = (value) => typeof value === 'string' && /^Control\+Alt\+(Shift\+)?[A-Z]$/.test(value);
 

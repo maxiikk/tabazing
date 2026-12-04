@@ -115,7 +115,7 @@
     qr: 'Control+Alt+Q', scan: 'Control+Alt+Shift+Q', color: 'Control+Alt+C', colors: 'Control+Alt+Shift+C', inspect: 'Control+Alt+I',
     measure: 'Control+Alt+M', screenshot: 'Control+Alt+S', hide: 'Control+Alt+H', edit: 'Control+Alt+E', outline: 'Control+Alt+O', 'sticky-notes': 'Control+Alt+P',
         'sticky-notes-hide': 'Control+Alt+Shift+P', draw: 'Control+Alt+A', responsive: 'Control+Alt+R', 'live-reload': 'Control+Alt+W', environments: 'Control+Alt+N', layout: 'Control+Alt+G',
-    'site-data': 'Control+Alt+K', 'page-errors': 'Control+Alt+J', 'broken-links': 'Control+Alt+B', 'url-parameters': 'Control+Alt+U',
+    'site-data': 'Control+Alt+K', 'page-errors': 'Control+Alt+J', 'broken-links': 'Control+Alt+B', 'url-parameters': 'Control+Alt+U', accessibility: 'Control+Alt+Y',
   };
   const isToolCombo = (value) => typeof value === 'string' && /^Control\+Alt\+(Shift\+)?[A-Z]$/.test(value);
   function toolKeysOf(own) {

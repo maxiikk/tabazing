@@ -1608,7 +1608,7 @@ async function menuTexts() {
       'sticky-notes-hide': translate('pageToolStickyNotesHide'), draw: translate('pageToolDraw'),
       responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout'),
       'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
-      'url-parameters': translate('pageToolUrlParameters') },
+      'url-parameters': translate('pageToolUrlParameters'), accessibility: translate('pageToolAccessibility') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
@@ -1885,7 +1885,7 @@ const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format
  * 'url-parameters' open the switcher's dialog; 'scan' looks
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
  * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it, 'sticky-notes-hide' puts its notes away or
- * shows them again; 'draw' starts drawing on it (or stops). `say`: a note on the page when it can't be done.
+ * shows them again; 'draw' starts drawing on it (or stops); 'accessibility' checks it (or stops). `say`: a note on the page when it can't be done.
  */
 async function pageTool(tab, tool, say) {
   if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
@@ -1893,6 +1893,7 @@ async function pageTool(tab, tool, say) {
   if (tool === 'sticky-notes') return stickyNotesInPage(tab, say, { action: 'add' });
   if (tool === 'sticky-notes-hide') return stickyNotesInPage(tab, say, { action: 'toggle' });
   if (tool === 'draw') return drawInPage(tab, say);
+  if (tool === 'accessibility') return accessibilityInPage(tab, say);
   if (tool === 'responsive') {
     if (!isResponsiveUrl(tab.url)) say(translate('pageToolsWebOnly'));
     else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
@@ -1946,6 +1947,7 @@ async function pageToolsMessage(message, sender) {
     if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-tools.js'] }).then(() => true, () => false))) return { ok: false };
     if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'draw' && !(canDraw(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
+    if (message.tool === 'accessibility' && !(canCheckAccessibility(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'responsive' && !isResponsiveUrl(tab.url)) return { ok: false };
     await loadLang();
     const say = (text) => pageToast(tab.id, text);
@@ -2982,6 +2984,103 @@ async function drawFromPage(tab, message) {
   }
 }
 
+// ---------------------------------------------------------- the Accessibility check page tool (accessibility.js)
+// axe-core, the rules (utils/accessibility.js) and the panel are put in the page's top frame only when the tool runs.
+const canCheckAccessibility = (tab) => !!tab && Number.isInteger(tab.id) && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
+// (runs in the page) The check there opens or closes: false when the page has none yet.
+function toggleAccessibility(setup) {
+  const api = window.__tabazingAccessibility;
+  if (!api || !api.alive()) return false;
+  api.toggle(setup);
+  return true;
+}
+// The Accessibility check page tool, in the page: the check opens (or closes, when it was open).
+async function accessibilityInPage(tab, say) {
+  await loadLang();
+  if (!canCheckAccessibility(tab)) { say(translate('pageToolsCantRun')); return null; }
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    const setup = await accessibilityTexts();
+    const toggled = async () => ((await chrome.scripting.executeScript({ target, func: toggleAccessibility, args: [setup] })) || [])[0]?.result === true;
+    if (await toggled()) return null;
+    await chrome.scripting.executeScript({ target, files: ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'accessibility.js'] });
+    if (await toggled()) return null;
+  } catch { /* (a page that takes no scripts) */ }
+  say(translate('pageToolsCantRun'));
+  return null;
+}
+// The texts accessibility.js shows, in the language of Windowful tabs (their {placeholders} filled in by the page), and the
+// titles and explanations of the rules found most (the others keep axe-core's English ones).
+async function accessibilityTexts() {
+  await loadLang();
+  return {
+    texts: {
+      title: translate('pageToolAccessibility'), tabOrder: translate('accessibilityTabOrder'), tabOrderHint: translate('accessibilityTabOrderHint'),
+      rerun: translate('accessibilityRerun'), dock: translate('accessibilityDock'), close: translate('actionClose'),
+      severityFilter: translate('accessibilitySeverityFilter'), error: translate('accessibilityError'), warning: translate('accessibilityWarning'), notice: translate('accessibilityNotice'),
+      ruleFilter: translate('accessibilityRuleFilter'), allRules: translate('accessibilityAllRules'), search: translate('accessibilitySearch'), findings: translate('accessibilityFindings'),
+      checking: translate('accessibilityChecking', { percent: '{percent}' }), failed: translate('accessibilityFailed'),
+      score: translate('accessibilityScore'), scoreLabel: translate('accessibilityScoreLabel', { score: '{score}' }), engine: translate('accessibilityEngine', { version: '{version}' }),
+      noFindings: translate('accessibilityNoFindings'), noFindingsHint: translate('accessibilityNoFindingsHint'), noMatches: translate('accessibilityNoMatches'),
+      pageWide: translate('accessibilityPageWide'), notShown: translate('accessibilityNotShown'),
+      contrast: translate('accessibilityContrast', { ratio: '{ratio}', expected: '{expected}' }), textColor: translate('accessibilityTextColor'), backgroundColor: translate('accessibilityBackgroundColor'),
+      details: translate('accessibilityDetails'), html: translate('accessibilityHtml'), selector: translate('accessibilitySelector'), copySelector: translate('accessibilityCopySelector'),
+      showOnPage: translate('accessibilityShowOnPage'), criterion: translate('accessibilityCriterion', { number: '{number}', level: '{level}' }),
+      bestPractice: translate('accessibilityBestPractice'), learnMore: translate('accessibilityLearnMore'),
+      copyReport: translate('accessibilityCopyReport'), copyJson: translate('accessibilityCopyJson'), copied: translate('jsonViewerCopied'), copyFailed: translate('jsonViewerCopyFailed'),
+      reportHeading: translate('accessibilityReportHeading'), jump: translate('accessibilityJump'), positiveTabindex: translate('accessibilityPositiveTabindex'),
+      noFocus: translate('accessibilityNoFocus'), checkingFocus: translate('accessibilityCheckingFocus'),
+    },
+    plurals: {
+      errors: pluralForms((count) => translate('accessibilityErrors', { count })),
+      warnings: pluralForms((count) => translate('accessibilityWarnings', { count })),
+      notices: pluralForms((count) => translate('accessibilityNotices', { count })),
+      more: pluralForms((count) => translate('accessibilityShowMore', { count })),
+      order: pluralForms((count) => translate('accessibilityOrderCount', { count })),
+    },
+    rules: {
+      'image-alt': { title: translate('accessibilityRuleImageAlt'), help: translate('accessibilityRuleImageAltHelp') },
+      'input-image-alt': { title: translate('accessibilityRuleInputImageAlt'), help: translate('accessibilityRuleInputImageAltHelp') },
+      'role-img-alt': { title: translate('accessibilityRuleRoleImgAlt'), help: translate('accessibilityRuleRoleImgAltHelp') },
+      'svg-img-alt': { title: translate('accessibilityRuleSvgImgAlt'), help: translate('accessibilityRuleSvgImgAltHelp') },
+      'button-name': { title: translate('accessibilityRuleButtonName'), help: translate('accessibilityRuleButtonNameHelp') },
+      'link-name': { title: translate('accessibilityRuleLinkName'), help: translate('accessibilityRuleLinkNameHelp') },
+      label: { title: translate('accessibilityRuleLabel'), help: translate('accessibilityRuleLabelHelp') },
+      'select-name': { title: translate('accessibilityRuleSelectName'), help: translate('accessibilityRuleSelectNameHelp') },
+      'color-contrast': { title: translate('accessibilityRuleColorContrast'), help: translate('accessibilityRuleColorContrastHelp') },
+      'link-in-text-block': { title: translate('accessibilityRuleLinkInTextBlock'), help: translate('accessibilityRuleLinkInTextBlockHelp') },
+      'heading-order': { title: translate('accessibilityRuleHeadingOrder'), help: translate('accessibilityRuleHeadingOrderHelp') },
+      'page-has-heading-one': { title: translate('accessibilityRulePageHasHeadingOne'), help: translate('accessibilityRulePageHasHeadingOneHelp') },
+      'empty-heading': { title: translate('accessibilityRuleEmptyHeading'), help: translate('accessibilityRuleEmptyHeadingHelp') },
+      'html-has-lang': { title: translate('accessibilityRuleHtmlHasLang'), help: translate('accessibilityRuleHtmlHasLangHelp') },
+      'html-lang-valid': { title: translate('accessibilityRuleHtmlLangValid'), help: translate('accessibilityRuleHtmlLangValidHelp') },
+      'document-title': { title: translate('accessibilityRuleDocumentTitle'), help: translate('accessibilityRuleDocumentTitleHelp') },
+      'duplicate-id-aria': { title: translate('accessibilityRuleDuplicateIdAria'), help: translate('accessibilityRuleDuplicateIdAriaHelp') },
+      'aria-valid-attr': { title: translate('accessibilityRuleAriaValidAttr'), help: translate('accessibilityRuleAriaValidAttrHelp') },
+      'aria-valid-attr-value': { title: translate('accessibilityRuleAriaValidAttrValue'), help: translate('accessibilityRuleAriaValidAttrValueHelp') },
+      'aria-roles': { title: translate('accessibilityRuleAriaRoles'), help: translate('accessibilityRuleAriaRolesHelp') },
+      'aria-allowed-attr': { title: translate('accessibilityRuleAriaAllowedAttr'), help: translate('accessibilityRuleAriaAllowedAttrHelp') },
+      'aria-required-attr': { title: translate('accessibilityRuleAriaRequiredAttr'), help: translate('accessibilityRuleAriaRequiredAttrHelp') },
+      'aria-hidden-focus': { title: translate('accessibilityRuleAriaHiddenFocus'), help: translate('accessibilityRuleAriaHiddenFocusHelp') },
+      'nested-interactive': { title: translate('accessibilityRuleNestedInteractive'), help: translate('accessibilityRuleNestedInteractiveHelp') },
+      tabindex: { title: translate('accessibilityRuleTabindex'), help: translate('accessibilityRuleTabindexHelp') },
+      'landmark-one-main': { title: translate('accessibilityRuleLandmarkOneMain'), help: translate('accessibilityRuleLandmarkOneMainHelp') },
+      region: { title: translate('accessibilityRuleRegion'), help: translate('accessibilityRuleRegionHelp') },
+      bypass: { title: translate('accessibilityRuleBypass'), help: translate('accessibilityRuleBypassHelp') },
+      'meta-viewport': { title: translate('accessibilityRuleMetaViewport'), help: translate('accessibilityRuleMetaViewportHelp') },
+      'no-autoplay-audio': { title: translate('accessibilityRuleNoAutoplayAudio'), help: translate('accessibilityRuleNoAutoplayAudioHelp') },
+      'video-caption': { title: translate('accessibilityRuleVideoCaption'), help: translate('accessibilityRuleVideoCaptionHelp') },
+      list: { title: translate('accessibilityRuleList'), help: translate('accessibilityRuleListHelp') },
+      listitem: { title: translate('accessibilityRuleListitem'), help: translate('accessibilityRuleListitemHelp') },
+      'frame-title': { title: translate('accessibilityRuleFrameTitle'), help: translate('accessibilityRuleFrameTitleHelp') },
+      'target-size': { title: translate('accessibilityRuleTargetSize'), help: translate('accessibilityRuleTargetSizeHelp') },
+      'tab-order': { title: translate('accessibilityRuleTabOrder'), help: translate('accessibilityRuleTabOrderHelp') },
+      'focus-visible': { title: translate('accessibilityRuleFocusVisible'), help: translate('accessibilityRuleFocusVisibleHelp') },
+    },
+    ...pageDirection(),
+  };
+}
+
 // ---------------------------------------------------------- the JSON viewer (json-viewer.js)
 // hotkey.js finds a raw JSON document (by its type, or a plain text that starts like one) and says so: only then are the
 // viewer's rules and page put in its top frame, unless Settings turned the viewer off.
@@ -3580,6 +3679,7 @@ export {
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
   pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, drawTexts, drawFromPage,
+  canCheckAccessibility, toggleAccessibility, accessibilityInPage, accessibilityTexts,
   canViewJson, showJsonViewer, pluralForms, jsonViewerTexts, jsonViewerFromPage,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,

@@ -4,7 +4,7 @@
   "author": "MaxiiKK",
   "license": "MIT",
   "type": "module",
-  "description": "Development tooling only: the tests, `npm run i18n` (writes _locales/ from dictionaries/, and utils/changelog.js from CHANGELOG.md: `npm run changelog`) and `npm run icons` (draws icons/*.png). The extension itself has no build step: the only code from outside it runs is in utils/vendor/ (Mediabunny and its MP3 encoder, for converting media), copied from these devDependencies by `npm run vendor`.",
+  "description": "Development tooling only: the tests, `npm run i18n` (writes _locales/ from dictionaries/, and utils/changelog.js from CHANGELOG.md: `npm run changelog`) and `npm run icons` (draws icons/*.png). The extension itself has no build step: the only code from outside it runs is in utils/vendor/ (Mediabunny and its MP3 encoder, for converting media; axe-core, for the Accessibility check), copied from these devDependencies by `npm run vendor`.",
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
@@ -19,6 +19,7 @@
   "devDependencies": {
     "@bybas/weather-icons": "^2.0.0",
     "@mediabunny/mp3-encoder": "1.66.5",
+    "axe-core": "4.14.1",
     "jsdom": "^26.1.0",
     "mediabunny": "1.66.5",
     "puppeteer": "^25.14.0",

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.41.0] - 2026-12-04
+
+### Added
+
+- **Accessibility check** (**Ctrl+Alt+Y**, or right-click ▸ **Page tools ▸ Accessibility check**): checks the page you are on against WCAG 2.2 (A and AA) and common best practices with axe-core, the engine behind most accessibility checkers, and lists what it finds in a panel beside the page. It checks the page as it is now (signed in, a menu open, a form half filled), on your computer.
+  - **What it finds**: images without alternative text (decorative `alt=""` ones are left alone), buttons, links and fields without a name or label, text too low in contrast (with the ratio it has and the one it needs, 3:1 for large text), headings that skip a level or no `h1`, no page language or title, wrong ARIA roles and attributes, ids used twice, a positive `tabindex`, focusable elements hidden from screen readers, missing landmarks or skip link, zoom turned off, media that plays sound by itself, and many more.
+  - **Every finding explained**: an **Error**, **Warning** or **Notice**, why it matters and how to fix it, and the WCAG success criterion with a link to the W3C’s **Understanding** page. The common rules are explained in your language.
+  - **The panel**: a score and the count of each severity, filters by severity and rule, a search, and the findings grouped by rule. Open one to see its HTML and a CSS selector to copy; **Show on the page** scrolls to it and flashes it. **Re-run** after you change the page, **Copy report** (Markdown, for an issue or a pull request) and **Copy as JSON**.
+  - **On the page**, each element found is outlined in its severity’s colour with a badge; pointing at a finding lights its element up.
+  - **Tab order** numbers everything the keyboard reaches in the order **Tab** visits it, joined by a line, and flags where the order jumps around and what shows no focus indicator.
+  - **All from the keyboard**: **↑ ↓** through the list, **→ ←** open and close, **Enter** shows on the page, **Esc** closes.
+  - **Never slows the page**: the rules run a few at a time with their progress shown and stop when you close it; nothing is added to a page until you open it.
+
 ## [6.40.0] - 2026-12-04
 
 ### Added
@@ -1300,7 +1313,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.40.0]: https://github.com/maxiikk/tabazing/compare/a8c6473...HEAD
+[6.41.0]: https://github.com/maxiikk/tabazing/compare/8e9dd76...HEAD
+[6.40.0]: https://github.com/maxiikk/tabazing/compare/a8c6473...8e9dd76
 [6.39.0]: https://github.com/maxiikk/tabazing/compare/9b246d0...a8c6473
 [6.38.0]: https://github.com/maxiikk/tabazing/compare/30ae87c...9b246d0
 [6.37.0]: https://github.com/maxiikk/tabazing/compare/f73a8e6...30ae87c

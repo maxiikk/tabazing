@@ -50,6 +50,7 @@
 .page-tool[data-tool="page-errors"] { --tint: #dc2626; }
 .page-tool[data-tool="broken-links"] { --tint: #0891b2; }
 .page-tool[data-tool="url-parameters"] { --tint: #65a30d; }
+.page-tool[data-tool="accessibility"] { --tint: #7c3aed; }
 .page-tool-icon {
   flex: none; width: 38px; height: 38px; border-radius: var(--radius-small); display: grid; place-items: center;
   background: color-mix(in srgb, var(--tint) 18%, transparent); color: color-mix(in srgb, var(--tint) 75%, var(--md-on-surface));
@@ -61,11 +62,17 @@
   font-size: 12px; color: var(--foreground-3); overflow: hidden;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 }
-/* (in a window not tall enough for every tile with two lines, each says what it does in one) */
-@media (max-height: 800px) { .page-tool-hint { -webkit-line-clamp: 1; line-clamp: 1; } }
 .page-tool-key { position: absolute; top: 7px; inset-inline-end: 7px; font-size: 10px; padding: 0 5px; opacity: .75; }
 /* its shortcut on web pages (Settings -> Shortcuts -> Page tools), under what it does */
 .page-tool-shortcut { align-self: flex-start; margin-block-start: 3px; font-size: 10.5px; padding: 0 5px; color: color-mix(in srgb, var(--tint) 70%, var(--md-on-surface)); border-color: color-mix(in srgb, var(--tint) 35%, var(--line)); background: color-mix(in srgb, var(--tint) 8%, transparent); white-space: nowrap; }
+/* (in a window not tall enough for every tile as it is, each says what it does in one line, and the tiles sit closer) */
+@media (max-height: 800px) {
+  .page-tool-hint { -webkit-line-clamp: 1; line-clamp: 1; }
+  .page-tool { min-height: 0; padding-block: 6px; }
+  .page-tools-body, .page-tools-grid { gap: 4px; }
+  .page-tools-section { margin-block-start: 4px; }
+  .page-tool-shortcut { margin-block-start: 1px; }
+}
 
 /* Settings -> Shortcuts -> Page tools: a row a tool, its shortcut a button that records another */
 .page-tool-keys { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 4px 12px; }

@@ -5,7 +5,8 @@
 //   mp3-encoder.worker.js      the worker that runs LAME (likewise);
 //   weather-icons/<name>.svg   Meteocons (@bybas/weather-icons, MIT): the weather's pictures, moving (SMIL), only those
 //                              utils/weather.js names; weather-icons/still/<name>.svg the same standing still;
-// and next to them their licenses (LAME's LGPL included). The extension has no build step: these are the packages'
+//   axe.min.js                 axe-core (MPL-2.0, Deque Systems): the accessibility rules the Accessibility check runs;
+// and next to them their licenses (LAME's LGPL and axe-core's third-party notices included). The extension has no build step: these are the packages'
 // own self-contained bundles, only the encoder's `import … from 'mediabunny'` pointed at the copy next to it.
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -17,6 +18,7 @@ export const OUT = join(ROOT, 'utils', 'vendor');
 const MEDIABUNNY = join(ROOT, 'node_modules', 'mediabunny');
 const MP3_ENCODER = join(ROOT, 'node_modules', '@mediabunny', 'mp3-encoder');
 const WEATHER = join(ROOT, 'node_modules', '@bybas', 'weather-icons');
+const AXE = join(ROOT, 'node_modules', 'axe-core');
 
 const read = (path) => readFileSync(path, 'utf8');
 const version = (folder) => JSON.parse(read(join(folder, 'package.json'))).version;
@@ -39,6 +41,12 @@ export function vendorFiles() {
       'It contains LAME (https://lame.sourceforge.io), compiled to WebAssembly, under these terms:',
       read(join(lameLicense, 'LICENSE')),
       read(join(lameLicense, 'COPYING')),
+    ].join('\n\n'),
+    'axe.min.js': read(join(AXE, 'axe.min.js')),
+    'axe.LICENSE': [
+      `axe-core ${version(AXE)} by Deque Systems (https://github.com/dequelabs/axe-core)`,
+      read(join(AXE, 'LICENSE')),
+      read(join(AXE, 'LICENSE-3RD-PARTY.txt')),
     ].join('\n\n'),
     ...weatherIcons(),
   };
