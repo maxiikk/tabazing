@@ -12,7 +12,7 @@ const SOURCE = readFileSync(resolve(process.cwd(), 'sticky-notes.js'), 'utf8');
 const TEXTS = {
   note: 'Sticky note', placeholder: 'Write a note…', move: 'Move', resize: 'Resize', color: 'Note colour', colors: Object.fromEntries(STICKY_COLORS.map((color) => [color, color])),
   collapse: 'Fold', expand: 'Open', remove: 'Delete', removed: 'Note deleted', undo: 'Undo', full: 'Full', duplicate: 'Duplicate', copy: 'Copy text', copied: 'Copied',
-  copyFailed: 'Couldn?t copy', hidden: 'Notes hidden', show: 'Show', none: 'No notes here', today: 'Today {time}', yesterday: 'Yesterday {time}',
+  copyFailed: 'Couldn’t copy', hidden: 'Notes hidden', show: 'Show', none: 'No notes here', today: 'Today {time}', yesterday: 'Yesterday {time}',
 };
 const note = (more) => ({ id: 'note0001', text: 'Remember the footer', color: 'yellow', x: 100, y: 300, width: 240, height: 180, viewportWidth: 1024, anchor: null, collapsed: false, t: 1, edited: 1, ...more });
 

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.44.1] - 2026-12-04
+
+### Fixed
+
+- Texts that showed question marks instead of letters are readable again: the download errors “The server sent a web page instead of the file” and “The server refused the file” in French, Spanish, Greek, Romanian, Russian, Hebrew and Arabic, and the quotes and apostrophes of Time on sites in English.
+- The notes of earlier versions in “What’s new” show their arrows, quotes and menu signs again.
+
 ## [6.44.0] - 2026-12-04
 
 ### Added
@@ -27,12 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Site CSS & JS** (**Ctrl+Alt+V**, or right-click ? **Page tools ? Site CSS & JS**): your own styles and scripts for the sites you choose, applied every time their pages load. Hide a site?s distractions, give it a dark theme or a bigger font, or add the button it lacks. A panel beside the page lists the rules that apply there, each with its switch, and **New rule** starts one.
+- **Site CSS & JS** (**Ctrl+Alt+V**, or right-click ▸ **Page tools ▸ Site CSS & JS**): your own styles and scripts for the sites you choose, applied every time their pages load. Hide a site’s distractions, give it a dark theme or a bigger font, or add the button it lacks. A panel beside the page lists the rules that apply there, each with its switch, and **New rule** starts one.
   - **Where a rule applies**: the site you are on (the default), that exact page, a match pattern like `https://*.example.com/app/*`, or a regular expression. It says at once whether it **matches this page**, and **Try a link** tests any other address.
   - **CSS without a flash**: it goes in as the page loads, before it is first shown, so the page never shows its old look first. **Live preview** restyles the page as you type, and **Discard** puts it back. Turning a rule off takes its CSS off the open pages at once, without a reload.
-  - **JavaScript** runs before the page loads, when its content is ready, or once it has loaded, in an isolated world (safer) or in the page?s own. **Run now** runs it on the page straight away, without saving or reloading. If the script throws an error, the editor shows it with its line.
+  - **JavaScript** runs before the page loads, when its content is ready, or once it has loaded, in an isolated world (safer) or in the page’s own. **Run now** runs it on the page straight away, without saving or reloading. If the script throws an error, the editor shows it with its line.
   - **A real code editor**: colours, line numbers, syntax errors marked as you type, **Tab** / **Shift+Tab** to indent, brackets that close themselves, **Ctrl+/** to comment, **Ctrl+F** to find, **Ctrl+S** to save. Code always reads left to right, in light and dark.
-  - **All your rules on one page** (the menu ?, the command palette, or **Settings ? Behaviour**): grouped by site, with a search, switches, edit, duplicate, delete with **Undo**, export and import a rule as a `.json` file, and drag or **Move up** / **Move down** to set the order they apply in. All from the keyboard.
+  - **All your rules on one page** (the menu ☰, the command palette, or **Settings ▸ Behaviour**): grouped by site, with a search, switches, edit, duplicate, delete with **Undo**, export and import a rule as a `.json` file, and drag or **Move up** / **Move down** to set the order they apply in. All from the keyboard.
   - **Scripts only when you allow them**: CSS needs no permission. For JavaScript, Windowful tabs asks to use user scripts (the optional `userScripts` permission) the first time you allow scripts. Chrome also asks you to turn on **Allow User Scripts** for Windowful tabs on its page in the extensions list: a button takes you there. Firefox asks for the permission only.
   - **Safe**: the editor reminds you that a script can see everything on the page. Imported and duplicated rules come in turned off, so no code runs until you turn it on. Rules stay on this device, are never synced, and are part of **Backup & Restore** (`site-code.json`; a restored rule with a script stays off until you turn it on).
 
@@ -158,17 +165,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Four new page tools for developers**, in the wrench button?s **For developers** row, the command palette and the right-click menu?s **Page tools ?**:
-  - **Site data:** the cookies, local storage, session storage, IndexedDB databases, caches and service workers of the page?s site, without opening DevTools. Filter them, edit a value in place (**Ctrl+Enter** saves), delete one or add one, **Copy as JSON**, or **Clear site data** (it asks first).
+- **Four new page tools for developers**, in the wrench button’s **For developers** row, the command palette and the right-click menu’s **Page tools ▸**:
+  - **Site data:** the cookies, local storage, session storage, IndexedDB databases, caches and service workers of the page’s site, without opening DevTools. Filter them, edit a value in place (**Ctrl+Enter** saves), delete one or add one, **Copy as JSON**, or **Clear site data** (it asks first).
   - **Page errors:** turn it on, and the errors of every tab gather in one place as they happen: script errors, unhandled promises, `console.error`, failed requests and what the Content Security Policy blocks. The same error again counts up instead of filling the list. Copy one, or all as JSON for a bug report.
-  - **Broken links:** checks every link and image on the page, with its progress, and lists the broken ones first (404s, no answer, a missing `#part`, an image that didn?t load), then those that ask to sign in, those redirected and the working ones. Show one on the page, or outline every broken one at once; copy the list.
-  - **URL parameters:** the address?s parameters a row each, to edit, switch off, add, sort or remove, the new address shown as you type. Apply it in this tab, open it in a new one, or set the change on **every tab of the site** at once (`debug=true` everywhere).
-- **A shortcut for every page tool**: **Ctrl+Alt** with a letter (**??** on a Mac) starts it straight away on the page you are on, without opening Windowful tabs, and also while it is open. For example **Ctrl+Alt+S** Screenshot, **Ctrl+Alt+C** Pick a colour, **Ctrl+Alt+I** Inspect, **Ctrl+Alt+N** Switch environment, **Ctrl+Alt+U** URL parameters. Each tile shows its shortcut; change them in Settings ? Shortcuts ? **Page tools**.
+  - **Broken links:** checks every link and image on the page, with its progress, and lists the broken ones first (404s, no answer, a missing `#part`, an image that didn’t load), then those that ask to sign in, those redirected and the working ones. Show one on the page, or outline every broken one at once; copy the list.
+  - **URL parameters:** the address’s parameters a row each, to edit, switch off, add, sort or remove, the new address shown as you type. Apply it in this tab, open it in a new one, or set the change on **every tab of the site** at once (`debug=true` everywhere).
+- **A shortcut for every page tool**: **Ctrl+Alt** with a letter (**⌃⌥** on a Mac) starts it straight away on the page you are on, without opening Windowful tabs, and also while it is open. For example **Ctrl+Alt+S** Screenshot, **Ctrl+Alt+C** Pick a colour, **Ctrl+Alt+I** Inspect, **Ctrl+Alt+N** Switch environment, **Ctrl+Alt+U** URL parameters. Each tile shows its shortcut; change them in Settings ▸ Shortcuts ▸ **Page tools**.
 
 ### Changed
 
-- The **Page tools** grid is much wider, four tools a row in most windows, so every tool shows at once without scrolling. **?** and **?** go to the tile under or above.
-- **The arrow keys move through every list** of the page tools and of Settings: the addresses of **Switch environment**, the rows of Site data, Page errors, Broken links and URL parameters, the QR codes found, the colours, the page tools? shortcuts and more. **? ?** go to the same button or field of the next row, **? ?** between a row?s buttons, **Home** / **End** to the first or last.
+- The **Page tools** grid is much wider, four tools a row in most windows, so every tool shows at once without scrolling. **↓** and **↑** go to the tile under or above.
+- **The arrow keys move through every list** of the page tools and of Settings: the addresses of **Switch environment**, the rows of Site data, Page errors, Broken links and URL parameters, the QR codes found, the colours, the page tools’ shortcuts and more. **↓ ↑** go to the same button or field of the next row, **← →** between a row’s buttons, **Home** / **End** to the first or last.
 
 ### Fixed
 
@@ -195,19 +202,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Page tools for developers**, a second row in the wrench button?s grid (**For developers**), also in the command palette and the right-click menu?s **Page tools ?**:
-  - **Responsive views:** the page at phone, tablet and desktop sizes side by side, in a tab of its own. Each view is as wide and tall as that screen, so the page?s media queries apply, and is drawn smaller to fit (or at the zoom you choose). Turn a view sideways, reload it, open it in a tab or remove it; add sizes from the list or type your own (they are kept). **Reload all** reloads every view; type another address at the top to see it instead.
+- **Page tools for developers**, a second row in the wrench button’s grid (**For developers**), also in the command palette and the right-click menu’s **Page tools ▸**:
+  - **Responsive views:** the page at phone, tablet and desktop sizes side by side, in a tab of its own. Each view is as wide and tall as that screen, so the page’s media queries apply, and is drawn smaller to fit (or at the zoom you choose). Turn a view sideways, reload it, open it in a tab or remove it; add sizes from the list or type your own (they are kept). **Reload all** reloads every view; type another address at the top to see it instead.
   - **Live reload:** the page reloads by itself while you work on it. **When its files change** reads its page, style sheets and scripts every second: a changed style sheet is swapped in place (the scroll and what is typed stay), anything else reloads the page. **On a timer** reloads it every 2 seconds to 5 minutes. A small pill on the page says it is on, with its own **Stop**; the dialog lists every tab it is on.
-  - **Switch environment:** open the page on local, staging or production, the rest of its address kept (`localhost:3000/cart?id=7` ? `shop.example/cart?id=7`). Group a site?s addresses once (the open tabs of the same site elsewhere are suggested), then a click, or **1**?**9**, opens the page there; with **Shift**, or its **+**, in a new tab.
+  - **Switch environment:** open the page on local, staging or production, the rest of its address kept (`localhost:3000/cart?id=7` → `shop.example/cart?id=7`). Group a site’s addresses once (the open tabs of the same site elsewhere are suggested), then a click, or **1**–**9**, opens the page there; with **Shift**, or its **+**, in a new tab.
   - **Layout debugger:** every box on the page outlined by how deep it is, and what is wider than the screen marked in red with by how much (**N**: the next one). **G** lays a column grid over the page (columns, gutter and width, kept for next time); **O** turns the outlines off and on. The page can still be used meanwhile.
 - **Screenshot** takes the whole page too, top to bottom: press **F**, or **Whole page** in its toolbar.
 - **Page outline** checks what search engines and shared links see: the title and description (and their length), canonical link, language, viewport, robots directives and link preview image, each marked good, a warning or missing.
 
 ### Changed
 
-- The page tools? grid says in a line what each tool does, and the tools that need a web page say so when the page isn?t one.
+- The page tools’ grid says in a line what each tool does, and the tools that need a web page say so when the page isn’t one.
 - **Measure:** the arrow keys move the ruler by a pixel (**Shift**: 10); with **Ctrl** they make it bigger or smaller.
-- **Inspect fonts & styles** draws the element?s box model (margin, border, padding and content, in pixels) as the browser?s developer tools do.
+- **Inspect fonts & styles** draws the element’s box model (margin, border, padding and content, in pixels) as the browser’s developer tools do.
 
 ## [6.31.0] - 2026-12-02
 
@@ -244,17 +251,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A snippet edited and closed right away no longer loses the last thing typed.
-- In a short window the menu (?) scrolls, so **Settings** and **What?s new** at its end stay in reach.
+- In a short window the menu (☰) scrolls, so **Settings** and **What’s new** at its end stay in reach.
 
 ## [6.29.2] - 2026-12-02
 
 ### Fixed
 
-- **Pornhub and other Aylo sites:** downloads no longer fail with ?File wasn?t available on site?. Their servers only hand a video to a request that names the page it plays on, which the browser?s own downloads can?t do, so these files are now fetched by the extension?s download manager, which does.
-- A direct download a site?s server refuses is taken over by the download manager automatically, with the page as its referrer, instead of being left failed in the browser?s list.
-- The media list no longer shows advertisements? videos, player streams that only play inside the site?s own player, or the page itself listed as a video.
+- **Pornhub and other Aylo sites:** downloads no longer fail with “File wasn’t available on site”. Their servers only hand a video to a request that names the page it plays on, which the browser’s own downloads can’t do, so these files are now fetched by the extension’s download manager, which does.
+- A direct download a site’s server refuses is taken over by the download manager automatically, with the page as its referrer, instead of being left failed in the browser’s list.
+- The media list no longer shows advertisements’ videos, player streams that only play inside the site’s own player, or the page itself listed as a video.
 - An expired or refused link now says so (?HTTP 410?, with a hint to reload the page and try again), and a web page sent in place of the file fails clearly instead of being saved or converted as if it were media.
-- Converting to MP3, M4A and the like no longer fails over the title, artist and cover tags: when those can?t be written, the file is converted without them.
+- Converting to MP3, M4A and the like no longer fails over the title, artist and cover tags: when those can’t be written, the file is converted without them.
 ## [6.29.1] - 2026-12-01
 
 ### Fixed
@@ -1356,7 +1363,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.44.0]: https://github.com/maxiikk/tabazing/compare/89bac0a...HEAD
+[6.44.1]: https://github.com/maxiikk/tabazing/compare/7270ec8...HEAD
+[6.44.0]: https://github.com/maxiikk/tabazing/compare/89bac0a...7270ec8
 [6.43.0]: https://github.com/maxiikk/tabazing/compare/2e79d08...89bac0a
 [6.42.0]: https://github.com/maxiikk/tabazing/compare/fbbe420...2e79d08
 [6.41.0]: https://github.com/maxiikk/tabazing/compare/8e9dd76...fbbe420
