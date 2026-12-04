@@ -9,11 +9,13 @@
 import {
   Input, Output, Conversion, BlobSource, StreamTarget, ALL_FORMATS, getFirstEncodableAudioCodec, getEncodableVideoCodecs, getEncodableAudioCodecs,
   Quality, AudioSample, AudioSampleSink, VideoSample, VideoSampleSink, CanvasSink, EncodedPacketSink, VideoSampleSource, AudioSampleSource,
+  EncodedVideoPacketSource, EncodedAudioPacketSource,
   MP4, QTFF, MATROSKA, WEBM, MP3, OGG, WAVE, FLAC, ADTS, MPEG_TS,
   Mp4OutputFormat, MovOutputFormat, MkvOutputFormat, WebMOutputFormat, Mp3OutputFormat, OggOutputFormat,
   WavOutputFormat, FlacOutputFormat, AdtsOutputFormat, MpegTsOutputFormat,
 } from './vendor/mediabunny.js';
-import { evenCrop, isWholeFrame, orientation, rotatedSize } from './studio-geometry.js';
+import { evenCrop, isWholeFrame, orientation, rotatedSize, paintPicture } from './studio-geometry.js';
+import { mergePlan, mixGains, mapChannels, Resampler, fitRect } from './studio-merge.js';
 import { planCompression, correctedBitrate } from './studio-size.js';
 import { LoudnessMeter, SilenceFinder, gainFor, silenceCuts } from './loudness.js';
 import { soundEffects } from './audio-effects.js';
@@ -533,20 +535,351 @@ async function reverseMedia(blob, output, { videoBitrate, audioBitrate, quality,
   }
 }
 
+// ------------------------------------------------------------------------------------------- clips joined, music added
+const MERGE_AUDIO_CODECS = (to) => OUTPUTS[to].audioCodecs || AUDIO_CODECS_OF[to] || (to === 'wav' ? ['pcm-s16'] : ['aac', 'opus']);
+/** The codecs a format holds as they are (what joined clips can be copied in): { video, audio }. */
+export const containerCodecs = (to) => (OUTPUTS[to] ? { video: VIDEO_CODECS_OF[to] || [], audio: MERGE_AUDIO_CODECS(to) } : { video: [], audio: [] });
+const SOUND_BLOCK = 4096; // sound frames mixed at a time
+
+const hex = (buffer) => (buffer ? Array.from(new Uint8Array(ArrayBuffer.isView(buffer) ? buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) : buffer), (value) => value.toString(16).padStart(2, '0')).join('') : '');
+
+/** A clip's tracks and what mergePlan compares of them. */
+async function describeClip(input) {
+  const video = await input.getPrimaryVideoTrack(), audio = await input.getPrimaryAudioTrack();
+  if (!video && !audio) throw Object.assign(cannotConvert(), { unreadable: true });
+  const clip = { video, audio, hasVideo: !!video, hasAudio: !!audio, duration: await input.computeDuration() };
+  if (video) {
+    const stats = await video.computePacketStats(120).catch(() => null);
+    const config = await video.getDecoderConfig().catch(() => null);
+    Object.assign(clip, {
+      videoCodec: await video.getCodec(), width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), rotation: await video.getRotation(),
+      frameRate: stats && Number.isFinite(stats.averagePacketRate) ? stats.averagePacketRate : 30, videoDecoderConfig: config,
+      videoConfig: config ? `${config.codec}|${config.codedWidth}x${config.codedHeight}|${hex(config.description)}` : '',
+    });
+    clip.videoConfig += `|${clip.rotation}`;
+  }
+  if (audio) {
+    Object.assign(clip, {
+      audioCodec: await audio.getCodec(), sampleRate: await audio.getSampleRate(), channels: await audio.getNumberOfChannels(),
+      audioDecoderConfig: await audio.getDecoderConfig().catch(() => null),
+    });
+  }
+  return clip;
+}
+
+/** The music as a stream of planes at the joined sound's rate and channels, looped when asked, silence once it ends. */
+function musicFeed(track, sampleRate, channels, loop) {
+  let iterator = null, resampler = null, pending = [], pendingLength = 0, ended = false, heard = false;
+  const pull = async () => {
+    if (!iterator) { iterator = new AudioSampleSink(track).samples()[Symbol.asyncIterator](); resampler = null; }
+    const next = await iterator.next();
+    if (next.done) {
+      iterator = null;
+      if (!loop || !heard) ended = true;
+      return;
+    }
+    const sample = next.value;
+    try {
+      resampler ??= new Resampler(sample.sampleRate, sampleRate);
+      const planes = resampler.push(mapChannels(planesOf(sample), channels));
+      if (planes[0]?.length) { pending.push(planes); pendingLength += planes[0].length; heard = true; }
+    } finally { sample.close(); }
+  };
+  return {
+    async read(count) {
+      while (pendingLength < count && !ended) await pull();
+      const out = Array.from({ length: channels }, () => new Float32Array(count));
+      let at = 0;
+      while (at < count && pending.length) {
+        const piece = pending[0], take = Math.min(count - at, piece[0].length);
+        piece.forEach((plane, channel) => out[channel].set(plane.subarray(0, take), at));
+        at += take;
+        pendingLength -= take;
+        if (take === piece[0].length) pending.shift(); else pending[0] = piece.map((plane) => plane.subarray(take));
+      }
+      return out;
+    },
+    stop: () => { iterator?.return?.(); },
+  };
+}
+
+/**
+ * Clips joined into one file, music under (or instead of) their sound: the studio's Clips and Music tools
+ * (utils/studio-merge.js plans it). The pictures are copied as they are when every clip shares its codec, setup, size and
+ * frame rate (cut at the key frames), else drawn again at one size (the first clip's picture after the studio's crop, turn
+ * and resize, or the largest clip's), the others letterboxed or filling it, at the first clip's frame rate. The sound is
+ * brought to one rate and number of channels and mixed with the music (its volume, looped or not, faded out at the end).
+ *   clips   [{ blob, start, end }]: the first one is the file open in the studio (`edit`: exportEdit, its crop, turn,
+ *           flips and size);
+ *   options { size ('first' | 'largest'), fit ('contain' | 'cover'), exact, music: { blob, mode, soundVolume, musicVolume,
+ *           loop, fadeOut } or null, onProgress, signal }.
+ * Resolves to { blob, extension, size, plan, duration }.
+ */
+export async function combineMedia(clips, edit, { size = 'first', fit = 'contain', exact = false, music = null, onProgress = () => {}, signal } = {}) {
+  signal?.throwIfAborted();
+  const output = OUTPUTS[edit.to];
+  if (!output) throw new TypeError(`Unknown format: ${edit.to}`);
+  const inputs = clips.map((clip) => new Input({ source: new BlobSource(clip.blob), formats: ALL_FORMATS }));
+  const musicInput = music ? new Input({ source: new BlobSource(music.blob), formats: ALL_FORMATS }) : null;
+  let target = null, feed = null, finished = false;
+  try {
+    const parts = [];
+    for (const [index, input] of inputs.entries()) {
+      const described = await describeClip(input);
+      const start = Math.max(0, Math.min(clips[index].start || 0, described.duration));
+      const end = clips[index].end > start ? Math.min(clips[index].end, described.duration) : described.duration;
+      parts.push({ ...described, start, end, input });
+    }
+    const musicTrack = musicInput ? await musicInput.getPrimaryAudioTrack() : null;
+    if (music && !musicTrack) throw Object.assign(cannotConvert(), { unreadable: true });
+    const first = parts[0];
+    const turnedFirst = first.hasVideo ? rotatedSize(first.width, first.height, edit.rotate || 0) : null;
+    const picture = first.hasVideo && edit.width ? { width: edit.width, height: edit.height } : turnedFirst;
+    const pictureChanges = first.hasVideo && (!!edit.rotate || edit.flipHorizontal || edit.flipVertical || !!edit.crop || !!edit.videoCodec
+      || picture.width !== (turnedFirst.width & ~1) || picture.height !== (turnedFirst.height & ~1));
+    const plan = mergePlan(parts, {
+      kind: output.kind, picture, size, pictureChanges, soundChanges: !!edit.audioCodec, exact, mute: !!edit.mute || music?.mode === 'replace', music: !!musicTrack,
+      videoCodecs: VIDEO_CODECS_OF[edit.to] || [], audioCodecs: MERGE_AUDIO_CODECS(edit.to),
+    });
+    if (output.audioCodecs?.includes('mp3') || edit.audioCodec === 'mp3') await loadMp3Encoder();
+
+    // Where each clip really starts (a copied picture starts at the key frame before), and where it goes in the file.
+    let offset = 0;
+    for (const part of parts) {
+      if (plan.video === 'copy') {
+        const key = await new EncodedPacketSink(part.video).getKeyPacket(part.start, { verifyKeyPackets: true }) || await new EncodedPacketSink(part.video).getFirstKeyPacket();
+        part.key = key;
+        part.start = key ? Math.max(0, key.timestamp) : 0;
+      }
+      part.offset = offset;
+      offset += part.end - part.start;
+    }
+    const total = Math.max(0.001, offset);
+
+    const writer = blobWriter();
+    target = new Output({ format: output.container(), target: new StreamTarget(writer.writable, { chunked: true }) });
+    let videoSource = null, audioSource = null;
+    if (plan.video === 'copy') {
+      videoSource = new EncodedVideoPacketSource(first.videoCodec);
+      target.addVideoTrack(videoSource, { rotation: first.rotation || 0 });
+    } else if (plan.video === 'encode') {
+      const encodable = await getEncodableVideoCodecs(VIDEO_CODECS_OF[edit.to] || VIDEO_CODECS, { width: plan.width, height: plan.height });
+      const codec = [edit.videoCodec, first.videoCodec, ...encodable].find((each) => each && encodable.includes(each));
+      if (!codec) throw cannotConvert();
+      videoSource = new VideoSampleSource({ codec, bitrate: new Quality(edit.quality || 'high') });
+      target.addVideoTrack(videoSource, { frameRate: plan.frameRate });
+    }
+    const firstSound = parts.find((part) => part.hasAudio);
+    if (plan.audio === 'copy') {
+      audioSource = new EncodedAudioPacketSource(firstSound.audioCodec);
+      target.addAudioTrack(audioSource);
+    } else if (plan.audio === 'encode') {
+      const list = MERGE_AUDIO_CODECS(edit.to);
+      const encodable = await getEncodableAudioCodecs(list, { numberOfChannels: plan.channels, sampleRate: plan.sampleRate });
+      const codec = [edit.audioCodec, firstSound?.audioCodec, ...encodable].find((each) => each && encodable.includes(each));
+      if (!codec) throw cannotConvert();
+      const lossless = codec === 'flac' || String(codec).startsWith('pcm');
+      audioSource = new AudioSampleSource({ codec, ...(lossless ? {} : { bitrate: new Quality(edit.quality || 'high') }) });
+      target.addAudioTrack(audioSource);
+    }
+    if (!videoSource && !audioSource) throw cannotConvert();
+    await target.start();
+
+    // The sound, added up to a time as the pictures get there (the file's tracks interleaved).
+    if (musicTrack && plan.audio === 'encode') feed = musicFeed(musicTrack, plan.sampleRate, plan.channels, !!music.loop);
+    const keepClipSound = !edit.mute && music?.mode !== 'replace';
+    const sound = audioSource ? (plan.audio === 'copy' ? copiedSound(parts, audioSource) : mixedSound(parts, plan, { keepClipSound, music, feed, total }, audioSource)) : null;
+    const soundUntil = (time) => (sound ? sound.until(time) : Promise.resolve());
+    const reached = (time) => onProgress(Math.min(1, time / total));
+
+    if (plan.video === 'copy') {
+      let meta = { decoderConfig: first.videoDecoderConfig };
+      for (const part of parts) {
+        const sink = new EncodedPacketSink(part.video);
+        for await (const packet of sink.packets(part.key || undefined)) {
+          signal?.throwIfAborted();
+          if (packet.type === 'key' && packet.timestamp >= part.end - 1e-6) break;
+          if (packet.timestamp >= part.end - 1e-6 || packet.timestamp < part.start - 1e-6) continue;
+          const time = part.offset + packet.timestamp - part.start;
+          await videoSource.add(packet.clone({ timestamp: time }), meta || undefined);
+          meta = null;
+          await soundUntil(time);
+          reached(time);
+        }
+      }
+    } else if (plan.video === 'encode') {
+      const canvas = new OffscreenCanvas(plan.width, plan.height);
+      const context = canvas.getContext('2d');
+      const step = 1 / plan.frameRate;
+      let written = 0;
+      for (const [index, part] of parts.entries()) {
+        const length = part.end - part.start;
+        const count = Math.max(1, Math.round(length * plan.frameRate));
+        const times = Array.from({ length: count }, (_, i) => part.start + i * step);
+        const paint = (image) => {
+          context.setTransform(1, 0, 0, 1, 0, 0);
+          context.fillStyle = '#000';
+          context.fillRect(0, 0, plan.width, plan.height);
+          if (!image) return;
+          if (index === 0) {
+            const box = edit.crop || { left: 0, top: 0, ...turnedFirst };
+            const place = fitRect(picture.width, picture.height, plan.width, plan.height, fit);
+            paintPicture(context, image, { width: part.width, height: part.height, edit, box, scaleX: place.width / box.width, scaleY: place.height / box.height, x: place.x, y: place.y });
+          } else {
+            const place = fitRect(part.width, part.height, plan.width, plan.height, fit);
+            context.drawImage(image, place.x, place.y, place.width, place.height);
+          }
+        };
+        const decodable = part.hasVideo && await part.video.canDecode().catch(() => false);
+        const pictures = decodable ? new CanvasSink(part.video, { poolSize: 2 }).canvasesAtTimestamps(times) : null;
+        for (let i = 0; i < count; i++) {
+          signal?.throwIfAborted();
+          const wrapped = pictures ? (await pictures.next()).value : null;
+          paint(wrapped ? wrapped.canvas : null);
+          const time = part.offset + i * step;
+          const frame = new VideoSample(canvas, { timestamp: written * step, duration: step });
+          await videoSource.add(frame);
+          frame.close();
+          written++;
+          await soundUntil(time);
+          reached(time);
+        }
+        await pictures?.return?.();
+      }
+    }
+    await soundUntil(Infinity);
+    reached(total);
+    await target.finalize();
+    finished = true;
+    const result = writer.blob(output.mimeType);
+    return { blob: result, extension: edit.to, size: result.size, plan, duration: total };
+  } catch (error) {
+    if (target && !finished) await target.cancel().catch(() => {});
+    signal?.throwIfAborted();
+    throw error;
+  } finally {
+    feed?.stop();
+    for (const input of inputs) input.dispose();
+    musicInput?.dispose();
+  }
+}
+
+/** The clips' sound copied as it is (they all share its codec and setup): until(time) adds it up to `time`. */
+function copiedSound(parts, source) {
+  const packets = (async function* () {
+    let meta = { decoderConfig: parts.find((part) => part.hasAudio).audioDecoderConfig };
+    for (const part of parts) {
+      for await (const packet of new EncodedPacketSink(part.audio).packets()) {
+        if (packet.timestamp < part.start - 1e-6) continue;
+        if (packet.timestamp >= part.end - 1e-6) break;
+        yield { packet: packet.clone({ timestamp: part.offset + packet.timestamp - part.start }), meta };
+        meta = null;
+      }
+    }
+  })();
+  let next = null;
+  return {
+    async until(time) {
+      for (;;) {
+        next ??= await packets.next();
+        if (next.done || next.value.packet.timestamp > time) return;
+        await source.add(next.value.packet, next.value.meta || undefined);
+        next = null;
+      }
+    },
+  };
+}
+
+/**
+ * The clips' sound (silence where a clip has none, or when it is left out) at the plan's rate and channels, mixed with
+ * the music (utils/studio-merge.js mixGains): until(time) adds it up to `time`.
+ */
+function mixedSound(parts, plan, { keepClipSound, music, feed, total }, source) {
+  const { sampleRate, channels } = plan;
+  // Each clip's sound, exactly as long as the clip.
+  const blocks = (async function* () {
+    for (const part of parts) {
+      const length = Math.round((part.end - part.start) * sampleRate);
+      let given = 0;
+      if (keepClipSound && part.hasAudio) {
+        const resampler = new Resampler(part.sampleRate, sampleRate);
+        for await (const sample of new AudioSampleSink(part.audio).samples(part.start, part.end)) {
+          try {
+            const from = Math.max(0, Math.round((part.start - sample.timestamp) * sample.sampleRate));
+            const to = Math.min(sample.numberOfFrames, Math.round((part.end - sample.timestamp) * sample.sampleRate));
+            if (to <= from) continue;
+            let planes = planesOf(sample).map((plane) => plane.subarray(from, to));
+            planes = resampler.push(mapChannels(planes, channels));
+            const take = Math.min(planes[0].length, length - given);
+            if (take <= 0) continue;
+            yield planes.map((plane) => plane.subarray(0, take));
+            given += take;
+          } finally { sample.close(); }
+        }
+      }
+      while (given < length) {
+        const take = Math.min(SOUND_BLOCK, length - given);
+        yield Array.from({ length: channels }, () => new Float32Array(take));
+        given += take;
+      }
+    }
+  })();
+  let written = 0, done = false;
+  const gains = { mode: keepClipSound ? 'mix' : 'replace', soundVolume: music ? music.soundVolume : 1, musicVolume: music ? music.musicVolume : 0, fadeOut: music ? music.fadeOut : 0, duration: total };
+  return {
+    async until(time) {
+      while (!done && written / sampleRate <= time) {
+        const next = await blocks.next();
+        if (next.done) { done = true; return; }
+        const planes = next.value, length = planes[0].length;
+        if (!length) continue;
+        const start = mixGains(gains, written / sampleRate), end = mixGains(gains, (written + length) / sampleRate);
+        const tune = feed ? await feed.read(length) : null;
+        const mixed = planes.map((plane, channel) => {
+          const out = new Float32Array(length);
+          for (let i = 0; i < length; i++) {
+            const along = i / length;
+            const soundGain = start.sound + (end.sound - start.sound) * along;
+            const musicGain = start.music + (end.music - start.music) * along;
+            out[i] = plane[i] * soundGain + (tune ? tune[channel][i] * musicGain : 0);
+          }
+          return out;
+        });
+        const piece = sampleOf(mixed, sampleRate, written / sampleRate);
+        await source.add(piece);
+        piece.close();
+        written += length;
+      }
+    },
+  };
+}
+
 /**
  * A file opened for the studio's timeline (studio.js), read only as far as asked: frames(times, { width, height }) yields
- * its pictures at those times, small (a Mediabunny WrappedCanvas, or null where there is none); waveform(count) the
- * loudest sample of each of `count` equal stretches of its sound (0…1), decoded as it streams. dispose() lets it go.
+ * its pictures at those times, small (a Mediabunny WrappedCanvas, or null where there is none); pictures(times) yields
+ * them whole, as the file shows them (for the GIF and the frames grabbed: each one is drawn before the next is asked for);
+ * waveform(count) the loudest sample of each of `count` equal stretches of its sound (0…1), decoded as it streams.
+ * dispose() lets it go.
  */
 export function openMedia(blob) {
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
-  let canvasSink = null;
+  let canvasSink = null, pictureSink = null;
+  const decodableTrack = async () => {
+    const track = await input.getPrimaryVideoTrack();
+    return track && (await track.canDecode().catch(() => false)) ? track : null;
+  };
   return {
     async *frames(times, { width, height }) {
-      const track = await input.getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode().catch(() => false))) return;
+      const track = await decodableTrack();
+      if (!track) return;
       canvasSink ??= new CanvasSink(track, { width, height, fit: 'cover', poolSize: 0 });
       yield* canvasSink.canvasesAtTimestamps(times);
+    },
+    async *pictures(times) {
+      const track = await decodableTrack();
+      if (!track) return;
+      pictureSink ??= new CanvasSink(track, { poolSize: 2 });
+      yield* pictureSink.canvasesAtTimestamps(times);
     },
     async waveform(count, { signal, onProgress = () => {} } = {}) {
       const track = await input.getPrimaryAudioTrack();

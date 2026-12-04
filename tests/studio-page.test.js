@@ -6,20 +6,24 @@ import { resolve } from 'node:path';
 // IndexedDB or BroadcastChannel, so the conversion module and the hand-off to the download manager are stand-ins here.
 const fakes = vi.hoisted(() => ({
   channel: { postMessage: () => {}, onmessage: null, close() {} },
-  probeMedia: null, getFile: null, putFile: null, exportJob: null, keyFrameBefore: null,
+  probeMedia: null, getFile: null, putFile: null, exportJob: null, keyFrameBefore: null, downloadBlob: null,
 }));
 vi.mock('../utils/convert.js', () => ({
   probeMedia: (...args) => fakes.probeMedia(...args),
   keyFrameBefore: (...args) => fakes.keyFrameBefore(...args),
   encodableCodecs: async () => ({ video: ['avc', 'vp9'], audio: ['aac', 'opus'] }),
-  openMedia: () => ({ frames: async function* () {}, waveform: async () => null, dispose() {} }),
+  openMedia: () => ({ frames: async function* () {}, pictures: async function* (times) { for (let i = 0; i < times.length; i++) yield null; }, waveform: async () => null, dispose() {} }),
+  containerCodecs: () => ({ video: ['avc'], audio: ['aac'] }),
 }));
 vi.mock('../utils/studio-handoff.js', () => ({
   getFile: (...args) => fakes.getFile(...args),
   putFile: (...args) => fakes.putFile(...args),
   exportJob: (...args) => fakes.exportJob(...args),
+  putFiles: async () => 'kept-files',
+  openImagesPage: async () => {},
   studioChannel: () => fakes.channel,
 }));
+vi.mock('../utils/download-names.js', async (original) => ({ ...(await original()), downloadBlob: (...args) => fakes.downloadBlob(...args) }));
 
 const BODY = readFileSync(resolve(process.cwd(), 'markup/studio.html'), 'utf8')
   .match(/<body[^>]*>([\s\S]*)<\/body>/)[1]
@@ -72,6 +76,13 @@ beforeEach(() => {
   fakes.getFile = vi.fn(async () => null);
   fakes.putFile = vi.fn(async () => 'kept-1');
   fakes.exportJob = vi.fn(async () => 'job-1');
+  fakes.downloadBlob = vi.fn(async () => 1);
+  // (a canvas off the page that writes a picture of the type asked for)
+  globalThis.OffscreenCanvas = class {
+    constructor(width, height) { Object.assign(this, { width, height }); }
+    getContext() { return new Proxy({}, { get: (target, name) => (name in target ? target[name] : () => ({ width: 0 })), set: (target, name, value) => { target[name] = value; return true; } }); }
+    async convertToBlob({ type = 'image/png' } = {}) { return new Blob(['picture'], { type }); }
+  };
 });
 
 describe('opening a file', () => {
@@ -240,13 +251,13 @@ describe('the tools', () => {
 
   it('↑ / ↓ move between the tools’ heads; ← / → move within a choice', async () => {
     await openWith();
-    const heads = ['compress', 'crop', 'motion', 'sound'].map((id) => byTestId(`studio-tool-${id}-toggle`));
+    const heads = ['compress', 'crop', 'motion', 'sound', 'clips', 'music', 'gif', 'frames'].map((id) => byTestId(`studio-tool-${id}-toggle`));
     heads[0].focus();
     key(heads[0], 'ArrowDown');
     expect(document.activeElement).toBe(heads[1]);
     key(heads[1], 'End');
-    expect(document.activeElement).toBe(heads[3]);
-    key(heads[3], 'ArrowDown');
+    expect(document.activeElement).toBe(heads[7]);
+    key(heads[7], 'ArrowDown');
     expect(document.activeElement).toBe(heads[0]);
 
     const radios = [...byTestId('studio-compress').querySelectorAll('[role="radio"]')];
@@ -338,5 +349,116 @@ describe('the export', () => {
     fakes.channel.onmessage({ data: { type: 'failed', job: 'job-1', error: 'Disk full' } });
     expect(byTestId('studio-export-result-text').textContent).toContain('Disk full');
     expect(byTestId('studio-export-show').hidden).toBe(true);
+  });
+});
+
+describe('the frame grabber', () => {
+  it('S saves the frame at the playhead, named by its time, in the format chosen; a file without a picture has nothing to grab', async () => {
+    await openWith();
+    key(document.body, 's');
+    await flush();
+    expect(fakes.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'clip 0-00-00.000.png');
+    expect(fakes.downloadBlob.mock.calls[0][0].type).toBe('image/png');
+    expect(byTestId('studio-frames-task').textContent).toContain('clip 0-00-00.000.png');
+
+    const webp = [...byTestId('studio-frame-format').querySelectorAll('[role="radio"]')].find((radio) => radio.dataset.value === 'webp');
+    webp.click();
+    expect(byTestId('studio-frame-quality-row').hidden).toBe(false);
+    key(document.body, 's');
+    await flush();
+    expect(fakes.downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), 'clip 0-00-00.000.webp');
+
+    await openWith(SOUND, 'talk');
+    key(document.body, 's');
+    await flush();
+    expect(fakes.downloadBlob).toHaveBeenCalledTimes(2);
+    expect(byTestId('studio-tool-frames')).toBeNull();
+  });
+
+  it('every N seconds says how many pictures go in the ZIP; the contact sheet fits its grid in the width', async () => {
+    await openWith();
+    type('studio-frames-every', '4');
+    expect(studio.state.edit.frameEvery).toBe(4);
+    expect(byTestId('studio-frames-every-count').textContent).toContain('5');
+    const layout = studio.sheetLayout();
+    expect(layout.cells).toHaveLength(studio.state.edit.sheetColumns * studio.state.edit.sheetRows);
+    expect(layout.width).toBe(studio.state.edit.sheetWidth);
+  });
+});
+
+describe('the GIF maker', () => {
+  it('warns about a long cut, not a short one; its plan follows the rate and width', async () => {
+    await openWith();
+    expect(byTestId('studio-gif-long').textContent).toContain('15');
+    studio.setCut(2, 6);
+    expect(byTestId('studio-gif-long').textContent).toBe('');
+    studio.state.edit.gifRate = 10;
+    studio.state.edit.gifWidth = '480';
+    const plan = studio.gifPlan(false);
+    expect(plan.count).toBe(40);
+    expect(plan.size).toEqual({ width: 480, height: 270 });
+    expect(studio.gifPlan(true).frames.times.length).toBeLessThan(plan.count);
+  });
+
+  it('opening the tool starts its quick preview (settings changed while it was closed too), not before', async () => {
+    const Worker = vi.fn(function Worker() { throw new Error('no workers here'); });
+    vi.stubGlobal('Worker', Worker);
+    await openWith();
+    studio.setCut(1, 3);
+    await new Promise((done) => setTimeout(done, 600));
+    expect(Worker).not.toHaveBeenCalled();
+    byTestId('studio-tool-gif-toggle').click();
+    await new Promise((done) => setTimeout(done, 600));
+    expect(Worker).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('joining clips', () => {
+  const clipNames = () => studio.state.clips.map((clip) => clip.name);
+  const rows = () => [...document.querySelectorAll('[data-testid="studio-clip"]')];
+  async function withClips() {
+    await openWith();
+    await studio.addClips([{ blob: new Blob(['second']), name: 'Second' }, { blob: new Blob(['third']), name: 'Third' }]);
+    await flush();
+  }
+
+  it('the clips added are listed after the file; ↑ / ↓ go between them, Alt + ↑ / ↓ move one, Delete removes it', async () => {
+    await withClips();
+    expect(byTestId('studio-clip-first-name').textContent).toBe('clip');
+    expect(rows().map((row) => byTestId('studio-clip-name', row).textContent)).toEqual(['Second', 'Third']);
+    rows()[0].focus();
+    key(rows()[0], 'ArrowDown');
+    expect(document.activeElement).toBe(rows()[1]);
+    key(rows()[1], 'ArrowUp', { altKey: true });
+    expect(clipNames()).toEqual(['Third', 'Second']);
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(byTestId('studio-clip-name', document.activeElement).textContent).toBe('Third');
+    key(document.activeElement, 'Delete');
+    expect(clipNames()).toEqual(['Second']);
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('the buttons move and remove too; each clip has its own cut', async () => {
+    await withClips();
+    byTestId('studio-clip-down', rows()[0]).click();
+    expect(clipNames()).toEqual(['Third', 'Second']);
+    expect(byTestId('studio-clip-down', rows()[1]).disabled).toBe(true);
+    const end = byTestId('studio-clip-end', rows()[0]);
+    end.value = '00:05.000';
+    end.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(studio.state.clips[0].end).toBe(5);
+    byTestId('studio-clip-remove', rows()[1]).click();
+    expect(clipNames()).toEqual(['Third']);
+  });
+
+  it('the export keeps every clip and sends how they are joined', async () => {
+    await withClips();
+    studio.state.clips[1].end = 4;
+    byTestId('studio-export-button').click();
+    await flush();
+    expect(fakes.putFile).toHaveBeenCalledTimes(3);
+    const { edit } = fakes.exportJob.mock.calls[0][0];
+    expect(edit.combine.clips).toEqual([{ key: 'kept-1', start: 0, end: 20 }, { key: 'kept-1', start: 0, end: 4 }]);
+    expect(edit.combine.music).toBeNull();
   });
 });

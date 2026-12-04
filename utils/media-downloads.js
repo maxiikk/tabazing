@@ -592,6 +592,7 @@ export function downloadOptions(options = {}) {
     tags: options.tags === true,
     zip: options.zip === true,
     studio: options.studio === true, // (opened in the Media studio once downloaded, not saved)
+    images: options.images === true, // (opened together in the batch image tools once all are downloaded, not saved)
   };
 }
 
@@ -626,10 +627,11 @@ export async function downloadMedia(tabId, files, rawOptions) {
   const options = downloadOptions(rawOptions);
   const referer = options.referer || (isWebUrl(tab.url) ? tab.url : '');
   const list = (Array.isArray(files) ? files : []).filter((file) => file && isDownloadable(file.url) && typeof file.name === 'string').slice(0, LIMITS.MEDIA_DOWNLOAD_MAX);
-  const zip = options.zip && list.length > 1 ? { id: `${Date.now().toString(36)}zip`, name: safeFileName(tab.title) || 'media', size: list.length } : null;
+  const zip = options.zip && !options.images && list.length > 1 ? { id: `${Date.now().toString(36)}zip`, name: safeFileName(tab.title) || 'media', size: list.length } : null;
+  const images = options.images ? { id: `${Date.now().toString(36)}images`, size: list.length, site: hostOf(tab.url).replace(/^www\./, '') } : null;
   // A file's own `convert` ('' for one that can't be: a picture, subtitles) stands for the options' one.
   const convertOf = (file) => (typeof file.convert === 'string' ? (CONVERT_FORMAT.test(file.convert) ? file.convert : '') : options.convert);
-  const plain = (file) => !zip && !options.studio && !isStream(file.format) && options.connections <= 1 && !options.speedLimit && !convertOf(file) && !options.trim && !(options.tags && file.tags)
+  const plain = (file) => !zip && !images && !options.studio && !isStream(file.format) && options.connections <= 1 && !options.speedLimit && !convertOf(file) && !options.trim && !(options.tags && file.tags)
     && !soundOf(file.audio) && !resolveOf(file.resolve) && !matchOf(file.match) && !googleVideo(file.url) && !headersOf(file.headers);
   for (const file of list) await useHeaders([file.url, soundOf(file.audio) && file.audio.url].filter(Boolean), headersOf(file.headers), referer);
   let direct = 0, managed = 0, failed = 0;
@@ -653,7 +655,7 @@ export async function downloadMedia(tabId, files, rawOptions) {
       } catch { failed++; }
     } else {
       const id = newJobId();
-      jobs[downloadJobKey(id)] = { id, ...managedJob(file, { name, extension, options, convert: convertOf(file), referer, created: Date.now() + index, zip }), ...(tab.incognito ? { private: true } : {}) };
+      jobs[downloadJobKey(id)] = { id, ...managedJob(file, { name, extension, options, convert: convertOf(file), referer, created: Date.now() + index, zip, images }), ...(tab.incognito ? { private: true } : {}) };
       managed++;
     }
   }
@@ -679,14 +681,14 @@ const newJobId = () => `${Date.now().toString(36)}${Math.random().toString(36).s
 export const privateDownload = (from) => (IS_FIREFOX && from && (from.incognito || from.private) ? { incognito: true } : {});
 
 /** A file as the download manager page's job (download.js). */
-function managedJob(file, { name, extension, options, convert, referer, created, zip = null }) {
+function managedJob(file, { name, extension, options, convert, referer, created, zip = null, images = null }) {
   const variant = file.variant && typeof file.variant === 'object' ? { height: Number(file.variant.height) || 0, bandwidth: Number(file.variant.bandwidth) || 0 } : null;
   const sound = soundOf(file.audio), headers = headersOf(file.headers), tags = options.tags ? tagsOf(file.tags) : null, resolve = resolveOf(file.resolve), match = matchOf(file.match);
   return {
     url: file.url, name, extension: extension || 'mp4', format: String(file.format || '').slice(0, 8), kind: kindOfFormat(file.format) || (MEDIA_KINDS.includes(file.kind) ? file.kind : 'video'),
     size: Number(file.size) > 0 ? Number(file.size) : 0, variant, ...options, convert, referer, created,
     ...(sound ? { sound } : {}), ...(headers ? { headers } : {}), ...(tags ? { tags } : {}), ...(resolve ? { resolve } : {}), ...(match ? { match } : {}),
-    ...(zip ? { zip } : {}),
+    zip: zip || undefined, images: images || undefined, // (the group, not the options' yes / no)
   };
 }
 

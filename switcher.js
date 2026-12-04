@@ -6846,16 +6846,18 @@ async function lookupLink(url) {
   toast(translate('downloadsLinkFound', { count: items.length }));
 }
 
-// The header's ⋯: the selection (the ones not downloaded yet, the other way round), the list saved (a playlist, a table),
+// The header's ⋯: the selection (the ones not downloaded yet, the other way round), the pictures edited in the image tools, the list saved (a playlist, a table),
 // the rows hidden brought back, the download manager page, and forgetting which files were downloaded (their marks).
 function downloadsMenu(anchor) {
   const shown = visibleDownloads().filter((item) => !isPlayerStream(item));
   const listed = selectedDownloads().length ? selectedDownloads() : shown;
+  const pictures = listed.filter((item) => item.kind === 'image');
   const hidden = downloader.hidden.size;
   menu(anchor, menuGroups([
     { label: translate('downloadsSelectNew'), icon: 'check', disabled: !shown.some((item) => !item.downloaded), run: () => selectDownloads(shown.filter((item) => !item.downloaded)) },
     { label: translate('downloadsInvert'), icon: 'duplicate', hint: 'Control+I', disabled: !shown.length, run: invertDownloads },
   ], [
+    { label: translate('imagesEditMenu', { count: pictures.length }), icon: 'studio', disabled: !pictures.length, run: () => editImages(pictures) },
     { label: translate('downloadsSavePlaylist'), icon: 'mediaAudio', disabled: !listed.some((item) => /^https?:/i.test(chosenFile(item).url) && (item.kind === 'video' || item.kind === 'audio')), run: () => saveDownloadList(listed, 'm3u') },
     { label: translate('downloadsSaveTable'), icon: 'title', disabled: !listed.length, run: () => saveDownloadList(listed, 'csv') },
   ], [
@@ -7472,6 +7474,10 @@ const canEditInStudio = (item) => !isPlayerStream(item) && (item.kind === 'video
 function editInStudio(item) {
   return sendDownloads([item], { ...DOWNLOAD_DEFAULTS, studio: true, tags: false }, [item.name]);
 }
+// The pictures downloaded by the download manager, then all opened together in the batch image tools (images.js).
+function editImages(items) {
+  return sendDownloads(items, { ...DOWNLOAD_DEFAULTS, images: true, tags: false, zip: false }, items.map((item) => item.name));
+}
 
 // The files to the background: straight to the browser's downloads, or to the download page (several connections, a speed
 // limit, a stream, a conversion…). `names`: each one's file name, without its extension; `quality`: Options' ('best', 'audio',
@@ -7494,7 +7500,7 @@ async function sendDownloads(items, options, names, quality = 'best') {
   const answer = await mediaFiles({ action: 'download', items: files, options: { ...sent, quality: String(quality) } }).catch(() => null);
   if (!answer || !(answer.direct + answer.managed)) return toast(translate('downloadsFailed'));
   const count = answer.direct + answer.managed;
-  toast(answer.failed ? translate('downloadsSomeFailed', { count: answer.failed }) : options.studio ? translate('studioDownloading')
+  toast(answer.failed ? translate('downloadsSomeFailed', { count: answer.failed }) : options.studio ? translate('studioDownloading') : options.images ? translate('imagesDownloading', { count })
     : translate(answer.managed ? 'downloadsManaged' : 'downloadsStarted', { count }));
   for (const item of items) item.downloaded = true;
   renderDownloads();
@@ -19827,5 +19833,5 @@ export {
     watchStatusText, buildWatchDialog, refreshWatches, renderWatches, watchRow, paintWatchSelection, renderWatchDetail, watchChange, markAllWatchesSeen, watchFormDraft, pickFromForm,
     askForNotifications, validSelector, readWatchPreview, paintWatchPreview,
     selectionSettings,
-    canEditInStudio, editInStudio,
+    canEditInStudio, editInStudio, editImages,
 };

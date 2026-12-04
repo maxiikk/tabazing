@@ -520,7 +520,7 @@ The **download** button beside the search box (in the overlay on a page) lists e
 - Each row has a picture (or the kind's icon), the name, the length, the size (asked of the server when the page doesn't say), the quality and the format, with marks such as **Live**, **DRM**, **No sound**, **Downloaded** and **#3 in the playlist**.
 - **Search** finds by name, format or address. **Filters** narrow by format, minimum size, quality and length, where it was found and the site, and can show **Only the best of each** (one video row and one sound row per site video) or hide what was **Downloaded**; the button shows how many are on, and **Clear filters** removes them.
 - A row's **⋯** menu (or a right-click on the row): **Download with options…**, **Edit in Media studio…** (a video or a sound: it downloads, then opens in the [Media studio](#media-studio)), **Quality** (another height, the sound only, another codec), **Preview** (plays it in the dialog, its separate sound with it, with **Edit in Media studio** under it), **Download the picture**, **Copy link**, **Copy title**, **Copy as a command** (for yt-dlp, ffmpeg or curl), **Open in a new tab**, **Select every MP4** (its format) and **Hide from the list**.
-- The header's **⋯**: **Select the ones not downloaded**, **Invert selection**, **Save as playlist (.m3u)** (opens in VLC, mpv and other players) and **Save as table (.csv)** (the ticked rows, else all shown), **Show the hidden ones**, the download manager and forgetting which files were downloaded.
+- The header's **⋯**: **Edit pictures in Image tools…** (the ticked pictures, else all the pictures shown: they download, then open together in the [Image tools](#image-tools) to be converted, resized and renamed), **Select the ones not downloaded**, **Invert selection**, **Save as playlist (.m3u)** (opens in VLC, mpv and other players) and **Save as table (.csv)** (the ticked rows, else all shown), **Show the hidden ones**, the download manager and forgetting which files were downloaded.
 - Drag a row out of the list onto a folder or the desktop to save its file there (Chrome), or into anything else for its link.
 
 **Downloading**
@@ -542,7 +542,7 @@ An editor for one video or sound file: cut it, make it fit a size, crop it, spee
 
 - From the media downloader: a row's **⋯** → **Edit in Media studio…**, or **Edit in Media studio** under its Preview. The file downloads first, then opens in the studio.
 - From the [download manager](#download-manager): a finished video or sound's **⋯** → **Edit in Media studio**. One it has just made opens at once; for any other, the studio asks you to choose it again (a page can't read files from your disk by itself).
-- In the studio itself: **Open a file**, **Choose a file**, or drop a file anywhere on the page. A studio already open is reused rather than a new tab.
+- In the studio itself: **Open a file**, **Choose a file**, or drop a file anywhere on the page. A studio already open is reused rather than a new tab. Pictures chosen or dropped there open in the [Image tools](#image-tools).
 
 **Cutting**
 
@@ -557,12 +557,29 @@ An editor for one video or sound file: cut it, make it fit a size, crop it, spee
 - **Crop and resize**: the shape (free, 16:9, 9:16 for Shorts, Reels and TikTok, 1:1, 4:5, 4:3), a crop box on the picture with handles and rule-of-thirds lines that snaps to the centre (hold **Alt** while dragging to stop that); the arrows move it (**Shift**: 10 pixels), **Alt** + the arrows resize it, or type its place and size. The output size: original, 1080p, 720p, 480p or your own width and height (keeping the shape or not). Sides are rounded to even pixels, as video codecs need.
 - **Speed and direction**: 0.25× to 4× (the sound keeps its pitch), **Play backwards** (clips of up to 60 s and 1080p, which are held in memory while they are written), **Without sound**, turn left or right, mirror and upside down.
 - **Sound**: **Loudness** set to −14 LUFS (streaming), −16 LUFS (podcasts), −23 LUFS (broadcast) or a peak of −1 dB, measured over the whole clip as streaming services do (ITU-R BS.1770), with a limiter so that nothing clips; **Trim silence** at the start and end (below a level, lasting at least so long), and in a sound file, removing long silences in the middle too; fades in and out.
+- **Join clips**: **Add clips** (or drop files on the list) to play other videos or sounds after this one, joined into one file (up to 16). Each clip has its own **Start** and **End**; drag the clips to change their order, or on a clip **Alt + ↑ ↓** moves it, **↑ ↓ Home End** go from one to the next and **Delete** removes it (each also has **Move up**, **Move down** and **Remove** buttons). The picture size is the first clip's or the largest one's, and clips of another shape are fitted in with bars or fill it, cropped. When every clip has the same size, frame rate and codecs, they are copied without encoding them again (fast, nothing lost; each clip then starts at a key frame); otherwise they are encoded again, and the tool says why. The total length shows as you go.
+- **Music**: **Choose music** (any sound file, or a video's sound) to **replace** the video's own sound or play **under it**, with a volume for each, looped to the video's length or cut where it ends, and faded out over the last seconds.
+- **Make a GIF**: the cut (cropped, resized, sped up or backwards as the other tools say) as an animated GIF: 5 to 30 frames a second, 320, 480 or 640 pixels wide or a width of your own, played once, a few times or forever, 32 to 256 colours, with or without dithering. A quick, small preview plays as you change the settings, with the estimated size; **Make GIF** writes the real one (its real size shown, then **Save GIF**). A cut longer than 15 s or a GIF likely over 20 MB is warned about. Animated WebP isn't offered: browsers can't write one and there is no small, reliable encoder for it, so for a full-colour loop far smaller than a GIF the tool offers a short silent WebM instead. The GIF is written with [gifenc](https://github.com/mattdesl/gifenc) in a worker, so the page stays smooth.
+- **Save frames**: **Save this frame** (or **S**) saves the frame at the playhead at full size as PNG, JPEG or WebP, **Copy** puts it on the clipboard; **Every (s)** saves a frame every few seconds of the cut, all in one ZIP; **Contact sheet** makes one picture of a grid of frames spread over the cut (columns, rows and width chosen), each with its time, under the file's name, size and length.
+- Joining clips or adding music leaves out **Speed and direction**, **Compress to a size** and the **Sound** tool, which work on one file (the tools say so).
 
 **Export**
 
 - The format: keep the file's own, or MP4, WebM, MKV or MOV, or the sound only as M4A, MP3, Opus or WAV; the picture and sound codecs (only those this browser can encode are offered); the quality; the file name. A summary says what comes out, such as `1080p → 720p · 02:13 · ~24.6 MB`.
 - **Export** runs in the download manager like a download (its progress here and there, **Cancel**), saved to Downloads under the file name given (the file's own at first). When it is done, the studio says its real size and offers **Show in the download manager**.
 - In Firefox the same works where Firefox can encode the format chosen (WebCodecs, Firefox 130 and later); a format it can't encode says so.
+
+### Image tools
+
+Many pictures at once, on your computer: convert them, resize them, remove their metadata and rename them, then save them one by one or in one ZIP. Nothing is uploaded anywhere.
+
+- **Opening**: the media downloader's header **⋯** → **Edit pictures in Image tools…** (the pictures download through the download manager, then open here together, in the list's order), pictures chosen or dropped on the [Media studio](#media-studio), or its link **Pictures? Convert, resize and rename many at once**; here, **Add pictures**, **Choose pictures** or drop them anywhere on the page (up to 500).
+- **The pictures** show as a grid, each with its size and format before → after. The arrow keys go from one to the next, **Home End** to the first and last, **Delete** removes one (or its **×**).
+- **Format**: keep each one's own, or PNG, JPEG, WebP or AVIF (only what this browser can write is offered: Chrome writes no AVIF), with a quality for JPEG, WebP and AVIF.
+- **Resize**: the original size, **Fit within** a width and height (keeping the shape), **Exact** (stretched to it) or a **Percent**; smaller pictures are never made larger unless you ask.
+- **Metadata**: **Remove metadata** (on by default) draws each picture again without its EXIF data: the camera, the date and the GPS place. A photo is turned upright first, as its EXIF orientation says, so it doesn't end up on its side.
+- **Rename** from a pattern of `{name}`, `{n}` (its number), `{date}`, `{width}x{height}` and `{site}` (where it was downloaded from), with the new names shown as you type; two that would be the same get a number.
+- **Save** as **One ZIP** or **Separate files** in Downloads, with its progress and **Cancel**. The pictures are made a few at a time in workers, so a large batch keeps the page smooth.
 
 ### Page tools
 
@@ -1520,6 +1537,8 @@ Windowful tabs is open source under the [MIT License](LICENSE): you may use, cop
 The bundled Roboto font (`styles/fonts/`) keeps its own license, the [SIL Open Font License 1.1](styles/fonts/OFL.txt).
 
 The Accessibility check uses [axe-core](https://github.com/dequelabs/axe-core) by Deque Systems (`utils/vendor/axe.min.js`, unchanged), under the [Mozilla Public License 2.0](utils/vendor/axe.LICENSE); its source is on GitHub.
+
+The Media studio writes GIFs with [gifenc](https://github.com/mattdesl/gifenc) by Matt DesLauriers (`utils/vendor/gifenc.js`, unchanged), under the [MIT License](utils/vendor/gifenc.LICENSE).
 
 The Site CSS & JS editor finds JavaScript’s syntax errors with [Acorn](https://github.com/acornjs/acorn) (`utils/vendor/acorn.js`, unchanged), under the [MIT License](utils/vendor/acorn.LICENSE).
 

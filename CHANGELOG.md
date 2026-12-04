@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.46.0] - 2026-12-04
+
+### Added
+
+- **Four new tools in the Media studio**, all on your computer like the rest of it (nothing is uploaded), each with its progress and **Cancel**, and all usable from the keyboard:
+  - **Make a GIF**: turn the cut (cropped, resized, sped up or backwards as the other tools say) into an animated GIF. Choose 5 to 30 frames a second, a width (320, 480, 640 or your own), how many times it plays (forever, once, a few times) and 32 to 256 colours, with or without dithering. A quick preview plays as you change the settings, with the estimated size; **Make GIF** writes the real one and shows its real size. Long cuts (over 15 s) and GIFs likely over 20 MB are warned about. For a full-colour loop far smaller than a GIF, it offers a short silent WebM instead (browsers can’t write animated WebP).
+  - **Save frames**: **Save this frame** (or press **S**) saves the frame at the playhead at full size as PNG, JPEG or WebP; **Copy** puts it on the clipboard. **Every (s)** saves a frame every few seconds of the cut, all in one ZIP. **Contact sheet** makes one picture of a grid of frames over the cut (choose the columns, rows and width), each with its time, under the file’s name, size and length.
+  - **Join clips**: add more videos or sounds (choose them or drop them on the list) to play after this one, joined into one file. Each clip keeps its own start and end; drag them into order, or use **Alt + ↑ ↓**, **Move up** / **Move down**, and **Delete** to remove one. Clips of another size or frame rate are fitted to the first clip’s picture (or the largest), with bars or filling it; when they all match, they are copied without encoding them again, so it is fast and loses nothing. The tool says which it will do, and why.
+  - **Music**: choose a sound file to **replace** the video’s sound or play **under it**, with a volume for each, looped to the video’s length or cut where it ends, and faded out at the end.
+- **Image tools**: a new page for many pictures at once. **Convert** them (PNG, JPEG, WebP, or AVIF where the browser can write it), **resize** them (fit within a width and height, an exact size or a percentage, never making small ones larger unless you ask), set the **quality**, **remove their metadata** (the camera, the date and the GPS place; photos are turned upright first, so none ends up on its side) and **rename** them from a pattern (`{name}`, `{n}`, `{date}`, `{width}x{height}`, `{site}`) with the new names shown as you type. Save them as separate files or one ZIP. Each picture shows its size before → after; the arrow keys go between them and **Delete** removes one. Large batches stay smooth: a few pictures are made at a time, in the background.
+  - **Open it** from the media downloader’s header **⋯ ▸ Edit pictures in Image tools…** (the ticked pictures, else all those shown: they download, then open there together), or by choosing or dropping pictures on the Media studio.
+
 ## [6.45.0] - 2026-12-04
 
 ### Added
@@ -1375,7 +1387,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.45.0]: https://github.com/maxiikk/tabazing/compare/b31d52c...HEAD
+[6.46.0]: https://github.com/maxiikk/tabazing/compare/817ff40...HEAD
+[6.45.0]: https://github.com/maxiikk/tabazing/compare/b31d52c...817ff40
 [6.44.1]: https://github.com/maxiikk/tabazing/compare/7270ec8...b31d52c
 [6.44.0]: https://github.com/maxiikk/tabazing/compare/89bac0a...7270ec8
 [6.43.0]: https://github.com/maxiikk/tabazing/compare/2e79d08...89bac0a

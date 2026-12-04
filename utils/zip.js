@@ -51,8 +51,8 @@ async function inflateRaw(bytes) {
 }
 
 const LIMIT = 0xffffffff;
-/** The names made unique within an archive: "a.mp4", "a (2).mp4"... */
-function uniqueNames(names) {
+/** The names made unique within an archive or a folder: "a.mp4", "a (2).mp4"... (letter case ignored) */
+export function uniqueNames(names) {
   const taken = new Set();
   return names.map((name) => {
     const dot = name.lastIndexOf('.');

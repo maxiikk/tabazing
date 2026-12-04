@@ -120,6 +120,22 @@ export function lockedSide(changed, value, ratio) {
 }
 
 /**
+ * Draws a frame (`image`, `width` × `height` as the file shows it) turned and flipped as the edit says, the part `box` of
+ * the turned frame (all of it when left out) filling the canvas from `x`, `y` at `scaleX` (and `scaleY`) canvas pixels a
+ * frame pixel: the preview, the pictures grabbed, the GIF and the clips joined all look as the export does.
+ */
+export function paintPicture(context, image, { width, height, edit = {}, box = null, scaleX = 1, scaleY = scaleX, x = 0, y = 0 }) {
+  const frame = rotatedSize(width, height, edit.rotate || 0);
+  const part = box || { left: 0, top: 0 };
+  context.setTransform(scaleX, 0, 0, scaleY, x - part.left * scaleX, y - part.top * scaleY);
+  context.translate(frame.width / 2, frame.height / 2);
+  context.scale(edit.flipHorizontal ? -1 : 1, edit.flipVertical ? -1 : 1);
+  context.rotate(((edit.rotate || 0) * Math.PI) / 180);
+  context.drawImage(image, -width / 2, -height / 2, width, height);
+  context.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/**
  * The user's turn and flips as Mediabunny's { rotate, flip } (it turns, then flips horizontally): a vertical flip is a
  * half turn and a horizontal flip, both flips together a half turn.
  */

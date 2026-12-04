@@ -20,6 +20,24 @@ export async function downloadNamed(options) {
   }
 }
 
+/** Saves a file made on one of the extension's pages (its blob: URL let go once the download has ended). → the download's id. */
+export async function downloadBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const id = await downloadNamed({ url, filename: fileName, saveAs: false, conflictAction: 'uniquify' });
+    const ended = (delta) => {
+      if (delta.id !== id || !delta.state || delta.state.current === 'in_progress') return;
+      chrome.downloads.onChanged.removeListener(ended);
+      URL.revokeObjectURL(url);
+    };
+    chrome.downloads.onChanged.addListener(ended);
+    return id;
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
 /** What downloadNamed asked for `url` ({ filename, conflictAction }), once; null: nothing. */
 export async function askedName(url) {
   if (typeof url !== 'string' || !url) return null;

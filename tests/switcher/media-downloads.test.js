@@ -224,6 +224,23 @@ describe('downloading', () => {
     expect(byTestId('downloads-preview-view')).toBe(null);
   });
 
+  it('the header’s ⋯ Edit pictures in Image tools: the pictures listed downloaded for the image tools, not saved; none listed: off', async () => {
+    await openWith();
+    const menuItem = () => allByTestId('menu-item').find((entry) => entry.textContent.includes('Image tools'));
+    kind('video').click();
+    byTestId('downloads-more').click();
+    const off = await waitFor(() => menuItem());
+    expect(off.disabled || off.getAttribute('aria-disabled') === 'true').toBe(true);
+    key('Escape');
+    kind('image').click();
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem())).click();
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].items).toEqual([expect.objectContaining({ name: 'cover' })]);
+    expect(sentOf('download')[0].options).toMatchObject({ images: true, zip: false, tags: false });
+    await waitFor(() => toastText() === translate('imagesDownloading', { count: 1 }));
+  });
+
   it('a row’s button saves it to Downloads at once, with its name and extension', async () => {
     await openWith();
     byTestId('downloads-row-download', row('big')).click();

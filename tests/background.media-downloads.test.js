@@ -171,6 +171,17 @@ describe('download', () => {
     expect(job).toMatchObject({ url: 'https://cdn.test/c.mp4', name: 'C', studio: true });
   });
 
+  it('pictures for the image tools go to the download manager page as one group (named after the site), never zipped', async () => {
+    const { tab } = seed('https://www.site.test/gallery');
+    const items = ['a', 'b'].map((name) => ({ url: `https://cdn.test/${name}.jpg`, name, extension: 'jpg', format: 'jpg', kind: 'image' }));
+    const answer = await ask({ action: 'download', tabId: tab.id, items, options: { images: true, zip: true } }, tab);
+    expect(answer).toMatchObject({ ok: true, direct: 0, managed: 2 });
+    const jobs = [...chrome.storage.session._data.entries()].filter(([key]) => key.startsWith(downloadJobKey(''))).map(([, value]) => value);
+    expect(jobs.map((job) => job.zip)).toEqual([undefined, undefined]);
+    expect(jobs.map((job) => job.images)).toEqual([expect.objectContaining({ size: 2, site: 'site.test' }), expect.objectContaining({ size: 2, site: 'site.test' })]);
+    expect(new Set(jobs.map((job) => job.images.id)).size).toBe(1);
+  });
+
   it('a file its site’s servers want a Referer for goes to the download manager page (the browser’s downloads can’t send one)', async () => {
     const { tab } = seed('https://www.pornhub.com/view_video.php?viewkey=x');
     const headers = { Referer: 'https://www.pornhub.com/', Origin: 'https://www.pornhub.com' };

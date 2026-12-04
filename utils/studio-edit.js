@@ -23,6 +23,35 @@ export function defaultEdit() {
     loudness: '', limiter: true, trimSilence: false, removeSilence: false, silenceThreshold: -50, silenceMinimum: 0.5, fadeIn: 0, fadeOut: 0,
     compress: '', customMegabytes: 0,
     to: '', videoCodec: '', audioCodec: '', quality: 'high',
+    // (the GIF maker, the frame grabber, the clips joined and the music: they don't change the export of the file alone)
+    gifRate: 12, gifWidth: '480', gifCustomWidth: 480, gifLoops: 0, gifColors: 128, gifDither: true,
+    frameFormat: 'png', frameQuality: 90, frameEvery: 5, sheetColumns: 4, sheetRows: 4, sheetWidth: 1600,
+    mergeSize: 'first', mergeFit: 'contain',
+    musicMode: 'mix', soundVolume: 100, musicVolume: 100, musicLoop: true, musicFadeOut: 2,
+  };
+}
+
+/** The tools' settings that only the GIF maker, the frame grabber, the clips or the music use, by tool. */
+export const TOOL_SETTINGS = Object.freeze({
+  gif: ['gifRate', 'gifWidth', 'gifCustomWidth', 'gifLoops', 'gifColors', 'gifDither'],
+  frames: ['frameFormat', 'frameQuality', 'frameEvery', 'sheetColumns', 'sheetRows', 'sheetWidth'],
+  clips: ['mergeSize', 'mergeFit'],
+  music: ['musicMode', 'soundVolume', 'musicVolume', 'musicLoop', 'musicFadeOut'],
+});
+
+/**
+ * What the export joins: the clips added after the file open (each kept as `key`, cut from `start` to `end`) and the
+ * music, as convert.js combineMedia takes them; null when there is nothing to join.
+ */
+export function combineOf(edit, clips, music) {
+  if (!clips.length && !music) return null;
+  return {
+    clips: clips.map((clip) => ({ key: clip.key, start: clip.start, end: clip.end })),
+    size: edit.mergeSize, fit: edit.mergeFit, exact: edit.cut === 'exact',
+    music: music ? {
+      key: music.key, mode: edit.musicMode, soundVolume: edit.soundVolume / 100, musicVolume: edit.musicVolume / 100, loop: !!edit.musicLoop,
+      fadeOut: Math.max(0, edit.musicFadeOut || 0),
+    } : null,
   };
 }
 

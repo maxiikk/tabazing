@@ -7,12 +7,13 @@
 //   download manager -> studio  { type: 'progress', job, fraction } · { type: 'exported', job, size, attempts, target }
 //                               · { type: 'failed', job, error } · { type: 'cancelled', job }
 //   studio -> download manager  { type: 'cancel', job }
-import { STUDIO_PAGE, DOWNLOAD_PAGE, downloadJobKey } from './constants.js';
+// Many pictures for the batch image tools (images.js) wait together, under one key (putFiles / getFiles).
+import { STUDIO_PAGE, IMAGES_PAGE, DOWNLOAD_PAGE, downloadJobKey } from './constants.js';
 
 export const STUDIO_CHANNEL = 'media-studio';
 const DATABASE = 'media-studio';
 const STORE = 'files';
-const KEEP_MAX = 8;                          // files kept at most (the oldest go first)
+const KEEP_MAX = 40;                         // files kept at most (the oldest go first): each clip joined waits as one
 const KEEP_MILLISECONDS = 24 * 60 * 60 * 1000; // and none longer than a day
 const ANSWER_MILLISECONDS = 400;
 
@@ -42,7 +43,14 @@ async function withStore(mode, work) {
 const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /** Keeps a file for the other page: { blob, name, extension } → its key. Files past KEEP_MAX or a day old go. */
-export async function putFile(blob, { name = 'media', extension = '' } = {}) {
+export function putFile(blob, { name = 'media', extension = '' } = {}) {
+  return keep({ blob, name, extension });
+}
+/** Keeps pictures for the batch image tools, together: [{ blob, name, extension, site, date }] → their key. */
+export function putFiles(files) {
+  return keep({ files: files.map(({ blob, name = 'image', extension = '', site = '', date = 0 }) => ({ blob, name, extension, site, date })) });
+}
+async function keep(entry) {
   const key = newKey();
   const entries = await withStore('readonly', (store) => store.getAll()).catch(() => []);
   const keys = await withStore('readonly', (store) => store.getAllKeys()).catch(() => []);
@@ -52,7 +60,7 @@ export async function putFile(blob, { name = 'media', extension = '' } = {}) {
     .filter((entry, index) => index >= KEEP_MAX - 1 || now - entry.at > KEEP_MILLISECONDS);
   await withStore('readwrite', (store) => {
     for (const entry of old) store.delete(entry.key);
-    store.put({ blob, name, extension, at: now }, key);
+    store.put({ ...entry, at: now }, key);
   });
   return key;
 }
@@ -62,6 +70,12 @@ export async function getFile(key) {
   if (typeof key !== 'string' || !key) return null;
   const entry = await withStore('readonly', (store) => store.get(key)).catch(() => null);
   return entry && entry.blob instanceof Blob ? entry : null;
+}
+/** The pictures kept together (putFiles): [{ blob, name, extension, site, date }], or [] when they are gone. */
+export async function getFiles(key) {
+  if (typeof key !== 'string' || !key) return [];
+  const entry = await withStore('readonly', (store) => store.get(key)).catch(() => null);
+  return entry && Array.isArray(entry.files) ? entry.files.filter((file) => file && file.blob instanceof Blob) : [];
 }
 
 // The download manager's last media files, by download id, while its page is open (download.js keeps them, download-list.js
@@ -101,9 +115,16 @@ export async function openInStudio(blob, { name, extension } = {}, from = null) 
 }
 
 /** The studio in a new tab, next to `from` (`query`: ?file=<key> to open one, ?pick=<name> to ask for one). */
-export async function openStudioPage(query = '', from = null) {
+export function openStudioPage(query = '', from = null) {
+  return openPage(STUDIO_PAGE + query, from);
+}
+/** The batch image tools in a new tab, next to `from`, with the pictures kept as `key` (putFiles). */
+export function openImagesPage(key, from = null) {
+  return openPage(`${IMAGES_PAGE}?files=${key}`, from);
+}
+async function openPage(path, from) {
   const near = from || (chrome.tabs.getCurrent ? await chrome.tabs.getCurrent().catch(() => null) : null);
-  return chrome.tabs.create({ url: chrome.runtime.getURL(STUDIO_PAGE) + query, active: true, ...(near && Number.isInteger(near.index) ? { windowId: near.windowId, index: near.index + 1 } : {}) });
+  return chrome.tabs.create({ url: chrome.runtime.getURL(path), active: true, ...(near && Number.isInteger(near.index) ? { windowId: near.windowId, index: near.index + 1 } : {}) });
 }
 
 /**

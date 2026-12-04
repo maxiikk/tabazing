@@ -20,7 +20,7 @@
       <span class="toolbar-gap" data-testid="studio-gap"></span>
       <span class="local" data-i18n-title="studioLocalNote" data-testid="studio-local"><span data-i18n="studioLocal" data-testid="studio-local-text">On this computer</span></span>
       <button id="open" class="tool wide" type="button" data-testid="studio-open"><span data-i18n="studioOpen" data-testid="studio-open-text">Open a file</span></button>
-      <input id="file-input" type="file" accept="video/*,audio/*,.mkv,.mov,.m4a,.opus,.flac,.ts" hidden data-testid="studio-file-input">
+      <input id="file-input" type="file" accept="video/*,audio/*,image/*,.mkv,.mov,.m4a,.opus,.flac,.ts" multiple hidden data-testid="studio-file-input">
     </header>
 
     <main id="start" class="start" data-testid="studio-start">
@@ -29,11 +29,12 @@
           <svg viewBox="0 0 48 48" width="56" height="56"><rect x="5" y="11" width="38" height="26" rx="5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M20.5 18.5v11l9-5.5z" fill="currentColor"/><path d="M5 41h38" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".45"/><path d="M14 41v-4M34 41v-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
         </span>
         <h2 class="drop-title" data-i18n="studioDropTitle" data-testid="studio-drop-title">Drop a video or a sound file here</h2>
-        <p class="drop-text" data-i18n="studioDropText" data-testid="studio-drop-text">Cut it, make it smaller, crop it, speed it up, turn it, make it louder — then save a copy. Nothing leaves this computer.</p>
+        <p class="drop-text" data-i18n="studioDropText" data-testid="studio-drop-text">Cut it, make it smaller, crop it, speed it up, turn it, make it louder, join clips, add music, make a GIF or save its frames, then save a copy. Nothing leaves this computer.</p>
         <p id="pick" class="pick" role="status" hidden data-testid="studio-pick"></p>
         <button id="choose" class="primary big" type="button" data-testid="studio-choose"><span data-i18n="studioChoose" data-testid="studio-choose-text">Choose a file</span></button>
         <p id="load-status" class="load-status" role="status" aria-live="polite" data-testid="studio-load-status"></p>
         <ul id="features" class="features" data-testid="studio-features"></ul>
+        <a class="images-link" href="images.html" data-testid="studio-images-link"><span data-i18n="studioImagesLink" data-testid="studio-images-link-text">Pictures? Convert, resize and rename many at once</span></a>
       </section>
     </main>
 
@@ -97,7 +98,7 @@
           <div id="cut-choice" class="cut-choice" data-testid="studio-cut-choice"></div>
           <button id="cut-reset" class="tool small" type="button" data-testid="studio-cut-reset"></button>
           <p id="cut-note" class="hint cut-note" aria-live="polite" data-testid="studio-cut-note"></p>
-          <p class="hint keys" data-i18n="studioKeys" data-testid="studio-keys">Space plays · I and O set the start and end · ← → a frame (Shift: a second) · J K L shuttle · Ctrl + wheel zooms</p>
+          <p class="hint keys" data-i18n="studioKeys" data-testid="studio-keys">Space plays · I and O set the start and end · ← → a frame (Shift: a second) · J K L shuttle · S saves the frame · Ctrl + wheel zooms</p>
         </div>
       </div>
 

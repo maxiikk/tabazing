@@ -6,12 +6,18 @@ import { downloadJobKey } from '../utils/constants.js';
 // The download manager and the Media studio (studio.js): the studio's exports run as its jobs, a media download can be
 // opened in the studio instead of saved, and a finished one edited there. The conversion (WebCodecs) and the hand-off
 // (IndexedDB, BroadcastChannel) are stand-ins here.
-const fakes = vi.hoisted(() => ({ channel: null, files: new Map(), editMedia: null, openInStudio: null }));
-vi.mock('../utils/convert.js', async (importOriginal) => ({ ...(await importOriginal()), editMedia: (...args) => fakes.editMedia(...args) }));
+const fakes = vi.hoisted(() => ({ channel: null, files: new Map(), editMedia: null, combineMedia: null, openInStudio: null, putFiles: null, openImagesPage: null }));
+vi.mock('../utils/convert.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  editMedia: (...args) => fakes.editMedia(...args),
+  combineMedia: (...args) => fakes.combineMedia(...args),
+}));
 vi.mock('../utils/studio-handoff.js', async (importOriginal) => ({
   ...(await importOriginal()),
   getFile: async (key) => fakes.files.get(key) || null,
   openInStudio: (...args) => fakes.openInStudio(...args),
+  putFiles: (...args) => fakes.putFiles(...args),
+  openImagesPage: (...args) => fakes.openImagesPage(...args),
   studioChannel: () => fakes.channel,
 }));
 
@@ -42,7 +48,11 @@ async function open(...jobs) {
   await new Promise((done) => setTimeout(done, 0));
 }
 
+// Every test loads the page again: its once-a-second redraw is stopped when the test is over (else one may come after jsdom is gone).
+const timers = [];
+const realSetInterval = globalThis.setInterval;
 beforeEach(() => {
+  vi.stubGlobal('setInterval', (...args) => { const timer = realSetInterval(...args); timers.push(timer); return timer; });
   document.title = '';
   fakes.channel = { postMessage: vi.fn(), onmessage: null, close() {} };
   fakes.files = new Map([['kept', { blob: new Blob(['original']), name: 'Holiday', extension: 'mp4' }]]);
@@ -50,13 +60,19 @@ beforeEach(() => {
     onProgress(0.5);
     return { blob: new Blob(['x'.repeat(2000)]), size: 2000, extension: 'mp4' };
   });
+  fakes.combineMedia = vi.fn(async () => ({ blob: new Blob(['x'.repeat(3000)]), size: 3000, extension: 'mp4' }));
   fakes.openInStudio = vi.fn(async () => 'key');
+  fakes.putFiles = vi.fn(async () => 'pictures');
+  fakes.openImagesPage = vi.fn(async () => {});
   vi.stubGlobal('BroadcastChannel', function BroadcastChannel() {});
   vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { 'content-length': '4' } })));
   URL.createObjectURL = vi.fn(() => 'blob:file');
   URL.revokeObjectURL = vi.fn();
 });
-afterEach(() => new Promise((done) => setTimeout(done, 250))); // (the page's late redraw, before the next test's page)
+afterEach(() => {
+  timers.splice(0).forEach((timer) => clearInterval(timer));
+  return new Promise((done) => setTimeout(done, 250)); // (the page's late redraw, before the next test's page)
+});
 
 describe('the Media studio’s exports', () => {
   it('run as a job: the kept file edited, saved under its name, the studio told how far it is and the size', async () => {
@@ -85,6 +101,28 @@ describe('the Media studio’s exports', () => {
     expect(posted()).toContainEqual(expect.objectContaining({ type: 'failed', job: 'studio1' }));
   });
 
+  it('clips joined and music added: every kept file goes in, each clip with its own cut, the music last', async () => {
+    fakes.files.set('second', { blob: new Blob(['second']), name: 'Second', extension: 'mp4' });
+    fakes.files.set('song', { blob: new Blob(['song']), name: 'Song', extension: 'mp3' });
+    const combine = {
+      clips: [{ key: 'second', start: 1, end: 3 }], size: 'first', fit: 'contain', exact: false,
+      music: { key: 'song', mode: 'replace', soundVolume: 1, musicVolume: 0.8, loop: true, fadeOut: 2 },
+    };
+    await open(exportJob({ trim: { start: 0, end: 5 }, combine }));
+    await waitFor(() => rowState() === 'done');
+    expect(fakes.editMedia).not.toHaveBeenCalled();
+    const [inputs, , options] = fakes.combineMedia.mock.calls[0];
+    expect(inputs).toEqual([{ blob: fakes.files.get('kept').blob, start: 0, end: 5 }, { blob: fakes.files.get('second').blob, start: 1, end: 3 }]);
+    expect(options).toMatchObject({ size: 'first', fit: 'contain', exact: false, music: { mode: 'replace', musicVolume: 0.8, loop: true, blob: fakes.files.get('song').blob } });
+    expect(posted()).toContainEqual({ type: 'exported', job: 'studio1', size: 3000, target: 0 });
+  });
+
+  it('a clip that is gone fails the export, saying to open it again', async () => {
+    await open(exportJob({ combine: { clips: [{ key: 'gone', start: 0, end: 1 }], size: 'first', fit: 'contain', exact: false, music: null } }));
+    await waitFor(() => rowState() === 'failed');
+    expect(fakes.combineMedia).not.toHaveBeenCalled();
+  });
+
   it('the studio’s Cancel stops it', async () => {
     fakes.editMedia = vi.fn((blob, edit, { signal }) => new Promise((done, fail) => {
       signal.addEventListener('abort', () => fail(Object.assign(new Error('aborted'), { name: 'AbortError' })));
@@ -107,6 +145,20 @@ describe('media downloads and the studio', () => {
     expect(fakes.openInStudio).toHaveBeenCalledWith(expect.any(Blob), { blob: expect.any(Blob), name: 'Cats', extension: 'mp4' });
     expect(chrome.downloads.download).not.toHaveBeenCalled();
     expect(byTestId('download-job-status').textContent).toContain('studio');
+  });
+
+  it('pictures for the image tools are held until all are downloaded, then opened there together, in their order, not saved', async () => {
+    const group = { id: 'pictures1', size: 2, site: 'example.com' };
+    const picture = (id, name, created) => download({ id, url: `https://cdn.example.com/${name}.jpg`, name, extension: 'jpg', format: 'jpg', kind: 'image', images: group, created });
+    await open(picture('a', 'First', 1), picture('b', 'Second', 2));
+    await waitFor(() => fakes.openImagesPage.mock.calls.length === 1);
+    expect(fakes.putFiles).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'First', extension: 'jpg', site: 'example.com', blob: expect.any(Blob) }),
+      expect.objectContaining({ name: 'Second', extension: 'jpg', site: 'example.com', blob: expect.any(Blob) }),
+    ]);
+    expect(fakes.openImagesPage).toHaveBeenCalledWith('pictures');
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    await waitFor(() => [...document.querySelectorAll('[data-testid="download-job"]')].every((row) => row.dataset.state === 'done'));
   });
 
   it('a saved one offers Edit in Media studio while its file is at hand', async () => {

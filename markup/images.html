@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="imagesTitle">Image tools</title>
+  <link rel="stylesheet" href="../styles/studio.css">
+  <link rel="stylesheet" href="../styles/images.css">
+</head>
+<body data-testid="images-body">
+  <div class="app" data-testid="images-app">
+    <header class="toolbar" data-testid="images-toolbar">
+      <h1 class="heading" data-testid="images-heading">
+        <span class="logo" aria-hidden="true" data-testid="images-logo"></span>
+        <span data-i18n="imagesTitle" data-testid="images-heading-text">Image tools</span>
+      </h1>
+      <span class="file" data-testid="images-file">
+        <span id="count" class="file-facts" hidden data-testid="images-count"></span>
+      </span>
+      <span class="toolbar-gap" data-testid="images-gap"></span>
+      <a class="tool wide" href="studio.html" data-testid="images-studio-link"><span data-i18n="studioTitle" data-testid="images-studio-link-text">Media studio</span></a>
+      <span class="local" data-i18n-title="imagesLocalNote" data-testid="images-local"><span data-i18n="studioLocal" data-testid="images-local-text">On this computer</span></span>
+      <button id="add" class="tool wide" type="button" data-testid="images-add"><span data-i18n="imagesAdd" data-testid="images-add-text">Add pictures</span></button>
+      <input id="file-input" type="file" accept="image/*" multiple hidden data-testid="images-file-input">
+    </header>
+
+    <main id="start" class="start" data-testid="images-start">
+      <section class="drop" data-testid="images-drop">
+        <span class="drop-art" aria-hidden="true" data-testid="images-drop-art">
+          <svg viewBox="0 0 48 48" width="56" height="56"><rect x="10" y="7" width="31" height="24" rx="4" stroke="currentColor" stroke-width="2.2" fill="none" opacity=".45"/><rect x="5" y="14" width="31" height="25" rx="4" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M5.5 33.5l8.5-8 6 5.5 4.5-4 10.5 9" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/><circle cx="26.5" cy="21.5" r="2.6" fill="currentColor"/></svg>
+        </span>
+        <h2 class="drop-title" data-i18n="imagesDropTitle" data-testid="images-drop-title">Drop pictures here</h2>
+        <p class="drop-text" data-i18n="imagesDropText" data-testid="images-drop-text">Convert, resize and rename many pictures at once and leave their metadata (camera, place) behind, then save them one by one or in one ZIP. Nothing leaves this computer.</p>
+        <button id="choose" class="primary big" type="button" data-testid="images-choose"><span data-i18n="imagesChoose" data-testid="images-choose-text">Choose pictures</span></button>
+        <p id="load-status" class="load-status" role="status" aria-live="polite" data-testid="images-load-status"></p>
+      </section>
+    </main>
+
+    <main id="editor" class="editor" hidden data-testid="images-editor">
+      <section class="work batch" data-i18n-aria="imagesPictures" data-testid="images-work">
+        <p class="hint keys" data-i18n="imagesKeys" data-testid="images-keys">Arrow keys go from picture to picture · Delete removes one</p>
+        <ul id="cards" class="cards" data-i18n-aria="imagesPictures" data-testid="images-cards"></ul>
+      </section>
+      <aside id="tools" class="tools" data-i18n-aria="studioTools" data-testid="images-tools"></aside>
+    </main>
+  </div>
+  <div class="drop-veil" aria-hidden="true" data-testid="images-drop-veil"><span data-i18n="imagesDropHere" data-testid="images-drop-veil-text">Drop to add</span></div>
+  <script type="module" src="../images.js"></script>
+</body>
+</html>

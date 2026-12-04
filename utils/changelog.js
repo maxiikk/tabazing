@@ -2,6 +2,32 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.46.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Four new tools in the Media studio**, all on your computer like the rest of it (nothing is uploaded), each with its progress and **Cancel**, and all usable from the keyboard:",
+            "items": [
+              "**Make a GIF**: turn the cut (cropped, resized, sped up or backwards as the other tools say) into an animated GIF. Choose 5 to 30 frames a second, a width (320, 480, 640 or your own), how many times it plays (forever, once, a few times) and 32 to 256 colours, with or without dithering. A quick preview plays as you change the settings, with the estimated size; **Make GIF** writes the real one and shows its real size. Long cuts (over 15 s) and GIFs likely over 20 MB are warned about. For a full-colour loop far smaller than a GIF, it offers a short silent WebM instead (browsers can’t write animated WebP).",
+              "**Save frames**: **Save this frame** (or press **S**) saves the frame at the playhead at full size as PNG, JPEG or WebP; **Copy** puts it on the clipboard. **Every (s)** saves a frame every few seconds of the cut, all in one ZIP. **Contact sheet** makes one picture of a grid of frames over the cut (choose the columns, rows and width), each with its time, under the file’s name, size and length.",
+              "**Join clips**: add more videos or sounds (choose them or drop them on the list) to play after this one, joined into one file. Each clip keeps its own start and end; drag them into order, or use **Alt + ↑ ↓**, **Move up** / **Move down**, and **Delete** to remove one. Clips of another size or frame rate are fitted to the first clip’s picture (or the largest), with bars or filling it; when they all match, they are copied without encoding them again, so it is fast and loses nothing. The tool says which it will do, and why.",
+              "**Music**: choose a sound file to **replace** the video’s sound or play **under it**, with a volume for each, looped to the video’s length or cut where it ends, and faded out at the end."
+            ]
+          },
+          {
+            "text": "**Image tools**: a new page for many pictures at once. **Convert** them (PNG, JPEG, WebP, or AVIF where the browser can write it), **resize** them (fit within a width and height, an exact size or a percentage, never making small ones larger unless you ask), set the **quality**, **remove their metadata** (the camera, the date and the GPS place; photos are turned upright first, so none ends up on its side) and **rename** them from a pattern (`{name}`, `{n}`, `{date}`, `{width}x{height}`, `{site}`) with the new names shown as you type. Save them as separate files or one ZIP. Each picture shows its size before → after; the arrow keys go between them and **Delete** removes one. Large batches stay smooth: a few pictures are made at a time, in the background.",
+            "items": [
+              "**Open it** from the media downloader’s header **⋯ ▸ Edit pictures in Image tools…** (the ticked pictures, else all those shown: they download, then open there together), or by choosing or dropping pictures on the Media studio."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.45.0",
     "date": "2026-12-04",
     "sections": [
@@ -650,41 +676,6 @@ export const RELEASES = [
         "items": [
           "A YouTube video playing in 1080p offered only its 360p file.",
           "Screen readers heard the Filters button as both a toggle and a menu button."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.26.0",
-    "date": "2026-12-01",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**A media downloader beside the search box.** Its button lists every video, sound, image and subtitle the page uses, and its badge says how many videos it found before you open it. The list opens on the videos, the largest first:",
-            "items": [
-              "**Each file shows a picture** (its poster or the image itself, or an icon of its kind when it has none), **its name, how long it plays, its size**, its format and its quality. Sizes and lengths the page doesn’t give are asked for while you look.",
-              "**Kinds**: Videos, Audio, Images, Subtitles or All, each with how many there are. **Filters** narrow them by format, minimum size, minimum quality and how they were found (the page’s requests, a scan of the page, a deep search).",
-              "**Search** by name, format or address. When nothing matches, it offers to look in every kind or to clear the search.",
-              "**Six orders**: largest or smallest first, name A to Z or Z to A, longest or shortest first. The order you pick is kept.",
-              "**What it finds**: files the page plays or loads, streams (HLS and DASH, with their qualities and separate sound), files named in the page, its players’ settings and embedded data (YouTube’s, Vimeo’s, Open Graph and Twitter cards and more), background images, `srcset` pictures and subtitles. Sites that cut a video into ranges (YouTube, Facebook, Instagram) show it as one whole file."
-            ]
-          },
-          "**Download in one click, to Downloads**: a row’s download button saves the file at once, with its own name and extension. Its ⋯ menu has **Download with options…**, its qualities, **Copy link** and **Open in a new tab**. A video a player builds itself, with no link to it, is recorded instead.",
-          "**Download many at once**: tick rows (Shift+click ticks a range, **Select all** ticks what is shown), then **Download** or **Options…**. **Copy links** copies the links of the ticked files.",
-          {
-            "text": "**Download options**, for one file or all the ticked ones, kept for next time (**Reset** puts them back):",
-            "items": [
-              "**Folder inside Downloads**, a **file name** for one file, or **file names** from a pattern for many: `{name}`, `{title}`, `{site}`, `{quality}`, `{index}`, `{date}` and `{kind}`.",
-              "**Quality** of a stream (best, smallest file, or one you pick), and **Save the sound too** when it comes separately.",
-              "**When the name is taken**: add a number or replace the file. **Ask where to save each file** and **Show the file when it is done**.",
-              "**Connections per file** (up to 16, for faster downloads), a **speed limit**, **retries**, and the **referrer** to send for servers that ask for one."
-            ]
-          },
-          "**A download page** for what needs more than the browser’s own downloads (streams, several connections, a speed limit): each download shows how much of how much, how fast and how long is left, and can be paused, resumed, cancelled, tried again or shown in its folder. A speed limit can be set for all of them at once, and **Clear finished** tidies the list.",
-          "**Deep search and recording**, for media a page hides from its links: a deep search reloads the page with a finder that catches the streams its players fetch, and recording saves what plays when no link can be reached.",
-          "**Made for the keyboard and screen readers**: ↓ ↑ Home End move between the files, Space ticks one, Enter downloads it, Ctrl+A ticks them all, and Esc empties the search, leaves Options, then closes the list. Every control is named, and what changes is announced."
         ]
       }
     ]

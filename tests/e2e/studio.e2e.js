@@ -124,6 +124,85 @@ describe('editMedia in Chrome', () => {
   }, 120_000);
 });
 
+describe('combineMedia in Chrome', () => {
+  it('two clips of the same kind are joined without re-encoding; a smaller one is fitted into the first’s picture: the lengths add up', async () => {
+    const result = await downloads.evaluate(async () => {
+      const { convert, studioEdit } = window;
+      const [first, second, small] = await Promise.all([window.makeVideo(2, 320, 240), window.makeVideo(3, 320, 240), window.makeVideo(2, 240, 180)]);
+      const source = await convert.probeMedia(first);
+      const edit = studioEdit.exportEdit(studioEdit.defaultEdit(), source);
+      const copied = await convert.combineMedia([{ blob: first, start: 0, end: 2 }, { blob: second, start: 0, end: 3 }], edit, {});
+      const fitted = await convert.combineMedia([{ blob: first, start: 0, end: 2 }, { blob: small, start: 0.5, end: 2 }], edit, { size: 'first', fit: 'contain', exact: true });
+      return {
+        copied: { plan: copied.plan, probe: await convert.probeMedia(copied.blob) },
+        fitted: { plan: fitted.plan, probe: await convert.probeMedia(fitted.blob) },
+      };
+    });
+    expect(result.copied.plan).toMatchObject({ video: 'copy' });
+    expect(Math.abs(result.copied.probe.duration - 5)).toBeLessThan(0.2);
+    expect(result.copied.probe).toMatchObject({ width: 320, height: 240, hasAudio: true });
+    expect(result.fitted.plan).toMatchObject({ video: 'encode', width: 320, height: 240 });
+    expect(Math.abs(result.fitted.probe.duration - 3.5)).toBeLessThan(0.2);
+    expect(result.fitted.probe).toMatchObject({ width: 320, height: 240, hasAudio: true });
+  }, 180_000);
+
+  it('music replacing the clip’s sound: the clip’s loud tone gone, the quiet music there, as long as the picture', async () => {
+    const result = await downloads.evaluate(async () => {
+      const { convert, studioEdit } = window;
+      const [clip, music] = await Promise.all([window.makeVideo(4, 320, 240), window.makeSound(1.5, 0.02)]);
+      const source = await convert.probeMedia(clip);
+      const edit = studioEdit.exportEdit(studioEdit.defaultEdit(), source);
+      const options = (mode) => ({ music: { blob: music, mode, soundVolume: 1, musicVolume: 1, loop: true, fadeOut: 0 } });
+      const replaced = await convert.combineMedia([{ blob: clip, start: 0, end: 4 }], edit, options('replace'));
+      const mixed = await convert.combineMedia([{ blob: clip, start: 0, end: 4 }], edit, options('mix'));
+      return {
+        clip: await window.measure(clip), music: await window.measure(music),
+        replaced: { probe: await convert.probeMedia(replaced.blob), loudness: await window.measure(replaced.blob) },
+        mixed: await window.measure(mixed.blob),
+      };
+    });
+    expect(Math.abs(result.replaced.probe.duration - 4)).toBeLessThan(0.2);
+    expect(result.replaced.probe.hasVideo).toBe(true);
+    expect(result.replaced.loudness.integrated).toBeLessThan(result.clip.integrated - 15);
+    expect(Math.abs(result.replaced.loudness.integrated - result.music.integrated)).toBeLessThan(1.5); // (looped: the music all along)
+    expect(Math.abs(result.mixed.integrated - result.clip.integrated)).toBeLessThan(1);
+  }, 180_000);
+});
+
+// What the pages save, read back in the page: a GIF's frames and size, a PNG's or a ZIP's.
+function fileFacts() {
+  window.gifFacts = (bytes) => {
+    const header = String.fromCharCode(...bytes.slice(0, 6));
+    const width = bytes[6] | (bytes[7] << 8), height = bytes[8] | (bytes[9] << 8);
+    let at = 13, frames = 0, loops = false;
+    const table = (packed) => ((packed & 0x80) ? 3 * (1 << ((packed & 7) + 1)) : 0);
+    at += table(bytes[10]);
+    const skipBlocks = () => { while (bytes[at]) at += bytes[at] + 1; at++; };
+    while (at < bytes.length) {
+      const block = bytes[at++];
+      if (block === 0x3b) break;
+      if (block === 0x21) {
+        const label = bytes[at++];
+        if (label === 0xff && String.fromCharCode(...bytes.slice(at + 1, at + 12)) === 'NETSCAPE2.0') loops = true;
+        skipBlocks();
+      } else if (block === 0x2c) {
+        frames++;
+        const packed = bytes[at + 8];
+        at += 9 + table(packed) + 1;
+        skipBlocks();
+      } else return { header, width, height, frames: -1 };
+    }
+    return { header, width, height, frames, loops };
+  };
+  window.zipCount = (bytes) => {
+    for (let at = bytes.length - 22; at >= 0; at--) if (bytes[at] === 0x50 && bytes[at + 1] === 0x4b && bytes[at + 2] === 5 && bytes[at + 3] === 6) return bytes[at + 10] | (bytes[at + 11] << 8);
+    return -1;
+  };
+  window.pictureSize = async (blob) => { const bitmap = await createImageBitmap(blob); const size = { width: bitmap.width, height: bitmap.height }; bitmap.close(); return size; };
+  window.saved = [];
+  chrome.downloads.download = async (options) => { window.saved.push({ filename: options.filename, blob: await (await fetch(options.url)).blob() }); return 1; };
+}
+
 describe('the studio page', () => {
   it('opens a file, draws its timeline, and exports a cut through the download manager page, without errors', async () => {
     // (the download page's save stood in for: nothing is written to the disk)
@@ -169,5 +248,119 @@ describe('the studio page', () => {
     const saved = await downloads.evaluate(() => window.saved);
     expect(saved).toEqual([{ filename: 'Noise cut.mp4', size: expect.any(Number) }]);
     expect(errors).toEqual([]);
+  }, 120_000);
+
+  it('the GIF maker, the frame grabber (S, every second in a ZIP) and the contact sheet save what was asked, without errors', async () => {
+    const studio = await browser.newPage();
+    const errors = [];
+    studio.on('pageerror', (error) => errors.push(error.message));
+    studio.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+    await studio.setViewport({ width: 1280, height: 800 });
+    await studio.goto(`chrome-extension://${extension.id}/markup/studio.html`);
+    await studio.evaluate(MODULES);
+    await studio.evaluate(makers);
+    await studio.evaluate(fileFacts);
+    await studio.evaluate("import('/studio.js').then((page) => { window.page = page; })");
+    await studio.evaluate(async () => { await window.page.loadFile(await window.makeVideo(4, 320, 240), 'Noise', ''); });
+    await studio.waitForFunction(() => window.page.state.thumbnails.size > 0, { timeout: 30_000 });
+    const lastSaved = (count) => studio.waitForFunction((wanted) => window.saved.length >= wanted, { timeout: 60_000 }, count);
+
+    // A GIF of the cut: 2 s at 10 frames a second, 160 wide, looped forever.
+    const planned = await studio.evaluate(() => {
+      const { page } = window;
+      page.setCut(1, 3);
+      Object.assign(page.state.edit, { gifRate: 10, gifWidth: 'custom', gifCustomWidth: 160, gifLoops: 0, gifColors: 64 });
+      page.refresh();
+      const plan = page.gifPlan(false);
+      page.makeGif();
+      return { count: plan.count, ...plan.size };
+    });
+    expect(planned).toEqual({ count: 20, width: 160, height: 120 });
+    await studio.waitForFunction(() => !document.querySelector('[data-testid="studio-gif-save"]').disabled, { timeout: 60_000 });
+    await studio.evaluate(() => document.querySelector('[data-testid="studio-gif-save"]').click());
+    await lastSaved(1);
+    const made = await studio.evaluate(async () => ({ filename: window.saved[0].filename, ...window.gifFacts(new Uint8Array(await window.saved[0].blob.arrayBuffer())) }));
+    expect(made).toEqual({ filename: 'Noise.gif', header: 'GIF89a', width: 160, height: 120, frames: 20, loops: true });
+
+    // S: the frame at the playhead, a PNG at full size.
+    await studio.evaluate(() => { window.page.seek(2); document.activeElement?.blur(); });
+    await studio.keyboard.press('s');
+    await lastSaved(2);
+    const frame = await studio.evaluate(async () => ({ filename: window.saved[1].filename, type: window.saved[1].blob.type, ...(await window.pictureSize(window.saved[1].blob)) }));
+    expect(frame).toMatchObject({ type: 'image/png', width: 320, height: 240 });
+    expect(frame.filename).toMatch(/^Noise.*\.png$/);
+
+    // Every second of the cut in one ZIP, then a contact sheet of 3 × 2.
+    await studio.waitForFunction(() => !document.querySelector('[data-testid="studio-frames-zip"]').disabled);
+    await studio.evaluate(() => { Object.assign(window.page.state.edit, { frameEvery: 1 }); window.page.refresh(); window.page.saveEveryFrames(); });
+    await lastSaved(3);
+    const zip = await studio.evaluate(async () => ({ filename: window.saved[2].filename, count: window.zipCount(new Uint8Array(await window.saved[2].blob.arrayBuffer())) }));
+    expect(zip.filename).toMatch(/\.zip$/);
+    expect(zip.count).toBe(2);
+    await studio.waitForFunction(() => !document.querySelector('[data-testid="studio-sheet-save"]').disabled);
+    const layout = await studio.evaluate(() => {
+      Object.assign(window.page.state.edit, { sheetColumns: 3, sheetRows: 2, sheetWidth: 900 });
+      window.page.refresh();
+      window.page.saveContactSheet();
+      const { width, height, cells } = window.page.sheetLayout();
+      return { width, height, cells: cells.length };
+    });
+    await lastSaved(4);
+    const sheet = await studio.evaluate(async () => ({ filename: window.saved[3].filename, ...(await window.pictureSize(window.saved[3].blob)) }));
+    expect(layout.cells).toBe(6);
+    expect(sheet).toMatchObject({ width: layout.width, height: layout.height });
+    expect(sheet.filename).toMatch(/\.png$/);
+    expect(errors).toEqual([]);
+    await studio.close();
+  }, 180_000);
+});
+
+describe('the image tools page', () => {
+  it('a JPEG turned by its EXIF and a PNG, converted to WebP: upright, their metadata left out, saved under their names', async () => {
+    const images = await browser.newPage();
+    const errors = [];
+    images.on('pageerror', (error) => errors.push(error.message));
+    images.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+    await images.setViewport({ width: 1280, height: 800 });
+    await images.goto(`chrome-extension://${extension.id}/markup/images.html`);
+    await images.evaluate(fileFacts);
+    await images.evaluate("import('/images.js').then((page) => { window.page = page; })");
+    const result = await images.evaluate(async () => {
+      const { page } = window;
+      // A 300 × 200 JPEG whose EXIF says "turn it 90°" (orientation 6), with a place (GPS) in it.
+      const canvas = new OffscreenCanvas(300, 200);
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#c33';
+      context.fillRect(0, 0, 300, 200);
+      const jpeg = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer());
+      const tiff = [0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 2, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0x25, 0x88, 4, 0, 1, 0, 0, 0, 38, 0, 0, 0, 0, 0, 0, 0,
+        1, 0, 1, 0, 2, 0, 2, 0, 0, 0, 0x4e, 0, 0, 0, 0, 0, 0, 0];
+      const exif = [...new TextEncoder().encode('Exif'), 0, 0, ...tiff];
+      const segment = [0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 255, ...exif];
+      const turned = new Blob([jpeg.slice(0, 2), new Uint8Array(segment), jpeg.slice(2)], { type: 'image/jpeg' });
+      canvas.width = 64; canvas.height = 64;
+      const png = await canvas.convertToBlob({ type: 'image/png' });
+      page.addImages([{ blob: turned, name: 'Holiday', extension: 'jpg' }, { blob: png, name: 'Logo', extension: 'png' }]);
+      for (let i = 0; i < 300 && page.state.items.some((item) => !item.width); i++) await new Promise((done) => setTimeout(done, 20));
+      const measured = page.state.items.map(({ width, height }) => ({ width, height }));
+      page.changeSetting(() => Object.assign(page.settings, { format: 'webp', quality: 80, output: 'files', strip: true, pattern: '{name}' }));
+      await page.saveAll();
+      const saved = [];
+      for (const { filename, blob } of window.saved) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const text = String.fromCharCode(...bytes.slice(0, 4), ...bytes.slice(8, 12));
+        saved.push({ filename, signature: text, exif: new TextDecoder('latin1').decode(bytes).includes('Exif'), ...(await window.pictureSize(blob)) });
+      }
+      saved.sort((a, b) => a.filename.localeCompare(b.filename));
+      return { measured, saved, writable: page.state.writable };
+    });
+    expect(result.writable).toContain('webp');
+    expect(result.measured).toEqual([{ width: 200, height: 300 }, { width: 64, height: 64 }]);
+    expect(result.saved).toEqual([
+      { filename: 'Holiday.webp', signature: 'RIFFWEBP', exif: false, width: 200, height: 300 },
+      { filename: 'Logo.webp', signature: 'RIFFWEBP', exif: false, width: 64, height: 64 },
+    ]);
+    expect(errors).toEqual([]);
+    await images.close();
   }, 120_000);
 });

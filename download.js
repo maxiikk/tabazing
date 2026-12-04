@@ -15,7 +15,7 @@ import { joinTracks } from './utils/mux.js';
 import { zipBlobs } from './utils/zip.js';
 import { IS_FIREFOX } from './utils/browser.js';
 import { downloadNamed } from './utils/download-names.js';
-import { getFile, openInStudio, keepFile, studioChannel } from './utils/studio-handoff.js';
+import { getFile, openInStudio, keepFile, studioChannel, putFiles, openImagesPage } from './utils/studio-handoff.js';
 
 await loadLang();
 applyAccent((await getPreferences().catch(() => ({}))).accent);
@@ -34,6 +34,7 @@ const elements = {
 };
 const blobUrls = new Map(); // download id -> the object URL it was saved from (let go once saved)
 const zipped = new Set();   // the ZIP groups made already
+const gathered = new Set(); // the groups of pictures sent to the batch image tools already
 
 const bytes = (count) => formatBytes(count, uiLang());
 const makeElement = (tag, className, text, testid) => {
@@ -205,19 +206,27 @@ if (channel) {
 async function studioExport(job) {
   const file = await getFile(job.studioExport.key);
   if (!file) throw Object.assign(new Error('studio file gone'), { studioFileGone: true });
+  const edit = job.studioExport.edit;
+  // (clips joined, music added: the other files were kept with it)
+  const combine = edit.combine;
+  const others = combine ? await Promise.all([...combine.clips, ...(combine.music ? [combine.music] : [])].map((entry) => getFile(entry.key))) : [];
+  if (others.some((entry) => !entry)) throw Object.assign(new Error('studio file gone'), { studioFileGone: true });
   job.state = 'converting';
   job.converted = 0;
   render();
   let told = 0;
-  const result = await (await converter()).editMedia(file.blob, job.studioExport.edit, {
-    source: job.studioExport.source, signal: job.controller.signal,
-    onProgress: (fraction) => {
-      job.converted = fraction;
-      renderSoon();
-      if (Date.now() - told > 150) { told = Date.now(); studioPost({ type: 'progress', job: job.id, fraction }); }
-    },
-  });
-  const target = job.studioExport.edit.target || 0;
+  const onProgress = (fraction) => {
+    job.converted = fraction;
+    renderSoon();
+    if (Date.now() - told > 150) { told = Date.now(); studioPost({ type: 'progress', job: job.id, fraction }); }
+  };
+  const convert = await converter();
+  const result = combine
+    ? await convert.combineMedia([{ blob: file.blob, ...edit.trim }, ...combine.clips.map((clip, index) => ({ blob: others[index].blob, start: clip.start, end: clip.end }))], edit, {
+      size: combine.size, fit: combine.fit, exact: combine.exact, music: combine.music ? { ...combine.music, blob: others[others.length - 1].blob } : null, signal: job.controller.signal, onProgress,
+    })
+    : await convert.editMedia(file.blob, edit, { source: job.studioExport.source, signal: job.controller.signal, onProgress });
+  const target = edit.target || 0;
   if (target && result.size > target) job.note = translate('studioOverTarget', { size: bytes(target) });
   return [{ data: result.blob, extension: result.extension, role: job.kind === 'audio' ? 'audio' : 'video' }];
 }
@@ -234,6 +243,7 @@ async function run(job) {
   job.limiter = createLimiter(currentLimit(job));
   job.controller = new AbortController();
   if (job.zip && zipped.has(job.zip.id)) job.zip = null; // (its ZIP was made without it: it is saved alone)
+  if (job.images && gathered.has(job.images.id)) job.images = null; // (and its pictures were opened without it)
   render();
   try {
     if ((job.resolve || job.match) && !job.resolved) await resolveJob(job);
@@ -265,7 +275,7 @@ async function run(job) {
       await openInStudio(media.blob, media);
       job.note = translate('downloadInStudio');
       job.state = 'done';
-    } else if (job.zip) {
+    } else if (job.zip || job.images) {
       job.held = named;
       job.state = 'held';
     } else {
@@ -295,17 +305,39 @@ async function run(job) {
   } finally {
     job.transfers = [];
     job.limiter = null;
-    if (job.zip) await zipWhenReady(job.zip);
+    await groupWhenReady(job);
     render();
     startWaiting();
   }
 }
 
+const groupWhenReady = (job) => (job.zip ? zipWhenReady(job.zip) : job.images ? imagesWhenReady(job.images) : Promise.resolve());
+/** A group's downloads that have all ended (held: here, waiting for the others), or null while one hasn't. */
+function endedGroup(field, group) {
+  const members = jobs.filter((job) => job[field] && job[field].id === group.id);
+  return members.length < group.size || members.some((job) => !['held', 'failed', 'cancelled'].includes(job.state)) ? null : members.filter((job) => job.state === 'held');
+}
+/** A group of pictures, once each has been downloaded: opened together in the batch image tools (images.js), not saved. */
+async function imagesWhenReady(group) {
+  const held = gathered.has(group.id) ? null : endedGroup('images', group);
+  if (!held) return;
+  gathered.add(group.id);
+  try {
+    if (held.length) {
+      const files = [...held].reverse().flatMap((job) => job.held.map((file) => ({ blob: file.data, name: job.name, extension: file.extension, site: group.site, date: Date.now() })));
+      await openImagesPage(await putFiles(files));
+    }
+    for (const job of held) { job.state = 'done'; job.note = translate('downloadInImages'); }
+  } catch (error) {
+    for (const job of held) { job.state = 'failed'; job.error = translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) }); }
+  } finally {
+    for (const job of held) job.held = null;
+  }
+}
 /** A ZIP group's file, once each of its downloads has ended: what came, in one ZIP. */
 async function zipWhenReady(group) {
-  const members = jobs.filter((job) => job.zip && job.zip.id === group.id);
-  if (zipped.has(group.id) || members.length < group.size || members.some((job) => !['held', 'failed', 'cancelled'].includes(job.state))) return;
-  const held = members.filter((job) => job.state === 'held');
+  const held = zipped.has(group.id) ? null : endedGroup('zip', group);
+  if (!held) return;
   zipped.add(group.id);
   if (!held.length) return;
   for (const job of held) { job.state = 'zipping'; job.converted = 0; }
@@ -379,7 +411,7 @@ function act(job, action) {
     if (job.controller) job.controller.abort();
     job.state = 'cancelled';
     job.held = null;
-    if (wasHeld || (job.zip && !job.controller)) zipWhenReady(job.zip).then(render);
+    if (wasHeld || ((job.zip || job.images) && !job.controller)) groupWhenReady(job).then(render);
     startWaiting();
   }
   else if (action === 'stop' && job.live) job.transfers.forEach((transfer) => transfer.stop());
