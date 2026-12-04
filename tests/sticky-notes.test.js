@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MESSAGE, LIMITS } from '../utils/constants.js';
 import { stickyPlacement, STICKY_COLORS } from '../utils/sticky-notes.js';
+import { pageAnchors } from '../utils/page-anchors.js';
 
 const SOURCE = readFileSync(resolve(process.cwd(), 'sticky-notes.js'), 'utf8');
 const TEXTS = {
@@ -27,6 +28,7 @@ const click = async (element) => { element.dispatchEvent(new MouseEvent('click',
 async function load() {
   const attach = Element.prototype.attachShadow;
   const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (options) { root = attach.call(this, options); return root; });
+  pageAnchors(true);
   stickyPlacement(true);
   try { new Function(SOURCE)(); } finally { spy.mockRestore(); }
   await settle();
@@ -51,6 +53,7 @@ beforeEach(() => {
 afterEach(() => {
   if (window.__tabazingStickyNotes) window.__tabazingStickyNotes.stop();
   delete window.__tabazingStickyPlacement;
+  delete window.__tabazingPageAnchors;
   delete document.documentElement.scrollHeight;
   delete document.elementsFromPoint;
   vi.restoreAllMocks();
@@ -102,7 +105,7 @@ describe('added, written, deleted', () => {
     const textarea = find('sticky-note-text', element);
     expect(root.activeElement).toBe(textarea);
     const added = sent().find((message) => message.action === 'add');
-    expect(added).toMatchObject({ type: MESSAGE.STICKY_NOTES, item: { text: '', color: 'yellow', width: stickyPlacement().SIZES.width, height: stickyPlacement().SIZES.height } });
+    expect(added).toMatchObject({ type: MESSAGE.STICKY_NOTES, item: { text: '', color: 'yellow', width: stickyPlacement(false, pageAnchors()).SIZES.width, height: stickyPlacement(false, pageAnchors()).SIZES.height } });
     textarea.value = 'Check the hero image';
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     await settle(200);

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.39.0] - 2026-12-04
+
+### Added
+
+- **Draw on any page** (**Ctrl+Alt+A**, or right-click ▸ **Page tools ▸ Draw**): a toolbar opens at the top and the page becomes a sheet to draw on. **Done** or **Esc** stops drawing; the drawings stay on the page, out of the way of its clicks, and come back whenever you open it again, in any tab, after a restart too.
+  - **Pens and shapes**, each with a key while you draw: **Pen** (**P**: smooth, following a pen’s pressure, or a pencil), **Highlighter** (**H**: see-through, the text reads through it, and it never darkens where a stroke crosses itself), **Line** (**L**), **Arrow** (**A**), **Rectangle** (**R**), **Ellipse** (**O**), **Text** (**T**), **Picture** (**I**: choose one, or paste or drop it) and **Eraser** (**E**). **Shift** draws straight lines, squares and circles.
+  - **Style** beside the toolbar: ten colours or any other, a fill with a pattern (solid, hatched, cross-hatched or dotted), the size, solid, dashed or dotted lines, rounded corners, four fonts and the opacity of anything, pictures too.
+  - **Select** (**V**) to move, resize, restyle, duplicate (**Ctrl+D**), copy and paste, bring forward or send back, or delete what you drew; click, **Shift**-click or drag a box around several, or **Tab** through them and move them with the arrows.
+  - **Smart snapping**: moved or resized near another drawing, its edges, middles and corners line up with that one’s, or with the middle of the window, and pink guides show it. Hold **Alt** to place it freely.
+  - **Undo** and **Redo** (**Ctrl+Z**, **Ctrl+Shift+Z**) for every change, **Clear page** (with **Undo**) and **Hide drawings**.
+  - Drawings stay where you put them as the page changes or the window is resized, as sticky notes do, and never make the page wider. They aren’t printed, aren’t kept in private windows, and are part of **Backup & Restore** (`drawings.json`).
+
+### Changed
+
+- In a window too short for every **Page tools** tile with two lines, each says what it does in one (pointing at it shows all of it), so every tool still shows at once.
+
 ## [6.38.0] - 2026-12-04
 
 ### Added
@@ -1269,7 +1285,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.38.0]: https://github.com/maxiikk/tabazing/compare/30ae87c...HEAD
+[6.39.0]: https://github.com/maxiikk/tabazing/compare/9b246d0...HEAD
+[6.38.0]: https://github.com/maxiikk/tabazing/compare/30ae87c...9b246d0
 [6.37.0]: https://github.com/maxiikk/tabazing/compare/f73a8e6...30ae87c
 [6.36.0]: https://github.com/maxiikk/tabazing/compare/637f6a9...f73a8e6
 [6.35.0]: https://github.com/maxiikk/tabazing/compare/6e32e90...637f6a9

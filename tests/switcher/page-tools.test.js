@@ -51,7 +51,7 @@ describe('the button and its tools', () => {
     const popover = await waitFor(() => byTestId('page-tools-popover'));
     expect(popover.getAttribute('role')).toBe('dialog');
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(allByTestId('page-tool', byTestId('page-tools-grid')).map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide']);
+    expect(allByTestId('page-tool', byTestId('page-tools-grid')).map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'draw']);
     expect(byTestId('page-tools-developer-heading').textContent).toBe(translate('pageToolsForDevelopers'));
     expect(allByTestId('page-tool', byTestId('page-tools-developer-grid')).map((element) => element.dataset.tool)).toEqual(['responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
     expect(allByTestId('page-tool-key').map((element) => element.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
@@ -62,7 +62,7 @@ describe('the button and its tools', () => {
     expect(document.activeElement).toBe(tile('scan'));
     // (jsdom lays nothing out: the tiles placed as four a row, a gap and the developers' grid under them)
     allByTestId('page-tool').forEach((element, i) => {
-      const index = i < 12 ? i : i - 12, top = (i < 12 ? 0 : 260) + Math.floor(index / 4) * 70, left = (index % 4) * 230;
+      const index = i < 13 ? i : i - 13, top = (i < 13 ? 0 : 330) + Math.floor(index / 4) * 70, left = (index % 4) * 230;
       element.getBoundingClientRect = () => ({ top, bottom: top + 64, left, right: left + 224, width: 224, height: 64 });
     });
     key('ArrowDown');
@@ -72,10 +72,12 @@ describe('the button and its tools', () => {
     key('ArrowDown');
     expect(document.activeElement).toBe(tile('sticky-notes-hide'));
     key('ArrowLeft');
+    key('ArrowDown');
+    expect(document.activeElement).toBe(tile('draw'));
     key('ArrowDown'); // (into the developers' grid, the nearest across)
-    expect(document.activeElement).toBe(tile('environments'));
+    expect(document.activeElement).toBe(tile('responsive'));
     key('ArrowUp');
-    expect(document.activeElement).toBe(tile('sticky-notes'));
+    expect(document.activeElement).toBe(tile('draw'));
     key('Escape');
     expect(byTestId('page-tools-popover')).toBeNull();
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -112,7 +114,7 @@ describe('the button and its tools', () => {
     await openOn({ title: 'Settings', url: 'chrome://settings/' });
     byTestId('page-tools-button').click();
     expect(byTestId('page-tools-site').textContent).toBe(translate('pageToolsCantRun'));
-    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'broken-links', 'url-parameters']);
+    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'draw', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'broken-links', 'url-parameters']);
     expect(document.activeElement).toBe(tile('qr'));
     tile('color').click();
     await tick(5);
@@ -146,7 +148,7 @@ describe('the button and its tools', () => {
   it('every tool is an action of the command palette', async () => {
     const switcher = await openOn();
     const ids = switcher.PALETTE_ACTIONS.map((action) => action.id).filter((id) => id.startsWith('page-tool-'));
-    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline', 'page-tool-sticky-notes', 'page-tool-sticky-notes-hide', 'page-tool-responsive', 'page-tool-live-reload', 'page-tool-environments', 'page-tool-layout', 'page-tool-site-data', 'page-tool-page-errors', 'page-tool-broken-links', 'page-tool-url-parameters']);
+    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline', 'page-tool-sticky-notes', 'page-tool-sticky-notes-hide', 'page-tool-draw', 'page-tool-responsive', 'page-tool-live-reload', 'page-tool-environments', 'page-tool-layout', 'page-tool-site-data', 'page-tool-page-errors', 'page-tool-broken-links', 'page-tool-url-parameters']);
   });
 });
 

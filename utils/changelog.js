@@ -2,6 +2,34 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.39.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Draw on any page** (**Ctrl+Alt+A**, or right-click ▸ **Page tools ▸ Draw**): a toolbar opens at the top and the page becomes a sheet to draw on. **Done** or **Esc** stops drawing; the drawings stay on the page, out of the way of its clicks, and come back whenever you open it again, in any tab, after a restart too.",
+            "items": [
+              "**Pens and shapes**, each with a key while you draw: **Pen** (**P**: smooth, following a pen’s pressure, or a pencil), **Highlighter** (**H**: see-through, the text reads through it, and it never darkens where a stroke crosses itself), **Line** (**L**), **Arrow** (**A**), **Rectangle** (**R**), **Ellipse** (**O**), **Text** (**T**), **Picture** (**I**: choose one, or paste or drop it) and **Eraser** (**E**). **Shift** draws straight lines, squares and circles.",
+              "**Style** beside the toolbar: ten colours or any other, a fill with a pattern (solid, hatched, cross-hatched or dotted), the size, solid, dashed or dotted lines, rounded corners, four fonts and the opacity of anything, pictures too.",
+              "**Select** (**V**) to move, resize, restyle, duplicate (**Ctrl+D**), copy and paste, bring forward or send back, or delete what you drew; click, **Shift**-click or drag a box around several, or **Tab** through them and move them with the arrows.",
+              "**Smart snapping**: moved or resized near another drawing, its edges, middles and corners line up with that one’s, or with the middle of the window, and pink guides show it. Hold **Alt** to place it freely.",
+              "**Undo** and **Redo** (**Ctrl+Z**, **Ctrl+Shift+Z**) for every change, **Clear page** (with **Undo**) and **Hide drawings**.",
+              "Drawings stay where you put them as the page changes or the window is resized, as sticky notes do, and never make the page wider. They aren’t printed, aren’t kept in private windows, and are part of **Backup & Restore** (`drawings.json`)."
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "In a window too short for every **Page tools** tile with two lines, each says what it does in one (pointing at it shows all of it), so every tool still shows at once."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.38.0",
     "date": "2026-12-04",
     "sections": [
@@ -682,19 +710,6 @@ export const RELEASES = [
         "items": [
           "Snappier with many tabs: closing a tab, sorting, filtering and every other change now redraw only the cards that changed, instead of building every card again (twice, after a close). With 200 tabs, closing one used to rebuild all 200 cards; now about ten.",
           "Snappier motion: the selected card, menus, the search's results, dialogs, the menu drawer and messages now animate in about two thirds of the time."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.20.3",
-    "date": "2026-11-27",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Tabazing is now called Windowful tabs. Everything you had stays as it was: settings, shortcuts, stars, notes, snoozed tabs, the archive and your previews.",
-          "Backups are now named `windowful-tabs-backup-<date>.zip`; backups made by Tabazing still restore."
         ]
       }
     ]

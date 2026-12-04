@@ -7,7 +7,7 @@ import { environment, flush, freshWorker, seed, send, fromPage, fromSwitcherPage
 
 freshWorker();
 const settle = async () => { await vi.advanceTimersByTimeAsync(50); await flush(20); };
-const injected = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details.files ? details.files[0] : details.func.name).filter((name) => /sticky/i.test(name));
+const injected = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details.files ? details.files[0] : details.func.name).filter((name) => /sticky|pageAnchors/i.test(name));
 const complete = async (tab, url = tab.url) => {
   Object.assign(chrome._data.tabs.find((x) => x.id === tab.id), { url, status: 'complete' });
   chrome.tabs.onUpdated._emit(tab.id, { status: 'complete' }, { ...tab, url, status: 'complete' });
@@ -22,11 +22,11 @@ describe('shown where there are some', () => {
     expect(injected()).toEqual([]);
     await addStickyNote('https://noted.example/page', 'Noted', { text: 'hi' });
     await complete(tab, 'https://noted.example/page#part');
-    expect(injected()).toEqual(['stickyPlacement', 'sticky-notes.js']);
+    expect(injected()).toEqual(['pageAnchors', 'stickyPlacement', 'sticky-notes.js']);
     chrome.tabs.sendMessage.mockResolvedValueOnce(true);
     await complete(tab);
     expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(tab.id, { type: MESSAGE.STICKY_NOTES, action: 'refresh' }, { frameId: 0 });
-    expect(injected()).toHaveLength(2);
+    expect(injected()).toHaveLength(3);
   });
 
   it('the page tool adds a note: put in first when the page has none; a private tab or a page it can’t run in says so', async () => {
@@ -34,7 +34,7 @@ describe('shown where there are some', () => {
     const say = vi.fn();
     chrome.tabs.sendMessage.mockResolvedValue(true);
     await environment.background.stickyNotesInPage(structuredClone(tab), say, { action: 'add', from: 'menu' });
-    expect(injected()).toEqual(['stickyPlacement', 'sticky-notes.js']);
+    expect(injected()).toEqual(['pageAnchors', 'stickyPlacement', 'sticky-notes.js']);
     expect(chrome.tabs.sendMessage).toHaveBeenLastCalledWith(tab.id, { type: MESSAGE.STICKY_NOTES, action: 'add', from: 'menu' }, { frameId: 0 });
     expect(say).not.toHaveBeenCalled();
     await environment.background.stickyNotesInPage({ ...structuredClone(tab), incognito: true }, say, { action: 'add' });
@@ -59,7 +59,7 @@ describe('shown where there are some', () => {
     expect(injected()).toEqual([]);
     expect(await ask({ action: 'hide', hidden: false }, fromPage(tab))).toEqual({ hidden: false });
     await complete(tab);
-    expect(injected()).toEqual(['stickyPlacement', 'sticky-notes.js']);
+    expect(injected()).toEqual(['pageAnchors', 'stickyPlacement', 'sticky-notes.js']);
   });
 
   it('the switcher goes to a note: its page’s tab shown and told to go there, else a new tab asks for it as it loads', async () => {
@@ -106,7 +106,7 @@ describe('what a page asks', () => {
     const { tab } = seed('https://page.example/a');
     const { tab: twin } = seed('https://page.example/a#elsewhere');
     expect((await ask({ action: 'add', title: 'A', item: { text: 'one' } }, fromPage(tab))).item).toBeTruthy();
-    expect(injected()).toEqual(['stickyPlacement', 'sticky-notes.js']);
+    expect(injected()).toEqual(['pageAnchors', 'stickyPlacement', 'sticky-notes.js']);
     expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: twin.id, frameIds: [0] } }));
     for (let i = 1; i < 50; i++) await addStickyNote(tab.url, 'A', { text: String(i) });
     expect(await ask({ action: 'add', title: 'A', item: { text: 'too many' } }, fromPage(tab))).toEqual({ full: true });

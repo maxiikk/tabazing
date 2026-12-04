@@ -55,7 +55,7 @@ describe('making a backup', () => {
     expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
-      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json', 'backup/snippets.json']);
+      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json', 'backup/drawings.json', 'backup/snippets.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
   });
@@ -450,6 +450,20 @@ describe('workspaces and the newer settings', () => {
     await editStickyNote('https://read.example/post', kept.id, { text: 'changed', y: 20 });
     expect((await backup.restoreBackup(data)).stickyNotes).toEqual({ added: 0, updated: 1, skipped: 0 });
     expect(Object.values(await getStickyNotes())[0].items[0]).toMatchObject({ text: 'ask about the footer', y: 900 });
+  });
+
+  it('drawings on pages: in the backup by page, with their images; a restore adds them, once', async () => {
+    const { saveDrawing, getDrawing } = await import('../../utils/drawings.js');
+    const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+    await saveDrawing('https://read.example/post', 'Post', { put: [{ id: 'rect0001', kind: 'rect', x: 4, y: 900, width: 50, height: 30 }, { id: 'image001', kind: 'image', x: 0, y: 0, width: 10, height: 10, image: 'picture01', z: 1 }], images: { picture01: PNG } });
+    const { files, counts } = await backup.makeBackup({ version: '9.9.9' });
+    expect(counts.drawings).toBe(2);
+    const data = backup.readBackup(asFiles(files));
+    expect(data.drawings).toEqual([expect.objectContaining({ url: 'https://read.example/post', title: 'Post', images: { picture01: PNG } })]);
+    freshProfile();
+    expect((await backup.restoreBackup(data)).drawings).toEqual({ added: 2, updated: 0, skipped: 0 });
+    expect((await getDrawing('https://read.example/post')).items.map((item) => [item.id, item.y])).toEqual([['rect0001', 900], ['image001', 0]]);
+    expect((await backup.restoreBackup(data)).drawings).toEqual({ added: 0, updated: 0, skipped: 2 });
   });
 
   it('a backup has the snippets (without this computer’s ids); a restore adds those whose name and text aren’t here, once, and the pages learn their abbreviations', async () => {

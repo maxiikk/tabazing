@@ -140,7 +140,7 @@ describe('dictionaries, read when needed', () => {
     expect(fresh.LANGUAGES.every((lang) => fresh.hasDictionary(lang))).toBe(true);
     fresh.setLocale('el');
     expect(fresh.translate('flyoutTitle')).toBe(EL.flyoutTitle);
-    expect(Object.keys(messages.en).length).toBeLessThan(400); // the texts it shows (its notes on pages, its right-click menus, the page highlighter and selection toolbar?s and the page tools? texts), not the dictionaries
+    expect(Object.keys(messages.en).length).toBeLessThan(460); // the texts it shows (its notes on pages, its right-click menus, the page highlighter and selection toolbar?s and the page tools? texts), not the dictionaries
   });
 });
 

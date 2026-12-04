@@ -6,9 +6,10 @@ import {
   STICKY_COLORS, stickyPlacement, stickyKey, cleanStickyNote, getStickyNotes, addStickyNote, editStickyNote, removeStickyNotes,
   restoreStickyNotes, mergeStickyNotes, setStickyHidden, stickyCounts,
 } from '../../utils/sticky-notes.js';
+import { pageAnchors } from '../../utils/page-anchors.js';
 
 const URL = 'https://example.com/docs?b=2&a=1#intro';
-const placement = stickyPlacement();
+const placement = stickyPlacement(false, pageAnchors());
 const { SIZES } = placement;
 
 beforeEach(() => { document.body.innerHTML = ''; });

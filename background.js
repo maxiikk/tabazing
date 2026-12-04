@@ -65,6 +65,9 @@ import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, n
 import { selectionInsights } from './utils/selection-insights.js';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_PAGE_CSS, customHighlightCss, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 import { STICKY_COLORS, stickyPlacement, stickyKey, getStickyNotes, addStickyNote, editStickyNote, removeStickyNotes, restoreStickyNotes, setStickyHidden } from './utils/sticky-notes.js';
+import { pageAnchors } from './utils/page-anchors.js';
+import { drawingGeometry } from './utils/drawing-geometry.js';
+import { drawingPageKey, getDrawingIndex, getDrawing, saveDrawing, setDrawingHidden } from './utils/drawings.js';
 import {
   dayOf as usageDayOf, usageDayKey, siteOf, matchingRule, ruleMatches, splitByHour, addTime, addVisit, addFocus, daysToRemove, segmentSpan, isNewVisit,
   limitDayOf, limitStatus, ruleTime, isFocusing, nextPhase, minutesLeft, MINUTE_MILLISECONDS, WARNING_MILLISECONDS,
@@ -1602,7 +1605,7 @@ async function menuTexts() {
     pageTools: translate('pageToolsTitle'),
     pageToolItems: { qr: translate('pageToolQr'), scan: translate('pageToolScan'), color: translate('pageToolColor'), inspect: translate('pageToolInspect'), measure: translate('pageToolMeasure'),
       screenshot: translate('pageToolScreenshot'), hide: translate('pageToolHide'), edit: translate('pageToolEdit'), outline: translate('pageToolOutline'), 'sticky-notes': translate('pageToolStickyNotes'),
-      'sticky-notes-hide': translate('pageToolStickyNotesHide'),
+      'sticky-notes-hide': translate('pageToolStickyNotesHide'), draw: translate('pageToolDraw'),
       responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout'),
       'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
       'url-parameters': translate('pageToolUrlParameters') },
@@ -1882,13 +1885,14 @@ const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format
  * 'url-parameters' open the switcher's dialog; 'scan' looks
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
  * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it, 'sticky-notes-hide' puts its notes away or
- * shows them again. `say`: a note on the page when it can't be done.
+ * shows them again; 'draw' starts drawing on it (or stops). `say`: a note on the page when it can't be done.
  */
 async function pageTool(tab, tool, say) {
   if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
   if (tool === 'scan') return scanForCodes(tab, say);
   if (tool === 'sticky-notes') return stickyNotesInPage(tab, say, { action: 'add' });
   if (tool === 'sticky-notes-hide') return stickyNotesInPage(tab, say, { action: 'toggle' });
+  if (tool === 'draw') return drawInPage(tab, say);
   if (tool === 'responsive') {
     if (!isResponsiveUrl(tab.url)) say(translate('pageToolsWebOnly'));
     else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
@@ -1941,6 +1945,7 @@ async function pageToolsMessage(message, sender) {
     // (a page no extension may touch, like the browser's web store: said by the switcher, which is still there)
     if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-tools.js'] }).then(() => true, () => false))) return { ok: false };
     if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
+    if (message.tool === 'draw' && !(canDraw(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'responsive' && !isResponsiveUrl(tab.url)) return { ok: false };
     await loadLang();
     const say = (text) => pageToast(tab.id, text);
@@ -2794,6 +2799,7 @@ async function injectStickyNotes(tab) {
   if (!canStick(tab)) return false;
   const target = { tabId: tab.id, frameIds: [0] };
   try {
+    await chrome.scripting.executeScript({ target, func: pageAnchors, args: [true] });
     await chrome.scripting.executeScript({ target, func: stickyPlacement, args: [true] });
     await chrome.scripting.executeScript({ target, files: ['sticky-notes.js'] });
   } catch { return false; }
@@ -2881,6 +2887,97 @@ async function stickyFromPage(tab, message) {
     case 'remove': return { removed: Array.isArray(message.ids) ? await removeStickyNotes(url, message.ids.filter((id) => typeof id === 'string').slice(0, LIMITS.STICKY_NOTES_PER_PAGE_MAX)) : [] };
     case 'restore': return { count: Array.isArray(message.items) ? await restoreStickyNotes(url, title, message.items.slice(0, LIMITS.STICKY_NOTES_PER_PAGE_MAX)) : 0 };
     case 'hide': return { hidden: await setStickyHidden(url, message.hidden === true) };
+    default: return {};
+  }
+}
+
+// ---------------------------------------------------------------- drawings on pages (utils/drawings.js)
+// draw.js goes into a page's top frame only when the page has drawings shown (as it finishes loading) or the Draw page tool
+// opens on it. What a page changes is about its own tab's page only. In a private window it draws, and keeps nothing.
+let drawingKeys = null; // a promise of the keys of the pages that have drawings shown (not put away), read again once they change
+const pagesWithDrawings = () => (drawingKeys ||= getDrawingIndex().then((pages) => new Set(Object.keys(pages).filter((key) => !pages[key].hidden)), () => { drawingKeys = null; return new Set(); }));
+const drawTabs = new Set(); // tabs whose page was given draw.js (it may have gone since: a page loaded again)
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.DRAWINGS]) drawingKeys = null; });
+chrome.tabs.onRemoved.addListener((tabId) => drawTabs.delete(tabId));
+const canDraw = (tab) => !!tab && Number.isInteger(tab.id) && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
+// Tell the page's drawings something: resolves to whether they were there to hear it.
+const tellDraw = (tabId, message) => chrome.tabs.sendMessage(tabId, { type: MESSAGE.DRAW, ...message }, { frameId: 0 }).then((answer) => answer === true, () => false);
+// Where drawings go back to and their geometry (which no page can reach), then draw.js.
+async function injectDraw(tab) {
+  if (!canDraw(tab)) return false;
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    await chrome.scripting.executeScript({ target, func: pageAnchors, args: [true] });
+    await chrome.scripting.executeScript({ target, func: drawingGeometry, args: [true] });
+    await chrome.scripting.executeScript({ target, files: ['draw.js'] });
+  } catch { return false; }
+  drawTabs.add(tab.id);
+  return true;
+}
+// A page has finished loading (or went to another address without loading): its drawings shown, those of its new address.
+async function paintDrawings(tab) {
+  if (!canDraw(tab) || tab.incognito) return;
+  if (drawTabs.has(tab.id) && await tellDraw(tab.id, { action: 'refresh' })) return;
+  drawTabs.delete(tab.id);
+  const key = drawingPageKey(tab.url);
+  if (key && (await pagesWithDrawings()).has(key)) await injectDraw(tab);
+}
+chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
+  if (changes.status === 'complete' || (changes.url && tab.status === 'complete')) paintDrawings(tab).catch(() => {});
+});
+// The Draw page tool, in the page: drawing starts (or stops, when it had started).
+async function drawInPage(tab, say) {
+  await loadLang();
+  if (canDraw(tab) && ((drawTabs.has(tab.id) && await tellDraw(tab.id, { action: 'toggle' })) || ((await injectDraw(tab)) && await tellDraw(tab.id, { action: 'toggle' })))) return null;
+  say(translate('pageToolsCantRun'));
+  return null;
+}
+// The texts draw.js shows, in the language of Windowful tabs.
+async function drawTexts() {
+  await loadLang();
+  return {
+    toolbar: translate('drawToolbar'), grip: translate('drawGrip'), properties: translate('drawProperties'),
+    tools: {
+      select: translate('drawToolSelect'), pen: translate('drawToolPen'), marker: translate('drawToolMarker'), line: translate('drawToolLine'), arrow: translate('drawToolArrow'),
+      rect: translate('drawToolRect'), ellipse: translate('drawToolEllipse'), text: translate('drawToolText'), image: translate('drawToolImage'), eraser: translate('drawToolEraser'),
+    },
+    undo: translate('undo'), redo: translate('drawRedo'), clear: translate('drawClear'), hide: translate('drawHide'), done: translate('drawDone'),
+    stroke: translate('drawStroke'), fill: translate('drawFill'), noFill: translate('drawNoFill'), custom: translate('drawCustomColor'),
+    colors: Object.fromEntries(['black', 'grey', 'white', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'].map((color) => [color, translate('drawColorName', { color })])),
+    width: translate('drawWidth'), dash: translate('drawDash'), dashes: { solid: translate('drawDashSolid'), dashed: translate('drawDashDashed'), dotted: translate('drawDashDotted') },
+    pattern: translate('drawPattern'), patterns: { solid: translate('drawPatternSolid'), hatch: translate('drawPatternHatch'), cross: translate('drawPatternCross'), dots: translate('drawPatternDots') },
+    opacity: translate('drawOpacity'), radius: translate('drawRadius'),
+    pen: translate('drawPenKind'), pens: { smooth: translate('drawPenSmooth'), pencil: translate('drawPenPencil') },
+    font: translate('drawFont'), fonts: { sans: translate('drawFontSans'), serif: translate('drawFontSerif'), mono: translate('drawFontMono'), hand: translate('drawFontHand') },
+    forward: translate('drawForward'), backward: translate('drawBackward'), duplicate: translate('drawDuplicate'), remove: translate('drawDelete'),
+    snapping: translate('drawSnapHint'), placeholder: translate('drawTextPlaceholder'), surface: translate('drawSurface'),
+    cleared: translate('drawCleared'), hidden: translate('drawHidden'), show: translate('drawShow'), none: translate('drawNone'),
+    full: translate('drawFull', { count: LIMITS.DRAWING_ITEMS_PER_PAGE_MAX }), tooBig: translate('drawTooBig'), imageTooBig: translate('drawImageTooBig'), imageFailed: translate('drawImageFailed'),
+    private: translate('drawPrivate'),
+  };
+}
+// What a page's draw.js asks, about the page its tab shows (in a private window: its texts only, nothing kept).
+async function drawFromPage(tab, message) {
+  const url = tab.url;
+  if (tab.incognito) return message.action === 'state' ? { texts: await drawTexts(), items: [], images: {}, hidden: false, rev: '', key: '', private: true, ...pageDirection() } : {};
+  switch (message.action) {
+    case 'state': {
+      const [drawing, texts] = await Promise.all([getDrawing(url), drawTexts()]);
+      return { texts, ...drawing, key: drawingPageKey(url), ...pageDirection() };
+    }
+    case 'save': {
+      if (message.key !== drawingPageKey(url)) return { moved: true }; // (drawn on an address the tab has left since)
+      const put = Array.isArray(message.put) ? message.put.slice(0, LIMITS.DRAWING_ITEMS_PER_PAGE_MAX) : [];
+      const remove = Array.isArray(message.remove) ? message.remove.filter((id) => typeof id === 'string').slice(0, LIMITS.DRAWING_ITEMS_PER_PAGE_MAX) : [];
+      const images = message.images && typeof message.images === 'object' && !Array.isArray(message.images) ? message.images : {};
+      const answer = await saveDrawing(url, tab.title, { put, remove, images });
+      if (!answer) return {};
+      // (the same page in other tabs shows them too: those that had none are given them)
+      const key = drawingPageKey(url);
+      if (answer.count) for (const other of await chrome.tabs.query({})) if (other.id !== tab.id && !other.incognito && drawingPageKey(other.url || '') === key && !drawTabs.has(other.id)) injectDraw(other).catch(() => {});
+      return answer;
+    }
+    case 'hide': return { hidden: await setDrawingHidden(url, message.hidden === true) };
     default: return {};
   }
 }
@@ -3188,6 +3285,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!fromContentScript(sender) || sender.frameId !== 0 || !canStick(sender.tab)) return;
       stickyFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
+    case MESSAGE.DRAW:
+      // Drawings: a page's draw.js asks about its own top frame's page only.
+      if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canDraw(sender.tab)) return;
+      drawFromPage(sender.tab, message).then(respond, () => respond({}));
+      return true;
     case MESSAGE.WATCH:
       // The switcher's watched pages: read a page's part, look at watches now, pick a part in a page.
       if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
@@ -3416,6 +3518,7 @@ export {
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
+  pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, drawTexts, drawFromPage,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,
   startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,

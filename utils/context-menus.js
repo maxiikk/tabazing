@@ -22,11 +22,11 @@ export const MENU_SNOOZES = Object.freeze(['hour', 'evening', 'tomorrow', 'tomor
 export const MENU_MEDIA = Object.freeze(['video', 'audio', 'image']);
 /**
  * The page tools' items, by the end of their ids: as the switcher's Page tools (QR code, Scan QR codes, Pick a colour, Inspect,
- * Measure, Screenshot, Hide elements, Edit page text, Page outline, Sticky note, Hide or show sticky notes), then, after a
+ * Measure, Screenshot, Hide elements, Edit page text, Page outline, Sticky note, Hide or show sticky notes, Draw), then, after a
  * line, the ones for making pages (Responsive
  * views, Live reload, Switch environment, Layout debugger, Site data, Page errors, Broken links: from MENU_DEVELOPER_TOOLS on).
  */
-export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
+export const MENU_PAGE_TOOLS = Object.freeze(['qr', 'scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'draw', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
 const MENU_DEVELOPER_TOOLS = 'responsive';
 
 // A menu takes "&" as "the next letter is the key for this item" (Firefox, and Chrome on Windows and Linux): "&&" shows "&".

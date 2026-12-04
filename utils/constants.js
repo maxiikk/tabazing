@@ -42,6 +42,9 @@ export const MESSAGE = Object.freeze({
   // sticky notes (utils/sticky-notes.js): sticky-notes.js -> background ({ action: 'state' | 'add' | 'update' | 'remove' | 'restore' | 'hide', ... }), the switcher -> background
   // ({ action: 'open', url, id }), and background -> sticky-notes.js ({ action: 'add' | 'refresh' | 'toggle' | 'reveal', ... })
   STICKY_NOTES: 'tabazing:sticky-notes',
+  // drawings on pages (utils/drawings.js): draw.js -> background ({ action: 'state' | 'save' | 'hide', ... }), and background -> draw.js
+  // ({ action: 'refresh' | 'toggle' })
+  DRAW: 'tabazing:draw',
   // The page tools (page-tools.js, run in a page on demand): switcher -> background { action: 'start', tool: one of MENU_PAGE_TOOLS, tabId }
   // or { action: 'palette', tabId } (the colours the page uses, answered { colors }); page -> background { action: 'capture' } (the visible part of
   // the page, answered { image: PNG data: URL }), { action: 'picked', color: '#RRGGBB' } (the switcher opens on it), { action: 'open', url },
@@ -150,6 +153,7 @@ export const KEY = Object.freeze({
   DOWNLOADS_AT_ONCE: 'downloadsAtOnce', // storage.local: number, how many downloads the download manager page runs at once
   HIGHLIGHTS: 'highlights',   // storage.local: { [normalized url]: { url, title, t, items: [{ id, color, exact, prefix, suffix, start, end, note, t }] } } text highlighted on pages (utils/highlights.js)
   STICKY_NOTES: 'stickyNotes', // storage.local: { [normalized url]: { url, title, t, hidden?, items: [{ id, text, color, x, y, width, height, viewportWidth, anchor, collapsed, sized, z, t, edited }] } } notes stuck on pages (utils/sticky-notes.js)
+  DRAWINGS: 'drawings',       // storage.local: { [normalized url]: { url, title, t, count, bytes, rev, hidden? } } the pages that have drawings (utils/drawings.js); each one's under drawingKey(url), its images under drawingImageKey(id)
   PICKED_COLORS: 'pickedColors', // storage.local: string[] the colours last picked with the page tools ('#RRGGBB'), newest first (utils/colors.js RECENT_COLORS_MAX)
   USAGE_DAYS: 'usageDays',    // storage.local: string[] the days whose time on sites is kept ('YYYY-MM-DD', each under usageDayKey); background only writes
   USAGE_SEGMENT: 'usageSegment', // storage.session: { site, tabId, start, last, since } the time on the active site not counted yet, and { previous: { site, endedAt } }
@@ -320,6 +324,12 @@ export const LIMITS = Object.freeze({
   STICKY_PAGES_MAX: 2000,       // pages with sticky notes kept (the ones changed longest ago go first)
   STICKY_NOTES_PER_PAGE_MAX: 50, // sticky notes on one page
   STICKY_TEXT_MAX: 10000,       // characters of one sticky note
+  DRAWING_PAGES_MAX: 1000,      // pages with drawings kept (the ones changed longest ago go first)
+  DRAWING_ITEMS_PER_PAGE_MAX: 500, // objects drawn on one page
+  DRAWING_POINTS_MAX: 5000,     // points of one stroke
+  DRAWING_TEXT_MAX: 5000,       // characters of one text
+  DRAWING_IMAGE_MAX: 1_200_000, // characters of one image (its data: URL, about 900 KB)
+  DRAWING_PAGE_MAX: 8_000_000,  // characters of one page's drawings and images together
 });
 
 // The "use Alt+Q" nudge: Chrome never tells extensions about Ctrl+Tab, so a run of quick

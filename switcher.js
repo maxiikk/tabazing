@@ -331,6 +331,7 @@ const ICON = {
   outline: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5 3.5h9M7.5 8h6.5M7.5 12.5h6.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M2.5 3.5h.01M5 8h.01M5 12.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   stickyNote: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 2.5h11v7l-4 4h-7z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M9.5 13.5v-4h4M5 5.5h6M5 7.8h3.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   stickyNoteOff: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4.5 2.5h9v7l-.8.8M10.6 12.4l-1.1 1.1h-7v-9" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M1.8 1.8l12.4 12.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  draw: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M11 2.2l2.8 2.8-6.6 6.6-3.4.6.6-3.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><path d="M9.4 3.8l2.8 2.8M1.8 14.2c1.2-.9 2.3-.9 3.4 0s2.3.9 3.4 0" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
   swap: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 5.5h9.5M10 3l2.5 2.5L10 8M13 10.5H3.5M6 8l-2.5 2.5L6 13" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   upload: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 13V5.4M4.8 8.4 8 5.2l3.2 3.2M3 2.8h10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   wifi: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.8 6.3a8.8 8.8 0 0 1 12.4 0M4 8.7a5.6 5.6 0 0 1 8 0M6.2 11a2.5 2.5 0 0 1 3.6 0" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="8" cy="13.2" r="1" fill="currentColor"/></svg>',
@@ -10294,7 +10295,7 @@ const backupOpen = () => !!document.querySelector('.backup-view');
 const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
-  { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'snippets', label: 'backupKindSnippets' },
+  { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' },
 ];
 function openBackup() {
   closePops();
@@ -13451,6 +13452,7 @@ const PAGE_TOOLS = [
   { id: 'outline', icon: 'outline', label: 'pageToolOutline', group: 'tab', inPage: true },
   { id: 'sticky-notes', icon: 'stickyNote', label: 'pageToolStickyNotes', group: 'tab', inPage: true },
   { id: 'sticky-notes-hide', icon: 'stickyNoteOff', label: 'pageToolStickyNotesHide', group: 'tab', inPage: true },
+  { id: 'draw', icon: 'draw', label: 'pageToolDraw', group: 'tab', inPage: true },
   { id: 'responsive', icon: 'devices', label: 'pageToolResponsive', group: 'tab', inPage: true, webOnly: true, developer: true },
   { id: 'live-reload', icon: 'liveReload', label: 'pageToolLiveReload', group: 'tab', needsPage: true, developer: true, run: () => openLiveReloadDialog() },
   { id: 'environments', icon: 'environments', label: 'pageToolEnvironments', group: 'tab', needsPage: true, webOnly: true, developer: true, run: () => openEnvironmentsDialog() },
@@ -13464,7 +13466,7 @@ const PAGE_TOOLS = [
 const PAGE_TOOL_HINT_LABELS = {
   qr: 'pageToolHintQr', scan: 'pageToolHintScan', color: 'pageToolHintColor', colors: 'pageToolHintColors', inspect: 'pageToolHintInspect', measure: 'pageToolHintMeasure',
   screenshot: 'pageToolHintScreenshot', hide: 'pageToolHintHide', edit: 'pageToolHintEdit', outline: 'pageToolHintOutline', 'sticky-notes': 'pageToolHintStickyNotes',
-  'sticky-notes-hide': 'pageToolHintStickyNotesHide',
+  'sticky-notes-hide': 'pageToolHintStickyNotesHide', draw: 'pageToolHintDraw',
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
   'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
 };
@@ -13549,7 +13551,9 @@ function openPageTools() {
     const icon = makeElement('span', 'page-tool-icon', null, 'page-tool-icon');
     icon.append(svgOf(ICON[tool.icon]));
     const text = makeElement('span', 'page-tool-text', null, 'page-tool-text');
-    text.append(makeElement('span', 'page-tool-label', translate(tool.label), 'page-tool-label'), makeElement('span', 'page-tool-hint', translate(PAGE_TOOL_HINT_LABELS[tool.id]), 'page-tool-hint'));
+    const hint = makeElement('span', 'page-tool-hint', translate(PAGE_TOOL_HINT_LABELS[tool.id]), 'page-tool-hint');
+    hint.title = hint.textContent; // (all of it, where a short window cuts it to a line)
+    text.append(makeElement('span', 'page-tool-label', translate(tool.label), 'page-tool-label'), hint);
     if (shortcuts[tool.id]) {
       const shortcut = makeElement('kbd', 'page-tool-shortcut', pageToolKeyText(shortcuts[tool.id]), 'page-tool-shortcut');
       shortcut.title = translate('pageToolShortcutTitle');
