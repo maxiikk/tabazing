@@ -55,7 +55,7 @@ describe('making a backup', () => {
     expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
-      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json', 'backup/drawings.json', 'backup/snippets.json']);
+      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json', 'backup/drawings.json', 'backup/snippets.json', 'backup/form-sets.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
   });
@@ -479,5 +479,19 @@ describe('workspaces and the newer settings', () => {
     expect(stored.snippets.list).toEqual([{ ...ADDRESS, id: expect.any(String), t: expect.any(Number) }]);
     expect(stored.snippetKeys.abbreviations).toEqual([';addr']);
     expect((await backup.restoreBackup(data)).snippets).toEqual({ added: 0, updated: 0, skipped: 1 });
+  });
+
+  it('a backup has the Form filler’s sets (without this computer’s ids); a restore adds those not here, once', async () => {
+    const { addFormSet, getFormSets } = await import('../../utils/form-sets.js');
+    await addFormSet('https://shop.example/checkout', { name: 'Valid checkout', digit: 3, passwords: true, fields: [{ name: 'email', type: 'email', value: 'ada@example.org' }, { name: 'password', type: 'password', value: 'S3cret!' }] }, NOW);
+    const { files, counts } = await backup.makeBackup({ version: '9.9.9' });
+    expect(counts.formSets).toBe(1);
+    const data = backup.readBackup(asFiles(files));
+    expect(data['form-sets']).toEqual([{ name: 'Valid checkout', origin: 'https://shop.example', path: '/checkout', digit: 3, passwords: true, created: NOW, updated: NOW,
+      fields: [{ name: 'email', id: '', autocomplete: '', label: '', type: 'email', value: 'ada@example.org' }, { name: 'password', id: '', autocomplete: '', label: '', type: 'password', value: 'S3cret!' }] }]);
+    freshProfile();
+    expect((await backup.restoreBackup(data)).formSets).toEqual({ added: 1, updated: 0, skipped: 0 });
+    expect((await getFormSets()).sets).toEqual([{ ...data['form-sets'][0], id: expect.any(String) }]);
+    expect((await backup.restoreBackup(data)).formSets).toEqual({ added: 0, updated: 0, skipped: 1 });
   });
 });

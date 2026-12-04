@@ -51,6 +51,7 @@
 .page-tool[data-tool="broken-links"] { --tint: #0891b2; }
 .page-tool[data-tool="url-parameters"] { --tint: #65a30d; }
 .page-tool[data-tool="accessibility"] { --tint: #7c3aed; }
+.page-tool[data-tool="form-filler"] { --tint: #0d9488; }
 .page-tool-icon {
   flex: none; width: 38px; height: 38px; border-radius: var(--radius-small); display: grid; place-items: center;
   background: color-mix(in srgb, var(--tint) 18%, transparent); color: color-mix(in srgb, var(--tint) 75%, var(--md-on-surface));

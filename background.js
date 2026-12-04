@@ -68,6 +68,7 @@ import { STICKY_COLORS, stickyPlacement, stickyKey, getStickyNotes, addStickyNot
 import { pageAnchors } from './utils/page-anchors.js';
 import { drawingGeometry } from './utils/drawing-geometry.js';
 import { drawingPageKey, getDrawingIndex, getDrawing, saveDrawing, setDrawingHidden } from './utils/drawings.js';
+import { isFormSetId, formOrigin, setsForUrl, getFormSets, addFormSet, editFormSet, duplicateFormSet, removeFormSet, restoreFormSet, setFormOptions } from './utils/form-sets.js';
 import {
   dayOf as usageDayOf, usageDayKey, siteOf, matchingRule, ruleMatches, splitByHour, addTime, addVisit, addFocus, daysToRemove, segmentSpan, isNewVisit,
   limitDayOf, limitStatus, ruleTime, isFocusing, nextPhase, minutesLeft, MINUTE_MILLISECONDS, WARNING_MILLISECONDS,
@@ -1608,7 +1609,7 @@ async function menuTexts() {
       'sticky-notes-hide': translate('pageToolStickyNotesHide'), draw: translate('pageToolDraw'),
       responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout'),
       'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
-      'url-parameters': translate('pageToolUrlParameters'), accessibility: translate('pageToolAccessibility') },
+      'url-parameters': translate('pageToolUrlParameters'), accessibility: translate('pageToolAccessibility'), 'form-filler': translate('pageToolFormFiller') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
@@ -1885,15 +1886,17 @@ const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format
  * 'url-parameters' open the switcher's dialog; 'scan' looks
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
  * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it, 'sticky-notes-hide' puts its notes away or
- * shows them again; 'draw' starts drawing on it (or stops); 'accessibility' checks it (or stops). `say`: a note on the page when it can't be done.
+ * shows them again; 'draw' starts drawing on it (or stops); 'accessibility' checks it (or stops); 'form-filler' opens the Form filler
+ * (or closes it), or does `formCommand` (formFillerCommand's). `say`: a note on the page when it can't be done.
  */
-async function pageTool(tab, tool, say) {
+async function pageTool(tab, tool, say, formCommand = {}) {
   if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
   if (tool === 'scan') return scanForCodes(tab, say);
   if (tool === 'sticky-notes') return stickyNotesInPage(tab, say, { action: 'add' });
   if (tool === 'sticky-notes-hide') return stickyNotesInPage(tab, say, { action: 'toggle' });
   if (tool === 'draw') return drawInPage(tab, say);
   if (tool === 'accessibility') return accessibilityInPage(tab, say);
+  if (tool === 'form-filler') return formFillerInPage(tab, say, formCommand);
   if (tool === 'responsive') {
     if (!isResponsiveUrl(tab.url)) say(translate('pageToolsWebOnly'));
     else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
@@ -1930,7 +1933,8 @@ async function scanForCodes(tab, say, imageUrl = '') {
   await runPageTools(tab.id, { tool: 'scan', results: found.slice(0, 20), width, texts: await pageToolTexts(found.length) }).catch(() => say(translate('pageToolsCantRun')));
   return null;
 }
-// What the page tools ask for. From the switcher: start one on a tab ({ action: 'start', tool, tabId }), the colours a page
+// What the page tools ask for. From the switcher: start one on a tab ({ action: 'start', tool, tabId }; the Form filler with
+// what to do: { command, invalid, setId }, formFillerCommand), the colours a page
 // uses ({ action: 'palette', tabId }). From page-tools.js, about its own tab only: its screenshot ('capture'), the colour
 // picked ('picked': kept with the recent ones, the switcher opens on it), a link found to open ('open': web links only), a
 // screenshot to download ('save': a PNG, named after the site and the time).
@@ -1948,10 +1952,11 @@ async function pageToolsMessage(message, sender) {
     if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'draw' && !(canDraw(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'accessibility' && !(canCheckAccessibility(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
+    if (message.tool === 'form-filler' && !(canFillForms(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'responsive' && !isResponsiveUrl(tab.url)) return { ok: false };
     await loadLang();
     const say = (text) => pageToast(tab.id, text);
-    setTimeout(() => pageTool(tab, message.tool, say).catch(() => {}), PAGE_TOOLS_DELAY_MILLISECONDS);
+    setTimeout(() => pageTool(tab, message.tool, say, formFillerCommand(message)).catch(() => {}), PAGE_TOOLS_DELAY_MILLISECONDS);
     return { ok: true };
   }
   if (!fromContentScript(sender) || sender.frameId !== 0) return null;
@@ -3081,6 +3086,122 @@ async function accessibilityTexts() {
   };
 }
 
+// ---------------------------------------------------------- the Form filler page tool (form-filler.js)
+// The fake data (utils/form-data.js), the fields' rules (utils/form-fields.js) and the panel are put in the page's top frame
+// only when the tool runs; the saved sets (utils/form-sets.js) are kept here.
+const canFillForms = (tab) => !!tab && Number.isInteger(tab.id) && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
+const FORM_COMMANDS = Object.freeze(['toggle', 'fill', 'clear', 'set']);
+/**
+ * What the Form filler is asked to do (from the switcher's message): 'toggle' (open, filling when its setting says so, or
+ * close), 'fill' (`invalid`: values that break the fields' rules), 'clear', or 'set' (put back the saved set `setId`).
+ */
+function formFillerCommand(message) {
+  const command = message && FORM_COMMANDS.includes(message.command) ? message.command : 'toggle';
+  return { command, invalid: command === 'fill' && message.invalid === true, setId: command === 'set' && isFormSetId(message.setId) ? message.setId : '' };
+}
+// (runs in the page) The Form filler there does what it is asked: false when the page has none yet.
+function runFormFiller(setup) {
+  const api = window.__tabazingFormFiller;
+  if (!api || !api.alive()) return false;
+  api.run(setup);
+  return true;
+}
+// The Form filler page tool, in the page: it opens (or closes), or fills, clears or puts back a set at once.
+async function formFillerInPage(tab, say, { command = 'toggle', invalid = false, setId = '' } = {}) {
+  await loadLang();
+  if (!canFillForms(tab)) { say(translate('pageToolsCantRun')); return null; }
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    const setup = { ...(await formFillerSetup(tab)), command, invalid, setId };
+    const ran = async () => ((await chrome.scripting.executeScript({ target, func: runFormFiller, args: [setup] })) || [])[0]?.result === true;
+    if (await ran()) return null;
+    await chrome.scripting.executeScript({ target, files: ['utils/form-data.js', 'utils/form-fields.js', 'form-filler.js'] });
+    if (await ran()) return null;
+  } catch { /* (a page that takes no scripts) */ }
+  say(translate('pageToolsCantRun'));
+  return null;
+}
+/**
+ * What form-filler.js needs: its texts in the language of Windowful tabs (their {placeholders} filled in by the page), the
+ * page's saved sets, the settings, and whether the tab is in a private window (nothing is saved there).
+ */
+async function formFillerSetup(tab) {
+  await loadLang();
+  const data = await getFormSets();
+  return {
+    texts: {
+      title: translate('pageToolFormFiller'), close: translate('actionClose'), dock: translate('accessibilityDock'), fill: translate('formFillerFill'), clear: translate('formFillerClear'),
+      invalid: translate('formFillerInvalid'), invalidHint: translate('formFillerInvalidHint'), options: translate('formFillerOptions'), fillOnOpen: translate('formFillerFillOnOpen'),
+      scope: translate('formFillerScope'), wholePage: translate('formFillerWholePage'), formNumber: translate('formFillerFormNumber', { number: '{number}' }),
+      locale: translate('formFillerLocale'), localeAuto: translate('formFillerLocaleAuto'), seed: translate('formFillerSeed'), seedPlaceholder: translate('formFillerSeedPlaceholder'),
+      seedHint: translate('formFillerSeedHint'), sets: translate('formFillerSets'), noSets: translate('formFillerNoSets'), noSetsHint: translate('formFillerNoSetsHint'),
+      saveAs: translate('formFillerSaveAs'), name: translate('formFillerName'), namePlaceholder: translate('formFillerNamePlaceholder'), everyPage: translate('formFillerEveryPage'),
+      includePasswords: translate('formFillerIncludePasswords'), passwordsWarning: translate('formFillerPasswordsWarning'), digit: translate('formFillerDigit'),
+      digitHint: translate('formFillerDigitHint'), noDigit: translate('formFillerNoDigit'), pages: translate('formFillerPages'), pagesHint: translate('formFillerPagesHint'),
+      fields: translate('formFillerFields'), value: translate('formFillerValue'), removeField: translate('formFillerRemoveField'), ticked: translate('formFillerTicked'),
+      notTicked: translate('formFillerNotTicked'), save: translate('formFillerSave'), cancel: translate('cancel'), apply: translate('formFillerApply', { name: '{name}' }),
+      edit: translate('formFillerEdit'), duplicate: translate('formFillerDuplicate'), remove: translate('formFillerDelete'), undo: translate('undo'),
+      private: translate('formFillerPrivate'), nothingToFill: translate('formFillerNothingToFill'), nothingToSave: translate('formFillerNothingToSave'),
+      saved: translate('formFillerSaved', { name: '{name}' }), deleted: translate('formFillerDeleted', { name: '{name}' }),
+    },
+    plurals: {
+      filled: pluralForms((count) => translate('formFillerFilled', { count })),
+      filledInvalid: pluralForms((count) => translate('formFillerFilledInvalid', { count })),
+      cleared: pluralForms((count) => translate('formFillerCleared', { count })),
+      applied: pluralForms((count) => translate('formFillerApplied', { count, name: '{name}' })),
+      missing: pluralForms((count) => translate('formFillerMissing', { count })),
+      skippedFrames: pluralForms((count) => translate('formFillerSkippedFrames', { count })),
+      fields: pluralForms((count) => translate('formFillerFieldsCount', { count })),
+    },
+    sets: setsForUrl(data.sets, tab.url || ''), options: data.options, private: !!tab.incognito,
+    ...pageDirection(),
+  };
+}
+/**
+ * What a page's form-filler.js asks, about the page its tab shows: 'save' a new set ({ name, everyPage, passwords, digit,
+ * fields }), 'update' one ({ id, name, path, digit, fields }), 'duplicate', 'remove' (answered with it too, for its Undo)
+ * or 'restore' it ({ set }: Undo), or change the settings ('options': { options }). Only the sets of the page's own site;
+ * in a private window nothing is kept. Each is answered with the page's sets ({ sets }).
+ */
+async function formFillerFromPage(tab, message) {
+  const url = tab.url || '';
+  const origin = formOrigin(url);
+  const answer = async (extra = {}) => ({ sets: setsForUrl((await getFormSets()).sets, url), ...extra });
+  if (tab.incognito || !origin) return answer({ private: !!tab.incognito });
+  const own = async (id) => isFormSetId(id) && (await getFormSets()).sets.some((set) => set.id === id && set.origin === origin);
+  switch (message.action) {
+    case 'save': {
+      const set = await addFormSet(url, { name: message.name, everyPage: message.everyPage === true, passwords: message.passwords === true, digit: Number(message.digit) || 0, fields: message.fields });
+      return answer({ saved: set ? set.id : '' });
+    }
+    case 'update': {
+      if (!(await own(message.id))) return answer();
+      const patch = {};
+      for (const key of ['name', 'path', 'digit', 'fields']) if (key in message) patch[key] = message[key];
+      const set = await editFormSet(message.id, patch);
+      return answer({ saved: set ? set.id : '' });
+    }
+    case 'duplicate': {
+      if (!(await own(message.id))) return answer();
+      await loadLang();
+      const original = (await getFormSets()).sets.find((set) => set.id === message.id);
+      const copy = await duplicateFormSet(message.id, translate('formFillerCopyOf', { name: original.name }));
+      return answer({ saved: copy ? copy.id : '' });
+    }
+    case 'remove': {
+      if (!(await own(message.id))) return answer();
+      return answer({ removed: await removeFormSet(message.id) });
+    }
+    case 'restore': {
+      if (!message.set || typeof message.set !== 'object' || message.set.origin !== origin) return answer();
+      const set = await restoreFormSet(message.set);
+      return answer({ saved: set ? set.id : '' });
+    }
+    case 'options': return answer({ options: await setFormOptions(message.options) });
+    default: return answer();
+  }
+}
+
 // ---------------------------------------------------------- the JSON viewer (json-viewer.js)
 // hotkey.js finds a raw JSON document (by its type, or a plain text that starts like one) and says so: only then are the
 // viewer's rules and page put in its top frame, unless Settings turned the viewer off.
@@ -3445,6 +3566,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canDraw(sender.tab)) return;
       drawFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
+    case MESSAGE.FORM_FILLER:
+      // The Form filler's saved sets: a page's form-filler.js asks about its own top frame's page only.
+      if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canFillForms(sender.tab)) return;
+      formFillerFromPage(sender.tab, message).then(respond, () => respond({}));
+      return true;
     case MESSAGE.JSON_VIEWER:
       // The JSON viewer: hotkey.js found a JSON document in its top frame, or json-viewer.js asks for its texts.
       if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canViewJson(sender.tab)) return;
@@ -3680,6 +3806,7 @@ export {
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
   pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, drawTexts, drawFromPage,
   canCheckAccessibility, toggleAccessibility, accessibilityInPage, accessibilityTexts,
+  canFillForms, formFillerCommand, runFormFiller, formFillerInPage, formFillerSetup, formFillerFromPage,
   canViewJson, showJsonViewer, pluralForms, jsonViewerTexts, jsonViewerFromPage,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,

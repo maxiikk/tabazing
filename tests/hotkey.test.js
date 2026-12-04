@@ -441,6 +441,30 @@ describe('the page tools’ shortcuts (Ctrl+Alt with a letter, ⌃⌥ on a Mac)'
     expect(press('KeyQ', { ctrlKey: true }).defaultPrevented).toBe(false);
     expect(tools()).toEqual([]);
   });
+  it('the Form filler’s works in a form’s field too, but not when the key types a character there, nor in a code editor', () => {
+    const typeIn = (field, key) => {
+      document.body.append(field);
+      const event = new KeyboardEvent('keydown', { code: 'KeyF', key, altKey: true, ctrlKey: true, bubbles: true, cancelable: true });
+      trusted.add(event);
+      field.dispatchEvent(event);
+      field.remove();
+      return event.defaultPrevented;
+    };
+    expect(typeIn(document.createElement('input'), 'f')).toBe(true);
+    expect(typeIn(document.createElement('textarea'), 'f')).toBe(true);
+    expect(typeIn(document.createElement('input'), '[')).toBe(false); // (AltGr+F on some layouts)
+    expect(typeIn(document.createElement('input'), 'é')).toBe(false);
+    const editor = document.createElement('div');
+    editor.className = 'monaco-editor';
+    editor.append(document.createElement('textarea'));
+    document.body.append(editor);
+    const event = new KeyboardEvent('keydown', { code: 'KeyF', key: 'f', altKey: true, ctrlKey: true, bubbles: true, cancelable: true });
+    trusted.add(event);
+    editor.firstChild.dispatchEvent(event);
+    editor.remove();
+    expect(event.defaultPrevented).toBe(false);
+    expect(tools()).toEqual(['form-filler', 'form-filler']);
+  });
   it('its defaults are utils/page-tool-keys.js’s (it can’t import them)', () => {
     const table = SOURCE.match(/const TOOL_KEYS = (\{[\s\S]*?\});/)[1];
     expect(new Function('return ' + table)()).toEqual({ ...PAGE_TOOL_KEY_DEFAULTS });

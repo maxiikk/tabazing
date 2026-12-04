@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.42.0] - 2026-12-04
+
+### Added
+
+- **Form filler** (**Ctrl+Alt+F**, or right-click ▸ **Page tools ▸ Form filler**): fills the page’s forms with realistic made-up data in one go, to try out a sign-up, a checkout or a contact form without typing it all again every time. A panel opens beside the page and fills at once; each field flashes as it is filled and a note says how many (“Filled 12 fields”).
+  - **The right data for each field**: it reads the field’s `autocomplete`, type, name, label and placeholder (in English, Greek, German, French, Spanish and Italian: `vorname`, `όνομα`, `prénom`, `código postal`…) and keeps to its `min`, `max`, `step`, `pattern` and length. Names, emails, phone numbers, addresses and postcodes, test card numbers (`4242 4242 4242 4242`, valid by the Luhn check), dates in range, the same password in both password fields, a real option in lists, a radio button in each group, the required checkboxes ticked, a sentence or two in text areas.
+  - **Names and addresses from seven countries** (the US, the UK, Greece, Germany, France, Spain, Italy), following the page’s language unless you choose one; a **seed** fills the same values every time.
+  - **Works with React, Vue, Angular and Svelte**: values are set the way typing sets them, so the page’s own code notices and validates them. Fields in shadow roots and same-site frames are filled too.
+  - **Leaves alone** hidden, read-only and disabled fields, file and search fields, and the hidden honeypot fields sites use to catch bots.
+  - **Invalid values** fills what each field refuses (too short, a broken email, out of range) to test the form’s error messages; **Clear** empties the form; fill the whole page or just one of its forms.
+  - **Saved sets**: keep the values of a form under a name (“Valid checkout”, “Edge cases”) for that page or the whole site, and fill them again with a click, even after a reload. Give one a key: **Ctrl+Alt+F**, then **1**–**9** fills it. Rename, edit the values in a table, duplicate, or delete with **Undo**. Passwords are kept only if you ask. They are part of **Backup & Restore** (`form-sets.json`).
+  - **In the command palette**: **Fill form**, **Fill form with invalid values**, **Clear form** and **Fill form with “…”** for each saved set of the page.
+  - **All from the keyboard**, in light and dark, left to right and right to left.
+
 ## [6.41.0] - 2026-12-04
 
 ### Added
@@ -1313,7 +1327,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.41.0]: https://github.com/maxiikk/tabazing/compare/8e9dd76...HEAD
+[6.42.0]: https://github.com/maxiikk/tabazing/compare/fbbe420...HEAD
+[6.41.0]: https://github.com/maxiikk/tabazing/compare/8e9dd76...fbbe420
 [6.40.0]: https://github.com/maxiikk/tabazing/compare/a8c6473...8e9dd76
 [6.39.0]: https://github.com/maxiikk/tabazing/compare/9b246d0...a8c6473
 [6.38.0]: https://github.com/maxiikk/tabazing/compare/30ae87c...9b246d0

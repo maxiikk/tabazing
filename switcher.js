@@ -33,6 +33,7 @@ import { IS_FIREFOX, closedTime, folderTypeOf, topFolder, opensOutsidePrivate } 
 const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'lavender'];
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
 import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName } from './utils/backup.js';
+import { getFormSets, setsForUrl } from './utils/form-sets.js';
 import { loadMedia, mediaAction } from './utils/media.js';
 import { pictureInPicture } from './utils/picture-in-picture.js';
 import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert, playlistText, csvText } from './utils/media-files.js';
@@ -199,6 +200,7 @@ const state = {
   backup: null,         // the Backup & Restore dialog while it is open
   snippets: null,       // the Snippets dialog while it is open: the snippets, the chosen one, its parts
   snippetList: null,    // the snippets the palette lists (read when it first needs them, kept current)
+  formSets: null,       // the Form filler's saved sets the palette lists (read when it first needs them, kept current)
   urlTabs: new Map(),   // normalized URL -> ids of the tabs open there (load())
   previewPending: new Set(), // tab ids whose previews aren't read yet (boot: the first cards' come first)
   media: [],            // what plays in the tabs, playing first (utils/media.js mediaEntries): the player and its list
@@ -349,6 +351,7 @@ const ICON = {
   urlParameters: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.5h4M9.5 4.5h4M2.5 8h7M12.5 8h1M2.5 11.5h2M7.5 11.5h6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="8" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="11" cy="8" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="6" cy="11.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   brokenLinks: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.6 4.8 7.9 3.5a2.8 2.8 0 0 1 4 4l-1.3 1.3M9.4 11.2l-1.3 1.3a2.8 2.8 0 0 1-4-4l1.3-1.3M2.5 2.5l1.6 1.6M13.5 13.5l-1.6-1.6M5.6 1.8v1.6M1.8 5.6h1.6M10.4 14.2v-1.6M14.2 10.4h-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
     accessibility: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="4.7" r="1.1" fill="currentColor"/><path d="M4.7 6.7 8 7.4l3.3-.7M8 7.4v2.3l-1.6 2.8M8 9.7l1.6 2.8" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    formFiller: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2"/><path d="M4.4 6.2h4.4M4.4 9.4h2.6"/></g><path d="M11.2 7.4l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6z" fill="currentColor"/></svg>',
 };
 
 // ---------------------------------------------------------------- helpers
@@ -10296,7 +10299,7 @@ const backupOpen = () => !!document.querySelector('.backup-view');
 const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
-  { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' },
+  { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' }, { key: 'formSets', label: 'backupKindFormSets' },
 ];
 function openBackup() {
   closePops();
@@ -11040,6 +11043,28 @@ function snippetActions() {
     title: () => snippetName(snippet), keywords: () => [snippet.abbreviation, snippet.folder, firstLine(snippet.body)].join(' '),
     subtitle: () => [snippet.abbreviation, firstLine(snippet.body)].filter(Boolean).join(' · '), error: () => translate('copyFailed'), run: () => paletteSnippet(snippet),
   }));
+}
+// The palette: the Form filler's commands (fill, with values that break the fields' rules, clear) and its sets saved for the
+// page the switcher covers ("Fill form with “Valid checkout”"); each runs on the page as the switcher closes.
+function formFillerActions() {
+  if (!pageToolAllowed(PAGE_TOOLS.find((tool) => tool.id === 'form-filler'))) return [];
+  if (!state.formSets) {
+    getFormSets().then(({ sets }) => { state.formSets = sets; if (state.palette && !state.done) renderPalette(); }).catch(() => {});
+    state.formSets = [];
+  }
+  const action = (id, title, command, extra = {}) => ({
+    id, group: 'tab', icon: 'formFiller', after: 'close', tab: true, title, keywords: () => translate('paletteKeywordsFormFiller'),
+    error: () => translate('pageToolsCantRun'), run: () => startPageTool('form-filler', { command, ...extra }),
+  });
+  return [
+    action('form-fill', () => translate('paletteFormFill'), 'fill'),
+    action('form-fill-invalid', () => translate('paletteFormFillInvalid'), 'fill', { invalid: true }),
+    action('form-clear', () => translate('paletteFormClear'), 'clear'),
+    ...setsForUrl(state.formSets, urlOf(sourceTab())).map((set) => ({
+      ...action('form-set:' + set.id, () => translate('paletteFormFillSet', { name: set.name }), 'set', { setId: set.id }),
+      remembered: false, subtitle: () => [set.digit ? `${translate('formFillerDigit')} ${set.digit}` : '', set.path === '*' ? translate('formFillerEveryPage') : set.path].filter(Boolean).join(' · '),
+    })),
+  ];
 }
 async function paletteSnippet(snippet) {
   const answer = await chrome.runtime.sendMessage({ type: MESSAGE.SNIPPET, action: 'palette', id: snippet.id, tabId: CONTEXT.sourceTab }).catch(() => null);
@@ -13463,6 +13488,7 @@ const PAGE_TOOLS = [
   { id: 'broken-links', icon: 'brokenLinks', label: 'pageToolBrokenLinks', group: 'tab', needsPage: true, developer: true, run: () => openBrokenLinksDialog() },
   { id: 'url-parameters', icon: 'urlParameters', label: 'pageToolUrlParameters', group: 'tab', needsPage: true, developer: true, run: () => openUrlParametersDialog() },
   { id: 'accessibility', icon: 'accessibility', label: 'pageToolAccessibility', group: 'tab', inPage: true, developer: true },
+  { id: 'form-filler', icon: 'formFiller', label: 'pageToolFormFiller', group: 'tab', inPage: true, developer: true },
 ];
 // Each tool's second line, under its name.
 const PAGE_TOOL_HINT_LABELS = {
@@ -13471,16 +13497,17 @@ const PAGE_TOOL_HINT_LABELS = {
   'sticky-notes-hide': 'pageToolHintStickyNotesHide', draw: 'pageToolHintDraw',
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
   'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
-  accessibility: 'pageToolHintAccessibility',
+  accessibility: 'pageToolHintAccessibility', 'form-filler': 'pageToolHintFormFiller',
 };
 // The in-page tools need a web page (not the browser's own pages, nor another extension's).
 const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };
 // Whether a tool can be used on the page Windowful tabs was opened over.
 const pageToolAllowed = (tool) => (!tool.inPage && !tool.needsPage) || (pageToolsAllowed() && (!tool.webOnly || /^https?:/i.test(urlOf(sourceTab()))));
-// Ask the background to start one on the page Windowful tabs was opened over; it throws when the page won't have it.
-async function startPageTool(tool) {
+// Ask the background to start one on the page Windowful tabs was opened over (`extra`: what the tool is to do, as the
+// Form filler's { command, invalid, setId }); it throws when the page won't have it.
+async function startPageTool(tool, extra = {}) {
   const tab = sourceTab();
-  const answer = tab ? await chrome.runtime.sendMessage({ type: MESSAGE.PAGE_TOOLS, action: 'start', tool, tabId: tab.id }).catch(() => null) : null;
+  const answer = tab ? await chrome.runtime.sendMessage({ type: MESSAGE.PAGE_TOOLS, action: 'start', tool, tabId: tab.id, ...extra }).catch(() => null) : null;
   if (!answer || !answer.ok) throw new Error('the page tools can’t run on this page');
 }
 // A tool chosen in the popover: an in-page one gives the page back (Windowful tabs closes), the others open here.
@@ -15362,7 +15389,7 @@ function paletteWebItem(typed) {
 }
 
 // The actions that can run now: one about the current tab needs that tab (it may still be loading).
-const paletteAllActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions(), ...snippetActions()];
+const paletteAllActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions(), ...snippetActions(), ...formFillerActions()];
 const paletteActions = () => paletteAllActions().filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
 // An action's name even where it can't run (its title may read the current tab).
 const paletteActionName = (action) => { try { return action.title(); } catch { return action.id; } };
@@ -19214,6 +19241,7 @@ function listen() {
     if (changes[KEY.STICKY_NOTES]) refreshStickyNotes().catch(() => {}); // a note stuck, changed or taken off, or a restore: the same
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
+    if (changes[KEY.FORM_SETS]) getFormSets().then(({ sets }) => { state.formSets = sets; if (state.palette) renderPalette(); }).catch(() => {});
     if (changes[KEY.SNIPPETS]) getSnippets().then((data) => { state.snippetList = data.list; snippetsChanged(data); if (state.palette) renderPalette(); }).catch(() => {}); // (here, in a page, by the background)
     if (changes[KEY.WINDOW_NAMES]) { // a window named elsewhere, or given its name back (the background keeps what each is recognized by: no change of name)
       const names = windowNamesOf(cleanWindowNames(changes[KEY.WINDOW_NAMES].newValue));
@@ -19621,7 +19649,7 @@ export {
   isMuted, audioBadge, togglePin, toggleMute, reloadTab, duplicateTab, loadArchived, archiveTabs, unarchive,
   openArchived, archiveOpen, openArchive, archiveCard, dropArchived, archivedBehind, archiveSelect, closeArchive, archiveKey,
   viewKey, backupOpen, openBackup, closeBackup, exportBackup, importBackup, backupKey, BACKUP_KINDS,
-  snippetsOpen, openSnippets, closeSnippets, shownSnippets, renderSnippetList, snippetRow, selectSnippet, showSnippetPane, renderSnippetEditor, insertPlaceholder, renderSnippetPreview,
+  formFillerActions, snippetsOpen, openSnippets, closeSnippets, shownSnippets, renderSnippetList, snippetRow, selectSnippet, showSnippetPane, renderSnippetEditor, insertPlaceholder, renderSnippetPreview,
   renderAbbreviationNote, flushSnippetSave, snippetsChanged, addSnippet, newSnippet, duplicateSnippet, deleteSnippet, removeExampleSnippets, exportSnippetFile, importSnippets, snippetSettingsPane,
   snippetsKey, askSnippetFields, snippetClipboard, snippetActions, paletteSnippet, starterSnippets, iconButton, firstLine, snippetName, SNIPPET_SAVE_DELAY_MILLISECONDS, SNIPPET_SORTS, SNIPPET_PLACEHOLDERS,
   drawerOpen, openDrawer, closeDrawer, drawerKey, viewBack, viewDialog, historyOpen, openHistory, moreHistory, historyItem, historySelect, closeHistory, removeHistory, historyMenu, historyKey, HISTORY_PAGE, deleteButton, findHistory, searchField,

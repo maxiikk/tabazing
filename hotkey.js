@@ -63,7 +63,7 @@
     const ctrlAlt = !event.metaKey && ((event.ctrlKey && event.altKey) || (!IS_MAC && typeof event.getModifierState === 'function' && event.getModifierState('AltGraph')));
     const tool = ctrlAlt && /^Key[A-Z]$/.test(event.code) ? toolKeys.get('Control+Alt+' + (event.shiftKey ? 'Shift+' : '') + event.code.slice(3)) : null;
     if (tool) {
-      if (pageKeysOn === false || !alive() || typingIn(event)) return;
+      if (pageKeysOn === false || !alive() || (typingIn(event) && !fillsFromField(event, tool))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       return pageKey('tool', undefined, tool);
@@ -116,6 +116,7 @@
     measure: 'Control+Alt+M', screenshot: 'Control+Alt+S', hide: 'Control+Alt+H', edit: 'Control+Alt+E', outline: 'Control+Alt+O', 'sticky-notes': 'Control+Alt+P',
         'sticky-notes-hide': 'Control+Alt+Shift+P', draw: 'Control+Alt+A', responsive: 'Control+Alt+R', 'live-reload': 'Control+Alt+W', environments: 'Control+Alt+N', layout: 'Control+Alt+G',
     'site-data': 'Control+Alt+K', 'page-errors': 'Control+Alt+J', 'broken-links': 'Control+Alt+B', 'url-parameters': 'Control+Alt+U', accessibility: 'Control+Alt+Y',
+    'form-filler': 'Control+Alt+F',
   };
   const isToolCombo = (value) => typeof value === 'string' && /^Control\+Alt\+(Shift\+)?[A-Z]$/.test(value);
   function toolKeysOf(own) {
@@ -140,6 +141,14 @@
   const typingIn = (event) => {
     const target = event.composedPath ? event.composedPath()[0] : event.target;
     return !!target && (inEditor(target) || /^(INPUT|TEXTAREA|SELECT)$/.test(target.nodeName || ''));
+  };
+  // The Form filler's shortcut works in a form's field too (that is where you are when you want it), unless it types a
+  // character of its own there (AltGr+F types "[" with some layouts, AltGr+A "ą" with others) or the field is a code editor's.
+  const fillsFromField = (event, tool) => {
+    const target = event.composedPath ? event.composedPath()[0] : event.target;
+    const typesOwn = typeof event.key === 'string' && event.key.length === 1 && (!/\p{L}/u.test(event.key) || event.key.normalize('NFD').length > 1);
+    return tool === 'form-filler' && !typesOwn && !!target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.nodeName || '') && !inEditor(target)
+      && !(target.closest && target.closest('.monaco-editor, .CodeMirror, .cm-editor, .ace_editor'));
   };
   function pageKey(action, key, tool) {
     chrome.runtime.sendMessage({ type: PAGE_KEY, action, ...(key === undefined ? {} : { key }), ...(tool === undefined ? {} : { tool }) }).then(async (reply) => {

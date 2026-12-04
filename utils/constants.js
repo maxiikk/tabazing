@@ -45,6 +45,9 @@ export const MESSAGE = Object.freeze({
   // drawings on pages (utils/drawings.js): draw.js -> background ({ action: 'state' | 'save' | 'hide', ... }), and background -> draw.js
   // ({ action: 'refresh' | 'toggle' })
   DRAW: 'tabazing:draw',
+  // the Form filler's saved sets (utils/form-sets.js): form-filler.js -> background ({ action: 'save' | 'update' | 'duplicate' | 'remove' |
+  // 'restore' | 'options', ... }, each answered { sets }: those of the page, and 'remove' also { removed } for its Undo)
+  FORM_FILLER: 'tabazing:form-filler',
   // the JSON viewer: hotkey.js -> background ({ action: 'found' }: this top frame shows a JSON document), which then puts
   // json-viewer.js in it with its texts (unless Settings -> Behaviour -> JSON viewer is off)
   JSON_VIEWER: 'tabazing:json-viewer',
@@ -170,6 +173,7 @@ export const KEY = Object.freeze({
   DOWNLOAD_SOURCES: 'downloadSources', // storage.local: { [download id]: { job, at } } the media downloader's job each of its saved files came from (download again); download.js writes it
   SNIPPETS: 'snippets',       // storage.local: { list: [{ id, name, abbreviation, body, folder, uses, used, t }], seeded, settings: { expand, trigger, sitesOff } } the text snippets and how they expand (utils/snippets.js)
   SNIPPET_KEYS: 'snippetKeys', // storage.local: { abbreviations: string[], trigger, sitesOff } what snippets.js on web pages needs to expand abbreviations; written with the snippets
+  FORM_SETS: 'formSets',      // storage.local: { sets: [{ id, name, origin, path, digit, passwords, fields, created, updated }], options: { fillOnOpen, locale, seed } } the Form filler's saved values and settings (utils/form-sets.js)
   LINK_PREVIEW_PLACES: 'linkPreviewPlaces', // storage.local: { all: { x, y, width, height }, sites: { [host]: { x, y, width, height, t } } } where the link preview was last moved or resized to (link-preview.js)
   LINK_PREVIEWS: 'linkPreviews', // storage.session: { [tabId]: { token, url, claimed, frameId, ruleIds } } the link previews open (background only: utils/link-preview-tabs.js)
   ENVIRONMENTS: 'environments', // storage.local: [{ id, name, bases: [{ id, label, url }] }] the same site's addresses on each environment (utils/environments.js)
@@ -333,6 +337,10 @@ export const LIMITS = Object.freeze({
   DRAWING_TEXT_MAX: 5000,       // characters of one text
   DRAWING_IMAGE_MAX: 1_200_000, // characters of one image (its data: URL, about 900 KB)
   DRAWING_PAGE_MAX: 8_000_000,  // characters of one page's drawings and images together
+  FORM_SETS_MAX: 500,           // the Form filler's saved sets, on all sites together
+  FORM_SET_FIELDS_MAX: 200,     // fields one set keeps
+  FORM_SET_VALUE_MAX: 5000,     // characters of one field's value
+  FORM_SET_NAME_MAX: 80,        // characters of a set's name
 });
 
 // The "use Alt+Q" nudge: Chrome never tells extensions about Ctrl+Tab, so a run of quick

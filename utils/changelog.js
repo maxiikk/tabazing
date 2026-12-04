@@ -2,6 +2,30 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.42.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Form filler** (**Ctrl+Alt+F**, or right-click ▸ **Page tools ▸ Form filler**): fills the page’s forms with realistic made-up data in one go, to try out a sign-up, a checkout or a contact form without typing it all again every time. A panel opens beside the page and fills at once; each field flashes as it is filled and a note says how many (“Filled 12 fields”).",
+            "items": [
+              "**The right data for each field**: it reads the field’s `autocomplete`, type, name, label and placeholder (in English, Greek, German, French, Spanish and Italian: `vorname`, `όνομα`, `prénom`, `código postal`…) and keeps to its `min`, `max`, `step`, `pattern` and length. Names, emails, phone numbers, addresses and postcodes, test card numbers (`4242 4242 4242 4242`, valid by the Luhn check), dates in range, the same password in both password fields, a real option in lists, a radio button in each group, the required checkboxes ticked, a sentence or two in text areas.",
+              "**Names and addresses from seven countries** (the US, the UK, Greece, Germany, France, Spain, Italy), following the page’s language unless you choose one; a **seed** fills the same values every time.",
+              "**Works with React, Vue, Angular and Svelte**: values are set the way typing sets them, so the page’s own code notices and validates them. Fields in shadow roots and same-site frames are filled too.",
+              "**Leaves alone** hidden, read-only and disabled fields, file and search fields, and the hidden honeypot fields sites use to catch bots.",
+              "**Invalid values** fills what each field refuses (too short, a broken email, out of range) to test the form’s error messages; **Clear** empties the form; fill the whole page or just one of its forms.",
+              "**Saved sets**: keep the values of a form under a name (“Valid checkout”, “Edge cases”) for that page or the whole site, and fill them again with a click, even after a reload. Give one a key: **Ctrl+Alt+F**, then **1**–**9** fills it. Rename, edit the values in a table, duplicate, or delete with **Undo**. Passwords are kept only if you ask. They are part of **Backup & Restore** (`form-sets.json`).",
+              "**In the command palette**: **Fill form**, **Fill form with invalid values**, **Clear form** and **Fill form with “…”** for each saved set of the page.",
+              "**All from the keyboard**, in light and dark, left to right and right to left."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.41.0",
     "date": "2026-12-04",
     "sections": [
@@ -704,30 +728,6 @@ export const RELEASES = [
         "kind": "changed",
         "items": [
           "Backups include the workspaces and every newer setting; the ⓘ card and Settings → Shortcuts list the workspace and web-page keys."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.22.0",
-    "date": "2026-11-27",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "The search learns what you choose: the result you picked for some words comes first the next time you type them, or their start (as Firefox’s address bar and Raycast do); each choice counts less as the weeks pass, and history pages you visit often or visited today come before others that match as well. On this computer only; Settings → Search can turn it off or forget it all.",
-          "Related tabs (Alt+L, the card’s menu, the palette): a tab with the tabs that belong with it, each saying why: the tab it was opened from, what it opened, its siblings, another tab of the same pull request or work item, and the tabs whose pull request, work item or issue its text names (“Fixes AB#4567”), or that name its own. Put them in a group in one go. Alt+B selects the tab the selected one was opened from.",
-          "“Updated”: a tab whose title or icon changes while you aren’t looking at it (a build finished, a comment arrived, a count went up) is tagged until you look at it, with a filter (⚡) and the search word “updated”. Settings → Cards can turn it off.",
-          "Tidying up: the palette closes or archives the tabs not used for a week (with Undo), and Settings → Behaviour can put tabs to sleep after 1 hour to 7 days, or move them into the archive after 7, 14 or 30 days, by themselves (never the tab you are on, pinned, playing, grouped, starred or noted ones); you are told how many went into the archive, with a button to see them.",
-          "A site’s tabs: a card’s menu and the palette group, or close, all the tabs of its site or project (an Azure DevOps project, a GitHub repository…), with Undo.",
-          "Settings → Behaviour → Switch to the open tab instead of opening a page twice (off unless chosen): a link that opens a page already open shows that tab instead.",
-          "“Copy title and link (Markdown)” in a card’s menu."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "Archiving or snoozing many tabs at once redraws the switcher once instead of once per tab."
         ]
       }
     ]
