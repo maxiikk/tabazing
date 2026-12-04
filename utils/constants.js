@@ -48,6 +48,13 @@ export const MESSAGE = Object.freeze({
   // the Form filler's saved sets (utils/form-sets.js): form-filler.js -> background ({ action: 'save' | 'update' | 'duplicate' | 'remove' |
   // 'restore' | 'options', ... }, each answered { sets }: those of the page, and 'remove' also { removed } for its Undo)
   FORM_FILLER: 'tabazing:form-filler',
+  // Site CSS & JS (utils/site-code.js): site-code.js -> background ({ action: 'state' | 'save' | 'remove' | 'restore' | 'toggle' |
+  // 'run' | 'setup' | 'manager', ... }, answered { rules, scripts }: the rules of the page and whether scripts can run), the manager
+  // page -> background ({ action: 'sync' | 'edit' | 'status' }), background -> site-code.js ({ action: 'error', error }: a rule's
+  // script failed in this tab)
+  SITE_CODE: 'tabazing:site-code',
+  // a rule's script that failed, from the user script world: { type, rule, message, line, column } (runtime.onUserScriptMessage)
+  SITE_CODE_ERROR: 'tabazing:site-code-error',
   // the JSON viewer: hotkey.js -> background ({ action: 'found' }: this top frame shows a JSON document), which then puts
   // json-viewer.js in it with its texts (unless Settings -> Behaviour -> JSON viewer is off)
   JSON_VIEWER: 'tabazing:json-viewer',
@@ -174,6 +181,9 @@ export const KEY = Object.freeze({
   SNIPPETS: 'snippets',       // storage.local: { list: [{ id, name, abbreviation, body, folder, uses, used, t }], seeded, settings: { expand, trigger, sitesOff } } the text snippets and how they expand (utils/snippets.js)
   SNIPPET_KEYS: 'snippetKeys', // storage.local: { abbreviations: string[], trigger, sitesOff } what snippets.js on web pages needs to expand abbreviations; written with the snippets
   FORM_SETS: 'formSets',      // storage.local: { sets: [{ id, name, origin, path, digit, passwords, fields, created, updated }], options: { fillOnOpen, locale, seed } } the Form filler's saved values and settings (utils/form-sets.js)
+  SITE_CODE: 'siteCode',      // storage.local: { rules: [{ id, name, enabled, scope, target, css, js, runAt, world, created, updated, url }] } Site CSS & JS's rules, in the order they are put in pages (utils/site-code.js)
+  SITE_CSS: 'siteCss',        // storage.local: [{ id, match, css }] the CSS of the rules that are on, for site-css.js to read as pages load (written by the background with the rules)
+  SITE_CODE_ERRORS: 'siteCodeErrors', // storage.session: { [rule id]: { message, line, column, url, at } } the last error each rule's script had (background only)
   LINK_PREVIEW_PLACES: 'linkPreviewPlaces', // storage.local: { all: { x, y, width, height }, sites: { [host]: { x, y, width, height, t } } } where the link preview was last moved or resized to (link-preview.js)
   LINK_PREVIEWS: 'linkPreviews', // storage.session: { [tabId]: { token, url, claimed, frameId, ruleIds } } the link previews open (background only: utils/link-preview-tabs.js)
   ENVIRONMENTS: 'environments', // storage.local: [{ id, name, bases: [{ id, label, url }] }] the same site's addresses on each environment (utils/environments.js)
@@ -341,6 +351,10 @@ export const LIMITS = Object.freeze({
   FORM_SET_FIELDS_MAX: 200,     // fields one set keeps
   FORM_SET_VALUE_MAX: 5000,     // characters of one field's value
   FORM_SET_NAME_MAX: 80,        // characters of a set's name
+  SITE_CODE_RULES_MAX: 500,     // Site CSS & JS's rules, on all sites together
+  SITE_CODE_TEXT_MAX: 200_000,  // characters of one rule's CSS, and of its JS
+  SITE_CODE_NAME_MAX: 80,       // characters of a rule's name
+  SITE_CODE_TARGET_MAX: 2000,   // characters of where a rule applies (an address, a match pattern, a regular expression)
 });
 
 // The "use Alt+Q" nudge: Chrome never tells extensions about Ctrl+Tab, so a run of quick
@@ -388,4 +402,5 @@ export const NETWORK_PAGE = 'markup/network.html';
 export const OFFSCREEN_PAGE = 'markup/offscreen.html'; // Chrome only: where the background reads watched pages' HTML and plays the download chime (utils/offscreen.js)
 export const PEEK_PAGE = 'markup/peek.html';
 export const RESPONSIVE_PAGE = 'markup/responsive.html'; // Responsive views: a page shown at several screen sizes side by side (responsive.js)
+export const SITE_CODE_PAGE = 'markup/site-code-manager.html'; // Site CSS & JS: every rule, and the permission scripts need (site-code-manager.js)
 export const RESPONSIVE_PORT = 'tabazing-responsive'; // the Responsive views page's port to the background (its frames may load while it is open)

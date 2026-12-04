@@ -351,6 +351,7 @@ const ICON = {
   urlParameters: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.5h4M9.5 4.5h4M2.5 8h7M12.5 8h1M2.5 11.5h2M7.5 11.5h6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/><circle cx="8" cy="4.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="11" cy="8" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="6" cy="11.5" r="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   brokenLinks: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.6 4.8 7.9 3.5a2.8 2.8 0 0 1 4 4l-1.3 1.3M9.4 11.2l-1.3 1.3a2.8 2.8 0 0 1-4-4l1.3-1.3M2.5 2.5l1.6 1.6M13.5 13.5l-1.6-1.6M5.6 1.8v1.6M1.8 5.6h1.6M10.4 14.2v-1.6M14.2 10.4h-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
     accessibility: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="4.7" r="1.1" fill="currentColor"/><path d="M4.7 6.7 8 7.4l3.3-.7M8 7.4v2.3l-1.6 2.8M8 9.7l1.6 2.8" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    siteCode: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.2 4.6 1.9 8l3.3 3.4M10.8 4.6 14.1 8l-3.3 3.4M9.1 2.8 6.9 13.2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     formFiller: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2"/><path d="M4.4 6.2h4.4M4.4 9.4h2.6"/></g><path d="M11.2 7.4l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6z" fill="currentColor"/></svg>',
 };
 
@@ -6475,6 +6476,11 @@ async function openDownloadManager() {
   const answer = await mediaFiles({ action: 'manager' }).catch(() => null);
   if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
 }
+// Site CSS & JS's manager page (site-code-manager.html), the same way.
+async function openSiteCodeManager() {
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.SITE_CODE, action: 'manager', tabId: CONTEXT.sourceTab }).catch(() => null);
+  if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
+}
 const downloadsOpen = () => !!(downloader.parts && downloader.parts.popover.isConnected);
 const isPlayerStream = (item) => item.format === 'mse';
 const isSiteRow = (item) => (item.sources || []).some((source) => source === 'site' || source === 'playlist' || source === 'link');
@@ -10300,6 +10306,7 @@ const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
   { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' }, { key: 'formSets', label: 'backupKindFormSets' },
+  { key: 'siteCode', label: 'backupKindSiteCode' },
 ];
 function openBackup() {
   closePops();
@@ -10407,6 +10414,7 @@ async function importBackup(input) {
     if (state.backup !== backup) return;
     const lines = BACKUP_KINDS.map(({ key, label }) => makeElement('li', '', translate('backupLine', { what: translate(label), added: done[key].added, updated: done[key].updated, skipped: done[key].skipped }), 'backup-report-line'));
     if (done.settings) lines.push(makeElement('li', '', translate('backupSettingsDone'), 'backup-report-settings'));
+    if (done.siteCode && done.siteCode.scriptsOff) lines.push(makeElement('li', '', translate('backupSiteCodeScriptsOff', { count: done.siteCode.scriptsOff }), 'backup-report-site-code-scripts'));
     const reportList = makeElement('ul', '', null, 'backup-report-list');
     reportList.append(...lines);
     backup.report.replaceChildren(makeElement('p', 'backup-done', translate('backupDone'), 'backup-done'), reportList);
@@ -13489,6 +13497,7 @@ const PAGE_TOOLS = [
   { id: 'url-parameters', icon: 'urlParameters', label: 'pageToolUrlParameters', group: 'tab', needsPage: true, developer: true, run: () => openUrlParametersDialog() },
   { id: 'accessibility', icon: 'accessibility', label: 'pageToolAccessibility', group: 'tab', inPage: true, developer: true },
   { id: 'form-filler', icon: 'formFiller', label: 'pageToolFormFiller', group: 'tab', inPage: true, developer: true },
+  { id: 'site-code', icon: 'siteCode', label: 'pageToolSiteCode', group: 'tab', inPage: true, developer: true },
 ];
 // Each tool's second line, under its name.
 const PAGE_TOOL_HINT_LABELS = {
@@ -13497,7 +13506,7 @@ const PAGE_TOOL_HINT_LABELS = {
   'sticky-notes-hide': 'pageToolHintStickyNotesHide', draw: 'pageToolHintDraw',
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
   'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
-  accessibility: 'pageToolHintAccessibility', 'form-filler': 'pageToolHintFormFiller',
+  accessibility: 'pageToolHintAccessibility', 'form-filler': 'pageToolHintFormFiller', 'site-code': 'pageToolHintSiteCode',
 };
 // The in-page tools need a web page (not the browser's own pages, nor another extension's).
 const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };
@@ -15355,6 +15364,7 @@ const PALETTE_ACTIONS = [
       : { opensView: true, ...(tool.needsPage ? { when: () => pageToolAllowed(tool) } : {}), run: () => tool.run() }),
   })),
   { id: 'network', group: 'tab', icon: 'network', opensView: true, tab: true, when: () => canInspectNetwork(sourceTab()), title: () => translate('paletteNetwork'), keywords: () => translate('paletteKeywordsNetwork'), error: () => translate('actionFailed'), run: (tab) => openNetwork(tab) },
+  { id: 'open-site-code', group: 'tabazing', icon: 'siteCode', title: () => translate('paletteOpenSiteCode'), keywords: () => translate('paletteKeywordsSiteCode'), error: () => translate('actionFailed'), run: () => openSiteCodeManager() },
   { id: 'open-snippets', group: 'tabazing', icon: 'snippet', opensView: true, title: () => translate('paletteOpenSnippets'), keywords: () => translate('paletteKeywordsSnippets'), error: () => translate('snippetsSaveError'), run: () => openSnippets() },
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
@@ -17455,6 +17465,8 @@ function settingsPanes(preferences, anchor) {
       check('noDuplicates', translate('settingsNoDuplicates'), 'no-duplicates'), fine(translate('settingsNoDuplicatesNote'), 'settings-no-duplicates-note'),
       check('browserMenus', translate('settingsBrowserMenus'), 'browser-menus'), fine(translate('settingsBrowserMenusNote'), 'settings-browser-menus-note'),
         check('jsonViewer', translate('settingsJsonViewer'), 'json-viewer'), fine(translate('settingsJsonViewerNote'), 'settings-json-viewer-note'),
+      section('settings-site-code', translate('pageToolSiteCode'), fine(translate('settingsSiteCodeNote'), 'settings-site-code-note'),
+        button('settings-site-code-open', translate('settingsSiteCodeOpen'), 'settings-button', () => { closeSettings(); openSiteCodeManager(); })),
       check('highlightToolbar', translate('settingsHighlightToolbar'), 'highlight-toolbar'), fine(translate('settingsHighlightToolbarNote', { alt: IS_MAC ? '⌥' : 'Alt' }), 'settings-highlight-toolbar-note'),
       selectionSettings(preferences, { select, field, check, fine, section }),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
@@ -19103,6 +19115,7 @@ function listen() {
   on(byId('usage-button'), () => openUsage().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('focus-pill'), () => openUsage().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('download-manager-button'), () => openDownloadManager());
+  on(byId('site-code-button'), () => openSiteCodeManager());
   downloadIndicator = createDownloadIndicator({
     button: byId('download-indicator'), ring: byId('download-indicator').querySelector('.download-ring-value'), count: byId('download-indicator-count'), app: elements.app,
     makeElement, svgOf, icons: { pause: ICON.pause, play: ICON.play, close: ICON.close, goto: ICON.goto, folder: ICON.folder, download: ICON.download },
@@ -19664,7 +19677,7 @@ export {
   WHATS_NEW_MAX, loadReleases, RELEASE_HEADINGS, releaseDay, showWhatsNew, releaseBlock, releaseList, markdownNodes, scrollNotes, SHOWN_AT_LAUNCH, showAtLaunch,
   showDuplicates,
   DOWNLOAD_DEFAULTS, downloader, mediaFiles, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
-  canInspectNetwork, openNetwork, openDownloadManager, downloadSettings,
+  canInspectNetwork, openNetwork, openDownloadManager, openSiteCodeManager, downloadSettings,
   visibleDownloads, selectedDownloads, renderDownloads, downloadRow, tickDownloads, downloadRowMenu, copyDownloadLinks, deepSearch, recorder, sendDownloads, variantFor, openDownloadOptions, closeDownloadOptions,
   showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKindsKey, downloadsKey, downloadsListKey, lengthText, saveFile,
   SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, browserMenusTip, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,

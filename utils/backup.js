@@ -17,6 +17,7 @@
 //                               (utils/workspaces.js; one made before 6.25 has `pages`, its addresses, instead of `tabs`)
 //   backup/snippets.json        text snippets: [{ name, abbreviation, body, folder, uses, used }] (utils/snippets.js)
 //   backup/form-sets.json       the Form filler's saved sets: [{ name, origin, path, digit, passwords, fields: [{ name, id, autocomplete, label, type, value | checked | values }], created, updated }] (utils/form-sets.js)
+//   backup/site-code.json       Site CSS & JS's rules, in their order: [{ name, enabled, scope, target, css, js, runAt, world, created, updated, url }] (utils/site-code.js)
 //
 // Restoring, per kind:
 //   - bookmarks: a bookmark already here is skipped (no duplicates): one of the same address (exactly: "#inbox" and
@@ -37,6 +38,8 @@
 //   - drawings: added to their page, above what it has; one there already (the same id on the same page) stays as it is;
 //   - snippets: added unless one here has the same name and text;
 //   - the Form filler's sets: added unless one here has the same name for the same site and pages (its digit kept when the site has no set with it);
+//   - Site CSS & JS's rules: added at the end unless one here has the same name, place, CSS and JS; one with JS comes in turned
+//     off (its script runs only once turned on here: `scriptsOff` counts them);
 //   - settings: only with `settings: true`, and only the valid ones.
 // The caps on stars, notes, names and snoozed tabs never drop anything that is there: what doesn't fit is left out. An entry
 // that isn't one (no address, a note that isn't text) is counted as left out.
@@ -50,9 +53,10 @@ import { getSnippets, mergeSnippets } from './snippets.js';
 import { getStickyNotes, mergeStickyNotes } from './sticky-notes.js';
 import { getAllDrawings, mergeDrawings } from './drawings.js';
 import { getFormSets, mergeFormSets } from './form-sets.js';
+import { getSiteCode, mergeSiteCode } from './site-code.js';
 
 export const BACKUP_DIRECTORY = 'backup';
-export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets'];
+export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets', 'site-code'];
 const MAX_FILE = 50 * 1024 * 1024; // a backup file bigger than this isn't one of ours
 const MAX_DEPTH = 100; // folders in folders: deeper than this isn't a real bookmarks tree
 const isUrlAllowed = (url) => typeof url === 'string' && url.length > 0 && url.length <= 8192 && /^[a-z][\w+.-]*:/i.test(url);
@@ -88,9 +92,9 @@ export function readBackup(files) {
 // ---------------------------------------------------------------- export
 /** Everything Windowful tabs keeps, as the backup's files ([{ name, data }], their paths in the zip). */
 export async function makeBackup({ version = '' } = {}) {
-  const [preferences, notes, bookmarkNotes, stars, snoozed, archived, tree, workspaces, titles, highlights, stickyNotes, drawings, snippets, formSets] = await Promise.all([
+  const [preferences, notes, bookmarkNotes, stars, snoozed, archived, tree, workspaces, titles, highlights, stickyNotes, drawings, snippets, formSets, siteCode] = await Promise.all([
     getPreferences(), getNotes(), getBookmarkNotes(), getStars(), getSnoozed(), chrome.bookmarks ? getArchived().catch(() => []) : [],
-    chrome.bookmarks ? chrome.bookmarks.getTree().catch(() => []) : [], getWorkspaces().catch(() => ({ list: [] })), getTitles(), getHighlights(), getStickyNotes().catch(() => ({})), getAllDrawings().catch(() => []), getSnippets().catch(() => ({ list: [] })), getFormSets().catch(() => ({ sets: [] })),
+    chrome.bookmarks ? chrome.bookmarks.getTree().catch(() => []) : [], getWorkspaces().catch(() => ({ list: [] })), getTitles(), getHighlights(), getStickyNotes().catch(() => ({})), getAllDrawings().catch(() => []), getSnippets().catch(() => ({ list: [] })), getFormSets().catch(() => ({ sets: [] })), getSiteCode().catch(() => ({ rules: [] })),
   ]);
   const { iconTips, ...settings } = preferences; // (a counter, not a setting)
   // bookmarks as a tree of titles (ids are this computer's own); the notes on them by their address and folders
@@ -119,11 +123,12 @@ export async function makeBackup({ version = '' } = {}) {
     drawings,
     snippets: snippets.list.map(({ name, abbreviation, body, folder, uses, used }) => ({ name, abbreviation, body, folder, uses, used })),
     'form-sets': formSets.sets.map(({ id, ...set }) => set), // (ids are this computer's own)
+    'site-code': siteCode.rules.map(({ id, ...rule }) => rule),
   };
   const info = { app: 'Windowful tabs', version, made: new Date().toISOString(), files: Object.keys(data).map((key) => key + '.json') };
   const files = [{ name: `${BACKUP_DIRECTORY}/info.json`, data: JSON.stringify(info, null, 2) }];
   for (const [key, value] of Object.entries(data)) files.push({ name: `${BACKUP_DIRECTORY}/${key}.json`, data: JSON.stringify(value, null, 2) });
-  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, highlights: data.highlights.reduce((total, page) => total + page.items.length, 0), stickyNotes: data['sticky-notes'].reduce((total, page) => total + page.items.length, 0), drawings: drawings.reduce((total, page) => total + page.items.length, 0), snippets: data.snippets.length, formSets: data['form-sets'].length, bookmarks: 0 };
+  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, highlights: data.highlights.reduce((total, page) => total + page.items.length, 0), stickyNotes: data['sticky-notes'].reduce((total, page) => total + page.items.length, 0), drawings: drawings.reduce((total, page) => total + page.items.length, 0), snippets: data.snippets.length, formSets: data['form-sets'].length, siteCode: data['site-code'].length, bookmarks: 0 };
   const count = (node) => { for (const child of node.children || []) { if (child.url) counts.bookmarks++; else count(child); } };
   marks.forEach(count);
   return { files, counts };
@@ -146,7 +151,7 @@ export function restoreBackup(backup, options = {}) {
   return run;
 }
 async function restore(backup, { settings = false, now = Date.now() } = {}) {
-  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), highlights: empty(), stickyNotes: empty(), drawings: empty(), snippets: empty(), formSets: empty(), settings: false };
+  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), highlights: empty(), stickyNotes: empty(), drawings: empty(), snippets: empty(), formSets: empty(), siteCode: { ...empty(), scriptsOff: 0 }, settings: false };
   const list = (key) => (Array.isArray(backup[key]) ? backup[key] : []);
   // ---- bookmarks and folders
   // Every bookmark here and each one made, by its address as Chrome keeps it (so "#inbox" and "#sent" are two):
@@ -284,6 +289,8 @@ async function restore(backup, { settings = false, now = Date.now() } = {}) {
   Object.assign(report.snippets, await mergeSnippets(list('snippets'), now));
   // ---- the Form filler's sets: those not here yet (by site, pages and name)
   Object.assign(report.formSets, await mergeFormSets(list('form-sets'), now));
+  // ---- Site CSS & JS's rules: those not here yet, their scripts off (utils/site-code-scripts.js puts them in pages: the background hears the change)
+  Object.assign(report.siteCode, await mergeSiteCode(list('site-code'), now));
   // ---- settings, only when asked: the ones the backup has a valid value for (another is left as it is)
   if (settings && backup.settings && typeof backup.settings === 'object' && !Array.isArray(backup.settings)) {
     const patch = validPreferences(backup.settings);

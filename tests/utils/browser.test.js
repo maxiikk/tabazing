@@ -25,6 +25,22 @@ describe('the browser', () => {
   });
 });
 
+describe('user scripts (Site CSS & JS)', () => {
+  it('Chrome: scripts need its "Allow User Scripts" switch too, on the extension’s details page', async () => {
+    const { USER_SCRIPTS_NEED_SWITCH, extensionDetailsUrl } = await import('../../utils/browser.js');
+    expect(USER_SCRIPTS_NEED_SWITCH).toBe(true);
+    expect(extensionDetailsUrl()).toBe(`chrome://extensions/?id=${chrome.runtime.id}`);
+  });
+
+  it('Firefox: the permission is all it takes; its add-ons page is the details page', async () => {
+    chrome.runtime.getURL.mockImplementation((path = '') => `moz-extension://6f1e2d3c-4b5a-4c7d-8e9f-0a1b2c3d4e5f/${path}`);
+    vi.resetModules();
+    const firefox = await import('../../utils/browser.js');
+    expect(firefox.USER_SCRIPTS_NEED_SWITCH).toBe(false);
+    expect(firefox.extensionDetailsUrl()).toBe('about:addons');
+  });
+});
+
 describe('closedTime', () => {
   it('reads Chrome’s seconds and Firefox’s milliseconds alike; 0 when there is none', () => {
     expect(closedTime({ lastModified: 1_700_000_000 })).toBe(1_700_000_000_000);

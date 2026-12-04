@@ -67,7 +67,7 @@ function area(name) {
 }
 
 // ---- tabs, windows, bookmarks, history, sessions: plain arrays tests can seed
-const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, downloadItems: new Map(), offscreen: false, sessionRules: new Map(), cookies: [], contentScripts: new Map(), lang: 'en' };
+const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, downloadItems: new Map(), offscreen: false, sessionRules: new Map(), cookies: [], contentScripts: new Map(), userScripts: new Map(), userScriptWorld: null, lang: 'en' };
 
 function freshBookmarks() {
   return {
@@ -155,7 +155,7 @@ const chrome = {
     setUninstallURL: vi.fn(async () => {}),
     getContexts: vi.fn(async () => []),
     reload: vi.fn(),
-    onMessage: event(), onInstalled: event(), onStartup: event(), onConnect: event(),
+    onMessage: event(), onInstalled: event(), onStartup: event(), onConnect: event(), onUserScriptMessage: event(),
   },
   extension: { isAllowedFileSchemeAccess: vi.fn(async () => false), isAllowedIncognitoAccess: vi.fn(async () => false) }, // ("Allow access to file URLs", "Allow in Incognito": off, as Chrome installs it)
   storage: { local: area('local'), session: area('session'), sync: area('sync'), onChanged },
@@ -390,6 +390,19 @@ const chrome = {
     getRegisteredContentScripts: vi.fn(async ({ ids } = {}) => [...data.contentScripts.values()].filter((script) => !ids || ids.includes(script.id)).map(clone)),
     unregisterContentScripts: vi.fn(async ({ ids } = {}) => { for (const id of ids || [...data.contentScripts.keys()]) data.contentScripts.delete(id); }),
   },
+  // User scripts registered (chrome._data.userScripts, by id), as when "userScripts" is granted and allowed (a test takes it
+  // away by making getScripts throw, as Chrome does). The world configured: chrome._data.userScriptWorld.
+  userScripts: {
+    register: vi.fn(async (scripts) => {
+      if (scripts.some((script) => data.userScripts.has(script.id))) throw new Error('Duplicate script ID');
+      for (const script of scripts) data.userScripts.set(script.id, clone(script));
+    }),
+    update: vi.fn(async (scripts) => { for (const script of scripts) Object.assign(data.userScripts.get(script.id), clone(script)); }),
+    getScripts: vi.fn(async ({ ids } = {}) => [...data.userScripts.values()].filter((script) => !ids || ids.includes(script.id)).map(clone)),
+    unregister: vi.fn(async ({ ids } = {}) => { for (const id of ids || [...data.userScripts.keys()]) data.userScripts.delete(id); }),
+    configureWorld: vi.fn(async (properties) => { data.userScriptWorld = clone(properties); }),
+    execute: vi.fn(async () => [{ result: undefined }]),
+  },
   // Cookies (chrome._data.cookies: { name, value, domain, path, ... }), one store ('0') with every tab. A cookie is sent to an
   // address of its host (or under its domain, when it starts with a dot) and its path.
   cookies: {
@@ -511,6 +524,8 @@ chrome._reset = () => {
   data.sessionRules.clear();
   data.cookies = [];
   data.contentScripts.clear();
+  data.userScripts.clear();
+  data.userScriptWorld = null;
   chrome.runtime.lastError = undefined;
   // mockReset also undoes a test's mockImplementation (vitest 3+: back to the original implementation)
   const walk = (object) => { for (const value of Object.values(object)) { if (typeof value === 'function' && value.mock) value.mockReset(); else if (value && typeof value === 'object' && !(value instanceof Map) && value !== data) walk(value); } };

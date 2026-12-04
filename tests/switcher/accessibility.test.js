@@ -649,7 +649,7 @@ describe('where menus and small cards open (switcher.js dropFrom)', () => {
 
 describe('the menu (☰)', () => {
   const items = () => [...byTestId('drawer').querySelectorAll('button.drawer-item')];
-  it('a drawer from the left with History, Bookmarks, Archive, Watched pages, Backup, Network inspector, Download manager, Snippets, Settings and What’s new, each with its icon and name', async () => {
+  it('a drawer from the left with History, Bookmarks, Archive, Watched pages, Backup, Network inspector, Download manager, Snippets, Site CSS & JS, Settings and What’s new, each with its icon and name', async () => {
     await boot({ tabs: defaultTabs });
     expect(byTestId('header').firstElementChild).toBe(byTestId('menu-button'));
     for (const id of ['settings-button', 'archive-button', 'history-button', 'bookmarks-button']) expect(byTestId('header').contains(byTestId(id)), id).toBe(false);
@@ -658,7 +658,7 @@ describe('the menu (☰)', () => {
     byTestId('menu-button').click();
     expect(byTestId('drawer-back').hidden).toBe(false);
     expect(byTestId('menu-button').getAttribute('aria-expanded')).toBe('true');
-    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'highlights-button', 'sticky-notes-button', 'archive-button', 'usage-button', 'watch-button', 'backup-button', 'network-button', 'download-manager-button', 'snippets-button', 'settings-button', 'whats-new-button']);
+    expect(items().map((button) => button.dataset.testid)).toEqual(['history-button', 'bookmarks-button', 'highlights-button', 'sticky-notes-button', 'archive-button', 'usage-button', 'watch-button', 'backup-button', 'network-button', 'download-manager-button', 'snippets-button', 'site-code-button', 'settings-button', 'whats-new-button']);
     expect(items().every((button) => button.querySelector('svg') && button.querySelector('.drawer-label').textContent)).toBe(true);
     expect(focused()).toBe(byTestId('history-button'));
     for (const id of REST) expect(byTestId(id).hasAttribute('inert'), id).toBe(true);

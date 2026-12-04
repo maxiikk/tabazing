@@ -53,7 +53,7 @@ describe('the button and its tools', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(allByTestId('page-tool', byTestId('page-tools-grid')).map((element) => element.dataset.tool)).toEqual(['qr', 'scan', 'color', 'colors', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'draw']);
     expect(byTestId('page-tools-developer-heading').textContent).toBe(translate('pageToolsForDevelopers'));
-    expect(allByTestId('page-tool', byTestId('page-tools-developer-grid')).map((element) => element.dataset.tool)).toEqual(['responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters', 'accessibility', 'form-filler']);
+    expect(allByTestId('page-tool', byTestId('page-tools-developer-grid')).map((element) => element.dataset.tool)).toEqual(['responsive', 'live-reload', 'environments', 'layout', 'site-data', 'page-errors', 'broken-links', 'url-parameters', 'accessibility', 'form-filler', 'site-code']);
     expect(allByTestId('page-tool-key').map((element) => element.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
     expect(byTestId('page-tool-label', tile('color')).textContent).toBe(translate('pageToolColor'));
     expect(byTestId('page-tools-site').textContent).toBe('shop.example');
@@ -114,7 +114,7 @@ describe('the button and its tools', () => {
     await openOn({ title: 'Settings', url: 'chrome://settings/' });
     byTestId('page-tools-button').click();
     expect(byTestId('page-tools-site').textContent).toBe(translate('pageToolsCantRun'));
-    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'draw', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'broken-links', 'url-parameters', 'accessibility', 'form-filler']);
+    expect(tiles().filter((element) => element.getAttribute('aria-disabled') === 'true').map((element) => element.dataset.tool)).toEqual(['scan', 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'sticky-notes', 'sticky-notes-hide', 'draw', 'responsive', 'live-reload', 'environments', 'layout', 'site-data', 'broken-links', 'url-parameters', 'accessibility', 'form-filler', 'site-code']);
     expect(document.activeElement).toBe(tile('qr'));
     tile('color').click();
     await tick(5);
@@ -148,7 +148,7 @@ describe('the button and its tools', () => {
   it('every tool is an action of the command palette', async () => {
     const switcher = await openOn();
     const ids = switcher.PALETTE_ACTIONS.map((action) => action.id).filter((id) => id.startsWith('page-tool-'));
-    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline', 'page-tool-sticky-notes', 'page-tool-sticky-notes-hide', 'page-tool-draw', 'page-tool-responsive', 'page-tool-live-reload', 'page-tool-environments', 'page-tool-layout', 'page-tool-site-data', 'page-tool-page-errors', 'page-tool-broken-links', 'page-tool-url-parameters', 'page-tool-accessibility', 'page-tool-form-filler']);
+    expect(ids).toEqual(['page-tool-qr', 'page-tool-scan', 'page-tool-color', 'page-tool-colors', 'page-tool-inspect', 'page-tool-measure', 'page-tool-screenshot', 'page-tool-hide', 'page-tool-edit', 'page-tool-outline', 'page-tool-sticky-notes', 'page-tool-sticky-notes-hide', 'page-tool-draw', 'page-tool-responsive', 'page-tool-live-reload', 'page-tool-environments', 'page-tool-layout', 'page-tool-site-data', 'page-tool-page-errors', 'page-tool-broken-links', 'page-tool-url-parameters', 'page-tool-accessibility', 'page-tool-form-filler', 'page-tool-site-code']);
   });
 
   it('the palette fills or clears the page’s form, or fills it with one of its site’s saved sets', async () => {

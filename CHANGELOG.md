@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.43.0] - 2026-12-04
+
+### Added
+
+- **Site CSS & JS** (**Ctrl+Alt+V**, or right-click ? **Page tools ? Site CSS & JS**): your own styles and scripts for the sites you choose, applied every time their pages load. Hide a site?s distractions, give it a dark theme or a bigger font, or add the button it lacks. A panel beside the page lists the rules that apply there, each with its switch, and **New rule** starts one.
+  - **Where a rule applies**: the site you are on (the default), that exact page, a match pattern like `https://*.example.com/app/*`, or a regular expression. It says at once whether it **matches this page**, and **Try a link** tests any other address.
+  - **CSS without a flash**: it goes in as the page loads, before it is first shown, so the page never shows its old look first. **Live preview** restyles the page as you type, and **Discard** puts it back. Turning a rule off takes its CSS off the open pages at once, without a reload.
+  - **JavaScript** runs before the page loads, when its content is ready, or once it has loaded, in an isolated world (safer) or in the page?s own. **Run now** runs it on the page straight away, without saving or reloading. If the script throws an error, the editor shows it with its line.
+  - **A real code editor**: colours, line numbers, syntax errors marked as you type, **Tab** / **Shift+Tab** to indent, brackets that close themselves, **Ctrl+/** to comment, **Ctrl+F** to find, **Ctrl+S** to save. Code always reads left to right, in light and dark.
+  - **All your rules on one page** (the menu ?, the command palette, or **Settings ? Behaviour**): grouped by site, with a search, switches, edit, duplicate, delete with **Undo**, export and import a rule as a `.json` file, and drag or **Move up** / **Move down** to set the order they apply in. All from the keyboard.
+  - **Scripts only when you allow them**: CSS needs no permission. For JavaScript, Windowful tabs asks to use user scripts (the optional `userScripts` permission) the first time you allow scripts. Chrome also asks you to turn on **Allow User Scripts** for Windowful tabs on its page in the extensions list: a button takes you there. Firefox asks for the permission only.
+  - **Safe**: the editor reminds you that a script can see everything on the page. Imported and duplicated rules come in turned off, so no code runs until you turn it on. Rules stay on this device, are never synced, and are part of **Backup & Restore** (`site-code.json`; a restored rule with a script stays off until you turn it on).
+
 ## [6.42.0] - 2026-12-04
 
 ### Added
@@ -1327,7 +1340,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.42.0]: https://github.com/maxiikk/tabazing/compare/fbbe420...HEAD
+[6.43.0]: https://github.com/maxiikk/tabazing/compare/2e79d08...HEAD
+[6.42.0]: https://github.com/maxiikk/tabazing/compare/fbbe420...2e79d08
 [6.41.0]: https://github.com/maxiikk/tabazing/compare/8e9dd76...fbbe420
 [6.40.0]: https://github.com/maxiikk/tabazing/compare/a8c6473...8e9dd76
 [6.39.0]: https://github.com/maxiikk/tabazing/compare/9b246d0...a8c6473

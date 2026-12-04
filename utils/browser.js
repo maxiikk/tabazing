@@ -34,3 +34,11 @@ export const BOOKMARKS_ROOT = IS_FIREFOX ? 'root________' : '0';
 export const folderTypeOf = (node) => (node && (node.folderType || FIREFOX_FOLDERS[node.id] || CHROME_FOLDERS[node.id])) || null;
 /** The top folder of this type among `nodes` (the root's children): one the browser names so first, then by its id. */
 export const topFolder = (nodes, type) => nodes.find((node) => node.folderType === type) || nodes.find((node) => folderTypeOf(node) === type) || null;
+
+// ---- user scripts (Site CSS & JS's scripts): the optional "userScripts" permission in both. Chrome also runs them only once
+// "Allow User Scripts" is on for the extension, on its details page (before Chrome 138: Developer mode on the Extensions page);
+// Firefox asks for the permission only, and can't run a script on a page at once (no userScripts.execute).
+/** Whether scripts need a switch turned on in the browser besides the permission (Chrome's "Allow User Scripts"). */
+export const USER_SCRIPTS_NEED_SWITCH = !IS_FIREFOX;
+/** The page where that switch is: the extension's details page (Firefox: its add-ons page). */
+export const extensionDetailsUrl = () => (IS_FIREFOX ? 'about:addons' : `chrome://extensions/?id=${chrome.runtime.id}`);

@@ -2,6 +2,29 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.43.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Site CSS & JS** (**Ctrl+Alt+V**, or right-click ? **Page tools ? Site CSS & JS**): your own styles and scripts for the sites you choose, applied every time their pages load. Hide a site?s distractions, give it a dark theme or a bigger font, or add the button it lacks. A panel beside the page lists the rules that apply there, each with its switch, and **New rule** starts one.",
+            "items": [
+              "**Where a rule applies**: the site you are on (the default), that exact page, a match pattern like `https://*.example.com/app/*`, or a regular expression. It says at once whether it **matches this page**, and **Try a link** tests any other address.",
+              "**CSS without a flash**: it goes in as the page loads, before it is first shown, so the page never shows its old look first. **Live preview** restyles the page as you type, and **Discard** puts it back. Turning a rule off takes its CSS off the open pages at once, without a reload.",
+              "**JavaScript** runs before the page loads, when its content is ready, or once it has loaded, in an isolated world (safer) or in the page?s own. **Run now** runs it on the page straight away, without saving or reloading. If the script throws an error, the editor shows it with its line.",
+              "**A real code editor**: colours, line numbers, syntax errors marked as you type, **Tab** / **Shift+Tab** to indent, brackets that close themselves, **Ctrl+/** to comment, **Ctrl+F** to find, **Ctrl+S** to save. Code always reads left to right, in light and dark.",
+              "**All your rules on one page** (the menu ?, the command palette, or **Settings ? Behaviour**): grouped by site, with a search, switches, edit, duplicate, delete with **Undo**, export and import a rule as a `.json` file, and drag or **Move up** / **Move down** to set the order they apply in. All from the keyboard.",
+              "**Scripts only when you allow them**: CSS needs no permission. For JavaScript, Windowful tabs asks to use user scripts (the optional `userScripts` permission) the first time you allow scripts. Chrome also asks you to turn on **Allow User Scripts** for Windowful tabs on its page in the extensions list: a button takes you there. Firefox asks for the permission only.",
+              "**Safe**: the editor reminds you that a script can see everything on the page. Imported and duplicated rules come in turned off, so no code runs until you turn it on. Rules stay on this device, are never synced, and are part of **Backup & Restore** (`site-code.json`; a restored rule with a script stays off until you turn it on)."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.42.0",
     "date": "2026-12-04",
     "sections": [
@@ -709,25 +732,6 @@ export const RELEASES = [
           "Five more themes: Midnight (true black), Ocean (deep blue), Forest (deep green), Paper (a warm light one) and High contrast; in Settings → Theme and the command palette (“Theme: Ocean”).",
           "Settings: Animations (off: nothing moves or fades), Show the media player, Show the numbers 1–9 on the first cards (Alt+1–9 work either way), Show the window list.",
           "The first-run tour has a step for the tools for many work tabs: workspaces, searching inside pages and its filter, related tabs."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.23.0",
-    "date": "2026-11-27",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "Workspaces: sets of tabs that belong together (a project’s pull requests, pipelines and work items, Wrike, a client), made of addresses (“dev.azure.com/contoso/shop”, `*` for anything), tab group names and, if you like, the pinned tabs. Switch to one with its small button by “Open tabs”, with Alt+Shift+1…9 (inside Windowful tabs and on any web page; Alt+Shift+0: all tabs again) or from the command palette: only its tabs, recently closed and snoozed ones show, and Alt+Q / Alt+W go through them. + makes one of the selected card’s site; a card’s menu adds its site to one; Settings → Workspaces edits them (name, colour, shortcut, addresses, groups, pages to open when none of its tabs is open). They are in backups, and a restore adds the ones whose name isn’t there.",
-          "Shortcuts on web pages: Alt+Shift+C copies the page’s title and link as Markdown, S stars it, Z goes back to the tab used before, F opens Windowful tabs on this site’s or project’s tabs, P pins, M mutes, D duplicates, 1…9 / 0 switch workspace; a short note on the page says what happened. Settings → Shortcuts can turn them off (the keys are then the pages’ own)."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "Backups include the workspaces and every newer setting; the ⓘ card and Settings → Shortcuts list the workspace and web-page keys."
         ]
       }
     ]

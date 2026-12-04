@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, SITE_CODE_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -47,7 +47,7 @@ import { detectCodes } from './utils/qr-scan.js';
 import { addRecentColor } from './utils/colors.js';
 import { pageColors } from './utils/page-colors.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
-import { IS_FIREFOX, EXTENSION_ORIGIN } from './utils/browser.js';
+import { IS_FIREFOX, EXTENSION_ORIGIN, opensOutsidePrivate } from './utils/browser.js';
 import { keepFavicon } from './utils/favicons.js';
 import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.js';
 import { pageMediaAction } from './utils/media.js';
@@ -90,6 +90,8 @@ import { openResponsiveViews, isResponsiveUrl, responsivePort, responsiveTabRemo
 import { siteDataAction } from './utils/site-data.js';
 import { pageErrorsAction, notePageErrors, notePageResponse, notePageRequestError, pageErrorsTabRemoved, syncPageErrorScripts } from './utils/page-errors.js';
 import { linkCheckAction } from './utils/link-check.js';
+import { getSiteCode, rulesForUrl, saveRule, setRuleEnabled, removeRule, restoreRule, duplicateRule, cleanRule, isRuleId, canHaveRules, ruleMatches as siteCodeRuleMatches, openableUrl, withoutHash } from './utils/site-code.js';
+import { syncSiteCode, siteCodeStatus, siteCodeErrors, clearSiteCodeError, noteSiteCodeError, runSiteCodeNow, DRAFT_RULE_ID } from './utils/site-code-scripts.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -1609,7 +1611,8 @@ async function menuTexts() {
       'sticky-notes-hide': translate('pageToolStickyNotesHide'), draw: translate('pageToolDraw'),
       responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout'),
       'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
-      'url-parameters': translate('pageToolUrlParameters'), accessibility: translate('pageToolAccessibility'), 'form-filler': translate('pageToolFormFiller') },
+      'url-parameters': translate('pageToolUrlParameters'), accessibility: translate('pageToolAccessibility'), 'form-filler': translate('pageToolFormFiller'),
+      'site-code': translate('pageToolSiteCode') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
@@ -1887,7 +1890,7 @@ const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
  * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it, 'sticky-notes-hide' puts its notes away or
  * shows them again; 'draw' starts drawing on it (or stops); 'accessibility' checks it (or stops); 'form-filler' opens the Form filler
- * (or closes it), or does `formCommand` (formFillerCommand's). `say`: a note on the page when it can't be done.
+ * (or closes it), or does `formCommand` (formFillerCommand's); 'site-code' opens Site CSS & JS (or closes it). `say`: a note on the page when it can't be done.
  */
 async function pageTool(tab, tool, say, formCommand = {}) {
   if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
@@ -1897,6 +1900,7 @@ async function pageTool(tab, tool, say, formCommand = {}) {
   if (tool === 'draw') return drawInPage(tab, say);
   if (tool === 'accessibility') return accessibilityInPage(tab, say);
   if (tool === 'form-filler') return formFillerInPage(tab, say, formCommand);
+  if (tool === 'site-code') return siteCodeInPage(tab, say);
   if (tool === 'responsive') {
     if (!isResponsiveUrl(tab.url)) say(translate('pageToolsWebOnly'));
     else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
@@ -1952,6 +1956,7 @@ async function pageToolsMessage(message, sender) {
     if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'draw' && !(canDraw(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'accessibility' && !(canCheckAccessibility(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
+    if (message.tool === 'site-code' && !(canHaveSiteCode(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'form-filler' && !(canFillForms(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'responsive' && !isResponsiveUrl(tab.url)) return { ok: false };
     await loadLang();
@@ -3202,6 +3207,193 @@ async function formFillerFromPage(tab, message) {
   }
 }
 
+// ---------------------------------------------------------- Site CSS & JS (site-code.js, the manager page)
+// The rules are kept here (utils/site-code.js) and put in pages by utils/site-code-scripts.js, again whenever they change,
+// scripts are allowed or not, or the extension starts. The editor (utils/code-editor.js, acorn for JS's syntax errors) and its
+// panel are put in a page's top frame only when the tool runs.
+const canHaveSiteCode = (tab) => !!tab && Number.isInteger(tab.id) && canHaveRules(tab.url || '') && !ownPage(tab.url);
+const SITE_CODE_FILES = Object.freeze(['utils/site-code-match.js', 'utils/vendor/acorn.js', 'utils/code-editor.js', 'site-css.js', 'site-code.js']);
+const syncSiteCodeSoon = (options) => syncSiteCode(options).catch(() => {});
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.SITE_CODE]) syncSiteCodeSoon({ inject: true }); });
+chrome.runtime.onStartup.addListener(() => syncSiteCodeSoon());
+chrome.runtime.onInstalled.addListener(() => syncSiteCodeSoon({ inject: true })); // (an update: the open pages get the CSS of the new version's script)
+// What a rule's script reports (an error it threw): the event is there once scripts are allowed (or the browser has it anyway).
+let hearingUserScripts = false;
+function listenToUserScripts() {
+  if (hearingUserScripts || !chrome.runtime.onUserScriptMessage) return;
+  hearingUserScripts = true;
+  chrome.runtime.onUserScriptMessage.addListener((message, sender) => { noteSiteCodeError(message, sender).catch(() => {}); });
+}
+listenToUserScripts();
+chrome.permissions.onAdded.addListener((permissions) => {
+  if (!(permissions.permissions || []).includes('userScripts')) return;
+  listenToUserScripts();
+  syncSiteCodeSoon();
+});
+chrome.permissions.onRemoved.addListener((permissions) => { if ((permissions.permissions || []).includes('userScripts')) syncSiteCodeSoon(); });
+
+// (runs in the page) The panel there opens (or closes) with its setup: false when the page has none yet.
+function runSiteCode(setup) {
+  const api = window.__tabazingSiteCode;
+  if (!api || !api.alive()) return false;
+  api.run(setup);
+  return true;
+}
+/** The Site CSS & JS page tool in `tab`: it opens (or closes); `editId`: on that rule's editor, `command` 'new': on a new rule's. */
+async function siteCodeInPage(tab, say, { editId = '', command = '' } = {}) {
+  await loadLang();
+  if (!canHaveSiteCode(tab)) { say(translate('pageToolsCantRun')); return null; }
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    const setup = { ...(await siteCodeSetup(tab, editId)), editId: isRuleId(editId) ? editId : '', command: command === 'new' ? 'new' : '' };
+    const ran = async () => ((await chrome.scripting.executeScript({ target, func: runSiteCode, args: [setup] })) || [])[0]?.result === true;
+    if (await ran()) return null;
+    await chrome.scripting.executeScript({ target, files: SITE_CODE_FILES });
+    if (await ran()) return null;
+  } catch { /* (a page that takes no scripts) */ }
+  say(translate('pageToolsCantRun'));
+  return null;
+}
+/** What the panel shows of a tab's page: the rules that apply to it (and `editId`'s, to edit), whether scripts can run, their errors. */
+async function siteCodeState(tab, editId = '') {
+  const [{ rules }, status, errors] = await Promise.all([getSiteCode(), siteCodeStatus(), siteCodeErrors()]);
+  const shown = rulesForUrl(rules, tab.url || '');
+  const edited = editId && !shown.some((rule) => rule.id === editId) ? rules.find((rule) => rule.id === editId) : null;
+  return { rules: edited ? [...shown, edited] : shown, status, errors };
+}
+// `text(value)` for each of `values`, as { value: text }.
+const textsFor = (values, text) => Object.fromEntries(values.map((value) => [value, text(value)]));
+/** What site-code.js needs: its texts in the language of Windowful tabs (their {placeholders} filled in by the page), and the page's state. */
+async function siteCodeSetup(tab, editId = '') {
+  await loadLang();
+  const scopes = ['site', 'page', 'pattern', 'regex'];
+  const runAt = textsFor(['start', 'end', 'idle'], (when) => translate('siteCodeRunAtOption', { when }));
+  const worlds = textsFor(['isolated', 'page'], (world) => translate('siteCodeWorldOption', { world }));
+  const worldHints = textsFor(['isolated', 'page'], (world) => translate('siteCodeWorldHint', { world }));
+  return {
+    texts: {
+      title: translate('pageToolSiteCode'), allRules: translate('siteCodeAllRules'), dock: translate('accessibilityDock'), close: translate('actionClose'),
+      onThisPage: translate('siteCodeOnThisPage'), empty: translate('siteCodeEmpty'), emptyHint: translate('siteCodeEmptyHint'), newRule: translate('siteCodeNewRule'),
+      back: translate('back'), name: translate('siteCodeName'), namePlaceholder: translate('siteCodeNamePlaceholder'), enabled: translate('siteCodeEnabled'),
+      duplicate: translate('siteCodeDuplicate'), remove: translate('siteCodeDelete'), appliesTo: translate('siteCodeAppliesTo'),
+      scopes: textsFor(scopes, (scope) => translate('siteCodeScope', { scope })), targetHints: textsFor(scopes, (scope) => translate('siteCodeTargetHint', { scope })),
+      targetProblems: textsFor([...scopes, 'scope'], (problem) => translate('siteCodeTargetProblem', { problem })), regexProblem: translate('siteCodeRegexProblem', { message: '{message}' }),
+      matchesHere: translate('siteCodeMatchesHere'), notHere: translate('siteCodeNotHere'), tryLink: translate('siteCodeTryLink'), tryPlaceholder: translate('siteCodeTryPlaceholder'),
+      tryYes: translate('siteCodeTryYes'), tryNo: translate('siteCodeTryNo'), css: translate('siteCodeCss'), js: translate('siteCodeJs'), live: translate('siteCodeLive'),
+      cssPlaceholder: translate('siteCodeCssPlaceholder'), jsPlaceholder: translate('siteCodeJsPlaceholder'),
+      setupTitle: translate('siteCodeSetupTitle'), setupText: translate('siteCodeSetupText'), switchTitle: translate('siteCodeSwitchTitle'), switchText: translate('siteCodeSwitchText'),
+      setupButton: translate('siteCodeSetupButton'), warning: translate('siteCodeWarning'), runAt: translate('siteCodeRunAt'),
+      runAtOptions: { document_start: runAt.start, document_end: runAt.end, document_idle: runAt.idle }, world: translate('siteCodeWorld'),
+      worldOptions: { USER_SCRIPT: worlds.isolated, MAIN: worlds.page }, worldHints: { USER_SCRIPT: worldHints.isolated, MAIN: worldHints.page },
+      keys: translate('siteCodeKeys'), save: translate('siteCodeSave'), saveTitle: translate('siteCodeSaveTitle'), discard: translate('siteCodeDiscard'),
+      runNow: translate('siteCodeRunNow'), runNowHint: translate('siteCodeRunNowHint'), runReload: translate('siteCodeRunReload'), reload: translate('siteCodeReload'),
+      ran: translate('siteCodeRan'), runFailed: translate('siteCodeRunFailed'), unsaved: translate('siteCodeUnsaved'), keepEditing: translate('siteCodeKeepEditing'),
+      undo: translate('undo'), saved: translate('siteCodeSaved', { name: '{name}' }), deleted: translate('siteCodeDeleted', { name: '{name}' }),
+      saveFailed: translate('siteCodeSaveFailed'), toggleRule: translate('siteCodeToggleRule', { name: '{name}' }),
+      problemLine: translate('siteCodeProblemLine', { line: '{line}', message: '{message}' }),
+      cssProblems: textsFor(['comment', 'string', 'brace', 'block', 'colon', 'property', 'value'], (kind) => translate('siteCodeCssProblem', { kind, name: '{name}' })),
+      runtimeError: translate('siteCodeRuntimeError', { message: '{message}' }), runtimeErrorLine: translate('siteCodeRuntimeErrorLine', { line: '{line}', message: '{message}' }),
+      find: translate('siteCodeFind'), findPrevious: translate('jsonViewerPrevious'), findNext: translate('jsonViewerNext'), findClose: translate('actionClose'),
+      findNone: translate('jsonViewerNoMatches'), findCount: translate('jsonViewerMatchCount', { current: '{current}', total: '{total}' }),
+    },
+    ...(await siteCodeState(tab, editId)),
+    ...pageDirection(),
+  };
+}
+/**
+ * What a page's site-code.js asks, about the page its tab shows: its 'state'; 'save' a rule (new, or changed), 'toggle' one
+ * ({ id, enabled }), 'remove' one (answered with it too, for its Undo) or 'restore' it ({ rule, index }: Undo), 'duplicate'
+ * one; 'run' a rule's script ({ rule, js }) on the page now; open the manager ('manager'), on allowing scripts ('setup').
+ * Each is answered with the page's state (siteCodeState) and what was done; what pages get is brought up to date first.
+ */
+async function siteCodeFromPage(tab, message) {
+  const answer = async (extra = {}) => ({ ...(await siteCodeState(tab)), ...extra });
+  const changed = async (extra) => { await syncSiteCode({ inject: true }).catch(() => {}); return answer(extra); };
+  const given = message.rule && typeof message.rule === 'object' && !Array.isArray(message.rule) ? message.rule : null;
+  switch (message.action) {
+    case 'state':
+      syncSiteCodeSoon(); // (mending what is missing: scripts allowed while the browser didn't say so)
+      return answer();
+    case 'save': {
+      if (!given) return answer();
+      // (the page it was last saved on, to open it from the manager; none from a private window)
+      const rule = await saveRule({ ...given, url: tab.incognito ? given.url : withoutHash(tab.url || '') });
+      if (rule) await clearSiteCodeError(rule.id);
+      return changed({ rule });
+    }
+    case 'toggle': return changed({ rule: await setRuleEnabled(message.id, message.enabled === true) });
+    case 'remove': return changed({ removed: await removeRule(message.id) });
+    case 'restore': return changed({ rule: given ? await restoreRule(given, Number.isInteger(message.index) ? message.index : Infinity) : null });
+    case 'duplicate': {
+      const original = (await getSiteCode()).rules.find((rule) => rule.id === message.id);
+      if (!original) return answer();
+      await loadLang();
+      return changed({ rule: await duplicateRule(original.id, translate('siteCodeCopyName', { name: original.name })) });
+    }
+    case 'run': {
+      const rule = given && cleanRule({ ...given, id: isRuleId(given.id) ? given.id : DRAFT_RULE_ID });
+      if (!rule) return { ok: false, reason: 'failed' };
+      await clearSiteCodeError(rule.id);
+      return { ...(await runSiteCodeNow(tab.id, rule, typeof message.js === 'string' ? message.js.slice(0, LIMITS.SITE_CODE_TEXT_MAX) : rule.js)), ...(await answer()) };
+    }
+    case 'setup': return { ok: !!(await openSiteCodeManager(tab, '#setup').catch(() => null)) };
+    case 'manager': return { ok: !!(await openSiteCodeManager(tab).catch(() => null)) };
+    default: return answer();
+  }
+}
+/** The manager page: the one open already (shown at `hash`), else a new one next to `tab`; brought to the front. Resolves to its tab. */
+async function openSiteCodeManager(tab, hash = '') {
+  const page = chrome.runtime.getURL(SITE_CODE_PAGE), url = page + hash;
+  const open = (await chrome.tabs.query({}).catch(() => [])).find((other) => (other.url || other.pendingUrl || '').split('#')[0] === page);
+  if (open) {
+    await chrome.tabs.update(open.id, { active: true, ...(hash ? { url } : {}) });
+    await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
+    return open;
+  }
+  if (opensOutsidePrivate(url, tab && tab.incognito)) return ((await chrome.windows.create({ url, focused: true })).tabs || [])[0] || null;
+  return chrome.tabs.create({ url, active: true, ...(tab && Number.isInteger(tab.index) ? { windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id } : {}) });
+}
+/**
+ * The manager's 'edit': a rule's editor, on a page it applies to: an open one (not private), else the page it was saved on or
+ * one it applies to, opened. Resolves to { ok }.
+ */
+async function editSiteCodeRule(id) {
+  const rule = (await getSiteCode()).rules.find((item) => item.id === id);
+  if (!rule) return { ok: false };
+  let tab = (await chrome.tabs.query({}).catch(() => [])).find((other) => !other.incognito && !other.discarded && canHaveRules(other.url || '') && siteCodeRuleMatches(rule, other.url));
+  if (tab) {
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  } else {
+    const url = rule.url || openableUrl(rule);
+    if (!url) return { ok: false };
+    tab = await chrome.tabs.create({ url, active: true }).catch(() => null);
+    if (!tab) return { ok: false };
+    await tabLoaded(tab.id);
+    tab = await chrome.tabs.get(tab.id).catch(() => null);
+    if (!tab) return { ok: false };
+    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  }
+  await siteCodeInPage(tab, (text) => pageToast(tab.id, text), { editId: rule.id });
+  return { ok: true };
+}
+/** What the manager page asks: whether scripts can run, and their errors ('status'); 'sync' (scripts were allowed); 'edit' a rule. */
+async function siteCodeFromManager(message) {
+  switch (message.action) {
+    case 'status': {
+      listenToUserScripts();
+      const [status, errors] = await Promise.all([siteCodeStatus(), siteCodeErrors()]);
+      return { status, errors };
+    }
+    case 'sync':
+      listenToUserScripts();
+      await syncSiteCode({ inject: true }).catch(() => {});
+      return { ok: true, status: await siteCodeStatus() };
+    case 'edit': return isRuleId(message.id) ? editSiteCodeRule(message.id) : { ok: false };
+    default: return null;
+  }
+}
+
 // ---------------------------------------------------------- the JSON viewer (json-viewer.js)
 // hotkey.js finds a raw JSON document (by its type, or a plain text that starts like one) and says so: only then are the
 // viewer's rules and page put in its top frame, unless Settings turned the viewer off.
@@ -3571,6 +3763,18 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canFillForms(sender.tab)) return;
       formFillerFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
+    case MESSAGE.SITE_CODE:
+      // Site CSS & JS: the manager page, the switcher (opening the manager), or a page's site-code.js about its own top frame's page.
+      if (typeof message.action !== 'string') return;
+      if (isOwnUrl(sender.url, SITE_CODE_PAGE)) { siteCodeFromManager(message).then(respond, () => respond(null)); return true; }
+      if (fromSwitcher(sender) && message.action === 'manager') {
+        (Number.isInteger(message.tabId) ? chrome.tabs.get(message.tabId).catch(() => null) : Promise.resolve(null))
+          .then((tab) => openSiteCodeManager(tab)).then((tab) => respond({ ok: !!tab }), () => respond({ ok: false }));
+        return true;
+      }
+      if (!fromContentScript(sender) || sender.frameId !== 0 || !canHaveSiteCode(sender.tab)) return;
+      siteCodeFromPage(sender.tab, message).then(respond, () => respond({}));
+      return true;
     case MESSAGE.JSON_VIEWER:
       // The JSON viewer: hotkey.js found a JSON document in its top frame, or json-viewer.js asks for its texts.
       if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canViewJson(sender.tab)) return;
@@ -3807,6 +4011,7 @@ export {
   pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, drawTexts, drawFromPage,
   canCheckAccessibility, toggleAccessibility, accessibilityInPage, accessibilityTexts,
   canFillForms, formFillerCommand, runFormFiller, formFillerInPage, formFillerSetup, formFillerFromPage,
+  canHaveSiteCode, runSiteCode, siteCodeInPage, siteCodeState, siteCodeSetup, siteCodeFromPage, openSiteCodeManager, editSiteCodeRule, siteCodeFromManager,
   canViewJson, showJsonViewer, pluralForms, jsonViewerTexts, jsonViewerFromPage,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,

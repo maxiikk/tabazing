@@ -6,6 +6,7 @@
 //   weather-icons/<name>.svg   Meteocons (@bybas/weather-icons, MIT): the weather's pictures, moving (SMIL), only those
 //                              utils/weather.js names; weather-icons/still/<name>.svg the same standing still;
 //   axe.min.js                 axe-core (MPL-2.0, Deque Systems): the accessibility rules the Accessibility check runs;
+//   acorn.js                   Acorn (MIT): a JavaScript parser, for the Site CSS & JS editor's syntax errors (no eval);
 // and next to them their licenses (LAME's LGPL and axe-core's third-party notices included). The extension has no build step: these are the packages'
 // own self-contained bundles, only the encoder's `import … from 'mediabunny'` pointed at the copy next to it.
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -19,6 +20,7 @@ const MEDIABUNNY = join(ROOT, 'node_modules', 'mediabunny');
 const MP3_ENCODER = join(ROOT, 'node_modules', '@mediabunny', 'mp3-encoder');
 const WEATHER = join(ROOT, 'node_modules', '@bybas', 'weather-icons');
 const AXE = join(ROOT, 'node_modules', 'axe-core');
+const ACORN = join(ROOT, 'node_modules', 'acorn');
 
 const read = (path) => readFileSync(path, 'utf8');
 const version = (folder) => JSON.parse(read(join(folder, 'package.json'))).version;
@@ -48,6 +50,8 @@ export function vendorFiles() {
       read(join(AXE, 'LICENSE')),
       read(join(AXE, 'LICENSE-3RD-PARTY.txt')),
     ].join('\n\n'),
+    'acorn.js': read(join(ACORN, 'dist', 'acorn.js')),
+    'acorn.LICENSE': `Acorn ${version(ACORN)} (https://github.com/acornjs/acorn)\n\n${read(join(ACORN, 'LICENSE'))}`,
     ...weatherIcons(),
   };
 }
