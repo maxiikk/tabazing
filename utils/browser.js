@@ -7,6 +7,9 @@ export const IS_FIREFOX = typeof chrome !== 'undefined' && !!chrome.runtime && t
   && chrome.runtime.getURL('').startsWith('moz-extension:');
 /** The browser's name, as the texts say it ({browser} in the dictionaries). */
 export const BROWSER_NAME = IS_FIREFOX ? 'Firefox' : 'Chrome';
+/** Whether a tab can be throttled (Request rules): Chrome's debugger API (the optional "debugger" permission), which Firefox
+ * hasn't. */
+export const THROTTLING_AVAILABLE = !IS_FIREFOX;
 /** The origin the extension's frames run in: in Chrome its real id (getURL may give the per-session one of
  * use_dynamic_url); in Firefox its moz-extension://<uuid>, which is not the add-on's id. */
 export const EXTENSION_ORIGIN = IS_FIREFOX ? chrome.runtime.getURL('').replace(/\/+$/, '') // (moz-extension://<uuid>: a URL object may not say)

@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, SITE_CODE_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, SITE_CODE_PAGE, REQUEST_RULES_PAGE, NETWORK_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -47,7 +47,7 @@ import { detectCodes } from './utils/qr-scan.js';
 import { addRecentColor } from './utils/colors.js';
 import { pageColors } from './utils/page-colors.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
-import { IS_FIREFOX, EXTENSION_ORIGIN, opensOutsidePrivate } from './utils/browser.js';
+import { IS_FIREFOX, EXTENSION_ORIGIN, THROTTLING_AVAILABLE, opensOutsidePrivate } from './utils/browser.js';
 import { keepFavicon } from './utils/favicons.js';
 import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.js';
 import { pageMediaAction } from './utils/media.js';
@@ -92,6 +92,9 @@ import { pageErrorsAction, notePageErrors, notePageResponse, notePageRequestErro
 import { linkCheckAction } from './utils/link-check.js';
 import { getSiteCode, rulesForUrl, saveRule, setRuleEnabled, removeRule, restoreRule, duplicateRule, cleanRule, isRuleId, canHaveRules, ruleMatches as siteCodeRuleMatches, openableUrl, withoutHash } from './utils/site-code.js';
 import { syncSiteCode, siteCodeStatus, siteCodeErrors, clearSiteCodeError, noteSiteCodeError, runSiteCodeNow, DRAFT_RULE_ID } from './utils/site-code-scripts.js';
+import { forgetTabRules, cleanRule as cleanRequestRule } from './utils/request-rules.js';
+import { syncRequestRules, requestRuleErrors, checkRequestRule, requestRuleHits, clearRequestRuleHits, countRequest } from './utils/request-rules-sync.js';
+import { throttleTab, unthrottleTab, forgetThrottled, throttledTabs, canThrottle } from './utils/throttling.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -1612,7 +1615,7 @@ async function menuTexts() {
       responsive: translate('pageToolResponsive'), 'live-reload': translate('pageToolLiveReload'), environments: translate('pageToolEnvironments'), layout: translate('pageToolLayout'),
       'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
       'url-parameters': translate('pageToolUrlParameters'), accessibility: translate('pageToolAccessibility'), 'form-filler': translate('pageToolFormFiller'),
-      'site-code': translate('pageToolSiteCode') },
+      'site-code': translate('pageToolSiteCode'), 'request-rules': translate('pageToolRequestRules') },
     qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
@@ -1890,7 +1893,8 @@ const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
  * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it, 'sticky-notes-hide' puts its notes away or
  * shows them again; 'draw' starts drawing on it (or stops); 'accessibility' checks it (or stops); 'form-filler' opens the Form filler
- * (or closes it), or does `formCommand` (formFillerCommand's); 'site-code' opens Site CSS & JS (or closes it). `say`: a note on the page when it can't be done.
+ * (or closes it), or does `formCommand` (formFillerCommand's); 'site-code' opens Site CSS & JS (or closes it); 'request-rules' opens
+ * Request rules for the page's tab. `say`: a note on the page when it can't be done.
  */
 async function pageTool(tab, tool, say, formCommand = {}) {
   if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
@@ -1901,6 +1905,11 @@ async function pageTool(tab, tool, say, formCommand = {}) {
   if (tool === 'accessibility') return accessibilityInPage(tab, say);
   if (tool === 'form-filler') return formFillerInPage(tab, say, formCommand);
   if (tool === 'site-code') return siteCodeInPage(tab, say);
+  if (tool === 'request-rules') {
+    if (!/^https?:/i.test(tab.url || '')) say(translate('pageToolsWebOnly'));
+    else await openRequestRules(tab, tab.id).catch(() => say(translate('pageToolsCantRun')));
+    return null;
+  }
   if (tool === 'responsive') {
     if (!isResponsiveUrl(tab.url)) say(translate('pageToolsWebOnly'));
     else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
@@ -1959,6 +1968,7 @@ async function pageToolsMessage(message, sender) {
     if (message.tool === 'site-code' && !(canHaveSiteCode(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'form-filler' && !(canFillForms(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'responsive' && !isResponsiveUrl(tab.url)) return { ok: false };
+    if (message.tool === 'request-rules' && !/^https?:/i.test(tab.url || '')) return { ok: false };
     await loadLang();
     const say = (text) => pageToast(tab.id, text);
     setTimeout(() => pageTool(tab, message.tool, say, formFillerCommand(message)).catch(() => {}), PAGE_TOOLS_DELAY_MILLISECONDS);
@@ -3394,6 +3404,83 @@ async function siteCodeFromManager(message) {
   }
 }
 
+// ---------------------------------------------------------- Request rules and throttling (utils/request-rules.js, utils/throttling.js)
+// The rules are registered with the browser (utils/request-rules-sync.js) whenever they change, and when the extension starts
+// (nothing is done when the browser has them already); a tab's rules go with the tab, and when the browser starts again (its
+// tabs have new ids). The requests rules acted on are counted as webRequest sees them. A throttled tab is forgotten when it
+// closes or the debugger is detached (Chrome's bar closed).
+const syncRequestRulesSoon = () => syncRequestRules().catch(() => {});
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.REQUEST_RULES]) syncRequestRulesSoon(); });
+chrome.runtime.onStartup.addListener(() => { forgetTabRules().catch(() => 0).then(syncRequestRulesSoon); });
+chrome.runtime.onInstalled.addListener(() => syncRequestRulesSoon());
+syncRequestRulesSoon();
+chrome.tabs.onRemoved.addListener((tabId) => {
+  forgetThrottled(tabId).catch(() => {});
+  chrome.tabs.query({}).then((tabs) => forgetTabRules(new Set(tabs.map((tab) => tab.id).filter((id) => id !== tabId)))).catch(() => {});
+});
+chrome.webRequest.onBeforeRedirect.addListener((details) => { countRequest('redirect', details).catch(() => {}); }, { urls: ['<all_urls>'] });
+chrome.webRequest.onErrorOccurred.addListener((details) => { countRequest('error', details).catch(() => {}); }, { urls: ['<all_urls>'] });
+chrome.webRequest.onResponseStarted.addListener((details) => { countRequest('response', details).catch(() => {}); }, { urls: ['<all_urls>'] });
+// chrome.debugger is there once its permission is given (optional, Chrome only).
+let hearingDebugger = false;
+function listenToDebugger() {
+  if (hearingDebugger || !chrome.debugger || !chrome.debugger.onDetach) return;
+  hearingDebugger = true;
+  chrome.debugger.onDetach.addListener((source) => { if (Number.isInteger(source && source.tabId)) forgetThrottled(source.tabId).catch(() => {}); });
+}
+listenToDebugger();
+chrome.permissions.onAdded.addListener((permissions) => { if ((permissions.permissions || []).includes('debugger')) listenToDebugger(); });
+chrome.permissions.onRemoved.addListener((permissions) => { if ((permissions.permissions || []).includes('debugger')) chrome.storage.session.remove(KEY.THROTTLING).catch(() => {}); });
+
+/** The Request rules page: the one open already (about `tabId`'s tab, when given), else a new one next to `tab`; brought to the
+ * front, with a new rule to block `block` (an address) in its editor when given. Resolves to its tab. */
+async function openRequestRules(tab, tabId = null, block = '') {
+  const query = new URLSearchParams();
+  if (Number.isInteger(tabId)) query.set('tab', String(tabId));
+  if (block) query.set('block', block);
+  const page = chrome.runtime.getURL(REQUEST_RULES_PAGE), url = page + (String(query) ? '?' + query : '');
+  const open = (await chrome.tabs.query({}).catch(() => [])).find((other) => (other.url || other.pendingUrl || '').split(/[?#]/)[0] === page);
+  if (open) {
+    await chrome.tabs.update(open.id, { active: true, ...((Number.isInteger(tabId) || block) && (open.url || open.pendingUrl) !== url ? { url } : {}) });
+    await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
+    return open;
+  }
+  if (opensOutsidePrivate(url, tab && tab.incognito)) return ((await chrome.windows.create({ url, focused: true })).tabs || [])[0] || null;
+  return chrome.tabs.create({ url, active: true, ...(tab && Number.isInteger(tab.index) ? { windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id } : {}) });
+}
+/**
+ * What Request rules are asked. The switcher and the network inspector: open the page ('manager', for `tabId`), the tabs
+ * throttled now ('throttled'), throttle a tab or stop ('throttle' with `settings`, 'unthrottle'). The page also: 'status'
+ * (what the browser refused, the counts, the throttled tabs, whether throttling can be used), 'sync', 'validate' a rule
+ * (checkRequestRule), 'clear-hits'.
+ */
+async function requestRulesMessage(message, sender) {
+  const fromManager = isOwnUrl(sender.url, REQUEST_RULES_PAGE);
+  if (!fromManager && !fromSwitcher(sender) && !isOwnUrl(sender.url, NETWORK_PAGE)) return null;
+  const throttling = async () => ({ throttled: await throttledTabs(), available: THROTTLING_AVAILABLE, permission: await canThrottle() });
+  switch (message.action) {
+    case 'manager': {
+      const tab = Number.isInteger(message.tabId) ? await chrome.tabs.get(message.tabId).catch(() => null) : null;
+      const block = typeof message.block === 'string' && /^(?:https?|wss?):\/\//i.test(message.block) && message.block.length <= LIMITS.REQUEST_RULE_FILTER_MAX ? message.block : '';
+      return { ok: !!(await openRequestRules(tab, tab && /^https?:/i.test(tab.url || '') ? tab.id : null, block).catch(() => null)) };
+    }
+    case 'throttled': return throttling();
+    case 'throttle': return Number.isInteger(message.tabId) ? throttleTab(message.tabId, message.settings) : { ok: false };
+    case 'unthrottle': return { ok: Number.isInteger(message.tabId) && await unthrottleTab(message.tabId) };
+  }
+  if (!fromManager) return null;
+  switch (message.action) {
+    case 'status': return { errors: await requestRuleErrors(), hits: await requestRuleHits(), ...(await throttling()) };
+    case 'sync': return { ok: true, ...(await syncRequestRules()) };
+    case 'validate': {
+      const rule = cleanRequestRule({ ...(message.rule && typeof message.rule === 'object' ? message.rule : {}), id: 'check' });
+      return rule ? checkRequestRule(rule) : { problems: [{ field: 'filter', problem: 'empty' }], message: '' };
+    }
+    case 'clear-hits': await clearRequestRuleHits(); return { ok: true };
+    default: return null;
+  }
+}
+
 // ---------------------------------------------------------- the JSON viewer (json-viewer.js)
 // hotkey.js finds a raw JSON document (by its type, or a plain text that starts like one) and says so: only then are the
 // viewer's rules and page put in its top frame, unless Settings turned the viewer off.
@@ -3775,6 +3862,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!fromContentScript(sender) || sender.frameId !== 0 || !canHaveSiteCode(sender.tab)) return;
       siteCodeFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
+    case MESSAGE.REQUEST_RULES:
+      // Request rules: the manager page, the switcher and the network inspector (requestRulesMessage).
+      if (typeof message.action !== 'string') return;
+      requestRulesMessage(message, sender).then(respond, () => respond(null));
+      return true;
     case MESSAGE.JSON_VIEWER:
       // The JSON viewer: hotkey.js found a JSON document in its top frame, or json-viewer.js asks for its texts.
       if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canViewJson(sender.tab)) return;
@@ -4012,6 +4104,7 @@ export {
   canCheckAccessibility, toggleAccessibility, accessibilityInPage, accessibilityTexts,
   canFillForms, formFillerCommand, runFormFiller, formFillerInPage, formFillerSetup, formFillerFromPage,
   canHaveSiteCode, runSiteCode, siteCodeInPage, siteCodeState, siteCodeSetup, siteCodeFromPage, openSiteCodeManager, editSiteCodeRule, siteCodeFromManager,
+  syncRequestRulesSoon, listenToDebugger, openRequestRules, requestRulesMessage,
   canViewJson, showJsonViewer, pluralForms, jsonViewerTexts, jsonViewerFromPage,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,

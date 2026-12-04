@@ -1022,6 +1022,11 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .badge.picture-in-picture:hover { background: var(--fill); color: var(--md-on-surface); }
 span.badge.picture-in-picture, span.badge.picture-in-picture:hover { cursor: inherit; background: none; color: var(--md-primary); }
 @keyframes picture-in-picture-in { from { transform: scale(.6); opacity: 0; } }
+/* Throttling (Request rules): the gauge of a tab whose network is slowed, in amber (click to stop it) */
+.badge.throttle { border: 0; background: color-mix(in srgb, #f59e0b 16%, transparent); padding: 3px; border-radius: var(--radius-extra-small); cursor: pointer; color: #fbbf24; opacity: 1; }
+html.light .badge.throttle { color: #b45309; }
+.badge.throttle:hover { background: color-mix(in srgb, #f59e0b 30%, transparent); }
+span.badge.throttle, span.badge.throttle:hover { cursor: inherit; }
 
 /* ---------- big preview (Space, or Shift+click a card) ---------- */
 .big-backdrop {

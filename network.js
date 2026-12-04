@@ -3,12 +3,13 @@
 // listeners are not involved); the page's own Resource Timing adds the phases, protocols and sizes; with "Capture bodies"
 // a hook in the page (networkHook, utils/network.js) adds what fetch, XMLHttpRequest and WebSockets sent and received.
 // Nothing captured is stored: it lives in this page until it is closed, or exported as a HAR file.
-import { VERSION } from './utils/constants.js';
+import { VERSION, MESSAGE, KEY } from './utils/constants.js';
 import { loadLang, localizePage, uiLang, isRtl } from './utils/i18n.js';
 import { translate } from './utils/translations.js';
 import { applyAccent } from './utils/accent.js';
 import { getPreferences } from './utils/store.js';
-import { IS_FIREFOX } from './utils/browser.js';
+import { IS_FIREFOX, THROTTLING_AVAILABLE } from './utils/browser.js';
+import { THROTTLE_PRESET_IDS, THROTTLE_PRESET_LABELS, THROTTLE_PROBLEM_LABELS } from './utils/throttle-settings.js';
 import {
   NETWORK_COLUMNS, NETWORK_DEFAULT_COLUMNS, NETWORK_MAX_REQUESTS, NETWORK_TIME_FORMATS, NETWORK_SIZE_UNITS, NETWORK_OPEN_IN,
   getNetworkSettings, updateNetworkSettings, networkTabOf, isInspectableUrl,
@@ -48,7 +49,7 @@ const HOOK_PATIENCE = 10000;         // how long a hook entry waits for its requ
 const COLUMN_WIDTHS = { name: 260, status: 96, method: 76, type: 96, initiator: 180, protocol: 80, remote: 150, size: 120, time: 84, speed: 104, priority: 84, cookies: 80, setCookies: 96, cache: 96, waterfall: 300 };
 const NUMERIC = new Set(['size', 'time', 'speed', 'cookies', 'setCookies']);
 
-const elements = Object.fromEntries(['app', 'tab', 'tab-icon', 'record', 'clear', 'reload', 'preserve', 'bodies', 'import', 'export', 'settings', 'import-file',
+const elements = Object.fromEntries(['app', 'tab', 'tab-icon', 'record', 'clear', 'reload', 'preserve', 'bodies', 'import', 'export', 'throttle', 'throttle-text', 'request-rules', 'settings', 'import-file',
   'filter', 'filter-help-button', 'filter-help', 'filter-help-list', 'kinds', 'errors-only', 'third-party', 'hide-data', 'hide-extensions', 'notice', 'main',
   'grid', 'viewport', 'header-row', 'spacer', 'rows', 'empty', 'empty-text', 'empty-reload', 'splitter', 'detail', 'detail-close', 'detail-title', 'replay',
   'copy', 'detail-tabs', 'detail-panel', 'summary', 'live', 'toast']
@@ -983,6 +984,7 @@ function inspect(tabId) {
   history.replaceState(null, '', `${location.pathname}?tab=${tabId}`);
   if (wasRecording) { listen(); if (state.settings.bodies) startHook(); }
   refreshTabs();
+  refreshThrottle();
 }
 elements.tab.addEventListener('change', () => { const id = Number(elements.tab.value); if (Number.isInteger(id) && elements.tab.value !== '') inspect(id); });
 let tabsTimer = 0;
@@ -1838,7 +1840,7 @@ function openCopyMenu(anchor, event) {
     label: translate('networkCopyAs', { what }),
     disabled: (what === 'response' && !record.responseBody) || (what === 'responseHeaders' && !record.responseHeaders.length) || (what === 'requestHeaders' && !record.requestHeaders.length),
     run: () => copyAs(record, what),
-  })), event);
+  })).concat(/^(?:https?|wss?):\/\//i.test(record.url) ? [{ separator: true }, { id: 'block-request', label: translate('networkBlockRequest'), run: () => openRequestRules(record.url) }] : []), event);
 }
 function copyAs(record, what) {
   switch (what) {
@@ -2021,6 +2023,55 @@ elements.splitter.addEventListener('dblclick', () => { state.settings.detailSize
 if (typeof ResizeObserver === 'function') new ResizeObserver(() => { layout(); scheduleRows(); }).observe(elements.main);
 else window.addEventListener('resize', layout);
 
+// ------------------------------------------------------------------------------------- Request rules and throttling
+
+// The inspected tab made slow or offline (Chrome: its debugger, the permission asked for on first use; Firefox has none), and
+// the Request rules page about it, with a rule to block a request ready in its editor ("Block requests like this…").
+const requestRulesMessage = (message) => chrome.runtime.sendMessage({ type: MESSAGE.REQUEST_RULES, ...message });
+async function openRequestRules(block = '') {
+  const answer = await requestRulesMessage({ action: 'manager', ...(Number.isInteger(state.tabId) ? { tabId: state.tabId } : {}), ...(block ? { block } : {}) }).catch(() => null);
+  if (!answer || !answer.ok) toast(translate('actionFailed'));
+}
+elements.requestRules.addEventListener('click', () => openRequestRules());
+let throttledNow = null; // the inspected tab's throttle settings, or null
+function markThrottle() {
+  const on = !!throttledNow;
+  elements.throttleText.textContent = on ? translate(THROTTLE_PRESET_LABELS[throttledNow.preset] || 'throttleCustom') : translate('throttleNone');
+  elements.throttle.classList.toggle('on', on);
+  elements.throttle.title = on ? translate('throttleOnTitle', { preset: elements.throttleText.textContent }) : translate('networkThrottleTitle');
+}
+async function refreshThrottle() {
+  if (!THROTTLING_AVAILABLE) return;
+  const answer = await requestRulesMessage({ action: 'throttled' }).catch(() => null);
+  throttledNow = answer && answer.throttled && Number.isInteger(state.tabId) ? answer.throttled[state.tabId] || null : null;
+  markThrottle();
+}
+// A preset chosen (null: none). The permission is asked for first, in the click (Chrome asks only once).
+async function throttle(preset) {
+  if (!Number.isInteger(state.tabId)) return;
+  if (preset === null) {
+    await requestRulesMessage({ action: 'unthrottle', tabId: state.tabId }).catch(() => null);
+    toast(translate('throttleStopped'));
+    return refreshThrottle();
+  }
+  const granted = await chrome.permissions.request({ permissions: ['debugger'] }).catch(() => false);
+  if (!granted) return toast(translate('throttlePermission'));
+  const answer = await requestRulesMessage({ action: 'throttle', tabId: state.tabId, settings: { ...(throttledNow || {}), preset } }).catch(() => null);
+  const problem = answer && !answer.ok && THROTTLE_PROBLEM_LABELS[answer.reason];
+  if (answer && answer.ok) toast(translate('throttleStarted', { preset: translate(THROTTLE_PRESET_LABELS[preset]) }));
+  else toast(problem ? translate(problem, { message: answer.message || '' }) : translate('actionFailed'));
+  refreshThrottle();
+}
+elements.throttle.hidden = !THROTTLING_AVAILABLE;
+elements.throttle.addEventListener('click', () => openMenu(elements.throttle, [
+  { id: 'throttle-none', label: translate('throttleNone'), checked: !throttledNow, run: () => throttle(null) },
+  { separator: true },
+  ...THROTTLE_PRESET_IDS.filter((preset) => preset !== 'custom').map((preset) => ({ id: `throttle-${preset}`, label: translate(THROTTLE_PRESET_LABELS[preset]), checked: !!throttledNow && throttledNow.preset === preset, run: () => throttle(preset) })),
+  { separator: true },
+  { id: 'throttle-more', label: translate('throttleMore'), run: () => openRequestRules() },
+]));
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'session' && changes[KEY.THROTTLING]) refreshThrottle(); });
+
 // ------------------------------------------------------------------------------------------------------------- keys
 
 // Ctrl+F the filter (in the response: its search), Ctrl+E records or stops, Ctrl+L clears; Escape closes what is open, the last opened first.
@@ -2069,6 +2120,7 @@ layout();
 elements.record.setAttribute('aria-pressed', 'true');
 elements.record.classList.add('on');
 await refreshTabs();
+refreshThrottle();
 if (Number.isInteger(state.tabId)) {
   listen();
   startTimings();
@@ -2080,4 +2132,5 @@ changed();
 export {
   state, elements, render, changed, inspect, importHar, exportHar, fieldValue, openDetail, closeDetail, showDetailTab, openCopyMenu,
   copyAs, openProperties, fetchAgain, replay, setRecording, clearRecords, setBodies, collectTimings, takeHook, matchHookEntries, sortBy,
+  openRequestRules, refreshThrottle, throttle,
 };

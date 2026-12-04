@@ -146,7 +146,8 @@
   "optional_permissions": [
     "notifications",
     "clipboardRead",
-    "userScripts"
+    "userScripts",
+    "debugger"
   ],
   "permissions": [
     "tabs",
@@ -171,7 +172,7 @@
     "search"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.43.0",
+  "version": "6.44.0",
   "web_accessible_resources": [
     {
       "matches": [

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="pageToolRequestRules">Request rules</title>
+  <link rel="stylesheet" href="../styles/request-rules.css">
+</head>
+<body data-testid="request-rules-body">
+  <div class="app" data-testid="request-rules-app">
+    <header class="toolbar" data-testid="request-rules-toolbar">
+      <h1 class="heading" data-testid="request-rules-heading">
+        <span class="logo" aria-hidden="true" data-testid="request-rules-logo"><svg viewBox="0 0 16 16" width="18" height="18"><path d="M2 5.2h8.6M8.2 2.8l2.4 2.4-2.4 2.4M14 10.8H5.4M7.8 8.4l-2.4 2.4 2.4 2.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="13.2" cy="5.2" r="1.2" fill="currentColor"/><circle cx="2.8" cy="10.8" r="1.2" fill="currentColor"/></svg></span>
+        <span data-i18n="pageToolRequestRules" data-testid="request-rules-heading-text">Request rules</span>
+      </h1>
+      <span id="count" class="count" data-testid="request-rules-count"></span>
+      <span class="toolbar-gap" data-testid="request-rules-gap"></span>
+      <label class="search" data-testid="request-rules-search-field">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <input id="search" type="search" spellcheck="false" autocomplete="off" data-i18n-placeholder="requestRulesSearch" data-i18n-aria="requestRulesSearch" data-testid="request-rules-search">
+      </label>
+      <label class="pause" data-i18n-title="requestRulesPauseTitle" data-testid="request-rules-pause-label">
+        <input id="pause" class="switch warn" type="checkbox" data-testid="request-rules-pause">
+        <span data-i18n="requestRulesPause" data-testid="request-rules-pause-text">Pause all</span>
+      </label>
+      <button id="import" class="tool wide" type="button" data-i18n-title="requestRulesImportTitle" data-testid="request-rules-import"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2.5v8M4.8 7.3 8 10.5l3.2-3.2M3 12.5v1h10v-1" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="requestRulesImport" data-testid="request-rules-import-text">Import</span></button>
+      <button id="export" class="tool wide" type="button" data-i18n-title="requestRulesExportTitle" data-testid="request-rules-export"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 10.5v-8M4.8 5.7 8 2.5l3.2 3.2M3 12.5v1h10v-1" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="requestRulesExport" data-testid="request-rules-export-text">Export</span></button>
+      <button id="new" class="primary" type="button" data-testid="request-rules-new"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span data-i18n="requestRulesNew" data-testid="request-rules-new-text">New rule</span></button>
+      <input id="import-file" type="file" accept=".json,application/json" hidden data-testid="request-rules-import-file">
+    </header>
+    <main class="main" data-testid="request-rules-main">
+      <p id="paused" class="paused-note" role="status" hidden data-testid="request-rules-paused">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/></svg>
+        <span data-i18n="requestRulesPausedNote" data-testid="request-rules-paused-text">Every rule is paused: requests go as usual.</span>
+        <button id="resume" class="tool wide" type="button" data-i18n="requestRulesResume" data-testid="request-rules-resume">Resume</button>
+      </p>
+
+      <section id="tab-panel" class="panel tab-panel" hidden aria-labelledby="tab-title" data-testid="request-rules-tab-panel">
+        <div class="panel-head" data-testid="request-rules-tab-head">
+          <img id="tab-icon" class="tab-icon" alt="" hidden data-testid="request-rules-tab-icon">
+          <div class="panel-title-box" data-testid="request-rules-tab-title-box">
+            <h2 id="tab-title" class="panel-title" data-testid="request-rules-tab-title"></h2>
+            <bdi id="tab-url" class="tab-url" dir="ltr" data-testid="request-rules-tab-url"></bdi>
+          </div>
+        </div>
+        <div class="tab-cards" data-testid="request-rules-tab-cards">
+          <section id="throttle-card" class="card throttle-card" aria-labelledby="throttle-title" data-testid="request-rules-throttle-card">
+            <h3 id="throttle-title" class="card-title" data-testid="request-rules-throttle-title">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.3 11.6a5.9 5.9 0 1 1 11.4 0M8 10.4l2.7-3.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="8" cy="10.6" r="1.2" fill="currentColor"/></svg>
+              <span data-i18n="throttleTitle" data-testid="request-rules-throttle-title-text">Throttle this tab</span>
+              <span id="throttle-state" class="state-pill" hidden data-testid="request-rules-throttle-state"></span>
+            </h3>
+            <p id="throttle-unavailable" class="card-note" hidden data-testid="request-rules-throttle-unavailable"></p>
+            <div id="throttle-form" class="throttle-form" data-testid="request-rules-throttle-form">
+              <div id="throttle-presets" class="segmented" role="radiogroup" data-i18n-aria="throttlePresetLabel" data-testid="request-rules-throttle-presets"></div>
+              <div id="throttle-custom" class="field-row" hidden data-testid="request-rules-throttle-custom">
+                <label class="field small" data-testid="request-rules-throttle-latency-field"><span data-i18n="throttleLatency" data-testid="request-rules-throttle-latency-label">Latency (ms)</span><input id="throttle-latency" type="number" min="0" max="60000" step="10" inputmode="numeric" dir="ltr" data-testid="request-rules-throttle-latency"></label>
+                <label class="field small" data-testid="request-rules-throttle-download-field"><span data-i18n="throttleDownload" data-testid="request-rules-throttle-download-label">Download (kbit/s)</span><input id="throttle-download" type="number" min="0" max="1000000" step="50" inputmode="numeric" dir="ltr" data-testid="request-rules-throttle-download"></label>
+                <label class="field small" data-testid="request-rules-throttle-upload-field"><span data-i18n="throttleUpload" data-testid="request-rules-throttle-upload-label">Upload (kbit/s)</span><input id="throttle-upload" type="number" min="0" max="1000000" step="50" inputmode="numeric" dir="ltr" data-testid="request-rules-throttle-upload"></label>
+              </div>
+              <div class="field-row" data-testid="request-rules-throttle-extras">
+                <label class="check" data-testid="request-rules-throttle-cache-label"><input id="throttle-cache" type="checkbox" data-testid="request-rules-throttle-cache"><span data-i18n="throttleCache" data-testid="request-rules-throttle-cache-text">Disable cache</span></label>
+                <label class="field inline" data-testid="request-rules-throttle-cpu-field"><span data-i18n="throttleCpu" data-testid="request-rules-throttle-cpu-label">Processor</span><select id="throttle-cpu" data-testid="request-rules-throttle-cpu"></select></label>
+              </div>
+              <div class="card-actions" data-testid="request-rules-throttle-actions">
+                <button id="throttle-start" class="primary" type="button" data-testid="request-rules-throttle-start"></button>
+                <button id="throttle-stop" class="tool wide" type="button" hidden data-i18n="throttleStop" data-testid="request-rules-throttle-stop">Stop throttling</button>
+              </div>
+              <p class="card-note" data-i18n="throttleBarNote" data-testid="request-rules-throttle-note">While a tab is throttled, the browser shows a bar saying the extension started debugging it; closing that bar stops throttling.</p>
+            </div>
+          </section>
+          <section id="recent-card" class="card recent-card" aria-labelledby="recent-title" data-testid="request-rules-recent-card">
+            <h3 id="recent-title" class="card-title" data-testid="request-rules-recent-title">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 12.5h3l2-9 2 9 2-5h3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span data-i18n="requestRulesRecent" data-testid="request-rules-recent-title-text">Its recent requests</span>
+              <button id="recent-refresh" class="tool small" type="button" data-i18n-title="requestRulesRecentRefresh" data-i18n-aria="requestRulesRecentRefresh" data-testid="request-rules-recent-refresh"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M12.8 6.2A5 5 0 1 0 13 9.5M13 2.8v3.6H9.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            </h3>
+            <input id="recent-filter" class="text-input" type="search" spellcheck="false" autocomplete="off" dir="ltr" data-i18n-placeholder="requestRulesRecentFilter" data-i18n-aria="requestRulesRecentFilter" data-testid="request-rules-recent-filter">
+            <ul id="recent-list" class="recent-list" data-i18n-aria="requestRulesRecent" data-testid="request-rules-recent-list"></ul>
+            <p id="recent-empty" class="card-note" hidden data-testid="request-rules-recent-empty"></p>
+          </section>
+        </div>
+      </section>
+
+      <section id="throttled-panel" class="panel" hidden aria-labelledby="throttled-title" data-testid="request-rules-throttled-panel">
+        <h2 id="throttled-title" class="section-title" data-i18n="throttleTabsTitle" data-testid="request-rules-throttled-title">Throttled tabs</h2>
+        <ul id="throttled-list" class="throttled-list" data-testid="request-rules-throttled-list"></ul>
+      </section>
+
+      <section class="panel tester" aria-labelledby="tester-title" data-testid="request-rules-tester">
+        <h2 id="tester-title" class="section-title" data-testid="request-rules-tester-title">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6 2.5v4L2.8 12a1.2 1.2 0 0 0 1 1.8h8.4a1.2 1.2 0 0 0 1-1.8L10 6.5v-4M5 2.5h6" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span data-i18n="requestRulesTest" data-testid="request-rules-tester-title-text">Test a URL</span>
+        </h2>
+        <div class="tester-fields" data-testid="request-rules-tester-fields">
+          <label class="field grow" data-testid="request-rules-tester-url-field"><span data-i18n="requestRulesTestUrl" data-testid="request-rules-tester-url-label">Address</span><input id="test-url" class="code" type="url" spellcheck="false" autocomplete="off" dir="ltr" placeholder="https://example.com/app.js" data-testid="request-rules-test-url"></label>
+          <label class="field" data-testid="request-rules-tester-from-field"><span data-i18n="requestRulesTestFrom" data-testid="request-rules-tester-from-label">From page</span><input id="test-from" class="code" type="url" spellcheck="false" autocomplete="off" dir="ltr" placeholder="https://example.com" data-testid="request-rules-test-from"></label>
+          <label class="field" data-testid="request-rules-tester-type-field"><span data-i18n="requestRulesTestType" data-testid="request-rules-tester-type-label">Kind</span><select id="test-type" data-testid="request-rules-test-type"></select></label>
+          <label class="field" data-testid="request-rules-tester-method-field"><span data-i18n="requestRulesTestMethod" data-testid="request-rules-tester-method-label">Method</span><select id="test-method" data-testid="request-rules-test-method"></select></label>
+        </div>
+        <div id="test-result" class="test-result" role="status" aria-live="polite" data-testid="request-rules-test-result"></div>
+      </section>
+
+      <div class="list-head" data-testid="request-rules-list-head">
+        <p class="intro" data-testid="request-rules-intro"><span data-i18n="requestRulesIntro" data-testid="request-rules-intro-text"></span></p>
+        <label id="site-only-label" class="check" hidden data-testid="request-rules-site-only-label"><input id="site-only" type="checkbox" data-testid="request-rules-site-only"><span id="site-only-text" data-testid="request-rules-site-only-text"></span></label>
+        <button id="clear-hits" class="tool wide" type="button" data-i18n-title="requestRulesClearHitsTitle" data-testid="request-rules-clear-hits"><span data-i18n="requestRulesClearHits" data-testid="request-rules-clear-hits-text">Reset counts</span></button>
+      </div>
+      <div id="list" class="list" role="list" data-i18n-aria="pageToolRequestRules" data-testid="request-rules-list"></div>
+      <div id="empty" class="empty" hidden data-testid="request-rules-empty">
+        <svg viewBox="0 0 16 16" width="40" height="40" aria-hidden="true"><path d="M2 5.2h8.6M8.2 2.8l2.4 2.4-2.4 2.4M14 10.8H5.4M7.8 8.4l-2.4 2.4 2.4 2.4" stroke="currentColor" stroke-width=".9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p id="empty-text" class="empty-text" data-testid="request-rules-empty-text"></p>
+      </div>
+    </main>
+
+    <dialog id="editor" class="editor" aria-labelledby="editor-title" data-testid="request-rules-editor">
+      <form id="editor-form" method="dialog" novalidate data-testid="request-rules-editor-form">
+        <header class="editor-head" data-testid="request-rules-editor-head">
+          <h2 id="editor-title" class="editor-title" data-testid="request-rules-editor-title"></h2>
+          <button id="editor-close" class="tool small" type="button" data-i18n-title="requestRulesCancel" data-i18n-aria="requestRulesCancel" data-testid="request-rules-editor-close"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+        </header>
+        <div class="editor-body" data-testid="request-rules-editor-body">
+          <label class="field" data-testid="request-rules-name-field"><span data-i18n="requestRulesName" data-testid="request-rules-name-label">Name</span><input id="rule-name" type="text" maxlength="80" autocomplete="off" data-i18n-placeholder="requestRulesNamePlaceholder" data-testid="request-rules-name"></label>
+
+          <fieldset class="group-box" data-testid="request-rules-action-box">
+            <legend data-i18n="requestRulesAction" data-testid="request-rules-action-legend">What it does</legend>
+            <div id="rule-actions" class="segmented actions-choice" role="radiogroup" data-i18n-aria="requestRulesAction" data-testid="request-rules-actions"></div>
+            <p id="action-hint" class="hint" data-testid="request-rules-action-hint"></p>
+          </fieldset>
+
+          <fieldset class="group-box" data-testid="request-rules-where-box">
+            <legend data-i18n="requestRulesWhere" data-testid="request-rules-where-legend">Which requests</legend>
+            <div id="match-kinds" class="segmented small" role="radiogroup" data-i18n-aria="requestRulesMatchKind" data-testid="request-rules-match-kinds"></div>
+            <div class="field" data-testid="request-rules-filter-field">
+              <div class="label-line" data-testid="request-rules-filter-label-line">
+                <label id="filter-label" for="rule-filter" data-testid="request-rules-filter-label"></label>
+                <button id="filter-help-button" class="link" type="button" aria-expanded="false" aria-controls="filter-help" data-i18n="requestRulesSyntax" data-testid="request-rules-filter-help-button">Syntax</button>
+              </div>
+              <input id="rule-filter" class="code" type="text" spellcheck="false" autocomplete="off" dir="ltr" aria-describedby="filter-problem" data-testid="request-rules-filter">
+              <p id="filter-problem" class="problem" hidden data-testid="request-rules-filter-problem"></p>
+              <div id="filter-help" class="help" hidden data-testid="request-rules-filter-help"></div>
+            </div>
+            <div class="field" data-testid="request-rules-types-field">
+              <span id="types-label" data-i18n="requestRulesTypes" data-testid="request-rules-types-label">Kinds of request</span>
+              <div id="rule-types" class="chips" role="group" aria-labelledby="types-label" data-testid="request-rules-types"></div>
+              <p class="hint" data-i18n="requestRulesTypesHint" data-testid="request-rules-types-hint">None chosen: every kind but whole pages.</p>
+            </div>
+            <div class="field" data-testid="request-rules-methods-field">
+              <span id="methods-label" data-i18n="requestRulesMethods" data-testid="request-rules-methods-label">Methods</span>
+              <div id="rule-methods" class="chips" role="group" aria-labelledby="methods-label" data-testid="request-rules-methods"></div>
+            </div>
+            <label class="field" data-testid="request-rules-domains-field"><span data-i18n="requestRulesDomains" data-testid="request-rules-domains-label">Only from these sites</span><input id="rule-domains" class="code" type="text" spellcheck="false" autocomplete="off" dir="ltr" placeholder="example.com, app.example.org" aria-describedby="domains-problem domains-hint" data-testid="request-rules-domains"><span id="domains-hint" class="hint" data-i18n="requestRulesDomainsHint" data-testid="request-rules-domains-hint">The pages the requests come from; empty: any.</span><span id="domains-problem" class="problem" hidden data-testid="request-rules-domains-problem"></span></label>
+            <div id="rule-scope" class="segmented small" role="radiogroup" data-i18n-aria="requestRulesScope" data-testid="request-rules-scope"></div>
+          </fieldset>
+
+          <fieldset id="redirect-box" class="group-box" hidden data-testid="request-rules-redirect-box">
+            <legend data-i18n="requestRulesRedirectTo" data-testid="request-rules-redirect-legend">Send it to</legend>
+            <input id="rule-redirect" class="code" type="text" spellcheck="false" autocomplete="off" dir="ltr" placeholder="http://localhost:5173/app.js" aria-labelledby="redirect-box" aria-describedby="redirect-problem redirect-hint" data-testid="request-rules-redirect">
+            <p id="redirect-problem" class="problem" hidden data-testid="request-rules-redirect-problem"></p>
+            <p id="redirect-hint" class="hint" data-i18n="requestRulesRedirectHint" data-testid="request-rules-redirect-hint"></p>
+            <button id="localhost-example" class="link" type="button" data-i18n="requestRulesLocalhostExample" data-testid="request-rules-localhost-example">Example: a production script from your own computer</button>
+          </fieldset>
+
+          <fieldset id="mock-box" class="group-box" hidden data-testid="request-rules-mock-box">
+            <legend data-i18n="requestRulesMockAnswer" data-testid="request-rules-mock-legend">Answer with</legend>
+            <label class="field" data-testid="request-rules-mock-type-field"><span data-i18n="requestRulesMockType" data-testid="request-rules-mock-type-label">Content type</span><input id="rule-mock-type" class="code" type="text" list="mock-types" spellcheck="false" autocomplete="off" dir="ltr" data-testid="request-rules-mock-type"></label>
+            <datalist id="mock-types" data-testid="request-rules-mock-types"></datalist>
+            <label class="field" data-testid="request-rules-mock-body-field"><span data-i18n="requestRulesMockBody" data-testid="request-rules-mock-body-label">Body</span><textarea id="rule-mock-body" class="code" rows="7" spellcheck="false" dir="ltr" aria-describedby="mock-problem" data-testid="request-rules-mock-body"></textarea></label>
+            <p id="mock-problem" class="problem" hidden data-testid="request-rules-mock-problem"></p>
+            <div class="note" data-testid="request-rules-mock-note">
+              <p data-i18n="requestRulesMockNote" data-testid="request-rules-mock-note-text"></p>
+              <ul data-testid="request-rules-mock-limits">
+                <li data-i18n="requestRulesMockLimitStatus" data-testid="request-rules-mock-limit-status"></li>
+                <li data-i18n="requestRulesMockLimitMethods" data-testid="request-rules-mock-limit-methods"></li>
+                <li data-i18n="requestRulesMockLimitCors" data-testid="request-rules-mock-limit-cors"></li>
+                <li data-i18n="requestRulesMockLimitPages" data-testid="request-rules-mock-limit-pages"></li>
+              </ul>
+            </div>
+          </fieldset>
+
+          <fieldset id="headers-box" class="group-box" hidden data-testid="request-rules-headers-box">
+            <legend data-i18n="requestRulesHeaders" data-testid="request-rules-headers-legend">Headers</legend>
+            <div id="header-presets" class="presets" role="group" data-i18n-aria="requestRulesPresets" data-testid="request-rules-header-presets"></div>
+            <div id="header-rows" class="header-rows" data-testid="request-rules-header-rows"></div>
+            <p id="headers-problem" class="problem" hidden data-testid="request-rules-headers-problem"></p>
+            <button id="add-header" class="tool wide" type="button" data-testid="request-rules-add-header"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span data-i18n="requestRulesAddHeader" data-testid="request-rules-add-header-text">Add a header</span></button>
+            <datalist id="header-names" data-testid="request-rules-header-names"></datalist>
+          </fieldset>
+
+          <p id="allow-note" class="note" hidden data-i18n="requestRulesAllowNote" data-testid="request-rules-allow-note"></p>
+          <p id="browser-problem" class="problem browser" role="alert" hidden data-testid="request-rules-browser-problem"></p>
+        </div>
+        <footer class="editor-foot" data-testid="request-rules-editor-foot">
+          <label class="check" data-testid="request-rules-enabled-label"><input id="rule-enabled" type="checkbox" data-testid="request-rules-enabled"><span data-i18n="requestRulesOn" data-testid="request-rules-enabled-text">On</span></label>
+          <span class="toolbar-gap" data-testid="request-rules-editor-gap"></span>
+          <button id="editor-cancel" class="tool wide" type="button" data-i18n="requestRulesCancel" data-testid="request-rules-editor-cancel">Cancel</button>
+          <button id="editor-save" class="primary" type="submit" data-i18n="requestRulesSave" data-testid="request-rules-editor-save">Save</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" data-testid="request-rules-toast">
+      <span id="toast-text" data-testid="request-rules-toast-text"></span>
+      <button id="toast-undo" class="toast-undo" type="button" hidden data-i18n="undo" data-testid="request-rules-toast-undo">Undo</button>
+    </div>
+  </div>
+  <script type="module" src="../request-rules.js"></script>
+</body>
+</html>

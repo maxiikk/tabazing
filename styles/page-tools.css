@@ -53,6 +53,7 @@
 .page-tool[data-tool="accessibility"] { --tint: #7c3aed; }
 .page-tool[data-tool="form-filler"] { --tint: #0d9488; }
 .page-tool[data-tool="site-code"] { --tint: #7c5cff; }
+.page-tool[data-tool="request-rules"] { --tint: #2563eb; }
 .page-tool-icon {
   flex: none; width: 38px; height: 38px; border-radius: var(--radius-small); display: grid; place-items: center;
   background: color-mix(in srgb, var(--tint) 18%, transparent); color: color-mix(in srgb, var(--tint) 75%, var(--md-on-surface));
@@ -67,6 +68,10 @@
 .page-tool-key { position: absolute; top: 7px; inset-inline-end: 7px; font-size: 10px; padding: 0 5px; opacity: .75; }
 /* its shortcut on web pages (Settings -> Shortcuts -> Page tools), under what it does */
 .page-tool-shortcut { align-self: flex-start; margin-block-start: 3px; font-size: 10.5px; padding: 0 5px; color: color-mix(in srgb, var(--tint) 70%, var(--md-on-surface)); border-color: color-mix(in srgb, var(--tint) 35%, var(--line)); background: color-mix(in srgb, var(--tint) 8%, transparent); white-space: nowrap; }
+/* Request rules' tile while this tab is throttled: the preset, in amber */
+.page-tool-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-block-start: 3px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: #fbbf24; background: color-mix(in srgb, #f59e0b 18%, transparent); white-space: nowrap; }
+.page-tool-badge svg { width: 12px; height: 12px; }
+html.light .page-tool-badge { color: #b45309; }
 /* (in a window not tall enough for every tile as it is, each says what it does in one line, and the tiles sit closer) */
 @media (max-height: 800px) {
   .page-tool-hint { -webkit-line-clamp: 1; line-clamp: 1; }

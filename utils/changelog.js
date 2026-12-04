@@ -2,6 +2,37 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.44.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Request rules** (**Ctrl+Alt+X**, or right-click ▸ **Page tools ▸ Request rules**): change what pages ask for, as the browser asks for it. Block a script that breaks a page or an analytics call, swap a production file for your dev server’s, answer a request with your own JSON, or add the CORS headers an API forgot. Opened on a page, it shows that page’s rules, its recent requests (each with **Block…** to start a rule for it) and **Throttle this tab**.",
+            "items": [
+              "**Block**, **Redirect** (with a regular expression, `\\1`, `\\2`… put in its groups, so `https://cdn.example.com/app.*.js` can go to `http://localhost:5173/app.js`), **Mock** (answer with your own body and content type; the dialog explains what a mock can’t do), **Headers** (set, append or remove request and response headers, with presets: **Allow CORS**, **Remove CSP**, **User-Agent**, **Cookie**, **Authorization**) and **Allow** (an exception to the rules below it).",
+              "**Which requests**: a URL filter (with its syntax explained) or a regular expression, the kinds of request (scripts, stylesheets, images, XHR & fetch, fonts, media, pages, frames, WebSockets, other), the methods, the sites that make them, and every tab or **only this tab**.",
+              "**Order**: the first rule in the list that applies wins; drag a rule, or **Move up** / **Move down**. Header rules above it all add their changes.",
+              "**See what they do**: each rule counts how often it applied, and **Test a URL** says which rule would apply to an address and what it would do.",
+              "**Checked before they apply**: a regular expression the browser can’t read, an address that would redirect again and again, or a header that can’t be changed is said next to its field, in words.",
+              "**Pause all** turns every rule off at once. Export the rules to a `.json` file and import them (they come in turned off). Rules are part of **Backup & Restore** (`request-rules.json`; restored rules come in turned off, so nothing surprising happens).",
+              "**All your rules on one page**: the menu ☰, **Request rules…** in the command palette, **Settings ▸ Behaviour** or the network inspector’s **Request rules** button. All from the keyboard, in light and dark, left to right and right to left."
+            ]
+          },
+          {
+            "text": "**Throttle a tab** (Chrome): **Offline**, **Slow 3G**, **Fast 3G**, **Slow 4G** or your own latency and speeds, with the cache turned off and a slower processor if you like, from Request rules or the network inspector’s new gauge.",
+            "items": [
+              "Windowful tabs asks for the optional `debugger` permission the first time you throttle a tab. While a tab is throttled, Chrome shows a bar saying that Windowful tabs started debugging the browser; closing that bar, closing the tab or **Stop throttling** ends it.",
+              "A throttled tab’s card shows a gauge (click it to stop), as does the Request rules tile, and the command palette has **Stop throttling this tab**.",
+              "Firefox doesn’t let extensions throttle a tab, so it isn’t offered there."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.43.0",
     "date": "2026-12-04",
     "sections": [
@@ -718,20 +749,6 @@ export const RELEASES = [
           "Workspace changes typed in two fields one right after the other are both saved; a shortcut another workspace has can’t be chosen in its list.",
           "Alt+L and Alt+B with the search’s results showing act on the highlighted result; on a Mac they no longer take Option+L (@) while typing; after a group or the related view, a new search starts with every kind of result.",
           "Accessibility: the search’s filter buttons keep the keyboard focus when pressed and are announced with the right count; quieter filter buttons keep a readable contrast; focus rings show in Windows’ high-contrast mode; Settings’ labels point at their controls; each workspace in Settings is named by its title; deleting a workspace leaves the focus in Settings, and editing one returns it to its button."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.24.0",
-    "date": "2026-11-27",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "Five more themes: Midnight (true black), Ocean (deep blue), Forest (deep green), Paper (a warm light one) and High contrast; in Settings → Theme and the command palette (“Theme: Ocean”).",
-          "Settings: Animations (off: nothing moves or fades), Show the media player, Show the numbers 1–9 on the first cards (Alt+1–9 work either way), Show the window list.",
-          "The first-run tour has a step for the tools for many work tabs: workspaces, searching inside pages and its filter, related tabs."
         ]
       }
     ]

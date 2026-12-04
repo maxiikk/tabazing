@@ -67,7 +67,7 @@ function area(name) {
 }
 
 // ---- tabs, windows, bookmarks, history, sessions: plain arrays tests can seed
-const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, downloadItems: new Map(), offscreen: false, sessionRules: new Map(), cookies: [], contentScripts: new Map(), userScripts: new Map(), userScriptWorld: null, lang: 'en' };
+const data = { tabs: [], windows: [], groups: [], nextTab: 1, nextWindow: 1, nextGroup: 1, bookmarks: null, nextMark: 100, history: [], closed: [], alarms: new Map(), zoom: new Map(), menus: new Map(), downloads: new Map(), nextDownload: 1, downloadItems: new Map(), offscreen: false, sessionRules: new Map(), dynamicRules: new Map(), debuggee: new Map(), cookies: [], contentScripts: new Map(), userScripts: new Map(), userScriptWorld: null, lang: 'en' };
 
 function freshBookmarks() {
   return {
@@ -436,13 +436,50 @@ const chrome = {
     onResponseStarted: event(), onBeforeSendHeaders: event(),
     onBeforeRequest: event(), onSendHeaders: event(), onHeadersReceived: event(), onBeforeRedirect: event(), onCompleted: event(), onErrorOccurred: event(),
   },
-  // declarativeNetRequest's session rules (chrome._data.sessionRules, by id).
+  // declarativeNetRequest's session and dynamic rules (chrome._data.sessionRules, chrome._data.dynamicRules, by id). A dynamic rule
+  // added with an id the browser has already is refused, as in Chrome (the whole update, nothing changed). isRegexSupported: what
+  // JavaScript reads without lookarounds and backreferences (RE2's lacks).
   declarativeNetRequest: {
     updateSessionRules: vi.fn(async ({ removeRuleIds = [], addRules = [] }) => {
       for (const id of removeRuleIds) data.sessionRules.delete(id);
       for (const rule of addRules) data.sessionRules.set(rule.id, clone(rule));
     }),
     getSessionRules: vi.fn(async () => [...data.sessionRules.values()].map(clone)),
+    updateDynamicRules: vi.fn(async ({ removeRuleIds = [], addRules = [] }) => {
+      const kept = new Set([...data.dynamicRules.keys()].filter((id) => !removeRuleIds.includes(id)));
+      for (const rule of addRules) {
+        if (kept.has(rule.id)) throw new Error(`Rule with id ${rule.id} does not have a unique ID.`);
+        kept.add(rule.id);
+      }
+      for (const id of removeRuleIds) data.dynamicRules.delete(id);
+      for (const rule of addRules) data.dynamicRules.set(rule.id, clone(rule));
+    }),
+    getDynamicRules: vi.fn(async () => [...data.dynamicRules.values()].map(clone)),
+    isRegexSupported: vi.fn(async ({ regex }) => {
+      if (/\(\?<?[=!]|\\[1-9]/.test(regex)) return { isSupported: false, reason: 'syntaxError' };
+      try { new RegExp(regex); return { isSupported: true }; } catch { return { isSupported: false, reason: 'syntaxError' }; }
+    }),
+  },
+  // The debugger, with the tabs it is attached to (chrome._data.debuggee: tabId → the commands sent, [method, params]). Attaching
+  // twice, or to a tab there isn't, is refused, as are commands to a tab it isn't attached to. Chrome's bar's Cancel: emit
+  // onDetach({ tabId }, 'canceled_by_user') (after taking the tab from chrome._data.debuggee).
+  debugger: {
+    attach: vi.fn(async ({ tabId }) => {
+      if (data.debuggee.has(tabId)) throw new Error(`Another debugger is already attached to the tab with id: ${tabId}.`);
+      if (!data.tabs.some((tab) => tab.id === tabId)) throw new Error(`No tab with given id ${tabId}.`);
+      data.debuggee.set(tabId, []);
+    }),
+    detach: vi.fn(async ({ tabId }) => {
+      if (!data.debuggee.has(tabId)) throw new Error(`Debugger is not attached to the tab with id: ${tabId}.`);
+      data.debuggee.delete(tabId);
+    }),
+    sendCommand: vi.fn(async ({ tabId }, method, params) => {
+      if (!data.debuggee.has(tabId)) throw new Error(`Debugger is not attached to the tab with id: ${tabId}.`);
+      data.debuggee.get(tabId).push([method, clone(params)]);
+      return {};
+    }),
+    getTargets: vi.fn(async () => [...data.debuggee.keys()].map((tabId) => ({ tabId, attached: true, type: 'page' }))),
+    onDetach: event(), onEvent: event(),
   },
   // The right-click menus: each item as made (its create properties, then what update changed), by id in the order made
   // (chrome._data.menus). Like Chrome: an id made twice, or an item under a parent there isn't, is refused (runtime.lastError
@@ -522,6 +559,8 @@ chrome._reset = () => {
   data.downloadItems.clear();
   data.offscreen = false;
   data.sessionRules.clear();
+  data.dynamicRules.clear();
+  data.debuggee.clear();
   data.cookies = [];
   data.contentScripts.clear();
   data.userScripts.clear();

@@ -38,7 +38,7 @@ describe('the page tools’ shortcuts', () => {
   it('withPageToolKey: gives a tool a shortcut (the tool that had it has none), and keeps only what differs from the defaults', () => {
     expect(withPageToolKey({}, 'url-parameters', 'Control+Alt+Q')).toEqual({ 'url-parameters': 'Control+Alt+Q', qr: '' });
     expect(withPageToolKey({ outline: '' }, 'outline', '')).toEqual({ outline: '' });
-    expect(withPageToolKey({ qr: 'Control+Alt+X' }, 'qr', 'Control+Alt+Q')).toEqual({});
+    expect(withPageToolKey({ qr: 'Control+Alt+Shift+X' }, 'qr', 'Control+Alt+Q')).toEqual({});
     expect(withPageToolKey({}, 'qr', '')).toEqual({ qr: '' });
   });
 

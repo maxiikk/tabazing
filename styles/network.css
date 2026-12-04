@@ -168,6 +168,9 @@ button, input, select { font: inherit; color: inherit; }
 .tool.record.on { color: #ef4444; background: rgba(239, 68, 68, .12); border-color: rgba(239, 68, 68, .35); }
 .tool.record.on svg { animation: recording 1.6s var(--ease) infinite; }
 @keyframes recording { 50% { opacity: .45; } }
+/* throttling the inspected tab: amber while it is on */
+.tool.throttle.on { color: #b45309; background: rgba(245, 158, 11, .14); border-color: rgba(245, 158, 11, .4); }
+[data-mode="dark"] .tool.throttle.on { color: #fbbf24; }
 .primary {
   display: inline-flex; align-items: center; justify-content: center; block-size: 32px; padding: 0 14px; border: 1px solid transparent; border-radius: 8px;
   background: var(--primary); color: var(--on-accent); font-weight: 500; cursor: pointer;

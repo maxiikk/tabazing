@@ -17,10 +17,10 @@ export const OUT = join(ROOT, 'dist', 'firefox');
 export const GECKO_ID = 'tabazing@maxiikk.github.io';
 export const FIREFOX_MIN = '140.0'; // tab groups (139), MAIN-world content scripts (128), the popover API (125): the ESR
 // What the extension is made of: everything Chrome loads. The rest of the folder is development only.
-export const PARTS = ['manifest.json', 'background.js', 'hotkey.js', 'media-hook.js', 'media-relay.js', 'highlight-hook.js', 'highlighter.js', 'page-tools.js', 'switcher.js', 'sweep.js', 'download.js', 'network.js', 'offscreen.js', 'LICENSE', '_locales', 'dictionaries', 'icons', 'markup', 'styles', 'utils', 'download-list.js', 'snippets.js', 'snippet-insert.js', 'link-preview.js', 'peek.js', 'limit.js', 'live-reload.js', 'responsive.js', 'error-hook.js', 'error-relay.js', 'sticky-notes.js', 'draw.js', 'json-viewer.js', 'accessibility.js', 'form-filler.js', 'site-code.js', 'site-css.js', 'site-code-manager.js'];
+export const PARTS = ['manifest.json', 'background.js', 'hotkey.js', 'media-hook.js', 'media-relay.js', 'highlight-hook.js', 'highlighter.js', 'page-tools.js', 'switcher.js', 'sweep.js', 'download.js', 'network.js', 'offscreen.js', 'LICENSE', '_locales', 'dictionaries', 'icons', 'markup', 'styles', 'utils', 'download-list.js', 'snippets.js', 'snippet-insert.js', 'link-preview.js', 'peek.js', 'limit.js', 'live-reload.js', 'responsive.js', 'error-hook.js', 'error-relay.js', 'sticky-notes.js', 'draw.js', 'json-viewer.js', 'accessibility.js', 'form-filler.js', 'site-code.js', 'site-css.js', 'site-code-manager.js', 'request-rules.js'];
 // The permissions Firefox doesn't know: Chrome's favicon service, its own downloads bubble (downloads.ui), the background's
-// pages (offscreen: Firefox's background is a page, it plays the chime itself).
-export const CHROME_ONLY_PERMISSIONS = Object.freeze(['favicon', 'downloads.ui', 'offscreen']);
+// pages (offscreen: Firefox's background is a page, it plays the chime itself), its debugger (throttling a tab).
+export const CHROME_ONLY_PERMISSIONS = Object.freeze(['favicon', 'downloads.ui', 'offscreen', 'debugger']);
 
 /** Chrome's manifest, as Firefox wants it. */
 export function firefoxManifest(manifest) {
@@ -28,6 +28,7 @@ export function firefoxManifest(manifest) {
   out.background = { scripts: [manifest.background.service_worker], type: manifest.background.type };
   delete out.minimum_chrome_version;
   out.permissions = out.permissions.filter((permission) => !CHROME_ONLY_PERMISSIONS.includes(permission)).map((permission) => (permission === 'contextMenus' ? 'menus' : permission));
+  if (out.optional_permissions) out.optional_permissions = out.optional_permissions.filter((permission) => !CHROME_ONLY_PERMISSIONS.includes(permission));
   for (const script of out.content_scripts) delete script.match_origin_as_fallback;
   for (const resource of out.web_accessible_resources) delete resource.use_dynamic_url;
   delete out.commands['toggle-picture-in-picture']; // (Firefox lets no extension open picture in picture)

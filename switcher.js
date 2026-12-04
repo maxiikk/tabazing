@@ -29,6 +29,7 @@ import { isOwnUrl, normalizeUrl, isWorthReopening, isCapturableUrl } from './uti
 import { applyAccent, ACCENTS } from './utils/accent.js';
 import { faviconHost } from './utils/favicons.js';
 import { IS_FIREFOX, closedTime, folderTypeOf, topFolder, opensOutsidePrivate } from './utils/browser.js';
+import { THROTTLE_PRESET_LABELS } from './utils/throttle-settings.js';
 // What each of ACCENTS is called (Settings reads it out): settingsAccentName's choices, in the same order.
 const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'lavender'];
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
@@ -203,6 +204,7 @@ const state = {
   formSets: null,       // the Form filler's saved sets the palette lists (read when it first needs them, kept current)
   urlTabs: new Map(),   // normalized URL -> ids of the tabs open there (load())
   previewPending: new Set(), // tab ids whose previews aren't read yet (boot: the first cards' come first)
+  throttled: {},        // the tabs throttled now (Request rules, utils/throttling.js): { [tabId]: settings }, their cards' badge
   media: [],            // what plays in the tabs, playing first (utils/media.js mediaEntries): the player and its list
   mediaCurrent: null,   // tab id of the media the player shows (chosen in its list, or last used); else the first
   mediaPreviews: {},    // normalized URL -> preview (or null: none), for media tabs the cards don't show
@@ -352,6 +354,8 @@ const ICON = {
   brokenLinks: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.6 4.8 7.9 3.5a2.8 2.8 0 0 1 4 4l-1.3 1.3M9.4 11.2l-1.3 1.3a2.8 2.8 0 0 1-4-4l1.3-1.3M2.5 2.5l1.6 1.6M13.5 13.5l-1.6-1.6M5.6 1.8v1.6M1.8 5.6h1.6M10.4 14.2v-1.6M14.2 10.4h-1.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
     accessibility: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="4.7" r="1.1" fill="currentColor"/><path d="M4.7 6.7 8 7.4l3.3-.7M8 7.4v2.3l-1.6 2.8M8 9.7l1.6 2.8" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     siteCode: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.2 4.6 1.9 8l3.3 3.4M10.8 4.6 14.1 8l-3.3 3.4M9.1 2.8 6.9 13.2" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    requestRules: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 5.2h8.6M8.2 2.8l2.4 2.4-2.4 2.4M14 10.8H5.4M7.8 8.4l-2.4 2.4 2.4 2.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="13.2" cy="5.2" r="1.2" fill="currentColor"/><circle cx="2.8" cy="10.8" r="1.2" fill="currentColor"/></svg>',
+    throttle: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.3 11.6a5.9 5.9 0 1 1 11.4 0M8 10.4l2.7-3.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="8" cy="10.6" r="1.2" fill="currentColor"/></svg>',
     formFiller: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2"/><path d="M4.4 6.2h4.4M4.4 9.4h2.6"/></g><path d="M11.2 7.4l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6z" fill="currentColor"/></svg>',
 };
 
@@ -1471,7 +1475,7 @@ function cardSignature(entry, index) {
     getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : '',
     isUnseen(tab), customTitle(url), workspaceTagSignature(tab), pictureInPictureCard(tab.id),
     preference('cardButtons'), preference('cardPicture'), preference('showHost'), preference('showFavicons'), preference('showTags'), preference('showNotePreview'), usedTime(tab), groupEdge(tab), preference('dimAsleep'),
-    highlightCountOf(url), stickyCountOf(url)].join('\u0001');
+    highlightCountOf(url), stickyCountOf(url), throttleOf(tab.id) ? throttleOf(tab.id).preset : ''].join('\u0001');
 }
 // The same for a workspace's closed tab's card.
 function memberSignature(entry) {
@@ -1549,6 +1553,7 @@ function buildCard(entry, index) {
     if (state.duplicatesView) { const goes = duplicateIds().has(tab.id); head.append(makeElement('span', 'tag ' + (goes ? 'goes' : 'stays'), translate(goes ? 'duplicateCloses' : 'duplicateStays'), goes ? 'card-duplicate-closes' : 'card-duplicate-stays')); }
     if (pictureInPictureCard(tab.id) === 'picture') head.append(pictureInPictureBadge(tab)); // its video floats in picture in picture
     if (tab.audible || isMuted(tab)) head.append(audioBadge(tab)); // playing sound (or muted): click to mute / unmute
+    if (throttleOf(tab.id)) head.append(throttleBadge(tab)); // its network slowed (Request rules): click to stop
     const buttons = allButtonsShown() ? [starButton(entry)] : [];
     if (closeButtonShown()) {
       const x = makeElement('button', 'close-button', null, 'card-close');
@@ -6076,6 +6081,42 @@ function pictureInPictureBadge(tab) {
   badge.setAttribute('aria-label', badge.title);
   return badge;
 }
+// ---- throttling (Request rules): a gauge in the header of a tab whose network is slowed; a click stops it (a card without
+// buttons only says it). The background keeps which tabs are throttled (KEY.THROTTLING), read again on every change.
+const throttleOf = (tabId) => state.throttled[tabId] || null;
+const throttleName = (settings) => translate(THROTTLE_PRESET_LABELS[settings.preset] || 'throttleCustom');
+async function loadThrottled() {
+  const stored = (await chrome.storage.session.get(KEY.THROTTLING).catch(() => ({})))[KEY.THROTTLING];
+  state.throttled = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+}
+function throttleBadge(tab) {
+  const shown = closeButtonShown();
+  const badge = makeElement(shown ? 'button' : 'span', 'badge throttle on', null, 'card-throttle');
+  badge.append(svgOf(ICON.throttle));
+  const name = throttleName(throttleOf(tab.id));
+  if (shown) {
+    badge.type = 'button';
+    badge.title = translate('throttleCardStop', { preset: name });
+    badge.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) stopThrottling(tab.id); });
+  } else {
+    badge.title = translate('throttleCard', { preset: name });
+    badge.setAttribute('role', 'img');
+  }
+  badge.setAttribute('aria-label', badge.title);
+  return badge;
+}
+async function stopThrottling(tabId) {
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.REQUEST_RULES, action: 'unthrottle', tabId }).catch(() => null);
+  if (!answer || !answer.ok) return toast(translate('actionFailed'));
+  delete state.throttled[tabId];
+  redraw((entry) => entry.kind === 'tab' && entry.tab.id === tabId, { keepKey: 't' + tabId });
+  toast(translate('throttleStopped'));
+}
+function throttledChanged(value) {
+  state.throttled = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  redraw((entry) => entry.kind === 'tab');
+}
+
 // Pin / unpin one tab. Chrome moves it to (or out of) the pinned tabs at the start of the tab strip,
 // so the list is read again.
 async function togglePin(tab) {
@@ -6479,6 +6520,13 @@ async function openDownloadManager() {
 // Site CSS & JS's manager page (site-code-manager.html), the same way.
 async function openSiteCodeManager() {
   const answer = await chrome.runtime.sendMessage({ type: MESSAGE.SITE_CODE, action: 'manager', tabId: CONTEXT.sourceTab }).catch(() => null);
+  if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
+}
+// Request rules' manager page (request-rules.html), the same way: about the page the switcher was opened over (its recent
+// requests, throttling it) when that is a web page.
+async function openRequestRulesManager() {
+  const tab = sourceTab();
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.REQUEST_RULES, action: 'manager', ...(tab && /^https?:/i.test(urlOf(tab)) ? { tabId: tab.id } : {}) }).catch(() => null);
   if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
 }
 const downloadsOpen = () => !!(downloader.parts && downloader.parts.popover.isConnected);
@@ -10306,7 +10354,7 @@ const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
   { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' }, { key: 'formSets', label: 'backupKindFormSets' },
-  { key: 'siteCode', label: 'backupKindSiteCode' },
+  { key: 'siteCode', label: 'backupKindSiteCode' }, { key: 'requestRules', label: 'backupKindRequestRules' },
 ];
 function openBackup() {
   closePops();
@@ -10415,6 +10463,7 @@ async function importBackup(input) {
     const lines = BACKUP_KINDS.map(({ key, label }) => makeElement('li', '', translate('backupLine', { what: translate(label), added: done[key].added, updated: done[key].updated, skipped: done[key].skipped }), 'backup-report-line'));
     if (done.settings) lines.push(makeElement('li', '', translate('backupSettingsDone'), 'backup-report-settings'));
     if (done.siteCode && done.siteCode.scriptsOff) lines.push(makeElement('li', '', translate('backupSiteCodeScriptsOff', { count: done.siteCode.scriptsOff }), 'backup-report-site-code-scripts'));
+    if (done.requestRules && done.requestRules.added) lines.push(makeElement('li', '', translate('backupRequestRulesOff', { count: done.requestRules.added }), 'backup-report-request-rules-off'));
     const reportList = makeElement('ul', '', null, 'backup-report-list');
     reportList.append(...lines);
     backup.report.replaceChildren(makeElement('p', 'backup-done', translate('backupDone'), 'backup-done'), reportList);
@@ -13498,6 +13547,7 @@ const PAGE_TOOLS = [
   { id: 'accessibility', icon: 'accessibility', label: 'pageToolAccessibility', group: 'tab', inPage: true, developer: true },
   { id: 'form-filler', icon: 'formFiller', label: 'pageToolFormFiller', group: 'tab', inPage: true, developer: true },
   { id: 'site-code', icon: 'siteCode', label: 'pageToolSiteCode', group: 'tab', inPage: true, developer: true },
+  { id: 'request-rules', icon: 'requestRules', label: 'pageToolRequestRules', group: 'tab', needsPage: true, webOnly: true, developer: true, run: () => openRequestRulesManager() },
 ];
 // Each tool's second line, under its name.
 const PAGE_TOOL_HINT_LABELS = {
@@ -13507,6 +13557,7 @@ const PAGE_TOOL_HINT_LABELS = {
   responsive: 'pageToolHintResponsive', 'live-reload': 'pageToolHintLiveReload', environments: 'pageToolHintEnvironments', layout: 'pageToolHintLayout',
   'site-data': 'pageToolHintSiteData', 'page-errors': 'pageToolHintPageErrors', 'broken-links': 'pageToolHintBrokenLinks', 'url-parameters': 'pageToolHintUrlParameters',
   accessibility: 'pageToolHintAccessibility', 'form-filler': 'pageToolHintFormFiller', 'site-code': 'pageToolHintSiteCode',
+  'request-rules': 'pageToolHintRequestRules',
 };
 // The in-page tools need a web page (not the browser's own pages, nor another extension's).
 const pageToolsAllowed = () => { const tab = sourceTab(); return !!tab && isWeb(tab); };
@@ -13599,6 +13650,12 @@ function openPageTools() {
       text.append(shortcut);
     }
     tile.append(icon, text);
+    if (tool.id === 'request-rules' && tab && throttleOf(tab.id)) { // (this tab is throttled: the tile says so)
+      const throttled = makeElement('span', 'page-tool-badge', null, 'page-tool-throttled');
+      throttled.append(svgOf(ICON.throttle), document.createTextNode(throttleName(throttleOf(tab.id))));
+      throttled.title = translate('throttleCard', { preset: throttleName(throttleOf(tab.id)) });
+      text.append(throttled);
+    }
     const digit = i < 10 ? String((i + 1) % 10) : ''; // (the tenth: 0)
     if (digit) {
       const key = makeElement('kbd', 'page-tool-key', digit, 'page-tool-key');
@@ -15365,6 +15422,8 @@ const PALETTE_ACTIONS = [
   })),
   { id: 'network', group: 'tab', icon: 'network', opensView: true, tab: true, when: () => canInspectNetwork(sourceTab()), title: () => translate('paletteNetwork'), keywords: () => translate('paletteKeywordsNetwork'), error: () => translate('actionFailed'), run: (tab) => openNetwork(tab) },
   { id: 'open-site-code', group: 'tabazing', icon: 'siteCode', title: () => translate('paletteOpenSiteCode'), keywords: () => translate('paletteKeywordsSiteCode'), error: () => translate('actionFailed'), run: () => openSiteCodeManager() },
+  { id: 'open-request-rules', group: 'tabazing', icon: 'requestRules', title: () => translate('paletteOpenRequestRules'), keywords: () => translate('paletteKeywordsRequestRules'), error: () => translate('actionFailed'), run: () => openRequestRulesManager() },
+  { id: 'stop-throttling', group: 'tab', icon: 'throttle', when: () => !!(sourceTab() && throttleOf(sourceTab().id)), title: () => translate('paletteStopThrottling'), keywords: () => translate('paletteKeywordsRequestRules'), error: () => translate('actionFailed'), run: () => stopThrottling(sourceTab().id) },
   { id: 'open-snippets', group: 'tabazing', icon: 'snippet', opensView: true, title: () => translate('paletteOpenSnippets'), keywords: () => translate('paletteKeywordsSnippets'), error: () => translate('snippetsSaveError'), run: () => openSnippets() },
 ];
 const PALETTE_BY_ID = new Map(PALETTE_ACTIONS.map((action) => [action.id, action]));
@@ -17467,6 +17526,8 @@ function settingsPanes(preferences, anchor) {
         check('jsonViewer', translate('settingsJsonViewer'), 'json-viewer'), fine(translate('settingsJsonViewerNote'), 'settings-json-viewer-note'),
       section('settings-site-code', translate('pageToolSiteCode'), fine(translate('settingsSiteCodeNote'), 'settings-site-code-note'),
         button('settings-site-code-open', translate('settingsSiteCodeOpen'), 'settings-button', () => { closeSettings(); openSiteCodeManager(); })),
+      section('settings-request-rules', translate('pageToolRequestRules'), fine(translate('settingsRequestRulesNote'), 'settings-request-rules-note'),
+        button('settings-request-rules-open', translate('settingsRequestRulesOpen'), 'settings-button', () => { closeSettings(); openRequestRulesManager(); })),
       check('highlightToolbar', translate('settingsHighlightToolbar'), 'highlight-toolbar'), fine(translate('settingsHighlightToolbarNote', { alt: IS_MAC ? '⌥' : 'Alt' }), 'settings-highlight-toolbar-note'),
       selectionSettings(preferences, { select, field, check, fine, section }),
       check('startup', translate('settingsStartup'), 'startup'), fine(translate('settingsStartupNote'), 'settings-startup-note'),
@@ -19116,6 +19177,7 @@ function listen() {
   on(byId('focus-pill'), () => openUsage().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('download-manager-button'), () => openDownloadManager());
   on(byId('site-code-button'), () => openSiteCodeManager());
+  on(byId('request-rules-button'), () => openRequestRulesManager());
   downloadIndicator = createDownloadIndicator({
     button: byId('download-indicator'), ring: byId('download-indicator').querySelector('.download-ring-value'), count: byId('download-indicator-count'), app: elements.app,
     makeElement, svgOf, icons: { pause: ICON.pause, play: ICON.play, close: ICON.close, goto: ICON.goto, folder: ICON.folder, download: ICON.download },
@@ -19244,6 +19306,7 @@ function listen() {
   onStorageChange((changes, area) => {
     if (!launched) return;
     if (area === 'session' && changes[KEY.MEDIA] && !state.done) refreshMedia(); // a page started, stopped or changed its media
+    if (area === 'session' && changes[KEY.THROTTLING] && !state.done) throttledChanged(changes[KEY.THROTTLING].newValue); // a tab throttled, or no longer
     // The background bound a tab to a workspace, opened or closed one's tabs, changed the one in use; Settings changed one.
     if ((area === 'session' && changes[KEY.WORKSPACE_TABS]) || (area === 'local' && changes[KEY.WORKSPACES])) workspacesLater();
     if (area === 'local' && changes[KEY.FAVICONS] && IS_FIREFOX) getFavicons().then((favicons) => { state.favicons = favicons; }).catch(() => {}); // (Firefox: a site's icon kept)
@@ -19423,6 +19486,7 @@ async function prepare({ tabId, windowId }) {
   await loadPreviews(firstShown());
   derive();
   state.media = await loadMedia().catch(() => []);
+  await loadThrottled();
   pictureInPictureCards = pictureInPictureCardsNow();
   elements.app.hidden = false;
   mark('render-start');
@@ -19582,6 +19646,7 @@ async function boot(resume) {
     window.focus();
   }
   const mediaRead = loadMedia().catch(() => []); // the player's list, read alongside the tabs
+  const throttledRead = loadThrottled(); // (the throttled tabs' badges)
   chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_CHECK }).catch(() => {}); // ...and checked with the pages (the list follows)
   checkDownloads().catch(() => {});
   await load(bootPreferences, { previews: false });
@@ -19601,6 +19666,7 @@ async function boot(resume) {
   await loadPreviews(firstShown());
   derive(); // (the cards' entries carry their previews)
   state.media = await mediaRead;
+  await throttledRead;
   pictureInPictureCards = pictureInPictureCardsNow();
   elements.app.hidden = false;
   mark('render-start');
@@ -19677,7 +19743,7 @@ export {
   WHATS_NEW_MAX, loadReleases, RELEASE_HEADINGS, releaseDay, showWhatsNew, releaseBlock, releaseList, markdownNodes, scrollNotes, SHOWN_AT_LAUNCH, showAtLaunch,
   showDuplicates,
   DOWNLOAD_DEFAULTS, downloader, mediaFiles, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
-  canInspectNetwork, openNetwork, openDownloadManager, openSiteCodeManager, downloadSettings,
+  canInspectNetwork, openNetwork, openDownloadManager, openSiteCodeManager, openRequestRulesManager, throttleOf, throttleBadge, stopThrottling, loadThrottled, throttledChanged, downloadSettings,
   visibleDownloads, selectedDownloads, renderDownloads, downloadRow, tickDownloads, downloadRowMenu, copyDownloadLinks, deepSearch, recorder, sendDownloads, variantFor, openDownloadOptions, closeDownloadOptions,
   showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKindsKey, downloadsKey, downloadsListKey, lengthText, saveFile,
   SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, browserMenusTip, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,

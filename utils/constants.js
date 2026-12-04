@@ -55,6 +55,11 @@ export const MESSAGE = Object.freeze({
   SITE_CODE: 'tabazing:site-code',
   // a rule's script that failed, from the user script world: { type, rule, message, line, column } (runtime.onUserScriptMessage)
   SITE_CODE_ERROR: 'tabazing:site-code-error',
+  // Request rules and throttling (utils/request-rules.js, utils/throttling.js): the manager page -> background ({ action: 'status' |
+  // 'sync' | 'validate', rule | 'clear-hits' }), the manager, the switcher and the network inspector -> background ({ action:
+  // 'manager', tabId, block } opens the manager, { action: 'throttled' } the tabs throttled now, { action: 'throttle' |
+  // 'unthrottle', tabId, settings? })
+  REQUEST_RULES: 'tabazing:request-rules',
   // the JSON viewer: hotkey.js -> background ({ action: 'found' }: this top frame shows a JSON document), which then puts
   // json-viewer.js in it with its texts (unless Settings -> Behaviour -> JSON viewer is off)
   JSON_VIEWER: 'tabazing:json-viewer',
@@ -184,6 +189,10 @@ export const KEY = Object.freeze({
   SITE_CODE: 'siteCode',      // storage.local: { rules: [{ id, name, enabled, scope, target, css, js, runAt, world, created, updated, url }] } Site CSS & JS's rules, in the order they are put in pages (utils/site-code.js)
   SITE_CSS: 'siteCss',        // storage.local: [{ id, match, css }] the CSS of the rules that are on, for site-css.js to read as pages load (written by the background with the rules)
   SITE_CODE_ERRORS: 'siteCodeErrors', // storage.session: { [rule id]: { message, line, column, url, at } } the last error each rule's script had (background only)
+  REQUEST_RULES: 'requestRules', // storage.local: { paused, rules: [{ id, name, enabled, action, match, filter, types, domains, methods, tabId, redirect, mockType, mockBody, headers, created, updated }] } Request rules, the first winning (utils/request-rules.js)
+  REQUEST_RULE_ERRORS: 'requestRuleErrors', // storage.session: { [rule id]: message } what the browser said when a rule couldn’t be registered (background only)
+  REQUEST_RULE_HITS: 'requestRuleHits', // storage.session: { [rule id]: { count, last } } how often each rule applied since the browser started (background only)
+  THROTTLING: 'throttling', // storage.session: { [tabId]: { preset, latency, download, upload, cache, cpu, since } } the tabs throttled now (utils/throttling.js)
   LINK_PREVIEW_PLACES: 'linkPreviewPlaces', // storage.local: { all: { x, y, width, height }, sites: { [host]: { x, y, width, height, t } } } where the link preview was last moved or resized to (link-preview.js)
   LINK_PREVIEWS: 'linkPreviews', // storage.session: { [tabId]: { token, url, claimed, frameId, ruleIds } } the link previews open (background only: utils/link-preview-tabs.js)
   ENVIRONMENTS: 'environments', // storage.local: [{ id, name, bases: [{ id, label, url }] }] the same site's addresses on each environment (utils/environments.js)
@@ -355,6 +364,13 @@ export const LIMITS = Object.freeze({
   SITE_CODE_TEXT_MAX: 200_000,  // characters of one rule's CSS, and of its JS
   SITE_CODE_NAME_MAX: 80,       // characters of a rule's name
   SITE_CODE_TARGET_MAX: 2000,   // characters of where a rule applies (an address, a match pattern, a regular expression)
+  REQUEST_RULES_MAX: 500,       // Request rules, everywhere and in tabs together (well under the browsers' limits on rules and regular expressions)
+  REQUEST_RULE_NAME_MAX: 80,    // characters of a rule's name
+  REQUEST_RULE_FILTER_MAX: 2000, // characters of a rule's URL filter or regular expression, and of where it redirects to
+  REQUEST_RULE_DOMAINS_MAX: 50, // initiator domains of one rule
+  REQUEST_RULE_HEADERS_MAX: 20, // headers one rule changes
+  REQUEST_RULE_HEADER_VALUE_MAX: 4000, // characters of one header's value
+  REQUEST_RULE_MOCK_MAX: 100_000, // characters of a mock response's body
 });
 
 // The "use Alt+Q" nudge: Chrome never tells extensions about Ctrl+Tab, so a run of quick
@@ -403,4 +419,5 @@ export const OFFSCREEN_PAGE = 'markup/offscreen.html'; // Chrome only: where the
 export const PEEK_PAGE = 'markup/peek.html';
 export const RESPONSIVE_PAGE = 'markup/responsive.html'; // Responsive views: a page shown at several screen sizes side by side (responsive.js)
 export const SITE_CODE_PAGE = 'markup/site-code-manager.html'; // Site CSS & JS: every rule, and the permission scripts need (site-code-manager.js)
+export const REQUEST_RULES_PAGE = 'markup/request-rules.html'; // Request rules: block, redirect, mock, change headers; throttle a tab (request-rules.js)
 export const RESPONSIVE_PORT = 'tabazing-responsive'; // the Responsive views page's port to the background (its frames may load while it is open)
