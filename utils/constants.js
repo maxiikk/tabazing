@@ -45,6 +45,9 @@ export const MESSAGE = Object.freeze({
   // drawings on pages (utils/drawings.js): draw.js -> background ({ action: 'state' | 'save' | 'hide', ... }), and background -> draw.js
   // ({ action: 'refresh' | 'toggle' })
   DRAW: 'tabazing:draw',
+  // the JSON viewer: hotkey.js -> background ({ action: 'found' }: this top frame shows a JSON document), which then puts
+  // json-viewer.js in it with its texts (unless Settings -> Behaviour -> JSON viewer is off)
+  JSON_VIEWER: 'tabazing:json-viewer',
   // The page tools (page-tools.js, run in a page on demand): switcher -> background { action: 'start', tool: one of MENU_PAGE_TOOLS, tabId }
   // or { action: 'palette', tabId } (the colours the page uses, answered { colors }); page -> background { action: 'capture' } (the visible part of
   // the page, answered { image: PNG data: URL }), { action: 'picked', color: '#RRGGBB' } (the switcher opens on it), { action: 'open', url },

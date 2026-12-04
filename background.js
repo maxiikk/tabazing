@@ -2982,6 +2982,62 @@ async function drawFromPage(tab, message) {
   }
 }
 
+// ---------------------------------------------------------- the JSON viewer (json-viewer.js)
+// hotkey.js finds a raw JSON document (by its type, or a plain text that starts like one) and says so: only then are the
+// viewer's rules and page put in its top frame, unless Settings turned the viewer off.
+const canViewJson = (tab) => !!tab && Number.isInteger(tab.id) && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
+async function showJsonViewer(tab) {
+  if (!canViewJson(tab) || (preferencesKnown || await readPreferences()).jsonViewer === false) return false;
+  await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/json-viewer.js', 'json-viewer.js'] });
+  return true;
+}
+// A plural message as the page fills it in: its form for each plural category of the language, the count left as {count}.
+function pluralForms(message) {
+  const rules = new Intl.PluralRules(uiLang());
+  const numbers = new Intl.NumberFormat(uiLang());
+  const forms = {};
+  for (let count = 0; count <= 200; count++) {
+    const category = rules.select(count);
+    if (!(category in forms)) forms[category] = message(count).replace(numbers.format(count), '{count}');
+  }
+  return forms;
+}
+// The texts json-viewer.js shows, in the language of Windowful tabs (their {placeholders} filled in by the page).
+async function jsonViewerTexts() {
+  await loadLang();
+  const preferences = preferencesKnown || await readPreferences();
+  return {
+    texts: {
+      tree: translate('jsonViewerTree'), raw: translate('jsonViewerRaw'), pretty: translate('jsonViewerPretty'), views: translate('jsonViewerViews'),
+      treeLabel: translate('jsonViewerTreeLabel'), search: translate('jsonViewerSearch'), previous: translate('jsonViewerPrevious'), next: translate('jsonViewerNext'),
+      onlyMatches: translate('jsonViewerOnlyMatches'), searching: translate('jsonViewerSearching'), noMatches: translate('jsonViewerNoMatches'),
+      matchCount: translate('jsonViewerMatchCount', { current: '{current}', total: '{total}' }),
+      expandAll: translate('jsonViewerExpandAll'), collapseAll: translate('jsonViewerCollapseAll'), level: translate('jsonViewerLevel'),
+      levelOption: translate('jsonViewerLevelOption', { level: '{level}' }), expandedPartly: translate('jsonViewerExpandedPartly', { level: '{level}' }),
+      wrap: translate('jsonViewerWrap'), copy: translate('jsonViewerCopy'), copyAll: translate('jsonViewerCopyAll'), save: translate('jsonViewerSave'),
+      saveTitle: translate('jsonViewerSaveTitle'), copied: translate('jsonViewerCopied'), copyFailed: translate('jsonViewerCopyFailed'),
+      copyValue: translate('jsonViewerCopyValue'), copyKey: translate('jsonViewerCopyKey'), copyPathJs: translate('jsonViewerCopyPathJs'),
+      copyJsonPath: translate('jsonViewerCopyJsonPath'), copyJq: translate('jsonViewerCopyJq'), openLink: translate('jsonViewerOpenLink'),
+      actions: translate('jsonViewerActions'), path: translate('jsonViewerPath'), showAll: translate('jsonViewerShowAll'), showLess: translate('jsonViewerShowLess'),
+      invalid: translate('jsonViewerInvalid'),
+      errorAt: translate('jsonViewerErrorAt', { found: '{found}', line: '{line}', column: '{column}' }),
+      errorEnd: translate('jsonViewerErrorEnd', { line: '{line}', column: '{column}' }),
+    },
+    plurals: {
+      keys: pluralForms((count) => translate('jsonViewerKeys', { count })),
+      items: pluralForms((count) => translate('jsonViewerItems', { count })),
+      more: pluralForms((count) => translate('jsonViewerShowMore', { count })),
+    },
+    accent: isAccent(preferences.accent) ? preferences.accent : DEFAULT_ACCENT,
+    ...pageDirection(),
+  };
+}
+async function jsonViewerFromPage(tab, message) {
+  if (message.action === 'found') return { shown: await showJsonViewer(tab) };
+  if (message.action === 'texts') return jsonViewerTexts();
+  return {};
+}
+
 // ---------------------------------------------------------- the switcher framed in a page, in Firefox (utils/api-bridge.js)
 // It has the APIs of a content script only, and hears nothing broadcast: through its port (only the switcher page may open
 // one) this worker makes the calls it asks for (BRIDGED_CALLS, nothing else), passes on the events it listens to, and asks
@@ -3290,6 +3346,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canDraw(sender.tab)) return;
       drawFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
+    case MESSAGE.JSON_VIEWER:
+      // The JSON viewer: hotkey.js found a JSON document in its top frame, or json-viewer.js asks for its texts.
+      if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canViewJson(sender.tab)) return;
+      jsonViewerFromPage(sender.tab, message).then(respond, () => respond(null));
+      return true;
     case MESSAGE.WATCH:
       // The switcher's watched pages: read a page's part, look at watches now, pick a part in a page.
       if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
@@ -3519,6 +3580,7 @@ export {
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
   pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, drawTexts, drawFromPage,
+  canViewJson, showJsonViewer, pluralForms, jsonViewerTexts, jsonViewerFromPage,
   pictureInPictureProblem, sayPictureInPicture, pictureInPictureFromMenu, pictureInPictureShortcut, pictureInPictureFrame, closePictureInPictureOnReturn,
   LIMIT_URL, usageInTurn, usageSoon, readUsageState, readFocus, usageTarget, changeDays, syncUsage, limitNow, blockOf, blockTabs, releaseTabs, watchLimit, guardTab,
   startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,

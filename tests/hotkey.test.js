@@ -458,3 +458,32 @@ describe('searching inside pages: what is typed in an editor is not read', () =>
     document.body.innerHTML = '';
   });
 });
+
+describe('JSON documents: the background is told, so it can put the JSON viewer in', () => {
+  const found = () => sent().filter((message) => message.type === MESSAGE.JSON_VIEWER);
+  const loadAs = (type, body = '') => {
+    unload();
+    chrome.runtime.sendMessage.mockClear();
+    document.body.innerHTML = body;
+    Object.defineProperty(document, 'contentType', { value: type, configurable: true });
+    load();
+  };
+  afterEach(() => { delete document.contentType; document.body.innerHTML = ''; });
+
+  it('a JSON type (+json ones too) says so at once; a page of another type says nothing', () => {
+    for (const type of ['application/json', 'application/problem+json', 'text/json', 'application/x-json']) {
+      loadAs(type);
+      expect(found()).toEqual([{ type: MESSAGE.JSON_VIEWER, action: 'found' }]);
+    }
+    loadAs('text/html', '<pre>{"a": 1}</pre>');
+    loadAs('application/xml');
+    expect(found()).toEqual([]);
+  });
+
+  it('plain text says so only when it starts as an object or an array', () => {
+    loadAs('text/plain', '<pre>  [1, 2]</pre>');
+    expect(found()).toHaveLength(1);
+    loadAs('text/plain', '<pre>hello {}</pre>');
+    expect(found()).toEqual([]);
+  });
+});

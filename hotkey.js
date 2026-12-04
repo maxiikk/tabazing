@@ -232,6 +232,23 @@
     document.addEventListener('visibilitychange', onVisibility);
   }
 
+  // JSON documents (an API's response, a .json file): the background puts the JSON viewer in them (unless Settings ->
+  // Behaviour says not to). Other pages cost one look at their type. A text/plain one counts when it starts as an object or
+  // an array (the viewer reads it whole before it takes over).
+  const JSON_VIEWER = 'tabazing:json-viewer'; // keep in sync with MESSAGE.JSON_VIEWER in utils/constants.js
+  const JSON_TYPE = /^(?:application|text)\/(?:[\w.-]+\+)?(?:x-)?json$/i; // (JSON_TYPE in utils/json-viewer.js)
+  if (window.top === window && /^(https?|file):$/.test(location.protocol) && alive()) {
+    const type = document.contentType || '';
+    const startsAsJson = () => {
+      const text = document.body && document.body.firstElementChild && document.body.firstElementChild.firstChild;
+      if (text && text.nodeType === Node.TEXT_NODE && /^\s*[[{]/.test(text.data.slice(0, 256))) send({ type: JSON_VIEWER, action: 'found' });
+    };
+    if (JSON_TYPE.test(type)) send({ type: JSON_VIEWER, action: 'found' });
+    else if (type === 'text/plain') {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startsAsJson, { once: true }); else startsAsJson();
+    }
+  }
+
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keydown', onAlt, true);
   window.addEventListener('keyup', onAlt, true);

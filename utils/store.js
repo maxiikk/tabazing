@@ -1052,6 +1052,7 @@ function cleanPreferences(raw) {
     pageKeys: on(raw.pageKeys), // the shortcuts on web pages (Alt+Shift+C, S, Z, F, J, P, M, D, A, `, 0-9; Ctrl+Alt with a letter, the page tools: hotkey.js)
     pageToolKeys: cleanPageToolKeys(raw.pageToolKeys), // the page tools' shortcuts you changed ({ tool: combo }, '' for none; utils/page-tool-keys.js)
     browserMenus: on(raw.browserMenus), // the items on the browser's right-click menus of pages, links (and Firefox's tabs): utils/context-menus.js
+    jsonViewer: on(raw.jsonViewer), // raw JSON documents shown in the JSON viewer (json-viewer.js)
     animations: on(raw.animations), // off: nothing moves or fades (Lite mode without leaving out the previews)
     showNumbers: on(raw.showNumbers), // the 1-9 on the first cards (Alt+1-9 work either way)
     showPlayer: on(raw.showPlayer), // the media player in the header

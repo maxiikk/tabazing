@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.40.0] - 2026-12-04
+
+### Added
+
+- **JSON viewer**: a tab showing raw JSON (an API’s response, a `.json` file, `application/json` or a `+json` type, or plain text that is all one JSON object or array) opens as a tree you can fold, search and copy from, instead of a wall of text. Ordinary pages are only asked their type: nothing more is added to them.
+  - **Tree**, **Raw** and **Pretty** views; the response’s size and how many keys or items it holds.
+  - **The tree**: keys, strings, numbers, true/false and null in their own colours, in light and dark; indent guides; counts on objects and arrays (`{…} 12 keys`, `[…] 340 items`); links you can open, swatches for CSS colours, readable dates on hover for ISO times and epoch numbers, and long strings cut short with **Show all**. Numbers too big for JavaScript show exactly as written.
+  - **Expand all**, **Collapse all** and **Expand to level** 1–6.
+  - **Search** (**Ctrl+F**) finds keys and values, highlights them and counts them (“3 of 12”): **Enter** / **Shift+Enter** go from one to the next, **Show only matches** hides the rest, **Esc** clears it.
+  - **Copy the path** of any value as JavaScript (`data.items[3].name`), JSONPath (`$.data.items[3].name`) or jq (`.data.items[3].name`), from the path bar at the bottom (which also shows where you are) or a row’s **⋮** menu, which copies its value and key too. **Copy** copies the whole JSON formatted, **Save** downloads it.
+  - **All from the keyboard**: arrows move, fold and unfold, **\*** unfolds siblings, **Ctrl+C** copies the value, and typing a key’s first letters jumps to it.
+  - **Fast with big responses**: a 20 MB array of 100,000 items opens in seconds, and scrolling and searching keep the page responsive.
+  - **Invalid JSON** shows the text with the place it goes wrong marked and said (such as: Unexpected “nope” at line 3, column 8).
+  - It replaces Chrome’s **Pretty-print** box. In Firefox, Firefox’s own JSON viewer keeps the responses it shows; this one takes JSON sent as plain text, or all of it when Firefox’s is turned off. **Settings ▸ Behaviour ▸ Show JSON responses in a viewer** turns it off.
+
 ## [6.39.0] - 2026-12-04
 
 ### Added
@@ -1285,7 +1300,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.39.0]: https://github.com/maxiikk/tabazing/compare/9b246d0...HEAD
+[6.40.0]: https://github.com/maxiikk/tabazing/compare/a8c6473...HEAD
+[6.39.0]: https://github.com/maxiikk/tabazing/compare/9b246d0...a8c6473
 [6.38.0]: https://github.com/maxiikk/tabazing/compare/30ae87c...9b246d0
 [6.37.0]: https://github.com/maxiikk/tabazing/compare/f73a8e6...30ae87c
 [6.36.0]: https://github.com/maxiikk/tabazing/compare/637f6a9...f73a8e6
