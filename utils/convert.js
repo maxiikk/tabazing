@@ -7,11 +7,16 @@
 // Reads MP4 / M4A (fragmented ones too: YouTube's files, HLS fMP4 and DASH downloads), MOV, WebM / MKV, MP3, AAC
 // (ADTS), Ogg, WAV, FLAC and MPEG-TS (.ts: HLS downloads).
 import {
-  Input, Output, Conversion, BlobSource, StreamTarget, ALL_FORMATS, getFirstEncodableAudioCodec,
+  Input, Output, Conversion, BlobSource, StreamTarget, ALL_FORMATS, getFirstEncodableAudioCodec, getEncodableVideoCodecs, getEncodableAudioCodecs,
+  Quality, AudioSample, AudioSampleSink, VideoSample, VideoSampleSink, CanvasSink, EncodedPacketSink, VideoSampleSource, AudioSampleSource,
   MP4, QTFF, MATROSKA, WEBM, MP3, OGG, WAVE, FLAC, ADTS, MPEG_TS,
   Mp4OutputFormat, MovOutputFormat, MkvOutputFormat, WebMOutputFormat, Mp3OutputFormat, OggOutputFormat,
   WavOutputFormat, FlacOutputFormat, AdtsOutputFormat, MpegTsOutputFormat,
 } from './vendor/mediabunny.js';
+import { evenCrop, isWholeFrame, orientation, rotatedSize } from './studio-geometry.js';
+import { planCompression, correctedBitrate } from './studio-size.js';
+import { LoudnessMeter, SilenceFinder, gainFor, silenceCuts } from './loudness.js';
+import { soundEffects } from './audio-effects.js';
 
 export { CONVERT_FORMATS, canConvert } from './media-files.js';
 
@@ -183,4 +188,392 @@ export async function convertMedia(blob, { to = '', trim, tags, onProgress = () 
   } finally {
     input.dispose();
   }
+}
+
+// ---------------------------------------------------------------------------------------------- the Media studio
+const AUDIO_CODECS_OF = { mp4: ['aac', 'opus', 'mp3'], mov: ['aac', 'opus', 'mp3'], mkv: ['opus', 'aac', 'mp3', 'flac', 'vorbis'], webm: ['opus', 'vorbis'] };
+const VIDEO_CODECS = ['avc', 'hevc', 'vp9', 'av1', 'vp8'];
+const VIDEO_CODECS_OF = { mp4: ['avc', 'hevc', 'vp9', 'av1'], mov: ['avc', 'hevc'], mkv: ['avc', 'hevc', 'vp9', 'av1', 'vp8'], webm: ['vp9', 'av1', 'vp8'] };
+
+/**
+ * What the studio needs to know of a file: { extension, duration, size, hasVideo, hasAudio, width, height (as shown: its
+ * rotation applied), frameRate, videoCodec, videoBitrate, audioCodec, audioBitrate, sampleRate, channels }. Throws
+ * 'cannot convert' (`unreadable`) for a file it can't read.
+ */
+export async function probeMedia(blob) {
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  try {
+    const extension = await keptExtension(input).catch(() => { throw Object.assign(cannotConvert(), { unreadable: true }); });
+    const video = await input.getPrimaryVideoTrack(), audio = await input.getPrimaryAudioTrack();
+    if (!video && !audio) throw Object.assign(cannotConvert(), { unreadable: true });
+    const info = { extension, duration: await input.computeDuration(), size: blob.size, hasVideo: !!video, hasAudio: !!audio };
+    if (video) {
+      const stats = await video.computePacketStats(120).catch(() => null);
+      Object.assign(info, {
+        width: await video.getDisplayWidth(), height: await video.getDisplayHeight(), videoCodec: await video.getCodec(),
+        frameRate: stats && Number.isFinite(stats.averagePacketRate) ? stats.averagePacketRate : 30, videoBitrate: Math.round((await video.getAverageBitrate().catch(() => 0)) || 0),
+        decodable: await video.canDecode().catch(() => false),
+      });
+    }
+    if (audio) {
+      Object.assign(info, {
+        audioCodec: await audio.getCodec(), sampleRate: await audio.getSampleRate(), channels: await audio.getNumberOfChannels(),
+        audioBitrate: Math.round((await audio.getAverageBitrate().catch(() => 0)) || 0),
+      });
+    }
+    return info;
+  } finally {
+    input.dispose();
+  }
+}
+
+/** Where a fast cut starting at `time` really starts: the key frame at or before it (the time itself for sound only). */
+export async function keyFrameBefore(blob, time) {
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    if (!video) return time;
+    const packet = await new EncodedPacketSink(video).getKeyPacket(time, { metadataOnly: true });
+    return packet ? Math.max(0, packet.timestamp) : 0;
+  } finally {
+    input.dispose();
+  }
+}
+
+/** The codecs this browser can write into a studio format, for a picture of this size: { video: [...], audio: [...] }. */
+export async function encodableCodecs(to, { width = 1280, height = 720 } = {}) {
+  const output = OUTPUTS[to];
+  if (!output) return { video: [], audio: [] };
+  const audio = await getEncodableAudioCodecs(output.audioCodecs || AUDIO_CODECS_OF[to] || ['aac', 'opus']);
+  if (output.kind === 'audio') return { video: [], audio };
+  return { video: await getEncodableVideoCodecs(VIDEO_CODECS_OF[to] || VIDEO_CODECS, { width, height }), audio };
+}
+
+// A decoded piece of sound as Float32 planes, and planes as a piece.
+function planesOf(sample) {
+  return Array.from({ length: sample.numberOfChannels }, (_, planeIndex) => {
+    const plane = new Float32Array(sample.numberOfFrames);
+    sample.copyTo(plane, { planeIndex, format: 'f32-planar' });
+    return plane;
+  });
+}
+function sampleOf(planes, sampleRate, timestamp) {
+  const frames = planes[0].length;
+  const data = new Float32Array(frames * planes.length);
+  planes.forEach((plane, channel) => data.set(plane, channel * frames));
+  return new AudioSample({ data, format: 'f32-planar', numberOfChannels: planes.length, sampleRate, timestamp });
+}
+
+/** The picture's frames retimed for a speed (at most 60 a second kept when sped up). */
+function retimed(speed) {
+  let last = -Infinity;
+  return (sample) => {
+    const timestamp = sample.timestamp / speed;
+    if (speed > 1 && timestamp < last + 1 / 60 - 1e-6) return null;
+    last = timestamp;
+    sample.setTimestamp(timestamp);
+    sample.setDuration(sample.duration / speed);
+    return sample;
+  };
+}
+
+/**
+ * The studio's export (exportEdit, utils/studio-edit.js) as Mediabunny's Conversion options, for a source (probeMedia):
+ * { video, audio, trim, copy? }. `extra`: what the analysis found — gain (dB), removed (stretches left out, in the cut's
+ * time), the trim moved past silences, the bitrates of a size target.
+ */
+export function editConversionOptions(edit, source, extra = {}) {
+  const output = OUTPUTS[edit.to] || OUTPUTS.mp4;
+  const trim = extra.trim || edit.trim;
+  const options = { trim: trimOption(trim) };
+  if (edit.exact && options.trim) options.copy = false;
+  const speed = edit.speed || 1;
+  if (output.kind === 'audio' || !source.hasVideo) options.video = { discard: true };
+  else {
+    const turned = rotatedSize(source.width, source.height, edit.rotate || 0);
+    const video = { ...orientation(edit) };
+    if (!video.rotate) delete video.rotate;
+    if (!video.flip) delete video.flip;
+    if (edit.crop && !isWholeFrame(edit.crop, turned.width, turned.height)) video.crop = evenCrop(edit.crop, turned.width, turned.height);
+    const width = extra.width || edit.width, height = extra.height || edit.height;
+    const picture = video.crop || turned;
+    if (width && height && (width !== picture.width || height !== picture.height)) Object.assign(video, { width, height, fit: 'fill' });
+    if (edit.videoCodec) video.codec = edit.videoCodec;
+    const bitrate = extra.videoBitrate || 0;
+    if (edit.exact) Object.assign(video, { forceTranscode: true, quality: bitrate ? new Quality({ bitrate, bitrateMode: 'constant' }) : new Quality(edit.quality || 'high') });
+    if (speed !== 1) video.process = retimed(speed);
+    if (edit.reverse) Object.assign(video, { keyFrameInterval: 0.5, allowTransformationMetadata: false, forceTranscode: true });
+    options.video = video;
+  }
+  if (edit.mute || !source.hasAudio) options.audio = { discard: true };
+  else {
+    const audio = {};
+    if (edit.audioCodec) audio.codec = edit.audioCodec;
+    if (edit.exact || edit.soundChanges) Object.assign(audio, { forceTranscode: true, quality: extra.audioBitrate ? new Quality({ bitrate: extra.audioBitrate }) : new Quality(edit.quality || 'high') });
+    const sampleRate = source.sampleRate || 48000, channels = source.channels || 2;
+    const duration = extra.duration || ((trim.end - trim.start) / speed);
+    const effects = soundEffects({
+      sampleRate, channels, removed: extra.removed || [], speed, gain: extra.gain || 0, limiter: !!edit.loudness && edit.limiter !== false,
+      fadeIn: edit.fadeIn || 0, fadeOut: edit.fadeOut || 0, duration,
+    });
+    if (effects) {
+      let written = 0;
+      audio.process = (sample) => {
+        const planes = effects(planesOf(sample), sample.timestamp);
+        if (!planes[0] || !planes[0].length) return null;
+        const piece = sampleOf(planes, sample.sampleRate, written / sample.sampleRate);
+        written += planes[0].length;
+        return piece;
+      };
+      audio.processedNumberOfChannels = channels;
+      audio.processedSampleRate = sampleRate;
+    }
+    options.audio = audio;
+  }
+  return options;
+}
+
+/** The sound of the cut measured: its loudness and its silences (each only when asked). */
+async function analyseSound(input, edit, { onProgress, signal }) {
+  const track = await input.getPrimaryAudioTrack();
+  if (!track || edit.mute || (!edit.loudness && !edit.silence)) return null;
+  const sampleRate = await track.getSampleRate(), channels = await track.getNumberOfChannels();
+  const meter = edit.loudness ? new LoudnessMeter(sampleRate, channels) : null;
+  const finder = edit.silence ? new SilenceFinder(sampleRate, { threshold: edit.silence.threshold, minimum: edit.silence.minimum }) : null;
+  const { start, end } = edit.trim;
+  for await (const sample of new AudioSampleSink(track).samples(start, end)) {
+    try {
+      signal?.throwIfAborted();
+      // (only the part inside the cut)
+      const from = Math.max(0, Math.round((start - sample.timestamp) * sample.sampleRate));
+      const to = Math.min(sample.numberOfFrames, Math.round((end - sample.timestamp) * sample.sampleRate));
+      if (to <= from) continue;
+      const planes = planesOf(sample).map((plane) => (from || to < plane.length ? plane.subarray(from, to) : plane));
+      meter?.push(planes);
+      finder?.push(planes);
+      onProgress(Math.min(1, (sample.timestamp - start) / Math.max(0.001, end - start)));
+    } finally {
+      sample.close();
+    }
+  }
+  return { loudness: meter ? meter.result() : null, silence: finder ? finder.result() : null };
+}
+
+/**
+ * Exports the studio's edit of a file (exportEdit, utils/studio-edit.js) through the conversion: measures the sound first
+ * when it is normalized or its silences trimmed, cuts, turns, flips, crops, resizes, changes the speed, the sound's level
+ * and fades, re-encodes to a size target (once more, with a lower bitrate, when the first try is too big), reverses (a
+ * second pass: utils/studio-edit.js REVERSE_LIMIT). Resolves to { blob, extension, size, attempts, loudness, plan }.
+ *   source      probeMedia's answer for the file;
+ *   onProgress  0…1 as it goes; signal: an AbortSignal (aborting rejects with its reason).
+ */
+export async function editMedia(blob, edit, { source, onProgress = () => {}, signal } = {}) {
+  signal?.throwIfAborted();
+  const info = source || await probeMedia(blob);
+  const output = OUTPUTS[edit.to];
+  if (!output) throw new TypeError(`Unknown format: ${edit.to}`);
+  if (output.audioCodecs?.includes('mp3') || edit.audioCodec === 'mp3') await loadMp3Encoder();
+  const steps = [edit.loudness || edit.silence ? 0.15 : 0, 1, edit.reverse ? 0.6 : 0];
+  const total = steps.reduce((sum, step) => sum + step, 0);
+  let done = 0;
+  const part = (index) => (fraction) => onProgress(Math.min(1, (done + steps[index] * fraction) / total));
+  const extra = {};
+  let measured = null;
+  if (steps[0]) {
+    const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+    try { measured = await analyseSound(input, edit, { onProgress: part(0), signal }); } finally { input.dispose(); }
+    done += steps[0];
+    if (measured?.silence) {
+      const cuts = silenceCuts(measured.silence.silences, edit.trim.end - edit.trim.start, { middle: edit.silence.middle });
+      extra.trim = { start: edit.trim.start + cuts.start, end: edit.trim.start + cuts.end };
+      extra.removed = cuts.removed.map((range) => ({ start: range.start - cuts.start, end: range.end - cuts.start }));
+    }
+    if (measured?.loudness) extra.gain = gainFor(measured.loudness, edit.loudness);
+  }
+  const trim = extra.trim || edit.trim;
+  const removedSeconds = (extra.removed || []).reduce((sum, range) => sum + range.end - range.start, 0);
+  extra.duration = (trim.end - trim.start - removedSeconds) / (edit.speed || 1);
+  let plan = null;
+  if (edit.target) {
+    plan = planCompression({
+      targetBytes: edit.target, duration: extra.duration, width: output.kind === 'video' ? edit.width || info.width : 0, height: output.kind === 'video' ? edit.height || info.height : 0,
+      frameRate: Math.min(60, (info.frameRate || 30) * (edit.speed || 1)), audio: info.hasAudio && !edit.mute,
+      videoCodec: edit.videoCodec || (edit.to === 'webm' ? 'vp9' : 'avc'), maxHeight: edit.maxHeight,
+    });
+    Object.assign(extra, { videoBitrate: plan.videoBitrate, audioBitrate: plan.audioBitrate, ...(plan.width ? { width: plan.width, height: plan.height } : {}) });
+  }
+  const pass = async (passExtra, progress) => {
+    const reverse = edit.reverse && output.kind === 'video' ? edit : null;
+    // (a clip to reverse is first made with frequent key frames and a generous bitrate, then reversed at the asked one)
+    const first = reverse ? { ...passExtra, videoBitrate: passExtra.videoBitrate ? passExtra.videoBitrate * 3 : 0 } : passExtra;
+    let result = await convertWith(blob, edit, info, first, output, progress, signal);
+    if (edit.reverse) {
+      done += steps[1];
+      result = await reverseMedia(result, output, { videoBitrate: passExtra.videoBitrate, audioBitrate: passExtra.audioBitrate, quality: edit.quality, onProgress: part(2), signal });
+      done -= steps[1];
+    }
+    return result;
+  };
+  let result = await pass(extra, part(1));
+  let attempts = 1;
+  if (plan && result.size > edit.target && extra.videoBitrate) {
+    extra.videoBitrate = correctedBitrate(plan, result.size, edit.target, extra.duration);
+    onProgress(0);
+    done = steps[0];
+    result = await pass(extra, part(1));
+    attempts = 2;
+  }
+  onProgress(1);
+  return { blob: result, extension: edit.to, size: result.size, attempts, plan, loudness: measured?.loudness || null, gain: extra.gain || 0 };
+}
+
+/** One conversion of the edit, to a Blob of the output's type. */
+async function convertWith(blob, edit, info, extra, output, onProgress, signal) {
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  try {
+    const writer = blobWriter();
+    const options = editConversionOptions(edit, info, extra);
+    const audio = options.audio;
+    const conversion = await Conversion.init({
+      input,
+      output: new Output({ format: output.container(), target: new StreamTarget(writer.writable, { chunked: true }) }),
+      ...options,
+      audio: audio.discard || audio.codec ? audio : async (track) => ({ ...(await audioOption(track, output)), ...audio }),
+      showWarnings: false,
+    }).catch((error) => { throw error instanceof TypeError ? error : cannotConvert(); });
+    const kinds = output.kind === 'audio' ? ['audio'] : ['video', 'audio'];
+    const lost = conversion.discardedTracks.some(({ track, reason }) => reason !== 'discarded_by_user' && kinds.includes(track.type)
+      && !conversion.utilizedTracks.some((utilized) => utilized.type === track.type));
+    if (!conversion.isValid || !conversion.utilizedTracks.length || lost) throw cannotConvert();
+    signal?.throwIfAborted();
+    conversion.onProgress = (progress) => onProgress(progress);
+    const cancel = () => void conversion.cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      await conversion.execute();
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw error;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
+    return writer.blob(output.mimeType);
+  } finally {
+    input.dispose();
+  }
+}
+
+/**
+ * A clip played backwards: its frames read a key frame's stretch at a time from the end (copied out of the decoder, so it
+ * can go on), its sound read whole and turned round, both encoded again into the output's container.
+ */
+async function reverseMedia(blob, output, { videoBitrate, audioBitrate, quality, onProgress, signal }) {
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  try {
+    const video = await input.getPrimaryVideoTrack(), audio = await input.getPrimaryAudioTrack();
+    const duration = await input.computeDuration();
+    const writer = blobWriter();
+    const target = new Output({ format: output.container(), target: new StreamTarget(writer.writable, { chunked: true }) });
+    const videoSource = video ? new VideoSampleSource({ codec: await video.getCodec(), bitrate: videoBitrate ? new Quality({ bitrate: videoBitrate, bitrateMode: 'constant' }) : new Quality(quality || 'high') }) : null;
+    const audioCodec = audio ? await audio.getCodec() : null;
+    const audioSource = audio ? new AudioSampleSource({ codec: audioCodec, ...(['flac'].includes(audioCodec) || String(audioCodec).startsWith('pcm') ? {} : { bitrate: audioBitrate ? new Quality({ bitrate: audioBitrate }) : new Quality(quality || 'high') }) }) : null;
+    if (videoSource) target.addVideoTrack(videoSource);
+    if (audioSource) target.addAudioTrack(audioSource);
+    await target.start();
+    // The sound, whole (it is short): turned round, added a second at a time as the pictures get there.
+    let sound = null, sampleRate = 48000, soundAdded = 0;
+    if (audio) {
+      const pieces = [];
+      for await (const sample of new AudioSampleSink(audio).samples()) { pieces.push(planesOf(sample)); sampleRate = sample.sampleRate; sample.close(); }
+      const channels = pieces[0]?.length || 0;
+      sound = Array.from({ length: channels }, (_, channel) => {
+        const plane = new Float32Array(pieces.reduce((sum, piece) => sum + piece[channel].length, 0));
+        let at = 0;
+        for (const piece of pieces) { plane.set(piece[channel], at); at += piece[channel].length; }
+        return plane.reverse();
+      });
+    }
+    const addSound = async (until) => {
+      if (!sound || !sound.length) return;
+      const end = Math.min(sound[0].length, Math.round(until * sampleRate));
+      while (soundAdded < end) {
+        const next = Math.min(end, soundAdded + sampleRate);
+        const piece = sampleOf(sound.map((plane) => plane.slice(soundAdded, next)), sampleRate, soundAdded / sampleRate);
+        await audioSource.add(piece);
+        piece.close();
+        soundAdded = next;
+      }
+    };
+    if (video) {
+      const keys = [];
+      for await (const packet of new EncodedPacketSink(video).packets(undefined, undefined, { metadataOnly: true })) if (packet.type === 'key') keys.push(packet.timestamp);
+      const sink = new VideoSampleSink(video);
+      const width = await video.getDisplayWidth(), height = await video.getDisplayHeight();
+      const canvas = new OffscreenCanvas(width, height);
+      const context = canvas.getContext('2d');
+      for (let index = keys.length - 1; index >= 0; index--) {
+        signal?.throwIfAborted();
+        const frames = [];
+        for await (const sample of sink.samples(keys[index], index + 1 < keys.length ? keys[index + 1] : Infinity)) {
+          context.drawImage(sample.toCanvasImageSource(), 0, 0, width, height);
+          frames.push(new VideoSample(canvas, { timestamp: Math.max(0, duration - sample.timestamp - sample.duration), duration: sample.duration }));
+          sample.close();
+        }
+        for (const frame of frames.reverse()) { await videoSource.add(frame); frame.close(); }
+        const reached = duration - keys[index];
+        await addSound(reached);
+        onProgress(Math.min(1, reached / Math.max(0.001, duration)));
+      }
+    }
+    await addSound(Infinity);
+    await target.finalize();
+    return writer.blob(output.mimeType);
+  } finally {
+    input.dispose();
+  }
+}
+
+/**
+ * A file opened for the studio's timeline (studio.js), read only as far as asked: frames(times, { width, height }) yields
+ * its pictures at those times, small (a Mediabunny WrappedCanvas, or null where there is none); waveform(count) the
+ * loudest sample of each of `count` equal stretches of its sound (0…1), decoded as it streams. dispose() lets it go.
+ */
+export function openMedia(blob) {
+  const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+  let canvasSink = null;
+  return {
+    async *frames(times, { width, height }) {
+      const track = await input.getPrimaryVideoTrack();
+      if (!track || !(await track.canDecode().catch(() => false))) return;
+      canvasSink ??= new CanvasSink(track, { width, height, fit: 'cover', poolSize: 0 });
+      yield* canvasSink.canvasesAtTimestamps(times);
+    },
+    async waveform(count, { signal, onProgress = () => {} } = {}) {
+      const track = await input.getPrimaryAudioTrack();
+      if (!track || !(await track.canDecode().catch(() => false))) return null;
+      const duration = await input.computeDuration();
+      const peaks = new Float32Array(count);
+      const perSecond = count / Math.max(0.001, duration);
+      for await (const sample of new AudioSampleSink(track).samples()) {
+        try {
+          signal?.throwIfAborted();
+          const planes = planesOf(sample);
+          const step = perSecond / sample.sampleRate;
+          let bucket = sample.timestamp * perSecond;
+          for (let i = 0; i < sample.numberOfFrames; i++, bucket += step) {
+            const index = Math.min(count - 1, Math.max(0, Math.floor(bucket)));
+            for (const plane of planes) {
+              const value = Math.abs(plane[i]);
+              if (value > peaks[index]) peaks[index] = Math.min(1, value);
+            }
+          }
+          onProgress(Math.min(1, (sample.timestamp + sample.duration) / Math.max(0.001, duration)), peaks);
+        } finally {
+          sample.close();
+        }
+      }
+      return peaks;
+    },
+    dispose: () => input.dispose(),
+  };
 }

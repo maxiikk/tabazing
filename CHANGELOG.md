@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.45.0] - 2026-12-04
+
+### Added
+
+- **Media studio**: an editor for one video or sound file, to cut it, make it fit a size, crop it, speed it up, turn it or make it louder, then save a copy. Everything happens on your computer, with the browser’s own encoders: the file is never uploaded anywhere.
+  - **Open a file in it** from the media downloader (a row’s **⋯ ▸ Edit in Media studio…**, or under its Preview: it downloads, then opens), from the download manager (a finished video or sound’s **⋯ ▸ Edit in Media studio**), or by dropping any video or sound file on the studio’s page.
+  - **Cut** on a timeline of the video’s frames (a sound’s waveform): drag the start and end handles, zoom in with **Ctrl + wheel**, or type exact times. **Space** plays, **I** and **O** set the start and end, **← →** step a frame (**Shift**: a second), **J K L** shuttle. **Fast** cuts copy the file without encoding it again (a video then starts at the nearest key frame before, and the studio says how far); **Exact** cuts start at the very frame.
+  - **Compress to a size**: 8, 10, 25 (Discord), 50 or 100 MB, **WhatsApp** (16 MB, an MP4 of at most 720p), **Email** (20 MB) or your own. The bitrate is worked out from the length, the picture made smaller when it would look blurry, the size estimated before exporting, and the file encoded once more if it still comes out larger.
+  - **Crop and resize**: 16:9, 9:16 (Shorts, Reels, TikTok), 1:1, 4:5, 4:3 or free, with a crop box to drag on the picture (rule-of-thirds lines, snaps to the centre, the arrows move it), and the output at 1080p, 720p, 480p or your own size.
+  - **Speed and direction**: 0.25× to 4× with the sound keeping its pitch, play backwards (clips up to a minute), without sound, turn and mirror.
+  - **Sound**: set the loudness to −14 LUFS (streaming), −16 LUFS (podcasts), −23 LUFS (broadcast) or a −1 dB peak, measured as streaming services do (ITU-R BS.1770) with a limiter so nothing clips; trim silence at the start and end (and in a sound file, long silences in the middle); fade in and out.
+  - **Export** to the file’s own format or MP4, WebM, MKV, MOV, M4A, MP3, Opus or WAV, choosing the codecs this browser can encode and the quality, with a summary such as `1080p → 720p · 02:13 · ~24.6 MB`. It runs in the download manager like a download, with its progress and **Cancel**, and says the real size when it is done.
 ## [6.44.1] - 2026-12-04
 
 ### Fixed
@@ -1363,7 +1375,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.44.1]: https://github.com/maxiikk/tabazing/compare/7270ec8...HEAD
+[6.45.0]: https://github.com/maxiikk/tabazing/compare/b31d52c...HEAD
+[6.44.1]: https://github.com/maxiikk/tabazing/compare/7270ec8...b31d52c
 [6.44.0]: https://github.com/maxiikk/tabazing/compare/89bac0a...7270ec8
 [6.43.0]: https://github.com/maxiikk/tabazing/compare/2e79d08...89bac0a
 [6.42.0]: https://github.com/maxiikk/tabazing/compare/fbbe420...2e79d08

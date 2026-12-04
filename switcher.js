@@ -315,6 +315,7 @@ const ICON = {
   mediaVideo: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.8" y="3.5" width="12.4" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M6.6 6v4l3.4-2z" fill="currentColor"/></svg>',
   mediaAudio: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6 12V3.5l7-1.3v8.3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="4.3" cy="12" r="1.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="11.3" cy="10.5" r="1.8" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   mediaImage: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="5.6" cy="6.3" r="1.2" fill="currentColor"/><path d="m2.5 12 3.8-3.6 2.4 2.2 2-1.8 2.8 2.6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
+  studio: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.8" y="3.6" width="12.4" height="8.8" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M4.6 3.6v8.8M11.4 3.6v8.8" stroke="currentColor" stroke-width="1.3"/><path d="M7 6.3v3.4L9.6 8Z" fill="currentColor"/></svg>',
   mediaSubtitle: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M4.5 8.5h3M9.3 8.5h2.2M4.5 10.6h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
   filter: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 3.2h11L9.2 8.4v4.4L6.8 11.6V8.4z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>',
   radar: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.3" fill="none"/><circle cx="8" cy="8" r="2.8" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M8 8l3.8-3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg>',
@@ -7250,6 +7251,7 @@ function downloadRowMenu(anchor, item, at = null) {
       ? { label: translate('downloadsRecord'), icon: 'record', run: () => deepSearch('record') }
       : { label: translate('downloadsWithOptions'), icon: 'gear', run: () => openDownloadOptions([item], anchor) },
     canPreview(file) && { label: translate('downloadsPreview'), icon: 'play', run: () => openDownloadPreview(item, anchor) },
+    canEditInStudio(item) && { label: translate('studioEditInMenu'), icon: 'studio', run: () => editInStudio(item) },
     variants.length > 1 && {
       label: translate('downloadsQuality'), icon: 'sort',
       submenu: () => variants.map((variant, index) => ({ label: variantLabel(variant), on: chosen ? chosen === variant : index === 0, run: () => { downloader.variants.set(item.key, variant); renderDownloads(); } })),
@@ -7395,7 +7397,18 @@ function openDownloadPreview(item, from = document.activeElement) {
     closeDownloadPreview();
     sendDownloads([item], DOWNLOAD_DEFAULTS, [item.name]);
   });
-  foot.append(makeElement('span', 'downloads-selection', null, 'downloads-preview-spacer'), close, download);
+  foot.append(makeElement('span', 'downloads-selection', null, 'downloads-preview-spacer'), close);
+  if (canEditInStudio(item)) {
+    const studio = makeElement('button', 'button small', translate('studioEditIn'), 'downloads-preview-studio');
+    studio.type = 'button';
+    studio.addEventListener('click', (event) => {
+      event.stopPropagation();
+      closeDownloadPreview();
+      editInStudio(item);
+    });
+    foot.append(studio);
+  }
+  foot.append(download);
   view.append(head, stage, foot);
   downloader.previewFrom = from;
   parts.listView.hidden = true;
@@ -7454,6 +7467,12 @@ async function recorder(mode) {
   if (downloadsOpen()) renderDownloads();
 }
 
+// ---- Media studio: the row's file downloaded by the download manager and opened there to be edited (studio.js), not saved.
+const canEditInStudio = (item) => !isPlayerStream(item) && (item.kind === 'video' || item.kind === 'audio');
+function editInStudio(item) {
+  return sendDownloads([item], { ...DOWNLOAD_DEFAULTS, studio: true, tags: false }, [item.name]);
+}
+
 // The files to the background: straight to the browser's downloads, or to the download page (several connections, a speed
 // limit, a stream, a conversion…). `names`: each one's file name, without its extension; `quality`: Options' ('best', 'audio',
 // 'smallest' or a height). A video's subtitles in Options' language go with it, named after it ("Film.en.vtt": players find them).
@@ -7475,7 +7494,8 @@ async function sendDownloads(items, options, names, quality = 'best') {
   const answer = await mediaFiles({ action: 'download', items: files, options: { ...sent, quality: String(quality) } }).catch(() => null);
   if (!answer || !(answer.direct + answer.managed)) return toast(translate('downloadsFailed'));
   const count = answer.direct + answer.managed;
-  toast(answer.failed ? translate('downloadsSomeFailed', { count: answer.failed }) : translate(answer.managed ? 'downloadsManaged' : 'downloadsStarted', { count }));
+  toast(answer.failed ? translate('downloadsSomeFailed', { count: answer.failed }) : options.studio ? translate('studioDownloading')
+    : translate(answer.managed ? 'downloadsManaged' : 'downloadsStarted', { count }));
   for (const item of items) item.downloaded = true;
   renderDownloads();
 }
@@ -19807,4 +19827,5 @@ export {
     watchStatusText, buildWatchDialog, refreshWatches, renderWatches, watchRow, paintWatchSelection, renderWatchDetail, watchChange, markAllWatchesSeen, watchFormDraft, pickFromForm,
     askForNotifications, validSelector, readWatchPreview, paintWatchPreview,
     selectionSettings,
+    canEditInStudio, editInStudio,
 };

@@ -162,6 +162,15 @@ describe('download', () => {
     expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: chrome.runtime.getURL('markup/download.html'), active: false }));
   });
 
+  it('a file to edit in the Media studio goes to the download manager page, which opens it there', async () => {
+    const { tab } = seed('https://site.test/');
+    const answer = await ask({ action: 'download', tabId: tab.id, items: [{ url: 'https://cdn.test/c.mp4', name: 'C', extension: 'mp4', format: 'mp4' }], options: { studio: true } }, tab);
+    expect(answer).toMatchObject({ ok: true, direct: 0, managed: 1 });
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    const [job] = [...chrome.storage.session._data.entries()].filter(([key]) => key.startsWith(downloadJobKey(''))).map(([, value]) => value);
+    expect(job).toMatchObject({ url: 'https://cdn.test/c.mp4', name: 'C', studio: true });
+  });
+
   it('a file its site’s servers want a Referer for goes to the download manager page (the browser’s downloads can’t send one)', async () => {
     const { tab } = seed('https://www.pornhub.com/view_video.php?viewkey=x');
     const headers = { Referer: 'https://www.pornhub.com/', Origin: 'https://www.pornhub.com' };

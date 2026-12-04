@@ -18,6 +18,7 @@ import {
   CONFLICT_ACTIONS, RULE_TOKENS, RULES_MAX, ENDED_STATES, describeDownload, fractionOf, filterDownloads, sortDownloads, groupDownloads, createSpeedTracker,
   summarize, cleanRules, regexOf, routeDownload, downloadPreferences, extensionOf, startOfDay,
 } from './utils/download-manager.js';
+import { keptFile, openInStudio, openStudioPage } from './utils/studio-handoff.js';
 import { formatSize, statusLine, SETTING_LABELS, SETTING_NOTE_LABELS, SECTION_LABELS, choiceText } from './utils/download-texts.js';
 
 await loadLang();
@@ -80,6 +81,7 @@ const ICON_PATHS = {
   copyName: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7', source: 'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zM1.8 8h12.4M8 1.8c1.8 1.7 2.7 3.8 2.7 6.2S9.8 12.5 8 14.2C6.2 12.5 5.3 10.4 5.3 8S6.2 3.5 8 1.8z',
   again: 'M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10', keep: 'M8 1.8 13 3.6v4c0 3-2.2 5.4-5 6.6-2.8-1.2-5-3.6-5-6.6v-4zM5.6 8l1.7 1.7 3.2-3.4',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01', close: 'M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6', up: 'M8 12.5v-9M4.5 7 8 3.5 11.5 7', down: 'M8 3.5v9M4.5 9 8 12.5 11.5 9',
+  studio: 'M2.5 4.5h11v7h-11zM5 2.5v2M8 2.5v2M11 2.5v2M5 11.5v2M8 11.5v2M11 11.5v2M7 6.6v2.8L9.4 8z',
   plus: 'M8 3v10M3 8h10', check: 'M3 8.5l3 3 7-7', warning: 'M8 2 14.5 13.5h-13zM8 6.5v3.2M8 11.6v.1',
 };
 function svgIcon(name, size = 16) {
@@ -356,6 +358,7 @@ async function poll() {
 const ACTION_LABELS = {
   pause: 'downloadPause', resume: 'downloadResume', cancel: 'cancel', keep: 'managerKeep', retry: 'downloadRetry', open: 'managerOpen', show: 'downloadShowFile',
   again: 'managerAgain', copyLink: 'copyLink', copyName: 'managerCopyName', source: 'managerSourcePage', remove: 'downloadRemove', delete: 'managerDeleteFile',
+  studio: 'studioEditIn',
 };
 const ACTION_HINTS = { pause: 'Space', resume: 'Space', open: 'Enter', copyLink: 'Ctrl+C', remove: 'Delete', delete: 'Shift+Delete' };
 const linkOf = (record) => (record.item.finalUrl && !/^blob:/i.test(record.item.finalUrl) ? record.item.finalUrl : record.item.url) || '';
@@ -373,12 +376,13 @@ const ACTIONS = {
   copyLink: { when: (record) => /^(https?|ftp|data):/i.test(linkOf(record)) },
   copyName: { when: () => true },
   source: { when: (record) => !!sourceOf(record) },
+  studio: { when: (record) => record.state === 'done' && ['video', 'audio'].includes(record.type) },
   remove: { when: (record) => ENDED_STATES.includes(record.state) },
   delete: { when: (record) => record.state === 'done' },
 };
 // The buttons a row shows (the rest are in its menu).
 const ROW_ACTIONS = { running: ['pause', 'cancel'], paused: ['resume', 'cancel'], dangerous: ['keep', 'cancel'], done: ['open', 'show'], missing: ['again', 'remove'], failed: ['retry', 'remove'], cancelled: ['retry', 'remove'] };
-const MENU_ACTIONS = [['pause', 'resume', 'keep', 'cancel', 'retry'], ['open', 'show', 'source'], ['again', 'copyLink', 'copyName'], ['remove', 'delete']];
+const MENU_ACTIONS = [['pause', 'resume', 'keep', 'cancel', 'retry'], ['open', 'show', 'studio', 'source'], ['again', 'copyLink', 'copyName'], ['remove', 'delete']];
 const BULK_ACTIONS = ['pause', 'resume', 'cancel', 'retry', 'again', 'copyLink', 'remove', 'delete'];
 const actionLabel = (action) => translate(ACTION_LABELS[action]);
 
@@ -399,6 +403,7 @@ async function act(action, records) {
     else if (action === 'copyLink') await copy(list.map(linkOf).join('\n'));
     else if (action === 'copyName') await copy(list.map((record) => record.name).join('\n'));
     else if (action === 'source') await chrome.tabs.create({ url: sourceOf(list[0]) });
+    else if (action === 'studio') await editInStudio(list[0]);
     else if (action === 'remove') removeFromList(list);
     else if (action === 'delete') await deleteFiles(list);
   } catch { toast(translate('actionFailed')); }
@@ -414,6 +419,13 @@ async function tryAgain(record, action) {
   }
   const answer = await chrome.runtime.sendMessage({ type: MESSAGE.DOWNLOADS, action, id: record.id }).catch(() => null);
   return !!(answer && answer.ok);
+}
+// The file in the Media studio: the one made here a moment ago is still at hand; any other the studio asks for (a page can't
+// read the disk), its name shown.
+async function editInStudio(record) {
+  const file = keptFile(record.id);
+  if (file) await openInStudio(file.blob, file);
+  else await openStudioPage(`?pick=${encodeURIComponent(record.name)}`);
 }
 async function copy(text) {
   await navigator.clipboard.writeText(text);

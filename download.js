@@ -2,7 +2,8 @@
 // leaves them in storage.session as downloadJobKey(id)): several connections at once, a speed limit, retries, streams (HLS,
 // DASH: their parts fetched and joined), YouTube's separate picture and sound (joined: utils/mux.js), rows resolved only now
 // (a playlist's videos, tracks found on YouTube Music), converting, cutting and tagging (utils/convert.js), and many files
-// as one ZIP. Each file is saved through the browser's downloads once it is whole.
+// as one ZIP. Each file is saved through the browser's downloads once it is whole. The Media studio's exports run here too
+// (studio.js: utils/convert.js editMedia), and a media file can be opened in it instead of saved.
 import { MESSAGE, KEY, downloadJobKey } from './utils/constants.js';
 import { localizePage, loadLang, uiLang } from './utils/i18n.js';
 import { translate } from './utils/translations.js';
@@ -14,6 +15,7 @@ import { joinTracks } from './utils/mux.js';
 import { zipBlobs } from './utils/zip.js';
 import { IS_FIREFOX } from './utils/browser.js';
 import { downloadNamed } from './utils/download-names.js';
+import { getFile, openInStudio, keepFile, studioChannel } from './utils/studio-handoff.js';
 
 await loadLang();
 applyAccent((await getPreferences().catch(() => ({}))).accent);
@@ -187,6 +189,46 @@ async function finished(job, files) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------- the Media studio
+// Its exports run here like downloads (studio.js puts the file in utils/studio-handoff.js and the job in storage.session),
+// their progress told to it on the channel; it can cancel them there.
+const channel = typeof BroadcastChannel === 'function' ? studioChannel() : null;
+const studioPost = (message) => { try { channel?.postMessage(message); } catch {} };
+if (channel) {
+  channel.onmessage = (event) => {
+    const message = event.data || {};
+    const job = message.type === 'cancel' && jobs.find((entry) => entry.id === message.job);
+    if (job) act(job, 'cancel');
+  };
+}
+
+async function studioExport(job) {
+  const file = await getFile(job.studioExport.key);
+  if (!file) throw Object.assign(new Error('studio file gone'), { studioFileGone: true });
+  job.state = 'converting';
+  job.converted = 0;
+  render();
+  let told = 0;
+  const result = await (await converter()).editMedia(file.blob, job.studioExport.edit, {
+    source: job.studioExport.source, signal: job.controller.signal,
+    onProgress: (fraction) => {
+      job.converted = fraction;
+      renderSoon();
+      if (Date.now() - told > 150) { told = Date.now(); studioPost({ type: 'progress', job: job.id, fraction }); }
+    },
+  });
+  const target = job.studioExport.edit.target || 0;
+  if (target && result.size > target) job.note = translate('studioOverTarget', { size: bytes(target) });
+  return [{ data: result.blob, extension: result.extension, role: job.kind === 'audio' ? 'audio' : 'video' }];
+}
+
+// The last media files made, held for "Edit in Media studio" (only a few: they are in memory).
+const RESULTS_HELD = 3;
+function holdResult(job, media) {
+  job.result = media;
+  jobs.filter((entry) => entry.result).slice(RESULTS_HELD).forEach((entry) => { entry.result = null; });
+}
+
 async function run(job) {
   Object.assign(job, { state: 'running', error: '', note: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], live: false, startedAt: Date.now(), held: null });
   job.limiter = createLimiter(currentLimit(job));
@@ -195,32 +237,48 @@ async function run(job) {
   render();
   try {
     if ((job.resolve || job.match) && !job.resolved) await resolveJob(job);
-    const tracks = await tracksOf(job);
-    job.live = tracks.some((track) => track.type === 'live');
-    const results = await Promise.all(tracks.map((track) => {
-      const transfer = new Transfer({
-        fetch: fetchFile, connections: job.connections, retries: job.retries, limiter: job.limiter, mime: track.mime, onProgress: () => progress(job),
-        ...(googleVideo(track.url) ? { maxPart: YOUTUBE_PART_BYTES } : {}),
-      });
-      job.transfers.push(transfer);
-      const blob = track.type === 'segments' ? transfer.segments(track.segments) : track.type === 'live' ? transfer.live(track.url) : transfer.file(track.url);
-      return blob.then((data) => ({ track, data }));
-    }));
-    if (job.state === 'cancelled') return;
-    job.transfers = [];
-    const files = await finished(job, await joined(job, results));
+    let files;
+    if (job.studioExport) files = await studioExport(job);
+    else {
+      const tracks = await tracksOf(job);
+      job.live = tracks.some((track) => track.type === 'live');
+      const results = await Promise.all(tracks.map((track) => {
+        const transfer = new Transfer({
+          fetch: fetchFile, connections: job.connections, retries: job.retries, limiter: job.limiter, mime: track.mime, onProgress: () => progress(job),
+          ...(googleVideo(track.url) ? { maxPart: YOUTUBE_PART_BYTES } : {}),
+        });
+        job.transfers.push(transfer);
+        const blob = track.type === 'segments' ? transfer.segments(track.segments) : track.type === 'live' ? transfer.live(track.url) : transfer.file(track.url);
+        return blob.then((data) => ({ track, data }));
+      }));
+      if (job.state === 'cancelled') return;
+      job.transfers = [];
+      files = await finished(job, await joined(job, results));
+    }
     if (job.state === 'cancelled') return;
     const named = files.map((file) => ({ ...file, name: `${files.length > 1 && file.role === 'audio' ? translate('downloadAudioName', { name: job.name }) : job.name}.${file.extension}` }));
     job.size = named.reduce((sum, file) => sum + file.data.size, 0);
-    if (job.zip) {
+    const media = named.length === 1 && (job.kind === 'video' || job.kind === 'audio') ? { blob: named[0].data, name: job.name, extension: named[0].extension } : null;
+    if (job.studio && media) {
+      // (to edit, not to keep: the studio saves what it makes)
+      holdResult(job, media);
+      await openInStudio(media.blob, media);
+      job.note = translate('downloadInStudio');
+      job.state = 'done';
+    } else if (job.zip) {
       job.held = named;
       job.state = 'held';
     } else {
       job.state = 'saving';
       render();
       for (const file of named) await save(job, file.data, file.name);
+      if (media) {
+        holdResult(job, media);
+        keepFile(job.saved[job.saved.length - 1], media);
+      }
       job.state = 'done';
     }
+    if (job.studioExport) studioPost({ type: 'exported', job: job.id, size: job.size, target: job.studioExport.edit.target || 0 });
   } catch (error) {
     if (job.state === 'cancelled' || (error && (error.message === CANCELLED || error.name === 'AbortError'))) job.state = 'cancelled';
     else {
@@ -229,9 +287,11 @@ async function run(job) {
       job.error = error && error.message === 'protected' ? translate('downloadProtected')
         : error && error.message === 'not found' ? translate('downloadNotFound')
           : error && error.notMedia ? translate('downloadNotMedia')
-            : [401, 403, 404, 410].includes(status) ? translate('downloadRefused', { status })
-              : translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) });
+            : error && error.studioFileGone ? translate('studioFileGone')
+              : [401, 403, 404, 410].includes(status) ? translate('downloadRefused', { status })
+                : translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) });
     }
+    if (job.studioExport) studioPost(job.state === 'cancelled' ? { type: 'cancelled', job: job.id } : { type: 'failed', job: job.id, error: job.error });
   } finally {
     job.transfers = [];
     job.limiter = null;
@@ -269,7 +329,7 @@ async function save(job, data, fileName) {
       ...(IS_FIREFOX && job.private ? { incognito: true } : {}) }); // (Firefox keeps one from a private window with its downloads)
     job.saved.push(id);
     blobUrls.set(id, url);
-    if (!job.private) rememberSource(id, job.original); // (nothing of a private window is kept)
+    if (!job.private && !job.studioExport) rememberSource(id, job.original); // (nothing of a private window is kept; a studio export can't be fetched again)
   } catch (error) { URL.revokeObjectURL(url); throw error; }
 }
 
@@ -325,6 +385,7 @@ function act(job, action) {
   else if (action === 'stop' && job.live) job.transfers.forEach((transfer) => transfer.stop());
   else if (action === 'retry' && ['failed', 'cancelled'].includes(job.state)) { job.state = 'waiting'; startWaiting(); }
   else if (action === 'show' && job.saved.length) chrome.downloads.show(job.saved[job.saved.length - 1]);
+  else if (action === 'studio' && job.result) openInStudio(job.result.blob, job.result).catch(() => {});
   else if (action === 'remove' && !ACTIVE.includes(job.state) && job.state !== 'held') jobs.splice(jobs.indexOf(job), 1);
   render();
 }
@@ -390,6 +451,7 @@ const BUTTONS = {
 };
 const BUTTON_LABELS = {
   pause: 'downloadPause', resume: 'downloadResume', cancel: 'cancel', stop: 'downloadStopSave', retry: 'downloadRetry', show: 'downloadShowFile', remove: 'downloadRemove',
+  studio: 'studioEditIn',
 };
 
 function rowOf(job) {
@@ -427,7 +489,9 @@ function render() {
     bar.setAttribute('aria-valuetext', statusOf(job));
     bar.classList.toggle('busy', (job.state === 'running' && !percent && !job.live) || job.state === 'joining');
     bar.firstChild.style.width = `${percent}%`;
-    const wanted = [...(job.live && ['running', 'paused'].includes(job.state) ? ['stop'] : []), ...BUTTONS[job.state]];
+    const wanted = [...(job.live && ['running', 'paused'].includes(job.state) ? ['stop'] : []), ...BUTTONS[job.state]]
+      .filter((action) => action !== 'show' || job.saved.length);
+    if (job.state === 'done' && job.result) wanted.splice(wanted.indexOf('remove'), 0, 'studio');
     const buttons = row.querySelector('.buttons');
     if (buttons.dataset.actions !== wanted.join()) {
       const focused = buttons.contains(document.activeElement) ? document.activeElement.dataset.action : '';

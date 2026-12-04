@@ -200,6 +200,30 @@ describe('the list', () => {
 });
 
 describe('downloading', () => {
+  it('Edit in Media studio (a video or sound row’s ⋯, and its preview) sends it to the download manager for the studio', async () => {
+    await openWith();
+    const menuItem = () => allByTestId('menu-item').find((entry) => entry.textContent.includes(translate('studioEditInMenu')));
+    kind('image').click();
+    byTestId('downloads-row-more', row('cover')).click();
+    await tick(2);
+    expect(menuItem()).toBeUndefined();
+    key('Escape');
+    kind('video').click();
+    byTestId('downloads-row-more', row('big')).click();
+    (await waitFor(() => menuItem())).click();
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].items).toEqual([expect.objectContaining({ url: 'https://cdn.example/big', name: 'big', extension: 'mp4' })]);
+    expect(sentOf('download')[0].options).toMatchObject({ studio: true, tags: false });
+    await waitFor(() => toastText() === translate('studioDownloading'));
+
+    byTestId('downloads-row-more', row('middle')).click();
+    (await waitFor(() => allByTestId('menu-item').find((entry) => entry.textContent.includes(translate('downloadsPreview'))))).click();
+    (await waitFor(() => byTestId('downloads-preview-studio'))).click();
+    await waitFor(() => sentOf('download').length === 2);
+    expect(sentOf('download')[1]).toMatchObject({ items: [expect.objectContaining({ name: 'middle' })], options: { studio: true } });
+    expect(byTestId('downloads-preview-view')).toBe(null);
+  });
+
   it('a row’s button saves it to Downloads at once, with its name and extension', async () => {
     await openWith();
     byTestId('downloads-row-download', row('big')).click();

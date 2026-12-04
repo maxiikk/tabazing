@@ -591,6 +591,7 @@ export function downloadOptions(options = {}) {
     trim: trim && (trim.start > 0 || trim.end > trim.start) ? trim : null,
     tags: options.tags === true,
     zip: options.zip === true,
+    studio: options.studio === true, // (opened in the Media studio once downloaded, not saved)
   };
 }
 
@@ -628,7 +629,7 @@ export async function downloadMedia(tabId, files, rawOptions) {
   const zip = options.zip && list.length > 1 ? { id: `${Date.now().toString(36)}zip`, name: safeFileName(tab.title) || 'media', size: list.length } : null;
   // A file's own `convert` ('' for one that can't be: a picture, subtitles) stands for the options' one.
   const convertOf = (file) => (typeof file.convert === 'string' ? (CONVERT_FORMAT.test(file.convert) ? file.convert : '') : options.convert);
-  const plain = (file) => !zip && !isStream(file.format) && options.connections <= 1 && !options.speedLimit && !convertOf(file) && !options.trim && !(options.tags && file.tags)
+  const plain = (file) => !zip && !options.studio && !isStream(file.format) && options.connections <= 1 && !options.speedLimit && !convertOf(file) && !options.trim && !(options.tags && file.tags)
     && !soundOf(file.audio) && !resolveOf(file.resolve) && !matchOf(file.match) && !googleVideo(file.url) && !headersOf(file.headers);
   for (const file of list) await useHeaders([file.url, soundOf(file.audio) && file.audio.url].filter(Boolean), headersOf(file.headers), referer);
   let direct = 0, managed = 0, failed = 0;

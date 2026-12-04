@@ -216,6 +216,19 @@ describe('download manager: what can be done', () => {
     expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://example.com/page' });
     expect(byTestId('manager-menu')).toBeNull();
   });
+
+  it('a finished video or sound file can be edited in the Media studio, which asks for the file by name', async () => {
+    chrome._addDownloadItem({ id: 1, filename: 'C:\\Downloads\\a.pdf', mime: 'application/pdf' });
+    chrome._addDownloadItem({ id: 2, filename: 'C:\\Downloads\\Holiday clip.mp4', mime: 'video/mp4' });
+    await open();
+    rowOf(1).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    expect(byTestId('manager-menu-studio')).toBeNull();
+    key(byTestId('manager-menu'), 'Escape');
+    rowOf(2).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    byTestId('manager-menu-studio').click();
+    await waitFor(() => chrome.tabs.create.mock.calls.length === 1);
+    expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringMatching(/markup\/studio\.html\?pick=Holiday%20clip\.mp4$/), active: true }));
+  });
 });
 
 describe('download manager: live', () => {

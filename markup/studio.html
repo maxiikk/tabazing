@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="studioTitle">Media studio</title>
+  <link rel="stylesheet" href="../styles/studio.css">
+</head>
+<body data-testid="studio-body">
+  <div class="app" data-testid="studio-app">
+    <header class="toolbar" data-testid="studio-toolbar">
+      <h1 class="heading" data-testid="studio-heading">
+        <span class="logo" aria-hidden="true" data-testid="studio-logo"></span>
+        <span data-i18n="studioTitle" data-testid="studio-heading-text">Media studio</span>
+      </h1>
+      <span class="file" data-testid="studio-file">
+        <span id="file-name" class="file-name" hidden data-testid="studio-file-name"></span>
+        <span id="file-facts" class="file-facts" hidden data-testid="studio-file-facts"></span>
+      </span>
+      <span class="toolbar-gap" data-testid="studio-gap"></span>
+      <span class="local" data-i18n-title="studioLocalNote" data-testid="studio-local"><span data-i18n="studioLocal" data-testid="studio-local-text">On this computer</span></span>
+      <button id="open" class="tool wide" type="button" data-testid="studio-open"><span data-i18n="studioOpen" data-testid="studio-open-text">Open a file</span></button>
+      <input id="file-input" type="file" accept="video/*,audio/*,.mkv,.mov,.m4a,.opus,.flac,.ts" hidden data-testid="studio-file-input">
+    </header>
+
+    <main id="start" class="start" data-testid="studio-start">
+      <section id="drop" class="drop" data-testid="studio-drop">
+        <span class="drop-art" aria-hidden="true" data-testid="studio-drop-art">
+          <svg viewBox="0 0 48 48" width="56" height="56"><rect x="5" y="11" width="38" height="26" rx="5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M20.5 18.5v11l9-5.5z" fill="currentColor"/><path d="M5 41h38" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity=".45"/><path d="M14 41v-4M34 41v-4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </span>
+        <h2 class="drop-title" data-i18n="studioDropTitle" data-testid="studio-drop-title">Drop a video or a sound file here</h2>
+        <p class="drop-text" data-i18n="studioDropText" data-testid="studio-drop-text">Cut it, make it smaller, crop it, speed it up, turn it, make it louder — then save a copy. Nothing leaves this computer.</p>
+        <p id="pick" class="pick" role="status" hidden data-testid="studio-pick"></p>
+        <button id="choose" class="primary big" type="button" data-testid="studio-choose"><span data-i18n="studioChoose" data-testid="studio-choose-text">Choose a file</span></button>
+        <p id="load-status" class="load-status" role="status" aria-live="polite" data-testid="studio-load-status"></p>
+        <ul id="features" class="features" data-testid="studio-features"></ul>
+      </section>
+    </main>
+
+    <main id="editor" class="editor" hidden data-testid="studio-editor">
+      <div class="work" data-testid="studio-work">
+        <div id="stage" class="stage" dir="ltr" data-testid="studio-stage">
+          <div id="frame" class="frame" data-testid="studio-frame">
+            <canvas id="preview" class="preview" data-i18n-aria="studioPreview" role="img" data-testid="studio-preview"></canvas>
+            <div id="crop" class="crop" tabindex="0" role="group" hidden data-testid="studio-crop"></div>
+          </div>
+          <p id="stage-note" class="stage-note" hidden data-testid="studio-stage-note"></p>
+          <video id="video" class="video" preload="auto" playsinline hidden data-testid="studio-video"></video>
+        </div>
+
+        <div class="controls" data-testid="studio-controls">
+          <div class="control-group" data-testid="studio-transport">
+            <button id="step-back" class="tool" type="button" data-i18n-aria="studioFrameBack" data-i18n-title="studioFrameBack" data-testid="studio-step-back"></button>
+            <button id="play" class="tool play" type="button" data-testid="studio-play"></button>
+            <button id="step-forward" class="tool" type="button" data-i18n-aria="studioFrameForward" data-i18n-title="studioFrameForward" data-testid="studio-step-forward"></button>
+          </div>
+          <span id="clock" class="clock" dir="ltr" data-testid="studio-clock"></span>
+          <div class="control-group" data-testid="studio-marks">
+            <button id="set-in" class="tool wide" type="button" data-i18n-title="studioSetIn" data-testid="studio-set-in"><span data-i18n="studioSetInShort" data-testid="studio-set-in-text">Start here</span></button>
+            <button id="set-out" class="tool wide" type="button" data-i18n-title="studioSetOut" data-testid="studio-set-out"><span data-i18n="studioSetOutShort" data-testid="studio-set-out-text">End here</span></button>
+            <button id="loop" class="tool" type="button" aria-pressed="true" data-i18n-aria="studioLoop" data-i18n-title="studioLoop" data-testid="studio-loop"></button>
+          </div>
+          <span class="toolbar-gap" data-testid="studio-controls-gap"></span>
+          <div class="control-group" data-testid="studio-zoom">
+            <button id="zoom-out" class="tool" type="button" data-i18n-aria="studioZoomOut" data-i18n-title="studioZoomOut" data-testid="studio-zoom-out"></button>
+            <button id="zoom-fit" class="tool" type="button" data-i18n-aria="studioZoomFit" data-i18n-title="studioZoomFit" data-testid="studio-zoom-fit"></button>
+            <button id="zoom-in" class="tool" type="button" data-i18n-aria="studioZoomIn" data-i18n-title="studioZoomIn" data-testid="studio-zoom-in"></button>
+          </div>
+        </div>
+
+        <div class="timeline" dir="ltr" data-i18n-aria="studioTimeline" role="group" data-testid="studio-timeline">
+          <div id="track" class="track" data-testid="studio-track">
+            <canvas id="strip" class="strip" aria-hidden="true" data-testid="studio-strip"></canvas>
+            <span id="shade-before" class="shade" data-testid="studio-shade-before"></span>
+            <span id="shade-after" class="shade" data-testid="studio-shade-after"></span>
+            <span id="selection" class="selection" data-testid="studio-selection"></span>
+            <span id="handle-in" class="cut-handle in" role="slider" tabindex="0" aria-orientation="horizontal" data-testid="studio-handle-in"><i data-testid="studio-handle-in-grip"></i></span>
+            <span id="handle-out" class="cut-handle out" role="slider" tabindex="0" aria-orientation="horizontal" data-testid="studio-handle-out"><i data-testid="studio-handle-out-grip"></i></span>
+            <span id="playhead" class="playhead" role="slider" tabindex="0" aria-orientation="horizontal" data-testid="studio-playhead"></span>
+          </div>
+          <div id="scroll" class="scroll" hidden data-testid="studio-scroll"><span id="scroll-thumb" class="scroll-thumb" data-testid="studio-scroll-thumb"></span></div>
+        </div>
+
+        <div class="cut" data-testid="studio-cut">
+          <label class="field time" data-testid="studio-cut-start-field">
+            <span data-i18n="studioStart" data-testid="studio-cut-start-text">Start</span>
+            <input id="cut-start" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" dir="ltr" placeholder="00:00.000" data-testid="studio-cut-start">
+          </label>
+          <label class="field time" data-testid="studio-cut-end-field">
+            <span data-i18n="studioEnd" data-testid="studio-cut-end-text">End</span>
+            <input id="cut-end" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" dir="ltr" placeholder="00:00.000" data-testid="studio-cut-end">
+          </label>
+          <div class="field length" data-testid="studio-cut-length-field">
+            <span data-i18n="studioLength" data-testid="studio-cut-length-text">Length</span>
+            <output id="cut-length" class="length-value" dir="ltr" data-testid="studio-cut-length"></output>
+          </div>
+          <div id="cut-choice" class="cut-choice" data-testid="studio-cut-choice"></div>
+          <button id="cut-reset" class="tool small" type="button" data-testid="studio-cut-reset"></button>
+          <p id="cut-note" class="hint cut-note" aria-live="polite" data-testid="studio-cut-note"></p>
+          <p class="hint keys" data-i18n="studioKeys" data-testid="studio-keys">Space plays · I and O set the start and end · ← → a frame (Shift: a second) · J K L shuttle · Ctrl + wheel zooms</p>
+        </div>
+      </div>
+
+      <aside id="tools" class="tools" data-i18n-aria="studioTools" data-testid="studio-tools"></aside>
+    </main>
+  </div>
+  <div class="drop-veil" aria-hidden="true" data-testid="studio-drop-veil"><span data-i18n="studioDropHere" data-testid="studio-drop-veil-text">Drop to open</span></div>
+  <script type="module" src="../studio.js"></script>
+</body>
+</html>

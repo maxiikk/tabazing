@@ -2,6 +2,29 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.45.0",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Media studio**: an editor for one video or sound file, to cut it, make it fit a size, crop it, speed it up, turn it or make it louder, then save a copy. Everything happens on your computer, with the browser’s own encoders: the file is never uploaded anywhere.",
+            "items": [
+              "**Open a file in it** from the media downloader (a row’s **⋯ ▸ Edit in Media studio…**, or under its Preview: it downloads, then opens), from the download manager (a finished video or sound’s **⋯ ▸ Edit in Media studio**), or by dropping any video or sound file on the studio’s page.",
+              "**Cut** on a timeline of the video’s frames (a sound’s waveform): drag the start and end handles, zoom in with **Ctrl + wheel**, or type exact times. **Space** plays, **I** and **O** set the start and end, **← →** step a frame (**Shift**: a second), **J K L** shuttle. **Fast** cuts copy the file without encoding it again (a video then starts at the nearest key frame before, and the studio says how far); **Exact** cuts start at the very frame.",
+              "**Compress to a size**: 8, 10, 25 (Discord), 50 or 100 MB, **WhatsApp** (16 MB, an MP4 of at most 720p), **Email** (20 MB) or your own. The bitrate is worked out from the length, the picture made smaller when it would look blurry, the size estimated before exporting, and the file encoded once more if it still comes out larger.",
+              "**Crop and resize**: 16:9, 9:16 (Shorts, Reels, TikTok), 1:1, 4:5, 4:3 or free, with a crop box to drag on the picture (rule-of-thirds lines, snaps to the centre, the arrows move it), and the output at 1080p, 720p, 480p or your own size.",
+              "**Speed and direction**: 0.25× to 4× with the sound keeping its pitch, play backwards (clips up to a minute), without sound, turn and mirror.",
+              "**Sound**: set the loudness to −14 LUFS (streaming), −16 LUFS (podcasts), −23 LUFS (broadcast) or a −1 dB peak, measured as streaming services do (ITU-R BS.1770) with a limiter so nothing clips; trim silence at the start and end (and in a sound file, long silences in the middle); fade in and out.",
+              "**Export** to the file’s own format or MP4, WebM, MKV, MOV, M4A, MP3, Opus or WAV, choosing the codecs this browser can encode and the quality, with a summary such as `1080p → 720p · 02:13 · ~24.6 MB`. It runs in the download manager like a download, with its progress and **Cancel**, and says the real size when it is done."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.44.1",
     "date": "2026-12-04",
     "sections": [
@@ -662,78 +685,6 @@ export const RELEASES = [
           "**A download page** for what needs more than the browser’s own downloads (streams, several connections, a speed limit): each download shows how much of how much, how fast and how long is left, and can be paused, resumed, cancelled, tried again or shown in its folder. A speed limit can be set for all of them at once, and **Clear finished** tidies the list.",
           "**Deep search and recording**, for media a page hides from its links: a deep search reloads the page with a finder that catches the streams its players fetch, and recording saves what plays when no link can be reached.",
           "**Made for the keyboard and screen readers**: ↓ ↑ Home End move between the files, Space ticks one, Enter downloads it, Ctrl+A ticks them all, and Esc empties the search, leaves Options, then closes the list. Every control is named, and what changes is announced."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.25.0",
-    "date": "2026-11-28",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Workspaces keep their tabs.** A workspace is a set of tabs that belong together (a project’s pull requests, boards and documents, a client, a trip), and a tab you add stays in it when you close it:",
-            "items": [
-              "**Switch to a workspace none of whose tabs is open, and all of them open again**, in their order, pinned ones pinned, in this window or in a window of its own (Settings → Workspaces). The tab you used last shows at once; the others load only when you go to them, so even a big workspace opens in a moment.",
-              "**While you are in a workspace** (one of its tabs is open), its closed tabs follow its open ones as greyed cards marked “Closed”. Click one to open it, or Ctrl+click or middle-click it to open it in the background; switching to the workspace again doesn’t reopen the rest. The bin on a closed card takes it out of the workspace (Undo and Ctrl+Z put it back).",
-              "**When its last tab closes, you are back in All tabs**, and Alt+Shift+` takes you back to it. “Close it” in its menu closes its tabs and keeps them in it (with Undo), and so does closing its window.",
-              "**New tabs go with you.** A tab you open from one of its tabs, in its window, or while you are in it, joins it until you close it (its tag says “Until closed”, and “Keep in …” keeps it for good); Settings can keep them all, or none. They are still in it after the browser restarts.",
-              "**The workspace follows you.** Go to a tab or a window of another workspace and that one is in use. When one of its tabs goes to another page, the workspace keeps the new page."
-            ]
-          },
-          "**Add tabs to a workspace in one move**: Alt+A (a menu of your workspaces, whose digits pick one), a card’s menu → **Add to workspace ▸** (ticked where the tab already is: untick to take it out), **Move to ▸ Workspace ▸** to move a workspace’s tab to another one, dragging cards, tab groups, closed tabs or links onto a workspace’s button, **Alt+Shift+A** on any page, or the browser’s right-click menu.",
-          "**Make a workspace in one step**: + makes one from the selected tabs, from this window’s tabs, from a tab group or empty, and a small card asks for its name, an emoji and a colour. The command palette can also “Save this window as a workspace”.",
-          "**Workspace buttons that say where you stand**: each shows its colour, emoji, name and how many of its tabs are open (a closed workspace is dimmed); Ctrl+click a closed one to open it in a new window. Its menu (right-click it, or the ⋯ beside the one in use) opens or closes it, shows a closed workspace’s tabs without opening them, opens its closed tabs, puts its tabs to sleep, copies its links, renames, moves, duplicates or deletes it (asking first, with Undo and Ctrl+Z). With many workspaces the buttons get a row of their own, and **All workspaces ▾** lists them all.",
-          "**Workspace keys**, inside Windowful tabs and on any web page: Alt+Shift+1…9 a workspace, Alt+Shift+0 all tabs, Alt+Shift+` the one you were in before, Alt+Shift+] and Alt+Shift+[ the next and the previous one. The toolbar button takes the colour of the workspace in use and names it in its tooltip.",
-          "**Workspaces on cards and in the search**: a tab’s card shows which workspace it is in, and the search finds every workspace’s closed tabs (“In Shop”); `in:workspace`, or the **Closed in workspaces** filter, shows only those.",
-          {
-            "text": "**Windowful tabs in the browser’s own right-click menus** (Settings → Behaviour can turn them off):",
-            "items": [
-              "On a page: **Add to workspace ▸** (ticked where the page already is, and New workspace with this page), **Switch to workspace ▸**, **Star this page**, **Snooze ▸**, **Archive this tab**, **Copy title and link (Markdown)** and **Show this site’s tabs**.",
-              "On a link: **Add link to workspace ▸** (kept, closed, until you open it) and **Open link in workspace ▸**.",
-              "On the toolbar button: **Workspaces ▸**, **Close duplicate tabs** (it shows the copies first, with Undo), **Save this window as a workspace**, **Settings** and **What’s new**.",
-              "In Firefox, right-click a tab in the tab strip for the page’s items, acting on that tab."
-            ]
-          },
-          "**What’s new**: after an update, Windowful tabs shows what changed since you last looked, once, the next time you open it (never in the middle of a quick Alt+Q). Read it again from ☰ (a dot marks notes you haven’t read) or the command palette.",
-          "**Jump letters (Alt+J)**: every card gets a letter or two; type them and you are on that tab. Alt+Shift+J on any page opens Windowful tabs with the letters already showing.",
-          "**Rename a tab (F2)**: give a tab a name of your own (“Sprint board”); its card, the search, the big preview and copying it use that name, and the search finds the tab by both names. Names are kept by address, like notes, and are in your backups.",
-          "**Close the tabs beside one**: a card’s menu → **Close multiple tabs ▸** closes the other tabs, those to the right or those to the left (never pinned ones; Undo brings them back). The command palette has them too.",
-          "**Move to ▸**: another window (by its name), a new window, the start or the end of the window, or **Split the window here** (this tab and those after it into a new window). **Alt+Shift+← / →** moves the selected tab (or group) along the tab strip and **Alt+Shift+Home / End** to its start or end, with Undo.",
-          "**Named windows**: give a window a name (double-click it in the window list, or its menu → Rename window…); it shows wherever that window is mentioned and comes back after a restart. Each window in the list has a menu: Go to this window, Rename window…, Merge into this window, Copy links, Sort its tabs ▸ and Close window (with Undo). The command palette has “Go to window: …”.",
-          "**Sort a window’s real tabs** by site, by title or by last use (pinned tabs stay first, tab groups stay together, and Undo puts them back), and **put each site’s tabs in a tab group** in one go.",
-          "**Copy the links of many tabs**: this window’s or every window’s, as a list or as Markdown, from the command palette or a window’s menu.",
-          "**Open links…** in the command palette: paste any text (a mail, a chat message, a list) and every web address in it opens, in this window, a new window or a new tab group.",
-          "**Put the other tabs to sleep** and **Mute the other tabs**, from a card’s menu or the command palette.",
-          "**“New” on tabs you haven’t looked at yet**: a tab that opens behind the one you are on is tagged “New” until you visit it, with a **Not visited yet** filter and the search word “new”. Settings → Cards can turn it off.",
-          "**Card style** in Settings → Cards: Rich (screenshots, buttons and tags, as before), Simple (each site’s icon and only ×) or Plain (just the titles). Whatever you choose, everything a card can do stays in its menu: right-click it, press Shift+F10 or the menu key, or touch and hold it.",
-          "**Twelve new card settings**: buttons on cards (on hover, always, only ×, or none), the picture (a screenshot, the site’s icon, or none), its height, spacing, text size, the site’s name beside the title, site icons, tags on cards, the first line of a tab’s note, when each tab was last used, an edge in a tab group’s colour, and dimming sleeping tabs; and a Large card size.",
-          "**Menus with submenus**: rest the pointer on an item with ▸, click it or press → to open its submenu; type a letter to jump to an item; and each item shows its shortcut (Star Alt+S, Rename F2, Close Del…). **Copy ▸** can also copy just a tab’s title, and a snoozed tab’s menu has **Open now**."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "**A card’s menu opens short and tidy**: what you do most comes first (Star, Pin, Rename…, a note; Add to workspace ▸, Move to ▸, Copy ▸; Snooze ▸, Archive, Put to sleep), and the rest is under **More ▸** and **Close multiple tabs ▸**. Tab groups moved into Move to ▸. The menus of tab groups, recently closed tabs, a workspace’s closed tabs, ticked tabs, workspace buttons, windows, the History and the Bookmarks follow the same layout, and nothing that was in them is gone.",
-          "**Settings → Workspaces is redesigned**: how workspaces behave comes first (where a closed workspace’s tabs open, what tabs opened from it do, what the tabs of the workspace you leave do: stay open, go to sleep, or close and stay in it; whether tabs load only when you go to them; whether a workspace keeps a tab’s new page; the tags). Below that, each workspace has a card: its name, emoji, colour and shortcut, its tabs in order (reorder, remove, add this window’s), its automatic rules under “Also include automatically”, and its actions.",
-          "**Settings → Cards** is in parts (Size, What a card shows, Buttons and menus, Tabs, groups and windows); Card size and Title lines moved there from Appearance.",
-          "A workspace’s “Pages to open” are now its tabs. **+** puts the selected tab in a new workspace instead of a whole site’s address, and “Add this site to a workspace…” became **Add to workspace ▸**. Address rules are still in Settings: the tabs they take in show with the workspace, but don’t make it count as open.",
-          "Up to 40 workspaces (was 20), each with up to 300 tabs. Backups keep each workspace’s tabs and emoji, and restoring one into a workspace of the same name adds the tabs it lacks.",
-          "When closing tabs also closes the page Windowful tabs was shown over, opening Windowful tabs again within a minute offers Undo for them.",
-          "The tour teaches the newer keys (Alt+J, F2, Alt+A and the workspace keys) and the browser’s right-click menus, and describes the card buttons the way you have set them.",
-          "Opening Windowful tabs and searching stay quick with many workspaces (40 of 300 tabs each), and the background writes less while you go through a workspace’s tabs.",
-          "Lite mode no longer offers “Capture preview” or “Capture all”: it shows no screenshots."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "Alt+Q and Alt+W tapped right after a page has loaded switch tabs again, instead of leaving Windowful tabs open on that page waiting for Alt to be let go.",
-          "The tour and the “How is Windowful tabs working for you?” question no longer pop up over something you opened right after opening Windowful tabs (the History, Bookmarks or Archive view, the menu, a card’s menu, the big preview).",
-          "Moving tabs to another window while only this window’s tabs are shown names that window in its note (it was blank).",
-          "Firefox: Windowful tabs left open for a while no longer shows tabs that have closed meanwhile, or misses what the tabs do from then on."
         ]
       }
     ]

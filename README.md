@@ -519,7 +519,7 @@ The **download** button beside the search box (in the overlay on a page) lists e
 - Every kind at first (a music site's page: its songs), largest first. The kinds (**All**, **Videos**, **Audio**, **Images**, **Subtitles**) each show their count. **Sort** orders by size, name or length, either way, and is kept for next time.
 - Each row has a picture (or the kind's icon), the name, the length, the size (asked of the server when the page doesn't say), the quality and the format, with marks such as **Live**, **DRM**, **No sound**, **Downloaded** and **#3 in the playlist**.
 - **Search** finds by name, format or address. **Filters** narrow by format, minimum size, quality and length, where it was found and the site, and can show **Only the best of each** (one video row and one sound row per site video) or hide what was **Downloaded**; the button shows how many are on, and **Clear filters** removes them.
-- A row's **⋯** menu (or a right-click on the row): **Download with options…**, **Quality** (another height, the sound only, another codec), **Preview** (plays it in the dialog, its separate sound with it), **Download the picture**, **Copy link**, **Copy title**, **Copy as a command** (for yt-dlp, ffmpeg or curl), **Open in a new tab**, **Select every MP4** (its format) and **Hide from the list**.
+- A row's **⋯** menu (or a right-click on the row): **Download with options…**, **Edit in Media studio…** (a video or a sound: it downloads, then opens in the [Media studio](#media-studio)), **Quality** (another height, the sound only, another codec), **Preview** (plays it in the dialog, its separate sound with it, with **Edit in Media studio** under it), **Download the picture**, **Copy link**, **Copy title**, **Copy as a command** (for yt-dlp, ffmpeg or curl), **Open in a new tab**, **Select every MP4** (its format) and **Hide from the list**.
 - The header's **⋯**: **Select the ones not downloaded**, **Invert selection**, **Save as playlist (.m3u)** (opens in VLC, mpv and other players) and **Save as table (.csv)** (the ticked rows, else all shown), **Show the hidden ones**, the download manager and forgetting which files were downloaded.
 - Drag a row out of the list onto a folder or the desktop to save its file there (Chrome), or into anything else for its link.
 
@@ -533,6 +533,36 @@ The **download** button beside the search box (in the overlay on a page) lists e
 - Streams, joined picture and sound, conversions and downloads with several connections or a speed limit run in the [download manager](#download-manager) page, at the top of its list, which shows each one's progress, speed and time left, with **Pause**, **Resume**, **Stop and save** (a live stream), **Retry**, **Show in folder**, a speed limit for all and how many run at once. Keep it open until they finish. Converting happens on your computer.
 
 **Keys:** **↓ ↑ Home End** move between the rows, **← → Home End** between the kinds, **Enter** downloads the row, **Space** ticks its box, **Ctrl+A** ticks every row, **Ctrl+I** turns the ticks round, **Ctrl+Enter** downloads the ticked rows, **Delete** hides the row (with Undo), **Shift+F10** or the Menu key opens its **⋯**, **Ctrl+F** or **/** goes to the search, **Esc** empties the search, then leaves Options or Preview, then closes the list, back on its button.
+
+### Media studio
+
+An editor for one video or sound file: cut it, make it fit a size, crop it, speed it up, turn it, make it louder, then save a copy. Everything happens on your computer (the browser's own encoders, through [Mediabunny](https://mediabunny.dev)): the file is never uploaded anywhere.
+
+**Opening a file**
+
+- From the media downloader: a row's **⋯** → **Edit in Media studio…**, or **Edit in Media studio** under its Preview. The file downloads first, then opens in the studio.
+- From the [download manager](#download-manager): a finished video or sound's **⋯** → **Edit in Media studio**. One it has just made opens at once; for any other, the studio asks you to choose it again (a page can't read files from your disk by itself).
+- In the studio itself: **Open a file**, **Choose a file**, or drop a file anywhere on the page. A studio already open is reused rather than a new tab.
+
+**Cutting**
+
+- The timeline shows the video's frames (a sound's waveform) under a ruler, with the cut's **start** and **end** handles to drag and a playhead. **Ctrl + wheel** or the zoom buttons zoom in on it, down to single frames.
+- **Start** and **End** take exact times (`1:23.456`), and follow the handles both ways; **Length** shows what is left.
+- **Fast (nearest key frame)** copies the file without encoding it again, so it is quick and loses nothing, but a video starts at the key frame at or before the start chosen (the studio says how far before). **Exact** encodes it again, at the very frame chosen. When another tool changes the picture, the cut is exact anyway.
+- **Keys:** **Space** plays or pauses, **I** and **O** set the start and end at the playhead, **← →** step a frame (**Shift**: a second), **J K L** shuttle backwards, stop and forwards (faster each time), **Home End** go to the cut's start and end, **+ −** zoom. On a handle or the playhead, the arrows move it.
+
+**Tools** (each opens and closes, shows a dot when it is changed, and has its own **Reset**)
+
+- **Compress to a size**: 8 MB, 10 MB, **Discord** (25 MB), 50 MB, 100 MB, **WhatsApp** (16 MB, an H.264/AAC MP4 of at most 720p), **Email** (20 MB) or a size of your own. The bitrate is worked out from the length after the cut, leaving room for the sound and the file's own overhead; when it would be too low for the picture's size, the picture is made smaller (1080p, 720p, 480p, 360p) so it still looks clean. The estimate shows before exporting; if the file still comes out larger, it is encoded once more at a lower bitrate.
+- **Crop and resize**: the shape (free, 16:9, 9:16 for Shorts, Reels and TikTok, 1:1, 4:5, 4:3), a crop box on the picture with handles and rule-of-thirds lines that snaps to the centre (hold **Alt** while dragging to stop that); the arrows move it (**Shift**: 10 pixels), **Alt** + the arrows resize it, or type its place and size. The output size: original, 1080p, 720p, 480p or your own width and height (keeping the shape or not). Sides are rounded to even pixels, as video codecs need.
+- **Speed and direction**: 0.25× to 4× (the sound keeps its pitch), **Play backwards** (clips of up to 60 s and 1080p, which are held in memory while they are written), **Without sound**, turn left or right, mirror and upside down.
+- **Sound**: **Loudness** set to −14 LUFS (streaming), −16 LUFS (podcasts), −23 LUFS (broadcast) or a peak of −1 dB, measured over the whole clip as streaming services do (ITU-R BS.1770), with a limiter so that nothing clips; **Trim silence** at the start and end (below a level, lasting at least so long), and in a sound file, removing long silences in the middle too; fades in and out.
+
+**Export**
+
+- The format: keep the file's own, or MP4, WebM, MKV or MOV, or the sound only as M4A, MP3, Opus or WAV; the picture and sound codecs (only those this browser can encode are offered); the quality; the file name. A summary says what comes out, such as `1080p → 720p · 02:13 · ~24.6 MB`.
+- **Export** runs in the download manager like a download (its progress here and there, **Cancel**), saved to Downloads under the file name given (the file's own at first). When it is done, the studio says its real size and offers **Show in the download manager**.
+- In Firefox the same works where Firefox can encode the format chosen (WebCodecs, Firefox 130 and later); a format it can't encode says so.
 
 ### Page tools
 
@@ -740,7 +770,7 @@ A tab that shows raw JSON (an API's response, a `.json` file: `application/json`
 Chrome's own **Pretty-print** box is replaced by the viewer. In Firefox, Firefox's own JSON viewer keeps the JSON responses it shows (Windowful tabs leaves them alone); the viewer takes JSON sent as plain text, or every JSON response when Firefox's is turned off (`devtools.jsonview.enabled` in `about:config`). **Settings → Behaviour → Show JSON responses in a viewer** (on by default) turns it off.
 ### Download manager
 
-One page for every download the browser makes, whatever started it, together with the media downloader's own jobs (streams, conversions, several connections), which run at the top of the same page. Open it from the menu (☰) → **Download manager**, the command palette (**Open the download manager**), the toolbar button's right-click menu, the media downloader's **⋯**, or Settings → **Downloads**.
+One page for every download the browser makes, whatever started it, together with the media downloader's own jobs (streams, conversions, several connections) and the [Media studio](#media-studio)'s exports, which run at the top of the same page. Open it from the menu (☰) → **Download manager**, the command palette (**Open the download manager**), the toolbar button's right-click menu, the media downloader's **⋯**, or Settings → **Downloads**.
 
 **At a glance**
 
@@ -756,7 +786,7 @@ One page for every download the browser makes, whatever started it, together wit
 
 **What can be done**
 
-- On each row: **Pause**, **Resume**, **Cancel**, **Retry** (starts it again from the same address, with the same referrer), **Open**, **Show in folder**. Its **⋯** (or a right-click) adds **Open the page it came from**, **Download again**, **Copy link**, **Copy file name**, **Remove from the list** and **Delete file**.
+- On each row: **Pause**, **Resume**, **Cancel**, **Retry** (starts it again from the same address, with the same referrer), **Open**, **Show in folder**. Its **⋯** (or a right-click) adds **Edit in Media studio** (a finished video or sound: see [Media studio](#media-studio)), **Open the page it came from**, **Download again**, **Copy link**, **Copy file name**, **Remove from the list** and **Delete file**.
 - **Delete file** asks first (Settings can turn that off; then the note offers **Undo** for a few seconds before the file goes). **Remove from the list** never touches the file, and has **Undo** too.
 - Choose several with **Ctrl+click** and **Shift+click** (or Shift with the arrows): the bar above offers what fits them all (pause, resume, cancel, retry, download again, copy their links, remove, delete). **Clear finished** takes every finished, failed and cancelled download off the list.
 - Drag a finished file out of the page onto a folder, the desktop or another app (Chrome).
