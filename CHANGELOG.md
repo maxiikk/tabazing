@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.47.0] - 2026-12-05
+
+### Added
+
+- **Form filler fills every field of the big test forms** (like RoboForm’s “all fields” page), even where the form has no labels and only puts its words in a grid or a table beside each field:
+  - New kinds of field: title (Mr, Dr…), middle initial, full name, job title, work phone and fax, sex, age, birthplace, income, social security or national identity number, driving licence, IBAN and BIC, card issuing bank and card type.
+  - A date of birth or a card’s expiry split into day, month and year lists is filled in each (months by name or number), and a list of card types gets the brand of the card number filled beside it.
+  - A number too long for its field (a phone, an IBAN) loses its spaces and dashes to fit, and a text box for a country gets the country’s name (a list or a two-letter box still its code).
+
+### Changed
+
+- **Form filler data is far more varied**: names, streets, cities, regions, postcodes, companies, job titles and colours now come from [Faker](https://fakerjs.dev), in each country’s own language and forms, so each fill is a different person. Their details still agree: the age with the birthday, the email with the name, the card type with the card.
+  - Card numbers are now random numbers of a real brand (Visa, Mastercard, American Express, Discover, Diners Club, JCB) that pass the Luhn check, rather than the few well-known test numbers.
+  - Identity numbers follow each country’s format with the right check digits, from ranges no one is given (a US SSN starting with 9, a British NI number starting QQ).
 ## [6.46.0] - 2026-12-04
 
 ### Added
@@ -1387,7 +1401,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.46.0]: https://github.com/maxiikk/tabazing/compare/817ff40...HEAD
+[6.47.0]: https://github.com/maxiikk/tabazing/compare/a50ef3a...HEAD
+[6.46.0]: https://github.com/maxiikk/tabazing/compare/817ff40...a50ef3a
 [6.45.0]: https://github.com/maxiikk/tabazing/compare/b31d52c...817ff40
 [6.44.1]: https://github.com/maxiikk/tabazing/compare/7270ec8...b31d52c
 [6.44.0]: https://github.com/maxiikk/tabazing/compare/89bac0a...7270ec8

@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 
 let data;
 beforeAll(() => {
-  new Function(readFileSync(resolve(process.cwd(), 'utils/form-data.js'), 'utf8'))();
+  for (const file of ['utils/vendor/faker.js', 'utils/form-data.js']) new Function(readFileSync(resolve(process.cwd(), file), 'utf8'))();
   data = globalThis.__tabazingFormData;
 });
 const NOW = Date.UTC(2026, 5, 15, 12);
@@ -51,7 +51,75 @@ describe('the generator', () => {
       }
     }
     expect(generator(1, 'el-GR').person().given).toMatch(/^[Α-Ωα-ωάέήίόύώϊϋΐΰ]+$/);
-    expect(generator(1, 'de-DE').value('street-address', {}, generator(1, 'de-DE').person())).toMatch(/^\S.* \d+$/); // (Gartenstraße 31)
+    for (let seed = 0; seed < 10; seed++) expect(generator(seed, 'de-DE').value('street-address', {}, generator(seed, 'de-DE').person())).toMatch(/^\S.* \d+[a-z]?$/); // (Gartenstraße 31, Dhünnstr. 91b)
+  });
+  it('draws names, streets, cities, companies and colours from a large stock, in the locale’s language', () => {
+    for (const locale of data.LOCALE_IDS) {
+      const people = many(40, (seed) => generator(seed, locale).person());
+      for (const key of ['given', 'family', 'street', 'city', 'company', 'color']) expect(new Set(people.map((someone) => someone[key])).size, `${locale} ${key}`).toBeGreaterThan(8);
+      expect(new Set(people.map((someone) => someone.bank)).size, `${locale} bank`).toBeGreaterThan(3);
+    }
+    const greek = many(30, (seed) => generator(seed, 'el-GR').person());
+    for (const someone of greek) {
+      expect(someone.region).toMatch(/^[\p{Script=Greek} ]+$/u);
+      expect(/ς$/.test(someone.family), someone.family).toBe(someone.gender === 'm'); // (a woman’s family name: Παπαδοπούλου)
+    }
+    expect(new Set(greek.map((someone) => someone.middle)).size).toBeGreaterThan(8);
+    expect(many(30, (seed) => generator(seed, 'it-IT').person().title).every((title) => /^[A-Za-zà-ù ]+$/.test(title))).toBe(true);
+  });
+  it('gives a person a title, a middle name, a sex, a birthplace, an income, work and fax numbers, as the locale writes them', () => {
+    for (const locale of data.LOCALE_IDS) {
+      for (let seed = 0; seed < 10; seed++) {
+        const made = generator(seed, locale);
+        const someone = made.person();
+        expect(made.value('honorific-prefix', {}, someone), locale).toBeTruthy();
+        expect(made.value('middle-initial', {}, someone)).toBe(someone.middle[0]);
+        expect(made.value('sex', {}, someone)).toBe(someone.sex);
+        expect(made.value('birthplace', {}, someone)).toBeTruthy();
+        expect(Number(made.value('income', {}, someone)) % 500).toBe(0);
+        expect(made.value('tel-work', {}, someone).replace(/\D/g, '').length).toBeGreaterThanOrEqual(9);
+        expect(made.value('fax', { type: 'tel' }, someone)).toBe(someone.fax);
+        expect(made.value('cc-issuer', {}, someone)).toBe(someone.bank);
+        const sentences = made.value('message', {}, someone).split(/(?<=[.!?;]) /);
+        expect(new Set(sentences).size, locale).toBe(sentences.length);
+        expect(made.value('iban', {}, someone)).toMatch(/^[A-Z]{2}\d\d( [A-Z0-9]{1,4})+$/);
+        expect(made.value('bic', {}, someone)).toMatch(new RegExp(`^[A-Z]{4}${someone.country}[A-Z0-9]{2}(XXX)?$`));
+      }
+    }
+    const men = many(20, (seed) => generator(seed, 'de-DE').person()).filter((someone) => someone.gender === 'm');
+    expect(men.length).toBeGreaterThan(0);
+    for (const someone of men) { expect(someone.sex).toBe('männlich'); expect(['Herr', 'Dr.', 'Prof. Dr.']).toContain(someone.prefix); }
+    expect(generator(1, 'en-GB').person().workPhone).toMatch(/^020 7946 0\d{3}$/);
+  });
+  it('writes identity and licence numbers in each country’s format, with their check digits right', () => {
+    const check = {
+      'en-US': (someone) => expect(someone.nationalId).toMatch(/^9\d\d-\d\d-\d{4}$/),
+      'en-GB': (someone) => { expect(someone.nationalId).toMatch(/^QQ \d\d \d\d \d\d [A-D]$/); expect(someone.driverLicense).toMatch(/^[A-Z9]{5}\d{6}[A-Z9]{2}9[A-Z]{2}$/); },
+      // (an AMKA has 11 digits, luhnValid wants 12 or more: a leading 0 changes no Luhn sum)
+      'el-GR': (someone) => { expect(someone.nationalId).toMatch(/^\d{11}$/); expect(data.luhnValid(`0${someone.nationalId}`)).toBe(true); expect(someone.nationalId.slice(0, 6)).toBe(someone.birthday.slice(8) + someone.birthday.slice(5, 7) + someone.birthday.slice(2, 4)); },
+      'de-DE': (someone) => { expect(someone.nationalId).toMatch(/^\d\d \d{6} [A-Z] \d{3}$/); expect(Number(someone.nationalId.slice(12, 14)) >= 50).toBe(someone.gender === 'f'); },
+      'fr-FR': (someone) => {
+        const digits = someone.nationalId.replace(/ /g, '');
+        expect(digits).toMatch(/^[12]\d{14}$/);
+        expect(97 - (Number(digits.slice(0, 13)) % 97)).toBe(Number(digits.slice(13)));
+        expect(digits[0]).toBe(someone.gender === 'm' ? '1' : '2');
+      },
+      'es-ES': (someone) => { expect(someone.nationalId).toMatch(/^\d{8}[A-Z]$/); expect('TRWAGMYFPDXBNJZSQVHLCKE'[Number(someone.nationalId.slice(0, 8)) % 23]).toBe(someone.nationalId[8]); },
+      'it-IT': (someone) => {
+        expect(someone.nationalId).toMatch(/^[A-Z]{6}\d\d[ABCDEHLMPRST]\d\d[A-Z]\d{3}[A-Z]$/);
+        const day = Number(someone.nationalId.slice(9, 11));
+        expect(day > 40).toBe(someone.gender === 'f');
+      },
+    };
+    for (const locale of data.LOCALE_IDS) for (let seed = 0; seed < 10; seed++) { const made = generator(seed, locale); const someone = made.person(); check[locale](someone); expect(made.value('ssn', {}, someone)).toBe(someone.nationalId); expect(made.value('driver-license', {}, someone)).toBe(someone.driverLicense); }
+    // (Italian tax codes are 16 characters)
+    expect(generator('x', 'it-IT').person().nationalId).toHaveLength(16);
+  });
+  it('drops a number’s spaces and dashes when the field is too short for them', () => {
+    const made = generator('fit', 'en-GB');
+    const someone = made.person();
+    expect(made.value('iban', { maxLength: 22 }, someone)).toBe(someone.iban.replace(/ /g, ''));
+    expect(made.value('tel', { maxLength: 11 }, someone)).toBe(someone.phone.replace(/ /g, ''));
   });
   it('takes the locale of a language tag, en-US for others', () => {
     expect(data.localeFor('de')).toBe('de-DE');
@@ -64,14 +132,16 @@ describe('the generator', () => {
     expect(data.localeFor('')).toBe('en-US');
     expect(generator(1, 'fr').locale).toBe('fr-FR');
   });
-  it('fills cards with the providers’ test numbers, which pass the Luhn check, with an expiry to come', () => {
+  it('fills cards with random numbers of the brand that pass the Luhn check, with an expiry to come', () => {
     expect(data.luhnValid('4242 4242 4242 4242')).toBe(true);
     expect(data.luhnValid('4242 4242 4242 4241')).toBe(false);
-    for (const card of data.TEST_CARDS) expect(data.luhnValid(card.number), card.number).toBe(true);
+    const brands = new Set();
     for (let seed = 0; seed < 30; seed++) {
       const made = generator(seed);
       const someone = made.person();
+      brands.add(someone.card.brand);
       expect(data.luhnValid(made.value('cc-number', {}, someone))).toBe(true);
+      expect(made.value('cc-csc', {}, someone)).toHaveLength(someone.card.brand === 'American Express' ? 4 : 3);
       const [month, year] = made.value('cc-exp', {}, someone).split('/').map(Number);
       expect(month).toBeGreaterThanOrEqual(1);
       expect(month).toBeLessThanOrEqual(12);
@@ -79,6 +149,15 @@ describe('the generator', () => {
       expect(made.value('cc-exp', { type: 'month' }, someone)).toMatch(/^20\d\d-\d\d$/);
       expect(made.value('cc-csc', {}, someone)).toMatch(/^\d{3,4}$/);
     }
+    expect(brands.size).toBeGreaterThan(2);
+    const made = generator('card');
+    for (const [name, prefix, length] of [['Visa (Preferred)', /^4/, 16], ['Master Card', /^(5[1-5]|2[2-7])/, 16], ['AMEX', /^3[47]/, 15], ['Diners Club', /^3[68]/, 14]]) {
+      const card = made.card(name);
+      expect(card.number, name).toMatch(prefix);
+      expect(card.number).toHaveLength(length);
+      expect(data.luhnValid(card.number)).toBe(true);
+    }
+    expect(made.cardBrand('(Select Card Type)')).toBeNull();
   });
   it('keeps numbers within min and max, on the step', () => {
     for (let seed = 0; seed < 200; seed++) {

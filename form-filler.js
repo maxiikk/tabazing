@@ -4,7 +4,7 @@
 // values as named sets per site to put back later (in one go, by a digit, or from the command palette). Fields are found
 // and set by utils/form-fields.js so the page's own scripts (React, Vue, Angular, Svelte) notice.
 // Never declared in the manifest: the background injects it into a page's top frame only when the tool is asked for, right
-// after utils/form-data.js and utils/form-fields.js, and runs it with what to do (run(setup): 'toggle' opens the panel,
+// after utils/vendor/faker.js, utils/form-data.js and utils/form-fields.js, and runs it with what to do (run(setup): 'toggle' opens the panel,
 // filling when its setting says so, or closes it; 'fill', 'clear' and 'set' do that at once, with a note).
 //
 // The page is untrusted: the panel is in a closed shadow root (the page can't reach in or restyle it), what the page says

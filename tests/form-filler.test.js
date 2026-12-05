@@ -1,4 +1,4 @@
-// form-filler.js (the Form filler page tool), a classic script: its source runs in the jsdom window after
+// form-filler.js (the Form filler page tool), a classic script: its source runs in the jsdom window after faker,
 // utils/form-data.js and utils/form-fields.js, over a page with forms, as the background injects them, and is told what
 // to do as the background tells it (run(setup)). The saved sets live in a stand-in for the background; each element's
 // box is its data-box (jsdom lays nothing out), else 100×20.
@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8');
+const FAKER = read('utils/vendor/faker.js');
 const DATA = read('utils/form-data.js');
 const FIELDS = read('utils/form-fields.js');
 const SOURCE = read('form-filler.js');
@@ -56,7 +57,7 @@ function load() {
   const attach = Element.prototype.attachShadow;
   root = null;
   const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (options) { root = attach.call(this, options); return root; });
-  try { new Function(DATA)(); new Function(FIELDS)(); new Function(SOURCE)(); } finally { spy.mockRestore(); }
+  try { new Function(FAKER)(); new Function(DATA)(); new Function(FIELDS)(); new Function(SOURCE)(); } finally { spy.mockRestore(); }
 }
 async function run(setup = {}) {
   if (!api()) load();
@@ -99,6 +100,7 @@ beforeEach(() => {
 afterEach(() => {
   api()?.stop();
   delete window.__tabazingFormFiller;
+  delete globalThis.__tabazingFaker;
   delete globalThis.__tabazingFormData;
   delete globalThis.__tabazingFormFields;
   document.documentElement.removeAttribute('lang');

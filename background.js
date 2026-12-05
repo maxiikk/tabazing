@@ -3102,7 +3102,7 @@ async function accessibilityTexts() {
 }
 
 // ---------------------------------------------------------- the Form filler page tool (form-filler.js)
-// The fake data (utils/form-data.js), the fields' rules (utils/form-fields.js) and the panel are put in the page's top frame
+// The fake data (utils/vendor/faker.js and utils/form-data.js), the fields' rules (utils/form-fields.js) and the panel are put in the page's top frame
 // only when the tool runs; the saved sets (utils/form-sets.js) are kept here.
 const canFillForms = (tab) => !!tab && Number.isInteger(tab.id) && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
 const FORM_COMMANDS = Object.freeze(['toggle', 'fill', 'clear', 'set']);
@@ -3130,7 +3130,7 @@ async function formFillerInPage(tab, say, { command = 'toggle', invalid = false,
     const setup = { ...(await formFillerSetup(tab)), command, invalid, setId };
     const ran = async () => ((await chrome.scripting.executeScript({ target, func: runFormFiller, args: [setup] })) || [])[0]?.result === true;
     if (await ran()) return null;
-    await chrome.scripting.executeScript({ target, files: ['utils/form-data.js', 'utils/form-fields.js', 'form-filler.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js', 'form-filler.js'] });
     if (await ran()) return null;
   } catch { /* (a page that takes no scripts) */ }
   say(translate('pageToolsCantRun'));

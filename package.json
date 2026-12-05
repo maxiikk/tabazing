@@ -4,7 +4,7 @@
   "author": "MaxiiKK",
   "license": "MIT",
   "type": "module",
-  "description": "Development tooling only: the tests, `npm run i18n` (writes _locales/ from dictionaries/, and utils/changelog.js from CHANGELOG.md: `npm run changelog`) and `npm run icons` (draws icons/*.png). The extension itself has no build step: the only code from outside it runs is in utils/vendor/ (Mediabunny and its MP3 encoder, for converting media; axe-core, for the Accessibility check; gifenc, for the Media studio's GIFs), copied from these devDependencies by `npm run vendor`.",
+  "description": "Development tooling only: the tests, `npm run i18n` (writes _locales/ from dictionaries/, and utils/changelog.js from CHANGELOG.md: `npm run changelog`) and `npm run icons` (draws icons/*.png). The extension itself has no build step: the only code from outside it runs is in utils/vendor/ (Mediabunny and its MP3 encoder, for converting media; axe-core, for the Accessibility check; gifenc, for the Media studio's GIFs; acorn, for the Site CSS & JS editor; Faker, for the Form filler, bundled by esbuild with only what it uses), copied from these devDependencies by `npm run vendor`.",
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
@@ -18,9 +18,11 @@
   },
   "devDependencies": {
     "@bybas/weather-icons": "^2.0.0",
+    "@faker-js/faker": "10.6.0",
     "@mediabunny/mp3-encoder": "1.66.5",
     "acorn": "8.19.0",
     "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
     "gifenc": "1.0.3",
     "jsdom": "^26.1.0",
     "mediabunny": "1.66.5",

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 
 let fields, data;
 beforeAll(() => {
-  for (const file of ['utils/form-data.js', 'utils/form-fields.js']) new Function(readFileSync(resolve(process.cwd(), file), 'utf8'))();
+  for (const file of ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js']) new Function(readFileSync(resolve(process.cwd(), file), 'utf8'))();
   ({ __tabazingFormFields: fields, __tabazingFormData: data } = globalThis);
 });
 // jsdom lays nothing out: a field is 100×20 at the top left, or where its data-box ("x,y,width,height") puts it.
@@ -58,8 +58,11 @@ describe('what a field is for', () => {
       bday: ['Date of birth', 'Ημερομηνία γέννησης', 'Geburtsdatum', 'Date de naissance', 'Fecha de nacimiento', 'Data di nascita'],
     };
     for (const [kind, labels] of Object.entries(WORDS)) {
-      for (const label of labels) expect(kindOf(`<label for="f">${label}</label><input id="f" data-testid="field">`), label).toBe(kind);
+      for (const label of labels) expect(kindOf(`<label for="f">${label}</label><input id="f" data-testid="field">`), label).toBe(kind === 'country' ? 'country-name' : kind);
     }
+    // (a box for a country gets its name, one too short for it or a list its code)
+    expect(kindOf('<label for="f">Country</label><input id="f" maxlength="2" data-testid="field">')).toBe('country');
+    expect(kindOf('<label for="f">Country</label><select id="f" data-testid="field"><option>Greece</option></select>')).toBe('country');
   });
   it('reads the name and id (camelCase, snake_case), aria-label, placeholder and the text just before it', () => {
     expect(kindOf('<input data-testid="field" name="billingFirstName">')).toBe('given-name');
@@ -252,6 +255,70 @@ describe('filling', () => {
     expect(byTest('form').querySelectorAll(':checked:not(option)')).toHaveLength(0);
     expect(byTest('readonly').value).toBe('kept');
     expect(fields.clear(all)).toEqual([]);
+  });
+});
+
+describe('a test page with a field of every kind (RoboForm’s), laid out in a grid with no labels', () => {
+  const row = (label, control) => `<div class="row"><div class="col-xs-6 text-right">${label}</div><div class="col-xs-6">${control}</div></div>`;
+  const select = (name, options) => `<select name="${name}" data-testid="${name}">${options.map(([value, text]) => `<option value="${value}">${text}</option>`).join('')}</select>`;
+  const range = (from, to, text = String) => Array.from({ length: to - from + 1 }, (_, i) => [from + i, text(from + i)]);
+  const two = (number) => String(number).padStart(2, '0');
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // (name, label, what it is for)
+  const TEXT_FIELDS = [
+    ['01___title', 'Title', 'honorific-prefix'], ['02frstname', 'First Name', 'given-name'], ['03middle_i', 'Middle Initial', 'middle-initial'],
+    ['04lastname', 'Last Name', 'family-name'], ['04fullname', 'Full Name', 'name'], ['05_company', 'Company', 'organization'],
+    ['06position', 'Position', 'organization-title'], ['10address1', 'Address Line 1', 'street-address'], ['11address2', 'Address Line 2', 'address-line2'],
+    ['13adr_city', 'City', 'address-level2'], ['14adrstate', 'State / Province', 'address-level1'], ['15_country', 'Country', 'country-name'],
+    ['16addr_zip', 'Zip', 'postal-code'], ['20homephon', 'Home Phone', 'tel'], ['21workphon', 'Work Telephone', 'tel-work'], ['22faxphone', 'Fax', 'fax'],
+    ['23cellphon', 'Cell Phone', 'tel'], ['24emailadr', 'E-mail', 'email'], ['25web_site', 'Web Site', 'url'], ['30_user_id', 'User ID', 'username'],
+    ['41ccnumber', 'Credit Card Number', 'cc-number'], ['43cvc', 'Card Verification Code', 'cc-csc'], ['44cc_uname', 'Card User Name', 'cc-name'],
+    ['45ccissuer', 'Card Issuing Bank', 'cc-issuer'], ['46cccstsvc', 'Card Customer Service Phone', 'tel-work'], ['60pers_sex', 'Sex', 'sex'],
+    ['61pers_ssn', 'Social Security Number', 'ssn'], ['62driv_lic', 'Driver License Number', 'driver-license'], ['66pers_age', 'Age', 'age'],
+    ['67birth_pl', 'Birth Place', 'birthplace'], ['68__income', 'Income', 'income'], ['71__custom', 'Custom Message', 'message'], ['72__commnt', 'Comments', 'message'],
+  ];
+  const SELECTS = { '40cc__type': 'cc-type', '42ccexp_mm': 'cc-exp-month', '43ccexp_yy': 'cc-exp-year', '66mm': 'bday-month', '67dd': 'bday-day', '68yy': 'bday-year' };
+  const input = (name) => `<input type="${name === '31password' ? 'password' : 'text'}" size="20" name="${name}" data-testid="${name}" value="">`;
+  const FORM = `<form class="container" data-testid="form"><input type="hidden" name="_form_type" value="MAIN">
+    ${TEXT_FIELDS.slice(0, 20).map(([name, label]) => row(label, input(name))).join('')}
+    ${row('Password', input('31password'))}
+    ${row('Credit Card Type', select('40cc__type', [[0, '(Select Card Type)'], [9, 'Visa (Preferred)'], [6, 'Master Card'], [1, 'American Express'], [4, 'Discover'], [19, 'Diners Club']]))}
+    ${TEXT_FIELDS.slice(20, 22).map(([name, label]) => row(label, input(name))).join('')}
+    ${row('Card Expiration Date', `${select('42ccexp_mm', range(1, 12, two))} &nbsp;&nbsp; ${select('43ccexp_yy', range(2019, 2037))}`)}
+    ${TEXT_FIELDS.slice(22, 28).map(([name, label]) => row(label, input(name))).join('')}
+    ${row('Date Of Birth', `${select('66mm', [[0, 'Month'], ...range(1, 12, (month) => MONTHS[month - 1])])} ${select('67dd', [[0, 'Day'], ...range(1, 31, two)])} ${select('68yy', [[0, 'Year'], ...range(1920, 2030)])}`)}
+    ${TEXT_FIELDS.slice(28).map(([name, label]) => row(label, input(name))).join('')}
+    <p class="text-center"><input type="reset" value="Reset" data-testid="reset"></p></form>`;
+  const value = (name) => byTest(name).value;
+
+  it('knows what each field is for from the text beside it', () => {
+    page(FORM);
+    for (const [name, label, kind] of TEXT_FIELDS) expect(fields.classify(byTest(name)), `${name} (${label})`).toBe(kind);
+    for (const [name, kind] of Object.entries(SELECTS)) expect(fields.classify(byTest(name)), name).toBe(kind);
+  });
+  it('fills every field, the selects too, for one person whose card, birthday and age agree', () => {
+    for (const locale of data.LOCALE_IDS) {
+      for (const seed of ['roboform', 'again', 3]) {
+        page(FORM);
+        const made = generator(seed, locale);
+        fields.fill(fillable(), made);
+        for (const [name] of TEXT_FIELDS) expect(value(name), `${locale} ${name}`).not.toBe('');
+        for (const name of Object.keys(SELECTS)) expect(value(name), `${locale} ${name}`).not.toBe('0');
+        expect(value('03middle_i')).toMatch(/^\p{Lu}\.?$/u);
+        expect(value('04fullname')).toContain(value('04lastname'));
+        expect(value('15_country')).toBe(made.person().countryName);
+        expect(data.luhnValid(value('41ccnumber'))).toBe(true);
+        const cardType = byTest('40cc__type').selectedOptions[0].textContent;
+        const PREFIXES = { 'Visa (Preferred)': /^4/, 'Master Card': /^(5[1-5]|2[2-7])/, 'American Express': /^3[47]/, Discover: /^6/, 'Diners Club': /^3[68]/ };
+        expect(value('41ccnumber'), `${locale} ${cardType}`).toMatch(PREFIXES[cardType]);
+        expect(value('43cvc')).toHaveLength(cardType === 'American Express' ? 4 : 3);
+        expect(Number(value('43ccexp_yy')) * 12 + Number(value('42ccexp_mm'))).toBeGreaterThan(2026 * 12 + 6);
+        const birthday = Date.UTC(Number(value('68yy')), Number(value('66mm')) - 1, Number(value('67dd')));
+        expect(Number(value('66pers_age'))).toBe(Math.floor((Date.UTC(2026, 5, 15) - birthday) / (365.25 * 24 * 3600 * 1000)));
+        expect(new Set([value('20homephon'), value('21workphon'), value('22faxphone')]).size).toBe(3);
+        expect(value('31password').length).toBeGreaterThanOrEqual(8);
+      }
+    }
   });
 });
 
