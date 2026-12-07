@@ -369,7 +369,7 @@ Windowful tabs knows what a page is on the sites you keep many tabs of, from its
 
 One box for doing things, not just finding tabs, like the command palettes of code editors and Spotlight.
 
-**Opening it.** Press **Alt+R** (⌥R on a Mac) on any page: the palette opens on its own, over the same dimmed backdrop as the switcher, without the switcher behind it. (Chrome keeps a shortcut it has already assigned when Windowful tabs is updated: if yours still says Ctrl+Shift+Space, change it at `chrome://extensions/shortcuts`.) Inside Windowful tabs, type **>** as the first character in the search box, or press **Ctrl+K** (⌘K). Like Alt+Q, the shortcut can be changed at `chrome://extensions/shortcuts`; on web pages it works even when Chrome left it unassigned.
+**Opening it.** Press **Alt+R** (⌥R on a Mac) on any page: the palette opens on its own, straight over the page (nothing dims it, and the switcher isn't behind it). (Chrome keeps a shortcut it has already assigned when Windowful tabs is updated: if yours still says Ctrl+Shift+Space, change it at `chrome://extensions/shortcuts`.) Inside Windowful tabs, type **>** as the first character in the search box, or press **Ctrl+K** (⌘K). Like Alt+Q, the shortcut can be changed at `chrome://extensions/shortcuts`; on web pages it works even when Chrome left it unassigned.
 
 A panel opens at the top centre with one box and one list; the switcher behind it is dimmed. As you type, the list mixes, best match first:
 

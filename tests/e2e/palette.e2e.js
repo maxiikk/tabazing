@@ -25,11 +25,11 @@ const layout = (frame) => frame.evaluate(() => {
     html: box(document.documentElement), header: box(document.querySelector('[data-testid="header"]')),
     palette: palette && !palette.hidden ? box(palette) : null,
     mode: document.documentElement.classList.contains('palette-open'),
-    // Opened with Alt+R it is on its own: the switcher behind it isn't drawn, only the dimmed backdrop.
+    // Opened with Alt+R it is on its own: the switcher behind it isn't drawn, nor the overlay's shade.
     headerShown: getComputedStyle(document.querySelector('[data-testid="header"]')).visibility !== 'hidden',
     cardsShown: getComputedStyle(document.querySelector('[data-testid="body"]')).visibility !== 'hidden',
     paletteShown: getComputedStyle(palette).visibility !== 'hidden',
-    backdrop: getComputedStyle(document.body).backgroundColor,
+    backdrop: [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).backgroundColor],
   };
 });
 
@@ -47,7 +47,7 @@ describe('the command palette', () => {
     const layoutResult = await layout(frame);
     expect(layoutResult.mode).toBe(true);
     expect([layoutResult.headerShown, layoutResult.cardsShown, layoutResult.paletteShown]).toEqual([false, false, true]);
-    expect(layoutResult.backdrop).toMatch(/^rgba\(7, 9, 13, 0\.9/); // the overlay's dimmed backdrop (the dark surface), as for the switcher
+    expect(layoutResult.backdrop).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']); // see-through: the page shows as it is around the palette
     expect(layoutResult.html).toEqual({ x: 0, y: 0, w: layoutResult.vw, h: layoutResult.vh }); // the switcher's page fills the overlay
     expect(layoutResult.header.w).toBe(layoutResult.vw); // the header spans the window, not the palette's width
     expect(layoutResult.palette.w).toBeLessThanOrEqual(680);

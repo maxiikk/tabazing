@@ -2,6 +2,24 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.50.1",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "kind": "changed",
+        "items": [
+          "**The command palette opens straight over the page.** With **Alt+R**, nothing darkens the page behind the palette any more: you see the page as it is around it, and the **Glass** palette theme blurs it through."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "With the **Glass** palette theme and the light theme, the selected row and the selected filter (like **All**) were white on white: they now show in the glass’s own dark colours."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.50.0",
     "date": "2026-12-07",
     "sections": [
@@ -609,22 +627,6 @@ export const RELEASES = [
         "items": [
           "A snippet edited and closed right away no longer loses the last thing typed.",
           "In a short window the menu (☰) scrolls, so **Settings** and **What’s new** at its end stay in reach."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.29.2",
-    "date": "2026-12-02",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "**Pornhub and other Aylo sites:** downloads no longer fail with “File wasn’t available on site”. Their servers only hand a video to a request that names the page it plays on, which the browser’s own downloads can’t do, so these files are now fetched by the extension’s download manager, which does.",
-          "A direct download a site’s server refuses is taken over by the download manager automatically, with the page as its referrer, instead of being left failed in the browser’s list.",
-          "The media list no longer shows advertisements’ videos, player streams that only play inside the site’s own player, or the page itself listed as a video.",
-          "An expired or refused link now says so (?HTTP 410?, with a hint to reload the page and try again), and a web page sent in place of the file fails clearly instead of being saved or converted as if it were media.",
-          "Converting to MP3, M4A and the like no longer fails over the title, artist and cover tags: when those can’t be written, the file is converted without them."
         ]
       }
     ]

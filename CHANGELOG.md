@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.50.1] - 2026-12-07
+
+### Changed
+
+- **The command palette opens straight over the page.** With **Alt+R**, nothing darkens the page behind the palette any more: you see the page as it is around it, and the **Glass** palette theme blurs it through.
+
+### Fixed
+
+- With the **Glass** palette theme and the light theme, the selected row and the selected filter (like **All**) were white on white: they now show in the glass’s own dark colours.
+
 ## [6.50.0] - 2026-12-07
 
 ### Added
@@ -1451,7 +1461,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.50.0]: https://github.com/maxiikk/tabazing/compare/7496a41...HEAD
+[6.50.1]: https://github.com/maxiikk/tabazing/compare/0777ac7...HEAD
+[6.50.0]: https://github.com/maxiikk/tabazing/compare/7496a41...0777ac7
 [6.49.0]: https://github.com/maxiikk/tabazing/compare/e4061a1...7496a41
 [6.48.0]: https://github.com/maxiikk/tabazing/compare/9475c2a...e4061a1
 [6.47.1]: https://github.com/maxiikk/tabazing/compare/24f7073...9475c2a
