@@ -2,7 +2,7 @@
 // page tool opens; what a page asks changes its own page's drawings only, and nothing is kept from a private window.
 import { describe, it, expect, vi } from 'vitest';
 import { MESSAGE } from '../utils/constants.js';
-import { getDrawing, saveDrawing, drawingPageKey } from '../utils/drawings.js';
+import { getDrawing, saveDrawing, drawingPageKey, setDrawingHidden, getDrawingIndex } from '../utils/drawings.js';
 import { environment, flush, freshWorker, seed, send, fromPage, fromSwitcherPage } from './helpers/background.js';
 
 freshWorker();
@@ -112,5 +112,23 @@ describe('what a page asks', () => {
     expect(await ask({ action: 'save', key, put: many }, fromPage(tab))).toMatchObject({ count: 500 });
     const over = await ask({ action: 'save', key, put: [box('toomany01', { z: 600 })] }, fromPage(tab));
     expect(over).toMatchObject({ count: 500, full: true });
+  });
+});
+
+describe('the switcher’s Drawings', () => {
+  it('shows the page: its tab (given draw.js), else a new one; drawings put away are shown again; nothing for an address that can’t have any', async () => {
+    const { tab } = seed('https://page.example/a');
+    await saveDrawing('https://page.example/a', 'A', { put: [box('abcdef01')] });
+    await setDrawingHidden('https://page.example/a', true);
+    expect(await ask({ action: 'open', url: 'https://page.example/a#x' }, fromSwitcherPage())).toEqual({ ok: true });
+    expect(chrome.tabs.update).toHaveBeenCalledWith(tab.id, { active: true });
+    expect(injected()).toEqual(INJECTED);
+    expect((await getDrawingIndex())[drawingPageKey(tab.url)].hidden).toBeUndefined();
+    expect(await ask({ action: 'open', url: 'https://elsewhere.example/b' }, fromSwitcherPage())).toEqual({ ok: true });
+    expect(chrome.tabs.create).toHaveBeenLastCalledWith({ url: 'https://elsewhere.example/b' });
+    expect(await ask({ action: 'open', url: 'javascript:alert(1)' }, fromSwitcherPage())).toEqual({ ok: false });
+    const created = chrome.tabs.create.mock.calls.length;
+    expect(await ask({ action: 'open', url: 'https://other.example/' }, fromPage(tab))).toEqual({}); // (a page can’t)
+    expect(chrome.tabs.create.mock.calls).toHaveLength(created);
   });
 });

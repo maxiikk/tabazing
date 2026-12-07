@@ -201,3 +201,112 @@ describe('snapping', () => {
     expect(result.box).toEqual(box(0, 0, 100, 50));
   });
 });
+
+describe('turning', () => {
+  const { rotationOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle } = geometry;
+  const close = (actual, expected) => Object.keys(expected).forEach((key) => expect(actual[key]).toBeCloseTo(expected[key], 1));
+
+  it('angles are kept in (-180, 180] to a tenth of a degree; a stroke never has one', () => {
+    expect([0, 90, 180, 270, -90, 360, 540, -180, 12.345, -0.04].map(normalAngle)).toEqual([0, 90, 180, -90, -90, 0, 180, 180, 12.3, 0]);
+    expect(rotationOf(rect({ rotation: 30 }))).toBe(30);
+    expect(rotationOf(rect())).toBe(0);
+    expect(rotationOf(stroke([0, 0, 10, 10], { rotation: 30 }))).toBe(0);
+    close(turnPoint(10, 0, 0, 0, 90), { x: 0, y: 10 });
+  });
+
+  it('a turned object’s box on the page is around it as shown; its own box is the one it is drawn in', () => {
+    const square = rect({ x: 0, y: 0, width: 100, height: 100, rotation: 45 });
+    expect(localBoundsOf(square)).toEqual(box(0, 0, 100, 100));
+    close(boundsOf(square), { left: 50 - 50 * Math.SQRT2, top: 50 - 50 * Math.SQRT2, width: 100 * Math.SQRT2, height: 100 * Math.SQRT2 });
+    close(cornersOf(rect({ x: 0, y: 0, width: 100, height: 50, rotation: 90 }))[0], { x: 75, y: -25 }); // (its top left, turned a quarter)
+  });
+
+  it('turning: a box’s middle goes round the pivot and it turns; a stroke’s points turn; a full turn leaves no angle', () => {
+    const turned = rotated(rect({ x: 0, y: 0, width: 100, height: 50 }), { x: 0, y: 0 }, 90);
+    expect(turned).toMatchObject({ x: -75, y: 25, width: 100, height: 50, rotation: 90 });
+    expect(rotated(turned, { x: -25, y: 50 }, -90)).not.toHaveProperty('rotation');
+    expect(rotated(stroke([10, 0, 20, 0]), { x: 0, y: 0 }, 90).points).toEqual([0, 10, 0, 20]);
+    expect(rotated(rect({ rotation: 170 }), { x: 200, y: 150 }, 20).rotation).toBe(-170);
+  });
+
+  it('Shift snaps to its steps; near a quarter turn it snaps to it', () => {
+    expect(snapAngle(22, { step: 15 })).toBe(15);
+    expect(snapAngle(23, { step: 15 })).toBe(30);
+    expect(snapAngle(88, { near: 3 })).toBe(90);
+    expect(snapAngle(80, { near: 3 })).toBe(80);
+    expect(snapAngle(-179, { near: 3 })).toBe(180);
+  });
+
+  it('what is under the pointer, on a turned object: in its own frame', () => {
+    const bar = rect({ x: 0, y: 40, width: 100, height: 20, fill: '#000', rotation: 90 }); // (shown upright: x 40–60, y 0–100)
+    expect(hit(bar, 50, 5)).toBe(true);
+    expect(hit(bar, 5, 50)).toBe(false);
+    const picture = { kind: 'image', x: 0, y: 0, width: 100, height: 100, rotation: 45 };
+    expect(hit(picture, 50, -15)).toBe(true); // (its top corner pokes up)
+    expect(hit(picture, 5, 5)).toBe(false); // (the page's corner of its box is empty)
+    expect(topAt([bar, picture], 50, 5)).toBe(picture);
+  });
+
+  it('a marquee takes a turned object only when it touches its shape, not just its box', () => {
+    const diamond = rect({ x: 100, y: 100, width: 100, height: 100, rotation: 45, fill: '#000' });
+    expect(inMarquee([diamond], box(85, 85, 10, 10))).toEqual([]); // (in its box's corner, off the diamond)
+    expect(inMarquee([diamond], box(140, 70, 20, 20))).toEqual([diamond]); // (over its top point)
+    expect(inMarquee([diamond], box(0, 0, 400, 400))).toEqual([diamond]);
+  });
+
+  it('resizing a turned object in its own frame: the side across from the handle stays where it is on the page', () => {
+    const turnedBox = rect({ x: 0, y: 0, width: 100, height: 50, rotation: 90 }); // (shown: x 25–75, y -25–75)
+    const wider = resizeTurned(turnedBox, 'e', 0, 20); // (its right is at the bottom on the page: dragged down)
+    expect(wider).toMatchObject({ width: 120, height: 50, rotation: 90 });
+    close(cornersOf(wider)[0], cornersOf(turnedBox)[0]); // (its left side, at the top on the page, stayed)
+    close(cornersOf(wider)[3], cornersOf(turnedBox)[3]);
+    const corner = resizeTurned(turnedBox, 'se', -10, 30);
+    expect(corner).toMatchObject({ width: 130, height: 60 });
+    close(cornersOf(corner)[0], cornersOf(turnedBox)[0]); // (its top left corner stayed)
+    expect(resizeTurned(rect({ x: 0, y: 0, width: 100, height: 50 }), 'se', 10, 10)).toMatchObject({ x: 0, y: 0, width: 110, height: 60 });
+  });
+
+  it('a turned object stretched with others keeps its turn; a text keeps its top left corner as it grows', () => {
+    const turnedBox = rect({ x: 0, y: 0, width: 100, height: 50, rotation: 90 });
+    const out = resized(turnedBox, box(25, -25, 50, 100), box(25, -25, 100, 200));
+    expect(out).toMatchObject({ rotation: 90, width: 200, height: 100 });
+    close(boundsOf(out), { left: 25, top: -25, width: 100, height: 200 });
+    const text = { kind: 'text', x: 0, y: 0, width: 100, height: 20, rotation: 90, fontSize: 16 };
+    close(cornersOf(regrown(text, 160, 40))[0], cornersOf(text)[0]);
+    expect(regrown({ ...text, rotation: 0 }, 160, 40)).toMatchObject({ x: 0, y: 0, width: 160, height: 40 });
+  });
+});
+
+describe('cropping a picture', () => {
+  const { cropOf, pictureFrame, resizeCrop, panCrop, cropped, cornersOf } = geometry;
+  const picture = (more) => ({ kind: 'image', x: 100, y: 100, width: 200, height: 100, ...more });
+
+  it('the whole picture’s box, from the part an image shows', () => {
+    expect(cropOf(picture())).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    expect(pictureFrame(picture())).toEqual(box(100, 100, 200, 100));
+    expect(pictureFrame(picture({ crop: { x: 0.25, y: 0.5, width: 0.5, height: 0.5 } }))).toEqual(box(0, 0, 400, 200));
+  });
+
+  it('a crop box never goes past the picture, nor gets smaller than the least', () => {
+    const frame = box(0, 0, 400, 200);
+    expect(resizeCrop(box(100, 50, 200, 100), frame, 'nw', -500, -500)).toEqual(box(0, 0, 300, 150));
+    expect(resizeCrop(box(100, 50, 200, 100), frame, 'e', -400, 0)).toEqual(box(100, 50, 8, 100));
+    expect(resizeCrop(box(100, 50, 200, 100), frame, 'se', 40, 0, { keepAspect: true })).toEqual(box(100, 50, 240, 120));
+    expect(panCrop(box(100, 50, 200, 100), frame, 500, -500)).toEqual(box(200, 0, 200, 100));
+  });
+
+  it('cropping keeps the part where it is on the page (turned too); all of it is no crop', () => {
+    const image = picture();
+    const frame = pictureFrame(image);
+    const half = cropped(image, frame, box(200, 100, 100, 100)); // (its right half)
+    expect(half).toMatchObject({ x: 200, y: 100, width: 100, height: 100, crop: { x: 0.5, y: 0, width: 0.5, height: 1 } });
+    expect(pictureFrame(half)).toEqual(frame);
+    expect(cropped(half, pictureFrame(half), frame)).not.toHaveProperty('crop');
+    const turned = picture({ rotation: 90 });
+    const turnedHalf = cropped(turned, pictureFrame(turned), box(200, 100, 100, 100));
+    expect(turnedHalf).toMatchObject({ width: 100, height: 100, rotation: 90 });
+    const corner = cornersOf(turned)[1], kept = cornersOf(turnedHalf)[1]; // (its top right corner stayed on the page)
+    expect(kept.x).toBeCloseTo(corner.x, 1);
+    expect(kept.y).toBeCloseTo(corner.y, 1);
+  });
+});

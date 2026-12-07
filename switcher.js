@@ -47,6 +47,7 @@ import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js
 import { fold } from './utils/page-text.js';
 import { HIGHLIGHT_COLORS, highlightKey, getHighlights, highlightCounts, removeHighlights, restoreHighlights, highlightsMarkdown, orderOnPage, textFragmentLink } from './utils/highlights.js';
 import { STICKY_COLORS, getStickyNotes, stickyCounts, removeStickyNotes, restoreStickyNotes } from './utils/sticky-notes.js';
+import { getDrawingIndex, drawingCounts, getDrawingThumbnails, removeDrawing, mergeDrawings } from './utils/drawings.js';
 import { snoozeTimes, whenLabel } from './utils/snooze.js';
 import { WINDOW_NAMES, getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, setWindowName } from './utils/window-names.js';
 import { siteInfo, siteScope, SITE_ADDRESSES } from './utils/sites.js';
@@ -157,6 +158,8 @@ const state = {
   highlightsView: null, // the Highlights dialog while it is open (openHighlights)
   stickyCounts: {}, // normalized URL -> how many sticky notes its page has (utils/sticky-notes.js), for the cards' mark
   stickyNotesView: null, // the Sticky notes dialog while it is open (openStickyNotes)
+  drawingCounts: {}, // normalized URL -> how many objects are drawn on its page (utils/drawings.js), for the cards' mark
+  drawingsView: null, // the Drawings dialog while it is open (openDrawings)
   allWindows: false, // Settings: show the tabs of every window (else only the one Windowful tabs was opened in)
   private: false, // opened in a private window: it lists only private windows' tabs (sameProfile)
   otherWindows: [], // ids of the other normal windows ("Merge" pulls their tabs in)
@@ -427,7 +430,7 @@ async function load(preferences = null, { previews = true } = {}) {
   const preferencesRead = preferences ? Promise.resolve(preferences) : getPreferences().catch(() => PREFERENCES_FALLBACK);
   // (alongside: tabs not visited yet, the names given to tabs, how many highlights pages have)
   const marksRead = Promise.all([getUnseen().catch(() => ({})), getTitles().catch(() => ({})), getHighlights().then(highlightCounts).catch(() => ({})),
-    getStickyNotes().then(stickyCounts).catch(() => ({}))]);
+    getStickyNotes().then(stickyCounts).catch(() => ({})), getDrawingIndex().then(drawingCounts).catch(() => ({}))]);
   const workspacesRead = getWorkspaces().catch(() => ({ list: [], current: null, last: null }));
   // This window's tabs show, or all windows' (Settings). Only this window's: the others' too while there are workspaces, to
   // know which are open, and where; asked for in the same question when a small read says there are (haveWorkspaces), not
@@ -471,7 +474,7 @@ async function load(preferences = null, { previews = true } = {}) {
     getWorkspaceTabs().catch(() => ({})),
   ]);
   state.changed = changed;
-  [state.unseen, state.titles, state.highlightCounts, state.stickyCounts] = await marksRead;
+  [state.unseen, state.titles, state.highlightCounts, state.stickyCounts, state.drawingCounts] = await marksRead;
   takeWorkspaces(workspaces);
   state.workspaceTabs = workspaceTabs;
   state.workspaceOthers = workspaces.list.length ? sortByUse((await othersRead).filter((tab) => tab.windowId !== CONTEXT.sourceWindow && sameProfile(tab) && !isOwnUrl(urlOf(tab))), mru) : [];
@@ -1454,6 +1457,21 @@ function stickyMark(url) {
   mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openStickyNotes({ page: urlKey(url) }).catch((error) => toast(translate('actionFailed'), error)); });
   return mark;
 }
+// How many objects are drawn on the page (utils/drawings.js), and their mark beside the sticky notes': a click opens the
+// Drawings dialog on that page.
+const drawingCountOf = (url) => (url && state.drawingCounts[urlKey(url)]) || 0;
+function drawingMark(url) {
+  const count = drawingCountOf(url);
+  if (!count) return null;
+  const mark = makeElement('button', 'highlight-mark drawing-mark', null, 'card-drawings');
+  mark.type = 'button';
+  mark.tabIndex = -1; // (the keyboard has the dialog: the menu, the palette)
+  mark.append(svgOf(ICON.draw), makeElement('span', '', String(count), 'card-drawings-count'));
+  mark.title = translate('cardDrawings', { count });
+  mark.setAttribute('aria-label', mark.title);
+  mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDrawings({ page: urlKey(url) }).catch((error) => toast(translate('actionFailed'), error)); });
+  return mark;
+}
 // The colour a grouped tab's card is edged in, outside its group's own view ('': none).
 const groupEdge = (tab) => (preference('showGroupEdge') !== false && tab.groupId >= 0 && tab.groupId !== state.inGroup && state.groups.has(tab.groupId) ? groupColor(state.groups.get(tab.groupId)) : '');
 // A sleeping tab's moon in its row, when sleeping tabs aren't dimmed (on a picture its "Asleep" says it).
@@ -1476,7 +1494,7 @@ function cardSignature(entry, index) {
     getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : '',
     isUnseen(tab), customTitle(url), workspaceTagSignature(tab), pictureInPictureCard(tab.id),
     preference('cardButtons'), preference('cardPicture'), preference('showHost'), preference('showFavicons'), preference('showTags'), preference('showNotePreview'), usedTime(tab), groupEdge(tab), preference('dimAsleep'),
-    highlightCountOf(url), stickyCountOf(url), throttleOf(tab.id) ? throttleOf(tab.id).preset : ''].join('\u0001');
+    highlightCountOf(url), stickyCountOf(url), drawingCountOf(url), throttleOf(tab.id) ? throttleOf(tab.id).preset : ''].join('\u0001');
 }
 // The same for a workspace's closed tab's card.
 function memberSignature(entry) {
@@ -1540,6 +1558,8 @@ function buildCard(entry, index) {
     if (highlights) head.append(highlights);
     const stickyNotes = stickyMark(entry.url);
     if (stickyNotes) head.append(stickyNotes);
+    const drawings = drawingMark(entry.url);
+    if (drawings) head.append(drawings);
     // Its tags (days since it was used, its window, pinned, back from snooze) sit on the picture, top left, as
     // small pills; in a list, compact in the row. The header keeps its room for the title. (Settings -> Cards: none at all.)
     const flags = makeElement('span', 'flags', null, 'card-flags');
@@ -9790,6 +9810,7 @@ async function openHighlights({ page = '' } = {}) {
   if (historyOpen()) closeHistory();
   if (bookmarksOpen()) closeBookmarks();
   if (stickyNotesOpen()) closeStickyNotes();
+  if (drawingsOpen()) closeDrawings();
   const [pages, notes] = await Promise.all([getHighlights(), getNotes().catch(() => state.notes)]);
   if (state.done) return;
   state.notes = notes;
@@ -10128,6 +10149,7 @@ async function openStickyNotes({ page = '' } = {}) {
   if (historyOpen()) closeHistory();
   if (bookmarksOpen()) closeBookmarks();
   if (highlightsOpen()) closeHighlights();
+  if (drawingsOpen()) closeDrawings();
   const pages = await getStickyNotes();
   if (state.done) return;
   state.stickyCounts = stickyCounts(pages);
@@ -10369,6 +10391,221 @@ function stickyNotesKey(event) {
   if (key === 'End') return stickyNotesSelect(view.rows.length - 1);
   if (key === 'PageDown' || key === 'PageUp') return stickyNotesSelect(view.selected + (key === 'PageDown' ? 5 : -5));
   if (key === 'ArrowDown' || key === 'ArrowUp') return stickyNotesSelect(view.selected + (key === 'ArrowDown' ? 1 : -1));
+}
+
+// ---- Drawings (the menu, after Sticky notes; the palette; the mark on a tab's card): the pages drawn on with the Draw page
+// tool (draw.js, kept by utils/drawings.js), newest first, each as a small picture of its drawings, with its icon, title,
+// site, how many objects, when they last changed and whether they are put away there. The box finds pages by their title
+// or address. A click (Enter) shows the page (the background's openDrawing: its tab, else a new one; its drawings shown);
+// its bin (Del) deletes all its drawings, with Undo (Ctrl+Z). Typing anywhere goes to the box; Esc empties it, then closes.
+const drawingsOpen = () => !!document.querySelector('.drawings-view');
+async function openDrawings({ page = '' } = {}) {
+  closeDrawer(false);
+  if (settingsOpen()) closeSettings();
+  if (backupOpen()) closeBackup();
+  closePops();
+  closeBig();
+  hideTip();
+  state.dropdown.hidden = true;
+  renderDropdown();
+  if (archiveOpen()) closeArchive();
+  if (historyOpen()) closeHistory();
+  if (bookmarksOpen()) closeBookmarks();
+  if (highlightsOpen()) closeHighlights();
+  if (stickyNotesOpen()) closeStickyNotes();
+  const pages = await getDrawingIndex();
+  const thumbnails = await getDrawingThumbnails(Object.keys(pages)).catch(() => ({}));
+  if (state.done) return;
+  state.drawingCounts = drawingCounts(pages);
+  document.querySelectorAll('.drawings-view').forEach((element) => element.remove());
+  const { back, panel } = viewDialog('drawings-view', 'drawings-overlay', 'drawings-heading', closeDrawings);
+  const head = makeElement('div', 'archive-head', null, 'drawings-header');
+  const title = makeElement('h2', 'archive-title', translate('drawingsTitle'), 'drawings-title');
+  title.id = 'drawings-heading';
+  const count = makeElement('span', 'count-badge', '', 'drawings-count');
+  title.append(count);
+  const x = makeElement('button', 'archive-close', null, 'drawings-close');
+  x.type = 'button';
+  x.append(svgOf(ICON.close));
+  x.title = translate('drawingsClose') + ' (Esc)';
+  x.setAttribute('aria-label', translate('drawingsClose'));
+  x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeDrawings(); });
+  head.append(title, dialogSubtitle(translate('drawingsSubtitle'), 'drawings-subtitle'), x);
+  const tools = makeElement('div', 'bookmarks-view-tools', null, 'drawings-tools');
+  const find = searchField('drawings-search', translate('drawingsSearch'), translate('drawingsSearchAria'));
+  find.input.setAttribute('aria-controls', 'drawings-list');
+  let findTimer = null;
+  const runFind = () => { clearTimeout(findTimer); findTimer = null; const view = state.drawingsView; if (view && view.query !== find.input.value.trim()) { view.query = find.input.value.trim(); drawDrawings({ select: 0 }); } };
+  find.input.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(runFind, 120); });
+  tools.append(find.box);
+  const body = makeElement('div', 'archive-body', null, 'drawings-body');
+  const list = makeElement('div', 'drawings-list', null, 'drawings-list');
+  list.id = 'drawings-list';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-labelledby', 'drawings-heading');
+  const empty = makeElement('p', 'empty highlights-empty', '', 'drawings-empty');
+  body.append(empty, list);
+  panel.append(head, tools, body);
+  elements.app.append(back);
+  state.drawingsView = { pages, thumbnails, query: '', rows: [], selected: 0, back, body, list, empty, count, find: find.input, flushFind: runFind };
+  updateInert();
+  drawDrawings({ page });
+  find.input.focus({ preventScroll: true });
+}
+// The pages shown, newest first: [{ key, page }].
+function drawingsShown() {
+  const view = state.drawingsView;
+  const words = fold(view.query).split(/\s+/).filter(Boolean);
+  return Object.entries(view.pages)
+    .filter(([, page]) => !words.length || ((text) => words.every((word) => text.includes(word)))(fold([customTitle(page.url), page.title, page.url].join('\n'))))
+    .sort(([, first], [, second]) => second.t - first.t)
+    .map(([key, page]) => ({ key, page }));
+}
+// Draw the list again (the pages read, the box). The selection stays on the same page, else at the same place; `select`:
+// on that row; `page`: on that page (a card's mark opened the dialog).
+function drawDrawings({ select = null, page = '' } = {}) {
+  const view = state.drawingsView;
+  if (!view) return;
+  const was = view.rows[view.selected];
+  const total = Object.keys(view.pages).length;
+  view.rows = [];
+  view.list.replaceChildren(...drawingsShown().map((entry, i) => drawingsRow(view, entry, i)));
+  view.count.textContent = String(total);
+  view.empty.textContent = translate(total ? 'drawingsNoMatch' : 'drawingsEmpty');
+  view.empty.hidden = view.rows.length > 0;
+  let index = select;
+  if (index === null && page) index = view.rows.findIndex((row) => row.key === page);
+  if (index === null || index < 0) index = was ? view.rows.findIndex((row) => row.key === was.key) : 0;
+  if (index < 0) index = view.selected;
+  drawingsSelect(index, !!page || select !== null);
+}
+// A page: its drawings in small (drawn as kept: utils/drawings.js drawingThumbnail), its icon, title and what they are;
+// its buttons show the page, and delete its drawings.
+function drawingsRow(view, entry, i) {
+  const { key, page } = entry;
+  const row = makeElement('div', 'drawings-item', null, 'drawings-item');
+  entry.element = row;
+  row.id = 'drawings-item-' + i;
+  row.setAttribute('role', 'option');
+  row.title = translate('drawingsOpenPage') + '\n' + page.url;
+  const picture = makeElement('div', 'drawings-item-picture', null, 'drawings-item-picture');
+  const svg = view.thumbnails[key];
+  if (svg) {
+    const image = makeElement('img', 'drawings-item-thumbnail', null, 'drawings-item-thumbnail');
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    image.alt = '';
+    image.decoding = 'async';
+    picture.append(image);
+  } else picture.append(svgOf(ICON.draw));
+  const text = makeElement('div', 'drawings-item-text', null, 'drawings-item-text');
+  const line = makeElement('div', 'drawings-item-line', null, 'drawings-item-line');
+  const icon = makeElement('img', 'favicon', null, 'drawings-item-favicon');
+  icon.src = favicon(page.url);
+  icon.alt = '';
+  line.append(icon, makeElement('span', 'drawings-item-title', customTitle(page.url) || page.title || hostOf(page.url) || translate('untitled'), 'drawings-item-title'));
+  const meta = makeElement('span', 'highlights-page-meta', null, 'drawings-item-meta');
+  meta.append(makeElement('span', '', siteOf(page.url) || hostOf(page.url), 'drawings-item-site'), ' ? ', makeElement('span', '', translate('drawingsCount', { count: page.count }), 'drawings-item-count'));
+  const ago = timeAgo(page.t / 1000);
+  if (ago) meta.append(' ? ', makeElement('span', '', ago, 'drawings-item-ago'));
+  if (page.hidden) meta.append(' ? ', makeElement('span', 'drawings-item-hidden', translate('drawingsHiddenThere'), 'drawings-item-hidden'));
+  const actions = makeElement('div', 'highlights-item-actions drawings-item-actions', null, 'drawings-item-actions');
+  const open = makeElement('button', 'quick-button', null, 'drawings-item-open');
+  open.type = 'button';
+  open.title = translate('drawingsOpenPage') + ' (Enter)';
+  open.setAttribute('aria-label', translate('drawingsOpenPage'));
+  open.append(svgOf(ICON.goto));
+  open.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDrawingAt(entry); });
+  const remove = deleteButton(translate('drawingsDelete'), 'drawings-item-delete', () => deleteDrawing(entry).catch((error) => toast(translate('actionFailed'), error)));
+  remove.classList.add('quick-button');
+  actions.append(open, remove);
+  text.append(line, meta);
+  row.append(picture, text, actions);
+  mouseOnly(row); // (its keys: Enter, Del)
+  row.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDrawingAt(entry); });
+  row.addEventListener('mousemove', () => { const index = view.rows.indexOf(entry); if (index >= 0 && index !== view.selected) drawingsSelect(index, false); });
+  view.rows.push(entry);
+  return row;
+}
+function drawingsSelect(i, scroll = true) {
+  const view = state.drawingsView;
+  if (!view || !view.rows.length) { if (view) { view.list.removeAttribute('aria-activedescendant'); view.find.removeAttribute('aria-activedescendant'); } return; }
+  view.selected = Math.max(0, Math.min(view.rows.length - 1, i));
+  view.rows.forEach((row, index) => row.element.setAttribute('aria-selected', String(index === view.selected)));
+  const selected = view.rows[view.selected].element;
+  view.list.setAttribute('aria-activedescendant', selected.id);
+  view.find.setAttribute('aria-activedescendant', selected.id);
+  if (scroll) selected.scrollIntoView({ block: 'nearest' });
+}
+// Show the page (its tab when it is open, else a new one), its drawings shown.
+async function openDrawingAt(entry) {
+  if (state.done) return;
+  try { await chrome.runtime.sendMessage({ type: MESSAGE.DRAW, action: 'open', url: entry.page.url }); } catch {}
+  finish('switch');
+}
+// Delete a page's drawings (its bin, Del): off the page too, if it is open (draw.js follows the storage). Undo puts them back.
+async function deleteDrawing(entry) {
+  const removed = await removeDrawing(entry.page.url);
+  if (!removed) return;
+  await refreshDrawings();
+  toast(translate('drawingsDeleted'), null, { label: translate('undo'), run: async () => { await mergeDrawings([removed]); await refreshDrawings(); } });
+}
+// The drawings read again (changed here, on a page, or by a restore): the cards' marks, and the dialog when it is open.
+async function refreshDrawings() {
+  const pages = await getDrawingIndex();
+  const thumbnails = state.drawingsView ? await getDrawingThumbnails(Object.keys(pages)).catch(() => ({})) : null;
+  if (state.done) return;
+  const counts = drawingCounts(pages);
+  const changed = JSON.stringify(counts) !== JSON.stringify(state.drawingCounts);
+  state.drawingCounts = counts;
+  if (state.drawingsView) { Object.assign(state.drawingsView, { pages, thumbnails }); drawDrawings(); }
+  if (changed) redraw();
+}
+function closeDrawings() {
+  closePops();
+  document.querySelectorAll('.drawings-view').forEach((element) => element.remove());
+  state.drawingsView = null;
+  updateInert();
+  viewBack(byId('drawings-button')).focus({ preventScroll: true });
+}
+// While the dialog is open it has the keyboard, as Sticky notes' does (stickyNotesKey).
+function drawingsKey(event) {
+  const key = event.key, view = state.drawingsView;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!view || (target && target.closest('.menu, .popover'))) return;
+  if (MODIFIERS.has(key)) return;
+  if (target && target.closest('button') && (key === 'Enter' || key === ' ')) return; // its buttons press
+  const inBox = target === view.find;
+  const empty = !view.find.value;
+  const ctrlPressed = event.ctrlKey || event.metaKey;
+  const stop = () => { event.preventDefault(); event.stopPropagation(); };
+  if (key === 'Escape') {
+    stop();
+    if (view.find.value) { view.find.value = ''; view.flushFind(); view.find.focus({ preventScroll: true }); return; }
+    return closeDrawings();
+  }
+  const navigationKey = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Enter'].includes(key) || ((key === 'Home' || key === 'End' || key === 'Delete') && (!inBox || empty))
+    || (ctrlPressed && !event.shiftKey && !event.altKey && event.code === 'KeyZ' && (!inBox || empty));
+  if (inBox && !navigationKey) return; // typing
+  if (key === 'Tab') return;
+  if (!inBox && key.length === 1 && key !== ' ' && !ctrlPressed && !event.altKey) { view.find.focus({ preventScroll: true }); return; } // typing goes to the box
+  stop();
+  if (key === 'Enter') view.flushFind(); // (what was just typed, found first)
+  if (ctrlPressed && event.code === 'KeyZ') { if (!event.repeat) toastUndo(); return; }
+  const entry = view.rows[view.selected];
+  if (!entry) return;
+  if (key === 'Delete' || (IS_MAC && event.metaKey && key === 'Backspace')) {
+    if (event.repeat) return;
+    if (!keysAllowed()) return finish('cancel');
+    return deleteDrawing(entry).catch((error) => toast(translate('actionFailed'), error));
+  }
+  if (key === 'Enter') {
+    if (!keysAllowed()) return finish('cancel');
+    return openDrawingAt(entry);
+  }
+  if (key === 'Home') return drawingsSelect(0);
+  if (key === 'End') return drawingsSelect(view.rows.length - 1);
+  if (key === 'PageDown' || key === 'PageUp') return drawingsSelect(view.selected + (key === 'PageDown' ? 5 : -5));
+  if (key === 'ArrowDown' || key === 'ArrowUp') return drawingsSelect(view.selected + (key === 'ArrowDown' ? 1 : -1));
 }
 
 // ---- Backup & Restore (in the menu): everything Windowful tabs keeps, downloaded as one zip (utils/backup.js), and back
@@ -11269,6 +11506,7 @@ async function openHistory() {
   if (bookmarksOpen()) closeBookmarks();
   if (highlightsOpen()) closeHighlights();
   if (stickyNotesOpen()) closeStickyNotes();
+  if (drawingsOpen()) closeDrawings();
   historyPool = null; // read again: the history may have grown since
   const view = await getView().catch(() => ({}));
   if (state.done) return;
@@ -11798,6 +12036,7 @@ async function openBookmarks() {
   if (historyOpen()) closeHistory();
   if (highlightsOpen()) closeHighlights();
   if (stickyNotesOpen()) closeStickyNotes();
+  if (drawingsOpen()) closeDrawings();
   const [tree, notes, view] = await Promise.all([chrome.bookmarks.getTree(), getBookmarkNotes().catch(() => ({})), getView().catch(() => ({}))]);
   if (state.done) return;
   state.bookmarkNotes = notes;
@@ -15406,6 +15645,7 @@ const PALETTE_ACTIONS = [
   { id: 'open-bookmarks', group: 'tabazing', icon: 'bookmark', opensView: true, when: () => !!chrome.bookmarks, title: () => translate('paletteOpenBookmarks'), keywords: () => translate('paletteKeywordsOpenBookmarks'), shortcut: () => (IS_MAC ? 'Control+Alt+B' : 'Control+Shift+O'), error: () => translate('bookmarksViewError'), run: () => openBookmarks() },
   { id: 'open-highlights', group: 'tabazing', icon: 'highlight', opensView: true, title: () => translate('paletteOpenHighlights'), keywords: () => translate('paletteKeywordsOpenHighlights'), error: () => translate('actionFailed'), run: () => openHighlights() },
   { id: 'open-sticky-notes', group: 'tabazing', icon: 'stickyNote', opensView: true, title: () => translate('paletteOpenStickyNotes'), keywords: () => translate('paletteKeywordsOpenStickyNotes'), error: () => translate('actionFailed'), run: () => openStickyNotes() },
+  { id: 'open-drawings', group: 'tabazing', icon: 'draw', opensView: true, title: () => translate('paletteOpenDrawings'), keywords: () => translate('paletteKeywordsOpenDrawings'), error: () => translate('actionFailed'), run: () => openDrawings() },
   { id: 'settings', group: 'tabazing', icon: 'gear', opensView: true, title: () => translate('paletteSettings'), keywords: () => translate('paletteKeywordsSettings'), run: () => openSettings(elements.menuButton) },
   { id: 'keys', group: 'tabazing', icon: 'keyboard', opensView: true, title: () => translate('keysTitle'), keywords: () => translate('paletteKeywordsKeys'), run: () => openShortcuts() },
   { id: 'whats-new', group: 'tabazing', icon: 'sparkle', opensView: true, title: () => translate('whatsNewMenu'), keywords: () => translate('paletteKeywordsWhatsNew'), subtitle: () => translate('whatsNewVersion', { version: VERSION }), run: () => showWhatsNew() },
@@ -15968,6 +16208,7 @@ function openPalette({ from = 'switcher', text = '', saved = elements.search.val
   if (bookmarksOpen()) closeBookmarks();
   if (highlightsOpen()) closeHighlights();
   if (stickyNotesOpen()) closeStickyNotes();
+  if (drawingsOpen()) closeDrawings();
   if (backupOpen()) closeBackup();
   if (usageOpen()) closeUsage();
   if (snippetsOpen()) closeSnippets();
@@ -18842,6 +19083,7 @@ function onKeyDown(event) {
   if (backupOpen()) return backupKey(event);
   if (highlightsOpen()) return highlightsKey(event);
   if (stickyNotesOpen()) return stickyNotesKey(event);
+  if (drawingsOpen()) return drawingsKey(event);
   if (usageOpen()) return usageKey(event);
   if (snippetsOpen()) return snippetsKey(event);
   if (bookmarksOpen()) return bookmarksViewKey(event);
@@ -19047,7 +19289,7 @@ function altReleased() {
   if (!handedOver) { releaseWaiting = true; return; }
   // (a workspace's closed tab selected, its only cards being those: letting go doesn't open one, Windowful tabs stays; nor
   // with a menu or a small card open meanwhile: it is for using first)
-  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || highlightsOpen() || stickyNotesOpen() || drawerOpen() || backupOpen() || usageOpen() || snippetsOpen() || settingsOpen() || watchOpen() || document.querySelector('.menu, .popover')
+  if (state.modal || document.querySelector('.big-backdrop') || archiveOpen() || historyOpen() || bookmarksOpen() || highlightsOpen() || stickyNotesOpen() || drawingsOpen() || drawerOpen() || backupOpen() || usageOpen() || snippetsOpen() || settingsOpen() || watchOpen() || document.querySelector('.menu, .popover')
     || elements.search.value || !state.entries.length || (state.entries[state.selected] || {}).kind === 'member') return stopHolding();
   state.holding = false;
   keysAllowed() ? choose(state.selected) : finish('cancel');
@@ -19219,6 +19461,7 @@ function listen() {
   on(byId('bookmarks-button'), () => openBookmarks().catch((error) => toast(translate('bookmarksViewError'), error)));
   on(byId('highlights-button'), () => openHighlights().catch((error) => toast(translate('actionFailed'), error)));
   on(byId('sticky-notes-button'), () => openStickyNotes().catch((error) => toast(translate('actionFailed'), error)));
+  on(byId('drawings-button'), () => openDrawings().catch((error) => toast(translate('actionFailed'), error)));
   on(elements.keysButton, () => openShortcuts());
   on(elements.downloadsButton, () => openDownloads());
   on(elements.pageToolsButton, () => openPageTools());
@@ -19341,6 +19584,7 @@ function listen() {
     if (area !== 'local' || state.done) return;
     if (changes[KEY.HIGHLIGHTS]) refreshHighlights().catch(() => {}); // a page highlighted, or a restore: the cards' marks, the dialog
     if (changes[KEY.STICKY_NOTES]) refreshStickyNotes().catch(() => {}); // a note stuck, changed or taken off, or a restore: the same
+    if (changes[KEY.DRAWINGS]) refreshDrawings().catch(() => {}); // a page drawn on, its drawings deleted, or a restore: the same
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
     if (changes[KEY.FORM_SETS]) getFormSets().then(({ sets }) => { state.formSets = sets; if (state.palette) renderPalette(); }).catch(() => {});
@@ -19820,6 +20064,7 @@ export {
   highlightCopy, highlightsMarkdownOf, highlightsCopy, highlightsSave, deleteHighlight, refreshHighlights, closeHighlights, highlightsKey,
   stickyCountOf, stickyMark, stickyNotesOpen, openStickyNotes, stickyNotesGroups, drawStickyNotes, stickyNotesGroup, stickyNoteShown, stickyNotesRow, stickyNotesSelect, stickyNotesColor,
   openStickyNoteAt, stickyNoteCopy, deleteStickyNote, refreshStickyNotes, closeStickyNotes, stickyNotesKey,
+  drawingCountOf, drawingMark, drawingsOpen, openDrawings, drawingsShown, drawDrawings, drawingsRow, drawingsSelect, openDrawingAt, deleteDrawing, refreshDrawings, closeDrawings, drawingsKey,
   PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, pageToolAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
   dialogPage, focusIn, liveReloadEvery, liveReloadHow, sendLiveReload, openLiveReloadDialog, ENVIRONMENT_KIND_LABELS, environmentLabel, openEnvironmentsDialog,
   replaceChoices, keepPlace, toolIconButton, siteDataRows, sendSiteData, openSiteDataDialog, pageErrorShown, pageErrorWhere, sendPageErrors, openPageErrorsDialog,

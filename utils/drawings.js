@@ -3,13 +3,15 @@
 //   - KEY.DRAWINGS: which pages have some ({ [key]: { url, title, t, count, bytes, rev, hidden? } }), small, read as a page
 //     loads (are there any to draw?) and by the switcher (the cards' mark);
 //   - drawingKey(key): one page's objects ({ items, images: [image ids] }), read only by that page;
-//   - drawingImageKey(id): one image put on a page (a data: URL), written once.
+//   - drawingImageKey(id): one image put on a page (a data: URL), written once;
+//   - drawingThumbnailKey(key): the page's objects in small (an SVG's text), for the switcher's Drawings.
 // Where an object goes back to as the page changes size or content: utils/page-anchors.js (as a sticky note).
 
 import { KEY, LIMITS } from './constants.js';
 import { highlightKey } from './highlights.js';
 import { withLock } from './store.js';
 import { cleanAnchor } from './page-anchors.js';
+import { drawingGeometry } from './drawing-geometry.js';
 
 export const DRAWING_KINDS = Object.freeze(['pen', 'marker', 'line', 'arrow', 'rect', 'ellipse', 'text', 'image']);
 const POINT_KINDS = ['pen', 'marker', 'line', 'arrow'];
@@ -32,6 +34,62 @@ const color = (value, otherwise) => (typeof value === 'string' && COLOR.test(val
 export const drawingPageKey = (url) => highlightKey(url);
 export const drawingKey = (pageKey) => 'dw:' + pageKey;
 export const drawingImageKey = (id) => 'dwi:' + id;
+export const drawingThumbnailKey = (pageKey) => 'dwt:' + pageKey;
+
+// ---------------------------------------------------------------- a page's drawings in small (the switcher's Drawings)
+const geometry = drawingGeometry();
+const THUMBNAIL_WIDTH = 160, THUMBNAIL_HEIGHT = 100, THUMBNAIL_PAD = 6;
+const THUMBNAIL_MAX = 6000; // characters of one (the objects at the bottom left out past it)
+const FONT_FAMILIES = { sans: 'system-ui,sans-serif', serif: 'Georgia,serif', mono: 'ui-monospace,monospace', hand: 'cursive' };
+const escapeXml = (text) => text.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);
+// One object as an SVG element's text, in the small picture's frame (`place` turns a page's x / y into it).
+function thumbnailElement(item, place, scale, tolerance) {
+  const number = (value) => String(Math.round(value * 10) / 10);
+  const opacity = item.opacity < 1 ? ` opacity="${number(item.opacity)}"` : '';
+  const width = number(Math.max(0.6, item.strokeWidth * scale));
+  if (geometry.isPointKind(item.kind)) {
+    const kept = item.kind === 'line' || item.kind === 'arrow' ? [0, 1] : geometry.simplify(item.points, tolerance / scale);
+    const points = kept.map((i) => place(item.points[i * 2], item.points[i * 2 + 1]));
+    let d = points.map((point, i) => (i ? 'L' : 'M') + number(point.x) + ' ' + number(point.y)).join('');
+    if (item.kind === 'arrow' && points.length === 2) {
+      const [from, to] = points, angle = Math.atan2(to.y - from.y, to.x - from.x), length = Math.max(3, item.strokeWidth * scale * 3);
+      for (const side of [-0.45, 0.45]) d += `M${number(to.x)} ${number(to.y)}L${number(to.x - length * Math.cos(angle + side))} ${number(to.y - length * Math.sin(angle + side))}`;
+    }
+    const marker = item.kind === 'marker' ? ' stroke-opacity="0.45"' : '';
+    return `<path d="${d}" fill="none" stroke="${item.stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${marker}${opacity}/>`;
+  }
+  const corner = place(item.x, item.y), boxWidth = item.width * scale, boxHeight = item.height * scale;
+  const turn = item.rotation ? ` transform="rotate(${number(item.rotation)} ${number(corner.x + boxWidth / 2)} ${number(corner.y + boxHeight / 2)})"` : '';
+  const at = `x="${number(corner.x)}" y="${number(corner.y)}"`, size = `width="${number(boxWidth)}" height="${number(boxHeight)}"`;
+  const fill = item.fill || 'none', stroke = `stroke="${item.stroke}" stroke-width="${width}"`;
+  if (item.kind === 'rect') return `<rect ${at} ${size} rx="${number(Math.min(item.radius || 0, item.width / 2, item.height / 2) * scale)}" fill="${fill}" ${stroke}${turn}${opacity}/>`;
+  if (item.kind === 'ellipse') return `<ellipse cx="${number(corner.x + boxWidth / 2)}" cy="${number(corner.y + boxHeight / 2)}" rx="${number(boxWidth / 2)}" ry="${number(boxHeight / 2)}" fill="${fill}" ${stroke}${turn}${opacity}/>`;
+  if (item.kind === 'image') return `<rect ${at} ${size} fill="#94a3b8" fill-opacity="0.35" stroke="#94a3b8" stroke-width="0.8"${turn}${opacity}/>`;
+  const fontSize = item.fontSize * scale, lines = item.text.split('\n').slice(0, 4);
+  const spans = lines.map((line, i) => `<tspan x="${number(corner.x)}" y="${number(corner.y + fontSize * (0.95 + i * 1.25))}">${escapeXml(line.slice(0, 80))}</tspan>`).join('');
+  return `<text font-size="${number(fontSize)}" font-family="${FONT_FAMILIES[item.font] || FONT_FAMILIES.sans}" fill="${item.stroke}"${turn}${opacity}>${spans}</text>`;
+}
+/**
+ * A page's objects (bottom one first) in small, as an SVG's text (THUMBNAIL_WIDTH × THUMBNAIL_HEIGHT, all of them fitted
+ * in): strokes simpler, pictures as their boxes; '' for none. Never longer than THUMBNAIL_MAX (strokes made simpler still,
+ * then the objects at the bottom left out).
+ */
+export function drawingThumbnail(items) {
+  if (!items.length) return '';
+  const area = geometry.union(items.map(geometry.boundsOf));
+  const scale = Math.min((THUMBNAIL_WIDTH - 2 * THUMBNAIL_PAD) / Math.max(1, area.width), (THUMBNAIL_HEIGHT - 2 * THUMBNAIL_PAD) / Math.max(1, area.height), 2);
+  const left = (THUMBNAIL_WIDTH - area.width * scale) / 2, top = (THUMBNAIL_HEIGHT - area.height * scale) / 2;
+  const place = (x, y) => ({ x: left + (x - area.left) * scale, y: top + (y - area.top) * scale });
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${THUMBNAIL_WIDTH} ${THUMBNAIL_HEIGHT}" width="${THUMBNAIL_WIDTH}" height="${THUMBNAIL_HEIGHT}">`;
+  let parts = [];
+  for (const tolerance of [0.5, 1.5, 4]) {
+    parts = items.map((item) => thumbnailElement(item, place, scale, tolerance));
+    if (open.length + parts.join('').length + 6 <= THUMBNAIL_MAX) break;
+  }
+  let length = parts.join('').length;
+  while (parts.length > 1 && open.length + length + 6 > THUMBNAIL_MAX) length -= parts.shift().length;
+  return open + parts.join('') + '</svg>';
+}
 
 /** One object as stored, from anything: null when it isn't one (no id, no kind, no points, no image). */
 export function cleanDrawingItem(raw) {
@@ -78,8 +136,29 @@ export function cleanDrawingItem(raw) {
   if (raw.kind === 'image') {
     if (typeof raw.image !== 'string' || !ID.test(raw.image)) return null;
     item.image = raw.image;
+    const crop = cleanCrop(raw.crop);
+    if (crop) item.crop = crop;
   }
+  const rotation = cleanRotation(raw.rotation);
+  if (rotation) item.rotation = rotation;
   return item;
+}
+// A box's turn, in degrees clockwise (-180 to 180, a tenth at most): 0 when it isn't turned (left out).
+function cleanRotation(value) {
+  if (!Number.isFinite(value)) return 0;
+  let angle = tenth(value % 360);
+  if (angle > 180) angle -= 360;
+  if (angle <= -180) angle += 360;
+  return angle === 0 ? 0 : angle;
+}
+// The part of its picture an image shows ({ x, y, width, height }, parts of the whole one): null for all of it, or nonsense.
+function cleanCrop(raw) {
+  if (!raw || typeof raw !== 'object' || ![raw.x, raw.y, raw.width, raw.height].every(Number.isFinite)) return null;
+  const part = (value) => Math.round(value * 10000) / 10000;
+  const x = part(within(raw.x, 0, 0.999, 0)), y = part(within(raw.y, 0, 0.999, 0));
+  const width = part(within(raw.width, 0.001, 1 - x, 1 - x)), height = part(within(raw.height, 0.001, 1 - y, 1 - y));
+  if (x === 0 && y === 0 && width === 1 && height === 1) return null;
+  return { x, y, width, height };
 }
 const isImage = (value) => typeof value === 'string' && value.length <= LIMITS.DRAWING_IMAGE_MAX && IMAGE.test(value);
 const sizeOf = (items) => JSON.stringify(items).length;
@@ -140,7 +219,7 @@ const pageSize = (items, images) => sizeOf(items) + [...imagesUsed(items)].reduc
 // Write a page's objects and the images they use (`images`: { id: size } kept already, `added`: { id: data: URL } new ones),
 // drop the images no longer used, and note the page in the index (none left: it goes from it); the pages changed longest
 // ago go past the limit. Resolves to the ids of the page's images kept now.
-async function writePage(index, key, url, title, items, images, added) {
+async function writePage(index, key, url, title, items, images, added, when = 0) {
   const used = imagesUsed(items);
   const kept = {};
   for (const [id, size] of Object.entries(images)) if (used.has(id)) kept[id] = size;
@@ -149,20 +228,21 @@ async function writePage(index, key, url, title, items, images, added) {
   const removals = Object.keys(images).filter((id) => !used.has(id)).map(drawingImageKey);
   const writes = {};
   if (!items.length) {
-    removals.push(drawingKey(key));
+    removals.push(drawingKey(key), drawingThumbnailKey(key));
     delete index[key];
   } else {
     writes[drawingKey(key)] = { items, images: kept };
+    writes[drawingThumbnailKey(key)] = drawingThumbnail(items);
     for (const [id, data] of fresh) writes[drawingImageKey(id)] = data;
     const before = index[key];
     index[key] = {
-      url: url.slice(0, LIMITS.MAX_URL_KEY), title: cleanTitle(title) || (before ? before.title : ''), t: Date.now(), count: items.length,
+      url: url.slice(0, LIMITS.MAX_URL_KEY), title: cleanTitle(title) || (before ? before.title : ''), t: when || Date.now(), count: items.length,
       bytes: pageSize(items, kept), rev: newRev(), ...(before && before.hidden && { hidden: true }),
     };
   }
   for (const old of Object.keys(index).sort((first, second) => index[second].t - index[first].t).slice(LIMITS.DRAWING_PAGES_MAX)) {
     const page = await readPage(old);
-    removals.push(drawingKey(old), ...Object.keys(page.images).map(drawingImageKey));
+    removals.push(drawingKey(old), drawingThumbnailKey(old), ...Object.keys(page.images).map(drawingImageKey));
     delete index[old];
   }
   writes[KEY.DRAWINGS] = index;
@@ -215,6 +295,51 @@ export function setDrawingHidden(url, hidden) {
   });
 }
 
+/**
+ * The pages' drawings in small (drawingThumbnail), for the switcher's Drawings: { [key]: an SVG's text }. A page drawn on
+ * before they were kept has its own made now (and kept).
+ */
+export async function getDrawingThumbnails(keys) {
+  if (!keys.length) return {};
+  const stored = await chrome.storage.local.get(keys.map(drawingThumbnailKey));
+  const out = {}, missing = [];
+  for (const key of keys) {
+    const svg = stored[drawingThumbnailKey(key)];
+    if (typeof svg === 'string' && svg.startsWith('<svg')) out[key] = svg; else missing.push(key);
+  }
+  if (missing.length) {
+    await updateDrawings(async () => {
+      const index = await getDrawingIndex(), writes = {};
+      for (const key of missing) {
+        if (!index[key]) continue;
+        const page = await readPage(key);
+        if (page.items.length) out[key] = writes[drawingThumbnailKey(key)] = drawingThumbnail(page.items);
+      }
+      if (Object.keys(writes).length) await chrome.storage.local.set(writes);
+    });
+  }
+  return out;
+}
+
+/**
+ * A page's drawings deleted (the switcher's Drawings): resolves to what they were, to put back with mergeDrawings ({ url,
+ * title, t, hidden?, items, images: { id: data: URL } }), or null when it had none.
+ */
+export function removeDrawing(url) {
+  const key = drawingPageKey(url);
+  if (!key) return Promise.resolve(null);
+  return updateDrawings(async () => {
+    const [index, page] = await Promise.all([getDrawingIndex(), readPage(key)]);
+    const entry = index[key];
+    if (!entry && !page.items.length) return null;
+    const images = await readImages(Object.keys(page.images));
+    delete index[key];
+    await chrome.storage.local.set({ [KEY.DRAWINGS]: index });
+    await chrome.storage.local.remove([drawingKey(key), drawingThumbnailKey(key), ...Object.keys(page.images).map(drawingImageKey)]);
+    return { url: entry ? entry.url : url, title: entry ? entry.title : '', t: entry ? entry.t : 0, ...(entry && entry.hidden && { hidden: true }), items: page.items, images };
+  });
+}
+
 /** Every page's drawings, for a backup: [{ url, title, t, hidden?, items, images: { id: data: URL } }]. */
 export async function getAllDrawings() {
   const index = await getDrawingIndex();
@@ -228,7 +353,7 @@ export async function getAllDrawings() {
 }
 
 /**
- * A restore (utils/backup.js): pages ([{ url, title, items, images, hidden? }]) and their drawings, added to the ones here
+ * A restore (utils/backup.js), or Undo in the switcher's Drawings: pages ([{ url, title, t?, items, images, hidden? }]) and their drawings, added to the ones here
  * (above them): an object the page has already (the same id) is left as it is; nothing here goes. Resolves to { added,
  * updated, skipped }.
  */
@@ -261,7 +386,8 @@ export function mergeDrawings(list) {
       }
       if (items.length === page.items.length) continue;
       if (!index[key] && raw.hidden === true) index[key] = { url: raw.url, title: '', t: 0, count: 0, bytes: 0, rev: '', hidden: true };
-      await writePage(index, key, raw.url, raw.title, items, page.images, added);
+      const when = !page.items.length && Number.isFinite(raw.t) && raw.t > 0 && raw.t <= Date.now() ? raw.t : 0; // (a page back as it was: when it last changed)
+      await writePage(index, key, raw.url, raw.title, items, page.images, added, when);
     }
     return out;
   });

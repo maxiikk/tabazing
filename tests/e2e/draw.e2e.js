@@ -1,7 +1,8 @@
 // Drawing in real Chrome: Ctrl+Alt+A opens the Draw toolbar (draw.js, injected by the background) and the page is a drawing
 // layer: a pen stroke and rectangles drawn, one moved until it snaps to the other's edge (guides showing meanwhile). They are
 // kept for the page and come back exactly where they were when it loads again; as the window narrows they stay on the page
-// (never making it scroll sideways), and go back where they were as it widens. The drawing is in a closed shadow root, read
+// (never making it scroll sideways), and go back where they were as it widens. A picture is cropped by its handles and turned
+// by the round one, and comes back so, as the screen shows. The drawing is in a closed shadow root, read
 // here through the DevTools protocol.
 import { it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
@@ -24,7 +25,7 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 afterEach(async () => {
   while (pages.length) await pages.pop().close().catch(() => {});
   await sleep(800);
-  await extension.run(() => chrome.storage.local.get(null).then((all) => chrome.storage.local.remove(Object.keys(all).filter((key) => key === 'drawings' || /^dwi?:/.test(key)))));
+  await extension.run(() => chrome.storage.local.get(null).then((all) => chrome.storage.local.remove(Object.keys(all).filter((key) => key === 'drawings' || /^dw[it]?:/.test(key)))));
 });
 
 async function openPage() {
@@ -122,4 +123,89 @@ it('as the window narrows the drawings stay on the page, which never grows for t
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(600);
   await page.setViewport({ width: 1000, height: 700 });
   await poll(async () => (await boxes(page))[0]).toEqual(box);
+});
+
+// What the screen shows at these points ({ x, y } in the viewport), as [red, green, blue].
+async function colorsAt(page, points) {
+  const shot = await page.screenshot({ encoding: 'base64' });
+  return page.evaluate(async (data, points) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + data;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const scale = image.width / innerWidth;
+    return points.map(({ x, y }) => [...context.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data.slice(0, 3)]);
+  }, shot, points);
+}
+const near = (color, expected) => color.every((value, i) => Math.abs(value - expected[i]) <= 40);
+const handleAt = async (page, testid, name) => (await eachInDrawing(page, testid, function () {
+  const box = this.getBoundingClientRect();
+  return { name: this.dataset.handle, x: box.left + box.width / 2, y: box.top + box.height / 2 };
+})).find((handle) => handle.name === name);
+
+it('a picture cropped by its handle (Enter) and turned by the round one (Shift: 15° steps, the angle shown): kept, and shown just so when the page loads again', async () => {
+  const page = await openPage();
+  // A picture 200 × 100: its left half red above green, its right half blue.
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 200;
+    canvas.height = 100;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#ff0000'; context.fillRect(0, 0, 100, 50);
+    context.fillStyle = '#00ff00'; context.fillRect(0, 50, 100, 50);
+    context.fillStyle = '#0000ff'; context.fillRect(100, 0, 100, 100);
+    return canvas.toDataURL('image/png');
+  });
+  const item = { id: 'picture01', kind: 'image', image: 'image000001', x: 300, y: 200, width: 200, height: 100, opacity: 1, z: 0, viewportWidth: 1000, anchor: null, t: 1 };
+  const given = [{ url: server.main + '/draw', title: 'Drawing page', items: [item], images: { [item.image]: picture } }];
+  await scenario.control(() => {});
+  // (as a string: the test runner would rewrite a dynamic import written in a function)
+  expect(await scenario.controlPage.evaluate(`import(chrome.runtime.getURL('utils/drawings.js')).then((drawings) => drawings.mergeDrawings(${JSON.stringify(given)}))`))
+    .toMatchObject({ added: 1 });
+  await page.reload();
+  await poll(async () => (await boxes(page)).map((box) => box.kind)).toEqual(['image']);
+  await page.mouse.click(500, 650);
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await poll(() => eachInDrawing(page, 'draw-tool-pen', function () { return this.getAttribute('aria-pressed'); })).toEqual(['true']);
+  await page.keyboard.press('KeyV');
+  await page.mouse.click(400, 250);
+  await poll(async () => (await eachInDrawing(page, 'draw-handle', function () { return this.dataset.handle; })).includes('rotate')).toBe(true);
+  // Enter crops it: its right half dragged away, the part cut off dimmed meanwhile; Enter again keeps the rest.
+  await page.keyboard.press('Enter');
+  await poll(async () => (await eachInDrawing(page, 'draw-crop-veil', () => 1)).length).toBe(1);
+  const east = await handleAt(page, 'draw-crop-handle', 'e');
+  await drag(page, [east.x, east.y], [east.x - 100, east.y]);
+  await page.keyboard.press('Enter');
+  await poll(async () => (await eachInDrawing(page, 'draw-crop-veil', () => 1)).length).toBe(0);
+  const stored = () => extension.run(() => chrome.storage.local.get(null).then((all) => Object.entries(all).find(([key]) => key.startsWith('dw:'))[1].items[0]));
+  await poll(async () => (await stored()).crop).toEqual({ x: 0, y: 0, width: 0.5, height: 1 });
+  // The round handle turned by a quarter, a little past it: with Shift it stops at 90°, which it shows as it turns.
+  const turn = await handleAt(page, 'draw-handle', 'rotate');
+  expect(await stored()).toMatchObject({ x: 300, y: 200, width: 100, height: 100 });
+  const middle = { x: 350, y: 250 }; // (its middle: the page is not scrolled)
+  await page.keyboard.down('Shift');
+  await page.mouse.move(turn.x, turn.y);
+  await page.mouse.down();
+  await page.mouse.move(middle.x + 90, middle.y + 6, { steps: 10 });
+  expect(await eachInDrawing(page, 'draw-angle-value', function () { return this.textContent; })).toEqual(['90°']);
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await poll(async () => (await stored()).rotation).toBe(90);
+  await sleep(600);
+  await page.reload();
+  await poll(async () => (await boxes(page)).length).toBe(1);
+  await sleep(300);
+  // Turned a quarter clockwise, the red top of what is left is on the right, its green bottom on the left; the blue was cut off.
+  const [left, right, beyond] = await colorsAt(page, [{ x: middle.x - 25, y: middle.y }, { x: middle.x + 25, y: middle.y }, { x: middle.x, y: middle.y + 75 }]);
+  expect(near(left, [0, 255, 0])).toBe(true);
+  expect(near(right, [255, 0, 0])).toBe(true);
+  expect(near(beyond, [0, 0, 255])).toBe(false);
 });

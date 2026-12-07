@@ -19,7 +19,8 @@ const TEXTS = {
   opacity: 'Opacity', radius: 'Corners', pen: 'Pen', pens: names(['smooth', 'pencil']), font: 'Font', fonts: names(['sans', 'serif', 'mono', 'hand']),
   forward: 'Forward', backward: 'Backward', duplicate: 'Duplicate', remove: 'Delete', snapping: 'Alt: no snapping', placeholder: 'Type here',
   cleared: 'Page cleared', hidden: 'Drawings hidden', show: 'Show', none: 'No drawings', full: 'Full', tooBig: 'Too big', imageTooBig: 'Picture too big', imageFailed: 'Bad picture',
-  private: 'Not kept in private windows',
+  private: 'Not kept in private windows', rotation: 'Rotation', rotateLeft: 'Rotate left', rotateRight: 'Rotate right', straighten: 'Straighten',
+  rotateHint: 'Drag the round handle to rotate', crop: 'Crop', uncrop: 'Reset crop', cropApply: 'Apply', cropCancel: 'Cancel', cropHint: 'Drag the corners to crop',
 };
 const rect = (more) => ({ id: 'rect0001', kind: 'rect', x: 100, y: 100, width: 100, height: 60, stroke: '#3b82f6', fill: '', pattern: 'solid', strokeWidth: 3, dash: 'solid', radius: 8, opacity: 1, z: 0, viewportWidth: 1024, anchor: null, t: 1, ...more });
 
@@ -203,7 +204,7 @@ describe('drawing', () => {
     expect(items()[0].dataset.kind).toBe('ellipse');
     expect(find('draw-tool-select').getAttribute('aria-pressed')).toBe('true');
     expect(findAll('draw-selection')).toHaveLength(1);
-    expect(findAll('draw-handle')).toHaveLength(8);
+    expect(findAll('draw-handle')).toHaveLength(9); // (eight to resize it, one to turn it)
   });
 
   it('text: written where the page was clicked, kept as it is closed; an empty one goes', async () => {
@@ -350,6 +351,157 @@ describe('the selection', () => {
     find('draw-surface').dispatchEvent(paste);
     await settle();
     expect(items()).toHaveLength(4);
+  });
+});
+
+describe('turning', () => {
+  const handleCentre = (name) => {
+    const element = findAll('draw-handle').find((one) => one.dataset.handle === name);
+    if (element.tagName === 'circle') return [Number(element.getAttribute('cx')), Number(element.getAttribute('cy'))];
+    return [Number(element.getAttribute('x')) + Number(element.getAttribute('width')) / 2, Number(element.getAttribute('y')) + Number(element.getAttribute('height')) / 2];
+  };
+
+  it('by the round handle over the selection: Shift snaps to 15 degrees, the angle shown while turning; kept with it', async () => {
+    state.items = [rect()];
+    await load();
+    await open();
+    await keyDown('v');
+    await drag([[100, 130]]);
+    expect(find('draw-rotate-stem')).not.toBeNull();
+    const [x, y] = handleCentre('rotate');
+    expect(x).toBe(150);
+    expect(y).toBeLessThan(100);
+    pointer('pointerdown', x, y, { shiftKey: true });
+    pointer('pointermove', 160, y, { shiftKey: true });
+    await settle();
+    pointer('pointermove', 198, 83, { shiftKey: true }); // (about 44 degrees from the top, about its middle)
+    await settle();
+    expect(find('draw-angle-value').textContent).toBe('45\u00b0');
+    expect(findAll('draw-handle').map((element) => element.dataset.handle)).toEqual(['rotate']);
+    pointer('pointermove', 250, 131, { shiftKey: true });
+    await settle();
+    pointer('pointerup', 250, 131, { shiftKey: true });
+    await settle();
+    expect(find('draw-angle')).toBeNull();
+    expect(find('draw-turned').getAttribute('transform')).toBe('rotate(90 150 130)');
+    expect(find('draw-rotation-value').textContent).toBe('90\u00b0');
+    await settle(400);
+    expect(lastSaved().put).toEqual([expect.objectContaining({ id: 'rect0001', x: 100, y: 100, width: 100, height: 60, rotation: 90 })]);
+  });
+
+  it('by the keys: . and , by 15 degrees, with Shift by 1; presses close together are one change to undo; Straighten', async () => {
+    state.items = [rect()];
+    await load();
+    await open();
+    await keyDown('v');
+    await drag([[100, 130]]);
+    expect(find('draw-straighten').disabled).toBe(true);
+    expect(find('draw-rotate-right').getAttribute('aria-keyshortcuts')).toBe('.');
+    await keyDown('.', { code: 'Period' });
+    await keyDown('.', { code: 'Period' });
+    await keyDown('<', { code: 'Comma', shiftKey: true });
+    await settle(400);
+    expect(lastSaved().put[0].rotation).toBe(29);
+    await settle(1000);
+    await keyDown('.', { code: 'Period' }); // (to the next step of 15; a change of its own, pressed later)
+    await settle(400);
+    expect(lastSaved().put[0].rotation).toBe(30);
+    await keyDown('z', { ctrlKey: true });
+    await settle(400);
+    expect(lastSaved().put[0].rotation).toBe(29);
+    await keyDown('z', { ctrlKey: true });
+    await settle(400);
+    expect(lastSaved().put[0]).not.toHaveProperty('rotation');
+    await keyDown('z', { ctrlKey: true, shiftKey: true });
+    expect(find('draw-straighten').disabled).toBe(false);
+    await click(find('draw-straighten'));
+    await settle(400);
+    expect(lastSaved().put[0]).not.toHaveProperty('rotation');
+    expect(lastSaved().put[0]).toMatchObject({ x: 100, y: 100, width: 100, height: 60 });
+  });
+
+  it('a turned object is hit where it is drawn, and resized in its own frame (the side across stays put)', async () => {
+    state.items = [rect({ rotation: 90 })];
+    await load();
+    await open();
+    await keyDown('v');
+    await drag([[100, 130]]); // (where its left side was before it was turned: nothing there now)
+    expect(findAll('draw-selection')).toHaveLength(0);
+    await drag([[150, 80]]); // (its right side, turned to the top)
+    expect(findAll('draw-selection')).toHaveLength(1);
+    expect(find('draw-selection').tagName).toBe('polygon');
+    const [x, y] = handleCentre('e');
+    expect(x).toBeCloseTo(150);
+    expect(y).toBeGreaterThan(180);
+    await drag([[x, y], [x, y + 20], [x, y + 40]]);
+    await settle(400);
+    expect(lastSaved().put).toEqual([expect.objectContaining({ x: 80, y: 120, width: 140, height: 60, rotation: 90 })]);
+  });
+});
+
+describe('cropping a picture', () => {
+  const PICTURE = 'data:image/png;base64,iVBORw0KGgo=';
+  const image = (more) => ({ id: 'image001', kind: 'image', image: 'picture1', x: 100, y: 100, width: 200, height: 100, opacity: 1, z: 0, viewportWidth: 1024, anchor: null, t: 1, ...more });
+  const doubleClick = async (x, y) => { find('draw-surface').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true, clientX: x, clientY: y })); await settle(); };
+  const cropHandle = (name) => findAll('draw-crop-handle').find((element) => element.dataset.handle === name);
+
+  it('a double click crops: the rest dimmed, handles; Esc lets it be, Enter keeps the part, Reset crop shows all of it', async () => {
+    state.items = [image()];
+    state.images = { picture1: PICTURE };
+    await load();
+    await open();
+    await keyDown('v');
+    await doubleClick(200, 150);
+    expect(find('draw-crop-veil')).not.toBeNull();
+    expect(findAll('draw-crop-handle')).toHaveLength(8);
+    expect(findAll('draw-handle')).toHaveLength(0);
+    expect(find('draw-crop-active').hidden).toBe(false);
+    expect(find('draw-crop-hint').hidden).toBe(false);
+    expect(find('draw-arrange-row').hidden).toBe(true);
+    expect(cropHandle('e')).toBeDefined();
+    await drag([[300, 150], [280, 150], [250, 150]]);
+    expect(find('draw-crop-box').getAttribute('width')).toBe('150');
+    await keyDown('Escape');
+    expect(find('draw-crop-area')).toBeNull();
+    expect(findAll('draw-selection')).toHaveLength(1);
+    expect(saves()).toEqual([]);
+    await keyDown('Enter');
+    await drag([[300, 150], [280, 150], [250, 150]]);
+    await drag([[100, 150], [110, 150], [130, 150]]);
+    await keyDown('Enter');
+    expect(find('draw-crop-area')).toBeNull();
+    expect(find('draw-cropped').getAttribute('viewBox')).toBe('150 0 600 1000');
+    await settle(400);
+    expect(lastSaved().put).toEqual([expect.objectContaining({ x: 130, y: 100, width: 120, height: 100, crop: { x: 0.15, y: 0, width: 0.6, height: 1 } })]);
+    await click(find('draw-crop'));
+    expect(find('draw-crop-frame').getAttribute('d')).toBe('M-30 0H170V100H-30Z'); // (all of the picture again, to crop anew)
+    await click(find('draw-crop-reset'));
+    await click(find('draw-crop-apply'));
+    await settle(400);
+    expect(lastSaved().put[0]).toMatchObject({ x: 100, width: 200 });
+    expect(lastSaved().put[0]).not.toHaveProperty('crop');
+    await keyDown('z', { ctrlKey: true });
+    expect(find('draw-uncrop').disabled).toBe(false);
+    await click(find('draw-uncrop'));
+    await settle(400);
+    expect(lastSaved().put[0]).not.toHaveProperty('crop');
+  });
+
+  it('a turned, see-through picture: cropped in its own frame, staying where it is, still turned and see-through', async () => {
+    state.items = [image({ rotation: 90, opacity: 0.5 })];
+    state.images = { picture1: PICTURE };
+    await load();
+    await open();
+    await keyDown('v');
+    await drag([[200, 150]]);
+    await keyDown('Enter');
+    expect(find('draw-crop-area').getAttribute('transform')).toBe('rotate(90 200 150) translate(100 100)');
+    expect(find('draw-crop-area').firstChild.getAttribute('opacity')).toBe('0.5');
+    await drag([[200, 250], [200, 230], [200, 200]]); // (its right side, turned to the bottom: up by 50)
+    await doubleClick(200, 150);
+    expect(find('draw-crop-area')).toBeNull();
+    await settle(400);
+    expect(lastSaved().put).toEqual([expect.objectContaining({ x: 125, y: 75, width: 150, height: 100, rotation: 90, opacity: 0.5, crop: { x: 0, y: 0, width: 0.75, height: 1 } })]);
   });
 });
 

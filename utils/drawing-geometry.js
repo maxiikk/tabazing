@@ -1,7 +1,12 @@
-// The geometry of drawings on a page (draw.js): the box of each kind of object, moving and resizing them, which one is under
-// the pointer, the paths their strokes are drawn with (smoothed, with the pen's pressure), and snapping on proximity: a
-// moving or resizing object's edges, centre lines and nine anchor points (corners, the middle of each side, the centre) to
-// those of the other objects and to the window's and the page's centre lines, with the guides that show it.
+// The geometry of drawings on a page (draw.js): the box of each kind of object, moving, resizing, turning and cropping them,
+// which one is under the pointer, the paths their strokes are drawn with (smoothed, with the pen's pressure), and snapping on
+// proximity: a moving or resizing object's edges, centre lines and nine anchor points (corners, the middle of each side, the
+// centre) to those of the other objects and to the window's and the page's centre lines, with the guides that show it.
+//
+// A boxed object (a rectangle, an ellipse, a text, a picture) turns about its middle (`rotation`, degrees clockwise; none: 0);
+// a stroke's points are turned instead. Its own box (localBoundsOf) is the one it is drawn in before it is turned; its box on
+// the page (boundsOf) is around it as it is shown. A picture shows the part of it its `crop` keeps ({ x, y, width, height },
+// parts of the whole picture; none: all of it).
 //
 // drawingGeometry() is what the page runs (injected by the background before draw.js): it refers to nothing outside itself.
 
@@ -16,9 +21,27 @@ export function drawingGeometry(install = false) {
   const round = (value) => Math.round(value * 100) / 100;
   const box = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top });
 
+  // ---------------------------------------------------------------- turning
+  const radians = (degrees) => (degrees * Math.PI) / 180;
+  /** An object's turn, in degrees clockwise (a stroke never has one: its points are turned). */
+  const rotationOf = (item) => (!isPointKind(item.kind) && Number.isFinite(item.rotation) ? item.rotation : 0);
+  /** An angle as kept: in (-180, 180], to a tenth of a degree. */
+  function normalAngle(degrees) {
+    let angle = Math.round((((degrees % 360) + 360) % 360) * 10) / 10;
+    if (angle > 180) angle = Math.round((angle - 360) * 10) / 10;
+    return angle === 360 || angle === 0 ? 0 : angle === -180 ? 180 : angle;
+  }
+  /** (x, y) turned about (cx, cy) by `degrees` clockwise. */
+  function turnPoint(x, y, cx, cy, degrees) {
+    if (!degrees) return { x, y };
+    const angle = radians(degrees), cos = Math.cos(angle), sin = Math.sin(angle), dx = x - cx, dy = y - cy;
+    return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+  }
+  const middleOf = (of) => ({ x: of.left + of.width / 2, y: of.top + of.height / 2 });
+
   // ---------------------------------------------------------------- boxes
-  /** An object's box on the page: { left, top, right, bottom, width, height } (its stroke not counted). */
-  function boundsOf(item) {
+  /** An object's own box, before it is turned: { left, top, right, bottom, width, height } (its stroke not counted). */
+  function localBoundsOf(item) {
     if (isPointKind(item.kind)) {
       const points = item.points || [];
       if (points.length < 2) return box(0, 0, 0, 0);
@@ -32,6 +55,18 @@ export function drawingGeometry(install = false) {
       return box(left, top, right, bottom);
     }
     return box(item.x, item.y, item.x + item.width, item.y + item.height);
+  }
+  /** The corners of an object's own box as it is shown (turned): [{ x, y }] from its top left, clockwise. */
+  function cornersOf(item, pad = 0) {
+    const of = localBoundsOf(item), middle = middleOf(of), angle = rotationOf(item);
+    return [[of.left - pad, of.top - pad], [of.right + pad, of.top - pad], [of.right + pad, of.bottom + pad], [of.left - pad, of.bottom + pad]].map(([x, y]) => turnPoint(x, y, middle.x, middle.y, angle));
+  }
+  /** An object's box on the page, around it as it is shown (turned): { left, top, right, bottom, width, height }. */
+  function boundsOf(item) {
+    if (!rotationOf(item)) return localBoundsOf(item);
+    const corners = cornersOf(item);
+    const xs = corners.map((point) => point.x), ys = corners.map((point) => point.y);
+    return box(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
   }
   /** The box around these boxes (null for none). */
   function union(boxes) {
@@ -64,8 +99,113 @@ export function drawingGeometry(install = false) {
         points: item.points.map((value, i) => (i % 2 ? round(to.top + (from.height ? (value - from.top) * scaleY : to.height / 2)) : round(to.left + (from.width ? (value - from.left) * scaleX : to.width / 2)))),
       };
     }
+    const angle = rotationOf(item);
+    if (angle) {
+      // (a turned object keeps its turn: its middle goes where the stretch takes it, and its sides grow as much as the
+      // stretch grows them along their own directions)
+      const of = localBoundsOf(item), middle = middleOf(of), cos = Math.cos(radians(angle)), sin = Math.sin(radians(angle));
+      const x = to.left + (from.width ? (middle.x - from.left) * scaleX : to.width / 2), y = to.top + (from.height ? (middle.y - from.top) * scaleY : to.height / 2);
+      const width = Math.max(1, of.width * Math.hypot(scaleX * cos, scaleY * sin)), height = Math.max(1, of.height * Math.hypot(scaleX * sin, scaleY * cos));
+      const out = { ...item, x: round(x - width / 2), y: round(y - height / 2), width: round(width), height: round(height) };
+      if (item.kind === 'text' && Number.isFinite(item.fontSize) && of.height) out.fontSize = Math.max(6, Math.min(400, round(item.fontSize * (height / of.height))));
+      return out;
+    }
     const out = { ...item, x: round(to.left), y: round(to.top), width: round(Math.max(1, to.width)), height: round(Math.max(1, to.height)) };
     if (item.kind === 'text' && Number.isFinite(item.fontSize)) out.fontSize = Math.max(6, Math.min(400, round(item.fontSize * scaleY)));
+    return out;
+  }
+  // Where a handle's opposite stays, as parts of the box (0: left / top, 1: right / bottom).
+  const holdOf = (handle) => [handle.includes('w') ? 1 : handle.includes('e') ? 0 : 0.5, handle.includes('n') ? 1 : handle.includes('s') ? 0 : 0.5];
+  /**
+   * `item` resized by dragging its `handle` by (dx, dy) on the page, in its own (turned) frame: the side or corner across
+   * from the handle stays where it is on the page. Options as resizeBox's. A new object.
+   */
+  function resizeTurned(item, handle, dx, dy, options = {}) {
+    const of = localBoundsOf(item), angle = rotationOf(item);
+    if (!angle) return resized(item, of, resizeBox(of, handle, dx, dy, options));
+    const local = turnPoint(dx, dy, 0, 0, -angle);
+    const to = resizeBox(of, handle, local.x, local.y, options);
+    const [holdX, holdY] = holdOf(handle), middle = middleOf(of);
+    const held = turnPoint(of.left + of.width * holdX, of.top + of.height * holdY, middle.x, middle.y, angle);
+    const offset = turnPoint(to.width * (holdX - 0.5), to.height * (holdY - 0.5), 0, 0, angle);
+    const x = held.x - offset.x - to.width / 2, y = held.y - offset.y - to.height / 2;
+    const out = { ...item, x: round(x), y: round(y), width: round(Math.max(1, to.width)), height: round(Math.max(1, to.height)) };
+    if (item.kind === 'text' && Number.isFinite(item.fontSize) && of.height) out.fontSize = Math.max(6, Math.min(400, round(item.fontSize * (to.height / of.height))));
+    return out;
+  }
+  /** `item` (a box) made `width` × `height` with its top left corner where it is on the page (a text that grew): a new object. */
+  function regrown(item, width, height) {
+    const angle = rotationOf(item);
+    if (!angle) return { ...item, width, height };
+    const of = localBoundsOf(item), middle = middleOf(of);
+    const corner = turnPoint(of.left, of.top, middle.x, middle.y, angle), half = turnPoint(width / 2, height / 2, 0, 0, angle);
+    return { ...item, x: round(corner.x + half.x - width / 2), y: round(corner.y + half.y - height / 2), width, height };
+  }
+  /** `item` turned by `degrees` clockwise about `pivot` ({ x, y }): a stroke's points turn; a box's middle moves and it turns. */
+  function rotated(item, pivot, degrees) {
+    if (!degrees) return item;
+    if (isPointKind(item.kind)) {
+      const points = item.points.slice();
+      for (let i = 0; i + 1 < points.length; i += 2) {
+        const point = turnPoint(points[i], points[i + 1], pivot.x, pivot.y, degrees);
+        points[i] = round(point.x);
+        points[i + 1] = round(point.y);
+      }
+      return { ...item, points };
+    }
+    const of = localBoundsOf(item), middle = turnPoint(of.left + of.width / 2, of.top + of.height / 2, pivot.x, pivot.y, degrees);
+    const out = { ...item, x: round(middle.x - of.width / 2), y: round(middle.y - of.height / 2) };
+    const angle = normalAngle(rotationOf(item) + degrees);
+    if (angle) out.rotation = angle; else delete out.rotation;
+    return out;
+  }
+  /** The angle a turn snaps to: to `step` degrees (Shift), else to a quarter turn when within `near` degrees of one. */
+  function snapAngle(degrees, { step = 0, near = 0 } = {}) {
+    if (step) return normalAngle(Math.round(degrees / step) * step);
+    const quarter = Math.round(degrees / 90) * 90;
+    return normalAngle(near && Math.abs(degrees - quarter) <= near ? quarter : degrees);
+  }
+
+  // ---------------------------------------------------------------- cropping (a picture)
+  const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
+  /** The part of its picture an image shows: { x, y, width, height }, parts of the whole picture (all of it: 0, 0, 1, 1). */
+  const cropOf = (item) => (item.kind === 'image' && item.crop ? item.crop : WHOLE);
+  /** The whole picture's box, in the image's own (unturned) frame: where the part it doesn't show would be. */
+  function pictureFrame(item) {
+    const of = localBoundsOf(item), crop = cropOf(item);
+    const width = of.width / crop.width, height = of.height / crop.height;
+    const left = of.left - crop.x * width, top = of.top - crop.y * height;
+    return box(left, top, left + width, top + height);
+  }
+  /**
+   * The crop box `start` (in the frame of the whole picture `frame`) resized by its `handle` by (dx, dy), in that frame: never
+   * past the picture, never smaller than `minimum`; `keepAspect` as resizeBox's.
+   */
+  function resizeCrop(start, frame, handle, dx, dy, { keepAspect = false, minimum = 8 } = {}) {
+    if (handle.includes('w')) dx = Math.max(dx, frame.left - start.left);
+    if (handle.includes('e')) dx = Math.min(dx, frame.right - start.right);
+    if (handle.includes('n')) dy = Math.max(dy, frame.top - start.top);
+    if (handle.includes('s')) dy = Math.min(dy, frame.bottom - start.bottom);
+    const out = resizeBox(start, handle, dx, dy, { keepAspect, minimum: Math.min(minimum, frame.width, frame.height) });
+    return box(Math.max(frame.left, out.left), Math.max(frame.top, out.top), Math.min(frame.right, out.right), Math.min(frame.bottom, out.bottom));
+  }
+  /** The crop box `start` moved by (dx, dy), never past the picture `frame`. */
+  function panCrop(start, frame, dx, dy) {
+    const x = Math.max(frame.left - start.left, Math.min(frame.right - start.right, dx));
+    const y = Math.max(frame.top - start.top, Math.min(frame.bottom - start.bottom, dy));
+    return box(start.left + x, start.top + y, start.right + x, start.bottom + y);
+  }
+  /**
+   * The image `item` showing the part `kept` of its picture, whose whole box is `frame` (both in the image's own frame, as
+   * pictureFrame gives it): it stays where that part is on the page, turned as it was. A new object (no `crop`: all of it).
+   */
+  function cropped(item, frame, kept) {
+    const of = localBoundsOf(item), middle = middleOf(of), angle = rotationOf(item);
+    const part = (value) => Math.round(value * 10000) / 10000;
+    const crop = { x: part((kept.left - frame.left) / frame.width), y: part((kept.top - frame.top) / frame.height), width: part(kept.width / frame.width), height: part(kept.height / frame.height) };
+    const at = turnPoint(kept.left + kept.width / 2, kept.top + kept.height / 2, middle.x, middle.y, angle);
+    const out = { ...item, x: round(at.x - kept.width / 2), y: round(at.y - kept.height / 2), width: round(Math.max(1, kept.width)), height: round(Math.max(1, kept.height)) };
+    if (crop.x <= 0.0001 && crop.y <= 0.0001 && crop.width >= 0.9999 && crop.height >= 0.9999) delete out.crop; else out.crop = crop;
     return out;
   }
   /**
@@ -125,7 +265,8 @@ export function drawingGeometry(install = false) {
   function hit(item, x, y, tolerance = 4) {
     const reach = (item.strokeWidth || 0) / 2 + tolerance;
     if (isPointKind(item.kind)) return distanceToPolyline(item.points || [], x, y) <= reach;
-    const of = boundsOf(item);
+    const of = localBoundsOf(item), angle = rotationOf(item);
+    if (angle) ({ x, y } = turnPoint(x, y, of.left + of.width / 2, of.top + of.height / 2, -angle));
     if (item.kind === 'text' || item.kind === 'image') return x >= of.left - tolerance && x <= of.right + tolerance && y >= of.top - tolerance && y <= of.bottom + tolerance;
     if (item.kind === 'ellipse') {
       const rx = of.width / 2, ry = of.height / 2, cx = of.left + rx, cy = of.top + ry;
@@ -155,12 +296,29 @@ export function drawingGeometry(install = false) {
     }
     return true;
   }
+  // Whether two convex polygons ([{ x, y }]) overlap: no side of either separates them.
+  function polygonsMeet(first, second) {
+    for (const shape of [first, second]) {
+      for (let i = 0; i < shape.length; i++) {
+        const a = shape[i], b = shape[(i + 1) % shape.length], nx = b.y - a.y, ny = a.x - b.x;
+        const project = (points) => points.map((point) => point.x * nx + point.y * ny);
+        const one = project(first), two = project(second);
+        if (Math.max(...one) < Math.min(...two) || Math.max(...two) < Math.min(...one)) return false;
+      }
+    }
+    return true;
+  }
   /** The objects a box dragged over the page (a marquee) takes: those it touches (a stroke: where it is drawn, not its box). */
   function inMarquee(items, marquee) {
     return items.filter((item) => {
       const of = boundsOf(item);
       if (!intersects(of, marquee)) return false;
-      if (!isPointKind(item.kind) || contains(marquee, of)) return true;
+      if (contains(marquee, of)) return true;
+      if (!isPointKind(item.kind)) {
+        if (!rotationOf(item)) return true;
+        const corners = [{ x: marquee.left, y: marquee.top }, { x: marquee.right, y: marquee.top }, { x: marquee.right, y: marquee.bottom }, { x: marquee.left, y: marquee.bottom }];
+        return polygonsMeet(cornersOf(item), corners);
+      }
       const points = item.points;
       if (points.length < 4) return true;
       for (let i = 0; i + 3 < points.length; i += 2) if (segmentCrosses(points[i], points[i + 1], points[i + 2], points[i + 3], marquee)) return true;
@@ -417,6 +575,7 @@ export function drawingGeometry(install = false) {
   const api = {
     POINT_KINDS, BOX_KINDS, SNAP_DISTANCE, MINIMUM_SIZE, isPointKind, boundsOf, union, intersects, anchorPoints, moved, resized, resizeBox,
     distanceToSegment, hit, topAt, inMarquee, polylinePath, smoothPath, outlinePath, simplify, arrowHead, dashArray, snapMove, snapResize,
+    rotationOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle, cropOf, pictureFrame, resizeCrop, panCrop, cropped,
   };
   if (install) window.__tabazingDrawingGeometry = api;
   return api;

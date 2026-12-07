@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.48.0] - 2026-12-07
+
+### Added
+
+- **Rotate your drawings.** Select anything you drew (strokes, shapes, texts, pictures, or several at once) and drag the round handle above it to turn it, its angle shown beside the pointer as it turns:
+  - Hold **Shift** to turn in 15° steps; **,** and **.** turn it by 15° (with **Shift**, by 1°).
+  - The style panel shows its angle, with **Rotate left**, **Rotate right** and **Straighten** (back to 0°).
+  - A turned drawing still resizes along its own sides, snaps into line with the others, and comes back at exactly that angle when you open the page again.
+- **Crop pictures.** Double-click a picture you put on a page (or select it and press **Enter**, or **Crop** in the panel), drag its handles, and **Enter** or **Apply** keeps the part you chose; **Esc** cancels. The part cut away is dimmed meanwhile. Nothing is lost: crop it again to get any of it back, or **Reset crop** to show it whole. It works on turned and see-through pictures too.
+- **Drawings in Windowful tabs.** **Drawings** in the menu (☰), or **Open drawings** in the command palette, lists every page you drew on, newest first:
+  - Each with a small picture of its drawings, its title and site, how many objects it has and when you last drew there.
+  - Search by title or address; **Enter** or a click opens the page (its tab, if open) with its drawings shown.
+  - The bin (or **Delete**) deletes a page’s drawings, with **Undo** to bring them back.
+  - Tab cards of pages you drew on show how many objects they have; a click on that mark opens the list.
 ## [6.47.1] - 2026-12-07
 
 ### Fixed
@@ -1411,7 +1425,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.47.1]: https://github.com/maxiikk/tabazing/compare/24f7073...HEAD
+[6.48.0]: https://github.com/maxiikk/tabazing/compare/9475c2a...HEAD
+[6.47.1]: https://github.com/maxiikk/tabazing/compare/24f7073...9475c2a
 [6.47.0]: https://github.com/maxiikk/tabazing/compare/a50ef3a...24f7073
 [6.46.0]: https://github.com/maxiikk/tabazing/compare/817ff40...a50ef3a
 [6.45.0]: https://github.com/maxiikk/tabazing/compare/b31d52c...817ff40

@@ -2954,6 +2954,21 @@ async function drawInPage(tab, say) {
   say(translate('pageToolsCantRun'));
   return null;
 }
+// The switcher's Drawings: show the page (its tab, else a new one), its drawings shown if they were put away.
+async function openDrawing(url) {
+  const key = drawingPageKey(url);
+  if (!key || !INJECTABLE.test(url)) return { ok: false };
+  if ((await getDrawingIndex())[key]?.hidden) await setDrawingHidden(url, false);
+  const tab = (await chrome.tabs.query({})).find((other) => !other.incognito && drawingPageKey(other.url || other.pendingUrl || '') === key);
+  if (!tab) {
+    await chrome.tabs.create({ url });
+    return { ok: true };
+  }
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  if (tab.status === 'complete' && !tab.discarded && !drawTabs.has(tab.id)) await injectDraw(tab);
+  return { ok: true };
+}
 // The texts draw.js shows, in the language of Windowful tabs.
 async function drawTexts() {
   await loadLang();
@@ -2973,6 +2988,9 @@ async function drawTexts() {
     font: translate('drawFont'), fonts: { sans: translate('drawFontSans'), serif: translate('drawFontSerif'), mono: translate('drawFontMono'), hand: translate('drawFontHand') },
     forward: translate('drawForward'), backward: translate('drawBackward'), duplicate: translate('drawDuplicate'), remove: translate('drawDelete'),
     snapping: translate('drawSnapHint'), placeholder: translate('drawTextPlaceholder'), surface: translate('drawSurface'),
+    rotation: translate('drawRotation'), rotateLeft: translate('drawRotateLeft'), rotateRight: translate('drawRotateRight'), straighten: translate('drawStraighten'),
+    rotateHint: translate('drawRotateHint'), crop: translate('drawCrop'), uncrop: translate('drawUncrop'), cropApply: translate('drawCropApply'),
+    cropCancel: translate('drawCropCancel'), cropHint: translate('drawCropHint'),
     cleared: translate('drawCleared'), hidden: translate('drawHidden'), show: translate('drawShow'), none: translate('drawNone'),
     full: translate('drawFull', { count: LIMITS.DRAWING_ITEMS_PER_PAGE_MAX }), tooBig: translate('drawTooBig'), imageTooBig: translate('drawImageTooBig'), imageFailed: translate('drawImageFailed'),
     private: translate('drawPrivate'),
@@ -3842,8 +3860,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       stickyFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
     case MESSAGE.DRAW:
-      // Drawings: a page's draw.js asks about its own top frame's page only.
-      if (typeof message.action !== 'string' || !fromContentScript(sender) || sender.frameId !== 0 || !canDraw(sender.tab)) return;
+      // Drawings: the switcher shows a page that has some; a page's draw.js asks about its own top frame's page only.
+      if (typeof message.action !== 'string') return;
+      if (fromSwitcher(sender)) {
+        if (message.action !== 'open' || typeof message.url !== 'string') return;
+        openDrawing(message.url).then(respond, () => respond({ ok: false }));
+        return true;
+      }
+      if (!fromContentScript(sender) || sender.frameId !== 0 || !canDraw(sender.tab)) return;
       drawFromPage(sender.tab, message).then(respond, () => respond({}));
       return true;
     case MESSAGE.FORM_FILLER:
@@ -4101,7 +4125,7 @@ export {
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
-  pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, drawTexts, drawFromPage,
+  pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, openDrawing, drawTexts, drawFromPage,
   canCheckAccessibility, toggleAccessibility, accessibilityInPage, accessibilityTexts,
   canFillForms, formFillerCommand, runFormFiller, formFillerInPage, formFillerSetup, formFillerFromPage,
   canHaveSiteCode, runSiteCode, siteCodeInPage, siteCodeState, siteCodeSetup, siteCodeFromPage, openSiteCodeManager, editSiteCodeRule, siteCodeFromManager,

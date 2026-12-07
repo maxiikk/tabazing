@@ -2,6 +2,35 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.48.0",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Rotate your drawings.** Select anything you drew (strokes, shapes, texts, pictures, or several at once) and drag the round handle above it to turn it, its angle shown beside the pointer as it turns:",
+            "items": [
+              "Hold **Shift** to turn in 15° steps; **,** and **.** turn it by 15° (with **Shift**, by 1°).",
+              "The style panel shows its angle, with **Rotate left**, **Rotate right** and **Straighten** (back to 0°).",
+              "A turned drawing still resizes along its own sides, snaps into line with the others, and comes back at exactly that angle when you open the page again."
+            ]
+          },
+          "**Crop pictures.** Double-click a picture you put on a page (or select it and press **Enter**, or **Crop** in the panel), drag its handles, and **Enter** or **Apply** keeps the part you chose; **Esc** cancels. The part cut away is dimmed meanwhile. Nothing is lost: crop it again to get any of it back, or **Reset crop** to show it whole. It works on turned and see-through pictures too.",
+          {
+            "text": "**Drawings in Windowful tabs.** **Drawings** in the menu (☰), or **Open drawings** in the command palette, lists every page you drew on, newest first:",
+            "items": [
+              "Each with a small picture of its drawings, its title and site, how many objects it has and when you last drew there.",
+              "Search by title or address; **Enter** or a click opens the page (its tab, if open) with its drawings shown.",
+              "The bin (or **Delete**) deletes a page’s drawings, with **Undo** to bring them back.",
+              "Tab cards of pages you drew on show how many objects they have; a click on that mark opens the list."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.47.1",
     "date": "2026-12-07",
     "sections": [
@@ -604,55 +633,6 @@ export const RELEASES = [
           "Some of the media downloader’s Russian and Hebrew texts were garbled.",
           "**Ctrl+Enter** on a row’s box downloaded that row as well as the ticked ones.",
           "The Menu key opened a row’s menu and closed it again at once."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.28.0",
-    "date": "2026-12-01",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "**Choose where the command palette looks.** Chips under its box pick **All**, **Actions**, **Tabs**, **Bookmarks**, **History** or the **Calculator**; or type a sign first: `>` actions, `@` your open tabs, `*` bookmarks, `^` history, `=` the calculator. `?` lists everything the palette understands, and Enter on a sign puts it in the box.",
-          "**Search the web from the palette** with a keyword, as browsers do: `yt cats` searches YouTube. Also `g` Google, `ddg` DuckDuckGo, `w` Wikipedia, `gh` GitHub, `maps` Google Maps, `so` Stack Overflow and `r` Reddit.",
-          "**Pin actions** to the top of the palette, and **give any action a shortcut of your own** (Ctrl or Alt with a letter, a digit or F1–F12) that runs it from anywhere in the palette. Both are in each row’s menu: its **⋯** button, **Shift+F10** or a right-click.",
-          {
-            "text": "**More keys in the palette:**",
-            "items": [
-              "**Alt+1** to **Alt+9** run the numbered rows at once.",
-              "**Alt+↑** and **Alt+↓** bring back what you typed before.",
-              "**Ctrl+C** copies the highlighted row: an action’s name, a page’s link, an answer.",
-              "Each action’s shortcut shows beside it."
-            ]
-          },
-          "**Open the media downloader** from the palette.",
-          {
-            "text": "**A Command palette category in Settings**:",
-            "items": [
-              "Five themes (Glass, Nord, Solarized, Dracula, Terminal) besides Windowful tabs’ own.",
-              "Its place on the screen (top, middle or bottom), its width and its row height.",
-              "Whether rows show their icons, their second lines, numbers and shortcuts, and whether the keys show at the bottom.",
-              "Where it looks when it opens, headings for the actions, the recent ones, opening with the last search, and the web keywords.",
-              "Your shortcuts, each with × to remove it, and buttons to unpin everything, remove every shortcut or forget what you ran and typed."
-            ]
-          }
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "With nothing typed, the palette lists its actions under headings: Pinned, Suggested, Recent, then this tab’s, the browser’s and Windowful tabs’ own.",
-          "Screen readers hear how many results the palette has once you stop typing, and each row’s keys."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "The media downloader’s checkboxes were stretched sideways instead of square.",
-          "The Markdown icon in the menus looked squashed.",
-          "On small cards without a preview, the Capture preview button was squeezed smaller than the other buttons."
         ]
       }
     ]

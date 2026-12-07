@@ -27,6 +27,7 @@
   const anchors = window.__tabazingPageAnchors, geometry = window.__tabazingDrawingGeometry;
   if (!anchors || !geometry) return;
   const { boundsOf, union, anchorPoints, moved, resized, resizeBox, hit, topAt, inMarquee, isPointKind, polylinePath, smoothPath, outlinePath, simplify, arrowHead, dashArray, snapMove, snapResize } = geometry;
+  const { rotationOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle, cropOf, pictureFrame, resizeCrop, panCrop, cropped } = geometry;
 
   // Keep in sync with LIMITS.DRAWING_* in utils/constants.js.
   const ITEMS_MAX = 500;
@@ -45,6 +46,10 @@
   const DRAG_START = 3; // pixels the pointer goes before a press on an object is a drag
   const HANDLE_SIZE = 9, HANDLE_REACH = 8;
   const SELECTION_PAD = 4;
+  const TURN_HANDLE_GAP = 24; // pixels from the top of the selection to its turning handle
+  const TURN_STEP = 15, FINE_TURN_STEP = 1; // degrees: Shift's steps while turning, a key's turn (with Shift)
+  const TURN_SNAP = 3; // degrees: closer than this to a quarter turn, a turn snaps to it (Alt: never)
+  const CROP_MINIMUM = 8; // pixels: the smallest part of a picture a crop keeps
   const ACCENT = '#3b82f6';
   const GUIDE = '#ff2d95';
   const SWATCHES = {
@@ -113,7 +118,20 @@
     duplicate: '<path d="M5 2.5h7.3a1.2 1.2 0 0 1 1.2 1.2V11"/><rect x="2.5" y="5" width="8.5" height="8.5" rx="1.6"/><path d="M6.75 7.4v3.7M4.9 9.25h3.7"/>',
     remove: '<path d="M2.8 4.2h10.4M6.2 4.2V2.8h3.6v1.4M4.2 4.2l.7 9h6.2l.7-9"/>',
     none: '<circle cx="8" cy="8" r="5.5"/><path d="M4.2 11.8l7.6-7.6"/>',
+    rotateLeft: '<path d="M3.2 6.6A5.2 5.2 0 1 1 3.6 11"/><path d="M2.6 3.2v3.6h3.6"/>',
+    rotateRight: '<path d="M12.8 6.6A5.2 5.2 0 1 0 12.4 11"/><path d="M13.4 3.2v3.6H9.8"/>',
+    straighten: '<path d="M2.5 11.5h11M4.5 8.5h7M8 2.5v6"/>',
+    crop: '<path d="M4.5 1.5v9.5a.5.5 0 0 0 .5.5h9.5"/><path d="M1.5 4.5H11a.5.5 0 0 1 .5.5v9.5"/>',
+    uncrop: '<rect x="2.5" y="2.5" width="11" height="11" rx="1.6" stroke-dasharray="2.2 2"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5"/>',
+    apply: '<path d="M3.5 8.3l2.9 2.9 6-6.4" stroke-width="2"/>',
+    cancel: '<path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/>',
   };
+  // A turning arrow, as the cursor over the turning handle (the browser's grab where a page doesn't allow it).
+  const TURN_CURSOR = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 14A7 7 0 1 0 8 6.6" stroke="#fff" stroke-width="4.5"/><path d="M8.6 2.8L8 6.6l3.8.9" stroke="#fff" stroke-width="4.5"/><path d="M5.5 14A7 7 0 1 0 8 6.6" stroke="#111" stroke-width="1.8"/><path d="M8.6 2.8L8 6.6l3.8.9" stroke="#111" stroke-width="1.8"/></g></svg>') + '") 12 12, grab';
+  // The cursor that says which way a side or corner goes, from the way it points on the page (degrees; east: 0).
+  const RESIZE_CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
+  const HANDLE_ANGLES = { e: 0, se: 45, s: 90, sw: 135, w: 180, nw: 225, n: 270, ne: 315 };
+  const resizeCursor = (name, angle) => RESIZE_CURSORS[Math.round((((HANDLE_ANGLES[name] + angle) % 180) + 180) % 180 / 45) % 4];
   const CURSORS = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', ne: 'nesw-resize', sw: 'nesw-resize', nw: 'nwse-resize', se: 'nwse-resize', start: 'crosshair', end: 'crosshair' };
   const HANDLES = ['nw', 'n', 'ne', 'w', '', 'e', 'sw', 's', 'se']; // anchorPoints()'s order (the centre: none)
 
@@ -190,6 +208,10 @@
     .actions { display: flex; gap: 4px; }
     .actions .tool { width: 100%; height: 32px; flex: 1; }
     .actions .tool.danger:hover { color: #ff8a80; background: rgba(255, 82, 82, 0.14); }
+    .actions .tool.wide { flex: 2; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; padding-inline: 8px; }
+    .actions .tool.accent { color: #fff; background: linear-gradient(180deg, #4d8dff, #2f6fe8); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset; }
+    .actions .tool.accent:hover { background: linear-gradient(180deg, #5c97ff, #3a78ee); }
+    .actions[hidden] { display: none; }
     .hint { font-size: 12px; color: #8b91a3; line-height: 1.45; }
     .tip { position: fixed; z-index: 2147483647; top: 0; left: 0; display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 10px; padding-inline: 10px 6px; border-radius: 8px;
       background: #0d0f15; color: #f3f4f8; font: 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap; pointer-events: none;
@@ -433,48 +455,67 @@
     });
     return element;
   }
-  // An object's SVG (a group: its opacity is the whole object's, so its own overlaps never darken).
+  // An object's SVG (a group: its opacity is the whole object's, so its own overlaps never darken; turned in a group of its
+  // own, as the outer one is moved where the page took it).
   function build(item) {
     const group = shape('g', { opacity: item.opacity < 1 ? item.opacity : '' });
     group.dataset.testid = item.draft ? 'draw-draft' : 'draw-object';
     group.dataset.kind = item.kind;
+    const angle = rotationOf(item);
+    let parent = group;
+    if (angle) {
+      parent = shape('g', { transform: `rotate(${angle} ${item.x + item.width / 2} ${item.y + item.height / 2})` });
+      parent.dataset.testid = 'draw-turned';
+      group.append(parent);
+    }
     const dash = dashArray(item.dash, item.strokeWidth);
     const stroked = { fill: 'none', stroke: item.stroke, 'stroke-width': item.strokeWidth, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': dash };
     switch (item.kind) {
       case 'pen':
-        if (item.pen === 'pencil') group.append(shape('path', { d: smoothPath(item.points), ...stroked, filter: pencilTexture() }));
-        else if (item.dash && item.dash !== 'solid') group.append(shape('path', { d: smoothPath(item.points), ...stroked }));
-        else group.append(shape('path', { d: outlinePath(item.points, item.pressures, item.strokeWidth), fill: item.stroke }));
+        if (item.pen === 'pencil') parent.append(shape('path', { d: smoothPath(item.points), ...stroked, filter: pencilTexture() }));
+        else if (item.dash && item.dash !== 'solid') parent.append(shape('path', { d: smoothPath(item.points), ...stroked }));
+        else parent.append(shape('path', { d: outlinePath(item.points, item.pressures, item.strokeWidth), fill: item.stroke }));
         break;
-      case 'marker': group.append(shape('path', { d: item.points.length > 2 ? smoothPath(item.points) : polylinePath(item.points), ...stroked, 'stroke-linecap': 'butt', 'stroke-dasharray': '' })); break;
-      case 'line': group.append(shape('path', { d: polylinePath(item.points), ...stroked })); break;
+      case 'marker': parent.append(shape('path', { d: item.points.length > 2 ? smoothPath(item.points) : polylinePath(item.points), ...stroked, 'stroke-linecap': 'butt', 'stroke-dasharray': '' })); break;
+      case 'line': parent.append(shape('path', { d: polylinePath(item.points), ...stroked })); break;
       case 'arrow': {
         const [x1, y1, x2, y2] = item.points, head = arrowHead(x1, y1, x2, y2, item.strokeWidth);
-        group.append(shape('path', { d: polylinePath([x1, y1, ...head.end]), ...stroked }),
+        parent.append(shape('path', { d: polylinePath([x1, y1, ...head.end]), ...stroked }),
           shape('polygon', { points: head.points.join(' '), fill: item.stroke, stroke: item.stroke, 'stroke-width': Math.min(item.strokeWidth, 3), 'stroke-linejoin': 'round' }));
         break;
       }
       case 'rect': {
         const radius = Math.min(item.radius || 0, item.width / 2, item.height / 2);
-        group.append(shape('rect', { x: item.x, y: item.y, width: item.width, height: item.height, rx: radius || '', ...stroked, fill: fillOf(item) }));
+        parent.append(shape('rect', { x: item.x, y: item.y, width: item.width, height: item.height, rx: radius || '', ...stroked, fill: fillOf(item) }));
         break;
       }
       case 'ellipse':
-        group.append(shape('ellipse', { cx: item.x + item.width / 2, cy: item.y + item.height / 2, rx: item.width / 2, ry: item.height / 2, ...stroked, fill: fillOf(item) }));
+        parent.append(shape('ellipse', { cx: item.x + item.width / 2, cy: item.y + item.height / 2, rx: item.width / 2, ry: item.height / 2, ...stroked, fill: fillOf(item) }));
         break;
-      case 'text': group.append(textElement(item)); break;
+      case 'text': parent.append(textElement(item)); break;
       case 'image': {
         const data = imageData.get(item.image);
-        if (data) group.append(shape('image', { href: data, x: item.x, y: item.y, width: item.width, height: item.height, preserveAspectRatio: 'none' }));
-        else group.append(shape('rect', { x: item.x, y: item.y, width: item.width, height: item.height, fill: 'rgba(127,127,127,0.12)', stroke: '#9ca3af', 'stroke-dasharray': '6 4' }));
+        if (data) parent.append(picture(data, item, cropOf(item)));
+        else parent.append(shape('rect', { x: item.x, y: item.y, width: item.width, height: item.height, fill: 'rgba(127,127,127,0.12)', stroke: '#9ca3af', 'stroke-dasharray': '6 4' }));
         break;
       }
     }
     return group;
   }
+  // A picture in the box `into` ({ x, y, width, height }), showing the part `crop` keeps of it (the picture itself never
+  // changes: the part is a window onto all of it).
+  const CROP_SCALE = 1000;
+  function picture(data, into, crop) {
+    if (crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1) return shape('image', { href: data, x: into.x, y: into.y, width: into.width, height: into.height, preserveAspectRatio: 'none' });
+    const viewport = shape('svg', { x: into.x, y: into.y, width: into.width, height: into.height, viewBox: [crop.x, crop.y, crop.width, crop.height].map((value) => value * CROP_SCALE).join(' '), preserveAspectRatio: 'none', overflow: 'hidden' });
+    viewport.dataset.testid = 'draw-cropped';
+    viewport.append(shape('image', { href: data, x: 0, y: 0, width: CROP_SCALE, height: CROP_SCALE, preserveAspectRatio: 'none' }));
+    return viewport;
+  }
   const views = new Map(); // id -> { item, element, delta }
   let draft = null, draftView = null; // the stroke or shape being drawn, and its SVG
   let editing = null; // the text being written: { item, textarea, fresh }
+  let cropping = null; // the picture being cropped: { id, frame (all of it), box (the part kept), in its own frame }
   let frame = 0;
   let layoutDue = true;
   let stopped = false; // (taken down: what was still on its way, as the fonts being ready, draws nothing)
@@ -502,7 +543,7 @@
         if (delta) view.element.setAttribute('transform', `translate(${delta.dx} ${delta.dy})`);
         else view.element.removeAttribute('transform');
       }
-      view.element.style.visibility = editing && editing.item && editing.item.id === item.id ? 'hidden' : '';
+      view.element.style.visibility = (editing && editing.item && editing.item.id === item.id) || (cropping && cropping.id === item.id) ? 'hidden' : '';
       order[item.kind === 'marker' ? 'markers' : 'ink'].push(view.element);
     }
     for (const [id, view] of views) if (!shownIds.has(id)) { view.element.remove(); views.delete(id); }
@@ -544,25 +585,44 @@
   let marquee = null;
   let hovered = null;
   const padOf = (item) => SELECTION_PAD + (item.kind === 'text' || item.kind === 'image' ? 0 : item.strokeWidth / 2);
+  const padded = (of, pad) => ({ left: of.left - pad, top: of.top - pad, right: of.right + pad, bottom: of.bottom + pad, width: of.width + 2 * pad, height: of.height + 2 * pad });
+  const middleOf = (of) => ({ x: of.left + of.width / 2, y: of.top + of.height / 2 });
+  const isEnds = (item) => item.kind === 'line' || item.kind === 'arrow';
   function selectionBox() {
     const chosen = selectedItems().map(shown);
     return chosen.length ? union(chosen.map(boundsOf)) : null;
   }
-  // Where the selection's handles are: the two ends of a single line or arrow, else the eight around its box.
+  // What the selection's handles are around: { box (padded), angle, middle (what it turns about) }. A single boxed object:
+  // its own box, turned as it is; else the box around them all (while they are being turned: that box, turned with them).
+  function selectionFrame() {
+    const chosen = selectedItems().map(shown);
+    if (!chosen.length) return null;
+    if (chosen.length === 1 && !isPointKind(chosen[0].kind)) {
+      const own = localBoundsOf(chosen[0]);
+      return { box: padded(own, padOf(chosen[0])), angle: rotationOf(chosen[0]), middle: middleOf(own) };
+    }
+    const pad = chosen.length === 1 ? padOf(chosen[0]) : SELECTION_PAD;
+    if (gesture && gesture.started && gesture.type === 'rotate') return { box: padded(gesture.box, pad), angle: gesture.turn || 0, middle: gesture.pivot };
+    const box = selectionBox();
+    return { box: padded(box, pad), angle: 0, middle: middleOf(box) };
+  }
+  const inFrame = (around, x, y) => turnPoint(x, y, around.middle.x, around.middle.y, around.angle);
+  // Where the selection's handles are: the two ends of a single line or arrow, else the eight around it and the turning
+  // handle over it ({ name, x, y, angle (of its frame) }).
   function handlePoints() {
     const chosen = selectedItems().map(shown);
-    if (!chosen.length) return [];
-    if (chosen.length === 1 && (chosen[0].kind === 'line' || chosen[0].kind === 'arrow')) {
+    if (!chosen.length || cropping) return [];
+    if (chosen.length === 1 && isEnds(chosen[0])) {
       const [x1, y1, x2, y2] = chosen[0].points;
-      return [{ name: 'start', x: x1, y: y1 }, { name: 'end', x: x2, y: y2 }];
+      return [{ name: 'start', x: x1, y: y1, angle: 0 }, { name: 'end', x: x2, y: y2, angle: 0 }];
     }
-    const box = selectionBox(), pad = chosen.length === 1 ? padOf(chosen[0]) : SELECTION_PAD;
-    const padded = { left: box.left - pad, top: box.top - pad, width: box.width + 2 * pad, height: box.height + 2 * pad };
-    padded.right = padded.left + padded.width;
-    padded.bottom = padded.top + padded.height;
-    return anchorPoints(padded).map((point, i) => ({ name: HANDLES[i], ...point })).filter((point) => point.name);
+    const around = selectionFrame();
+    const points = anchorPoints(around.box).map((point, i) => ({ name: HANDLES[i], ...inFrame(around, point.x, point.y), angle: around.angle })).filter((point) => point.name);
+    points.push({ name: 'rotate', ...inFrame(around, around.middle.x, around.box.top - TURN_HANDLE_GAP), angle: around.angle, from: inFrame(around, around.middle.x, around.box.top) });
+    return points;
   }
   const handleAt = (x, y) => handlePoints().find((point) => Math.abs(point.x - x) <= HANDLE_REACH && Math.abs(point.y - y) <= HANDLE_REACH) || null;
+  const handleCursor = (point) => (point.name === 'rotate' ? TURN_CURSOR : HANDLE_ANGLES[point.name] === undefined ? CURSORS[point.name] : resizeCursor(point.name, point.angle));
   function paintOverlay() {
     const parts = [];
     const outline = (box, pad, testid, color = ACCENT, dash = '') => {
@@ -570,18 +630,42 @@
       element.dataset.testid = testid;
       parts.push(element);
     };
-    if (hovered && !selected.has(hovered.id) && byId(hovered.id)) {
-      const item = shown(byId(hovered.id));
-      outline(boundsOf(item), padOf(item), 'draw-hover', tool === 'eraser' ? '#ef4444' : ACCENT, '3 3');
-    }
+    // (a turned object: around it as it is turned)
+    const outlineItem = (item, testid, color = ACCENT, dash = '') => {
+      if (!rotationOf(item)) { outline(boundsOf(item), padOf(item), testid, color, dash); return; }
+      const element = shape('polygon', { points: cornersOf(item, padOf(item)).map((point) => point.x + ',' + point.y).join(' '), fill: 'none', stroke: color, 'stroke-width': 1.25, 'stroke-dasharray': dash, 'stroke-linejoin': 'round' });
+      element.dataset.testid = testid;
+      parts.push(element);
+    };
+    if (cropping) { paintCrop(parts); overlay.replaceChildren(...parts); return; }
+    if (hovered && !selected.has(hovered.id) && byId(hovered.id)) outlineItem(shown(byId(hovered.id)), 'draw-hover', tool === 'eraser' ? '#ef4444' : ACCENT, '3 3');
     const chosen = selectedItems().map(shown);
-    for (const item of chosen) outline(boundsOf(item), padOf(item), 'draw-selection', ACCENT, chosen.length > 1 ? '4 3' : '');
-    if (chosen.length > 1) outline(selectionBox(), SELECTION_PAD + 2, 'draw-selection-box', ACCENT, '');
+    for (const item of chosen) outlineItem(item, 'draw-selection', ACCENT, chosen.length > 1 ? '4 3' : '');
+    if (chosen.length > 1) {
+      const around = selectionFrame();
+      const corners = [[around.box.left, around.box.top], [around.box.right, around.box.top], [around.box.right, around.box.bottom], [around.box.left, around.box.bottom]].map(([x, y]) => inFrame(around, x, y));
+      const element = around.angle
+        ? shape('polygon', { points: corners.map((point) => point.x + ',' + point.y).join(' '), fill: 'none', stroke: ACCENT, 'stroke-width': 1.25 })
+        : shape('rect', { x: around.box.left - 2, y: around.box.top - 2, width: around.box.width + 4, height: around.box.height + 4, fill: 'none', stroke: ACCENT, 'stroke-width': 1.25, rx: 2 });
+      element.dataset.testid = 'draw-selection-box';
+      parts.push(element);
+    }
+    const turning = gesture && gesture.started && gesture.type === 'rotate';
     if (!gesture || !gesture.started || gesture.type !== 'move') {
       for (const point of handlePoints()) {
-        const element = point.name === 'start' || point.name === 'end'
-          ? shape('circle', { cx: point.x, cy: point.y, r: HANDLE_SIZE / 2 + 0.5, fill: '#fff', stroke: ACCENT, 'stroke-width': 1.5 })
-          : shape('rect', { x: point.x - HANDLE_SIZE / 2, y: point.y - HANDLE_SIZE / 2, width: HANDLE_SIZE, height: HANDLE_SIZE, rx: 2, fill: '#fff', stroke: ACCENT, 'stroke-width': 1.5 });
+        if (turning && point.name !== 'rotate') continue;
+        let element;
+        if (point.name === 'rotate') {
+          const stem = shape('line', { x1: point.from.x, y1: point.from.y, x2: point.x, y2: point.y, stroke: ACCENT, 'stroke-width': 1.25 });
+          stem.dataset.testid = 'draw-rotate-stem';
+          parts.push(stem);
+          element = shape('circle', { cx: point.x, cy: point.y, r: HANDLE_SIZE / 2 + 1, fill: turning ? ACCENT : '#fff', stroke: ACCENT, 'stroke-width': 1.5 });
+        } else if (point.name === 'start' || point.name === 'end') {
+          element = shape('circle', { cx: point.x, cy: point.y, r: HANDLE_SIZE / 2 + 0.5, fill: '#fff', stroke: ACCENT, 'stroke-width': 1.5 });
+        } else {
+          element = shape('rect', { x: point.x - HANDLE_SIZE / 2, y: point.y - HANDLE_SIZE / 2, width: HANDLE_SIZE, height: HANDLE_SIZE, rx: 2, fill: '#fff', stroke: ACCENT, 'stroke-width': 1.5 });
+          if (point.angle) element.setAttribute('transform', `rotate(${point.angle} ${point.x} ${point.y})`);
+        }
         element.dataset.testid = 'draw-handle';
         element.dataset.handle = point.name;
         parts.push(element);
@@ -610,7 +694,61 @@
       element.dataset.testid = 'draw-marquee';
       parts.push(element);
     }
+    if (turning && gesture.readout) parts.push(angleReadout(gesture.readout));
     overlay.replaceChildren(...parts);
+  }
+  const degrees = (angle) => Math.round(angle * 10) / 10 + '\u00b0';
+  // The angle being turned to, by the pointer.
+  function angleReadout({ angle, x, y }) {
+    const group = shape('g', { transform: `translate(${Math.round(x + 18)} ${Math.round(y + 18)})` });
+    group.dataset.testid = 'draw-angle';
+    const label = degrees(angle);
+    const width = 14 + label.length * 7.4;
+    group.append(shape('rect', { x: 0, y: 0, width, height: 22, rx: 6, fill: 'rgba(23, 25, 33, 0.92)' }));
+    const text = shape('text', { x: width / 2, y: 11.5, fill: '#fff', 'font-size': 12, 'font-weight': 600, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' });
+    text.dataset.testid = 'draw-angle-value';
+    text.textContent = label;
+    group.append(text);
+    return group;
+  }
+  // The picture being cropped: all of it dimmed, the part kept bright, framed, with a grid of thirds and its handles.
+  function paintCrop(parts) {
+    const place = cropPlace();
+    if (!place) return;
+    const { item, own, angle, middle } = place, { frame: whole, box: kept } = cropping;
+    const group = shape('g', { transform: (angle ? `rotate(${angle} ${middle.x} ${middle.y}) ` : '') + `translate(${own.left} ${own.top})` });
+    group.dataset.testid = 'draw-crop-area';
+    const data = imageData.get(item.image);
+    if (data) {
+      const full = shape('g', { opacity: item.opacity < 1 ? item.opacity : '' });
+      full.append(picture(data, { x: whole.left, y: whole.top, width: whole.width, height: whole.height }, { x: 0, y: 0, width: 1, height: 1 }));
+      group.append(full);
+    }
+    const rectangle = (of) => `M${of.left} ${of.top}H${of.right}V${of.bottom}H${of.left}Z`;
+    const veil = shape('path', { d: rectangle(whole) + rectangle(kept), 'fill-rule': 'evenodd', fill: 'rgba(12, 14, 22, 0.58)' });
+    veil.dataset.testid = 'draw-crop-veil';
+    const edge = shape('path', { d: rectangle(whole), fill: 'none', stroke: 'rgba(255, 255, 255, 0.5)', 'stroke-width': 1, 'stroke-dasharray': '4 4' });
+    edge.dataset.testid = 'draw-crop-frame';
+    const box = shape('rect', { x: kept.left, y: kept.top, width: kept.width, height: kept.height, fill: 'none', stroke: '#fff', 'stroke-width': 1.5 });
+    box.dataset.testid = 'draw-crop-box';
+    const thirds = [1, 2].map((i) => `M${kept.left + (kept.width * i) / 3} ${kept.top}V${kept.bottom}M${kept.left} ${kept.top + (kept.height * i) / 3}H${kept.right}`).join('');
+    const grid = shape('path', { d: thirds, stroke: 'rgba(255, 255, 255, 0.55)', 'stroke-width': 0.75 });
+    grid.dataset.testid = 'draw-crop-grid';
+    group.append(veil, edge, grid, box);
+    const arm = Math.min(14, kept.width / 3, kept.height / 3);
+    for (const point of cropHandles(kept)) {
+      const across = point.name.includes('w') ? 1 : point.name.includes('e') ? -1 : 0, down = point.name.includes('n') ? 1 : point.name.includes('s') ? -1 : 0;
+      const d = across && down
+        ? `M${point.x} ${point.y + down * arm}V${point.y}H${point.x + across * arm}`
+        : across ? `M${point.x} ${point.y - arm / 2}V${point.y + arm / 2}` : `M${point.x - arm / 2} ${point.y}H${point.x + arm / 2}`;
+      const shadow = shape('path', { d, fill: 'none', stroke: 'rgba(0, 0, 0, 0.35)', 'stroke-width': 6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      shadow.dataset.testid = 'draw-crop-handle-shadow';
+      const handle = shape('path', { d, fill: 'none', stroke: '#fff', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      handle.dataset.testid = 'draw-crop-handle';
+      handle.dataset.handle = point.name;
+      group.append(shadow, handle);
+    }
+    parts.push(group);
   }
 
   // ---------------------------------------------------------------- changes, undo and saving
@@ -628,8 +766,8 @@
     selected = new Set(state.selected.filter((id) => items.some((item) => item.id === id)));
     changed();
   }
-  const undo = () => { closeEditor(); restore(undoStack, redoStack); };
-  const redo = () => { closeEditor(); restore(redoStack, undoStack); };
+  const undo = () => { if (cropping) { cancelCrop(); return; } closeEditor(); restore(undoStack, redoStack); };
+  const redo = () => { cancelCrop(); closeEditor(); restore(redoStack, undoStack); };
   // Something changed: drawn again, its style panel and buttons up to date, kept soon.
   function changed() {
     relayout();
@@ -718,6 +856,16 @@
     try { surface.setPointerCapture(event.pointerId); } catch {}
     const point = pagePoint(event);
     const base = { pointerId: event.pointerId, start: point, started: false, shift: event.shiftKey };
+    if (cropping) {
+      // (a press on a handle crops; in the picture, moves the part kept; anywhere else, the crop is done)
+      const place = cropPlace();
+      const local = place ? cropPoint(place, point) : null;
+      const handle = local ? cropHandleAt(local) : null;
+      if (handle) gesture = { ...base, type: 'crop', handle: handle.name, local, from: cropping.box };
+      else if (local && inside(cropping.frame, local)) gesture = { ...base, type: 'crop-pan', local, from: cropping.box };
+      if (gesture) { schedule(); return; }
+      applyCrop();
+    }
     if (tool === 'pen' || tool === 'marker') {
       if (!roomFor(1)) return;
       const style = styles[tool];
@@ -741,7 +889,7 @@
       erase(point);
     } else if (tool === 'select') {
       const handle = handleAt(point.x, point.y);
-      if (handle) gesture = { ...base, type: handle.name === 'start' || handle.name === 'end' ? 'end' : 'resize', handle: handle.name };
+      if (handle) gesture = { ...base, type: handle.name === 'rotate' ? 'rotate' : handle.name === 'start' || handle.name === 'end' ? 'end' : 'resize', handle: handle.name };
       else {
         const target = topAt(shownItems(), point.x, point.y, 4);
         const box = !event.shiftKey && selected.size ? selectionBox() : null;
@@ -814,6 +962,11 @@
       case 'resize': {
         const dx = point.x - gesture.start.x, dy = point.y - gesture.start.y;
         const keepAspect = gesture.keepAspect !== event.shiftKey;
+        if (gesture.turned) { // (one turned object: in its own frame, no snapping)
+          const origin = gesture.turned;
+          items = items.map((item) => (item.id === origin.id ? resizeTurned(origin, gesture.handle, dx, dy, { keepAspect }) : item));
+          break;
+        }
         let box = resizeBox(gesture.box, gesture.handle, dx, dy, { keepAspect });
         guides = { lines: [], points: [] };
         if (!free) {
@@ -838,19 +991,47 @@
         items = items.map((item) => (item.id === origin.id ? { ...origin, points: points.map((value) => Math.round(value * 10) / 10) } : item));
         break;
       }
+      case 'rotate': {
+        // (Shift: to steps of 15°; near a quarter turn, to it, unless Alt; one object's own angle, several: how far they turned)
+        const turn = (Math.atan2(point.y - gesture.pivot.y, point.x - gesture.pivot.x) - gesture.from) * 180 / Math.PI;
+        const angle = event.shiftKey ? snapAngle(gesture.base + turn, { step: TURN_STEP }) : snapAngle(gesture.base + turn, { near: free ? 0 : TURN_SNAP });
+        gesture.turn = normalAngle(angle - gesture.base);
+        gesture.readout = { angle, x: point.x, y: point.y };
+        items = items.map((item) => (gesture.origin.has(item.id) ? rotated(gesture.origin.get(item.id), gesture.pivot, gesture.turn) : item));
+        break;
+      }
+      case 'crop':
+      case 'crop-pan': {
+        const place = cropPlace();
+        if (!place) break;
+        const local = cropPoint(place, point), dx = local.x - gesture.local.x, dy = local.y - gesture.local.y;
+        cropping.box = gesture.type === 'crop'
+          ? resizeCrop(gesture.from, cropping.frame, gesture.handle, dx, dy, { keepAspect: event.shiftKey, minimum: CROP_MINIMUM })
+          : panCrop(gesture.from, cropping.frame, dx, dy);
+        break;
+      }
     }
     schedule();
   }
   // A drag on the selection starts: one change to undo, the objects taken where they are shown, the others to snap to.
   function begin(of) {
-    if (of.type === 'move' || of.type === 'resize' || of.type === 'end') {
+    if (of.type === 'move' || of.type === 'resize' || of.type === 'end' || of.type === 'rotate') {
       if (of.toggled && !selected.size) { of.type = 'none'; return; }
       remember();
       bake(selected);
       of.origin = new Map(selectedItems().map((item) => [item.id, item]));
       of.box = union([...of.origin.values()].map(boundsOf));
       of.targets = snapTargets();
-      of.keepAspect = [...of.origin.values()].some((item) => item.kind === 'image' || item.kind === 'text');
+      const list = [...of.origin.values()], lone = list.length === 1 ? list[0] : null;
+      // (several objects, some turned: stretched evenly, as unevenly would skew them)
+      of.keepAspect = list.some((item) => item.kind === 'image' || item.kind === 'text') || (list.length > 1 && list.some(rotationOf));
+      if (of.type === 'resize' && lone && rotationOf(lone)) of.turned = lone;
+      if (of.type === 'rotate') {
+        of.pivot = middleOf(of.box);
+        of.base = lone && !isPointKind(lone.kind) ? rotationOf(lone) : 0;
+        of.from = Math.atan2(of.start.y - of.pivot.y, of.start.x - of.pivot.x);
+        of.turn = 0;
+      }
       hideTip();
     }
   }
@@ -863,7 +1044,7 @@
     try { surface.releasePointerCapture(event.pointerId); } catch {}
     if (ended.type === 'stroke') finishStroke();
     else if (ended.type === 'shape') finishShape(ended);
-    else if (ended.started && (ended.type === 'move' || ended.type === 'resize' || ended.type === 'end')) {
+    else if (ended.started && (ended.type === 'move' || ended.type === 'resize' || ended.type === 'end' || ended.type === 'rotate')) {
       items = items.map((item) => (ended.origin.has(item.id) ? settle(item) : item));
       changed();
     } else if (ended.type === 'erase' && ended.erased) changed();
@@ -934,11 +1115,17 @@
   }
   // Without a press: the cursor says what a press would do (resize, move); the object under it is outlined.
   function hover(event) {
+    if (cropping) {
+      const place = cropPlace(), local = place ? cropPoint(place, pagePoint(event)) : null;
+      const handle = local ? cropHandleAt(local) : null;
+      surface.style.cursor = handle ? resizeCursor(handle.name, place.angle) : local && inside(cropping.frame, local) ? 'move' : '';
+      return;
+    }
     if (tool !== 'select' && tool !== 'eraser') return;
     const point = pagePoint(event);
     const handle = tool === 'select' ? handleAt(point.x, point.y) : null;
     const target = handle ? null : topAt(shownItems(), point.x, point.y, 4);
-    surface.style.cursor = handle ? CURSORS[handle.name] : target && tool === 'select' ? 'move' : '';
+    surface.style.cursor = handle ? handleCursor(handle) : target && tool === 'select' ? 'move' : '';
     const next = target ? { id: target.id } : null;
     if ((next && next.id) !== (hovered && hovered.id)) { hovered = next; schedule(); }
   }
@@ -970,6 +1157,7 @@
     Object.assign(textarea.style, {
       left: position.x + 'px', top: position.y + 'px', color: style.stroke, fontSize: style.fontSize + 'px', fontFamily: FONTS[style.font] || FONTS.sans, opacity: String(style.opacity ?? 1),
     });
+    if (item && rotationOf(item)) Object.assign(textarea.style, { transformOrigin: `${item.width / 2}px ${item.height / 2}px`, transform: `rotate(${rotationOf(item)}deg)` });
     editing = { item, textarea, x: position.x, y: position.y };
     const fit = () => {
       const size = measure(textarea.value || texts.placeholder, style.fontSize, style.font);
@@ -1002,7 +1190,7 @@
     remember();
     if (item) {
       bake(new Set([item.id]));
-      items = items.map((other) => (other.id === item.id ? settle({ ...other, text, width: size.width, height: size.height }) : other));
+      items = items.map((other) => (other.id === item.id ? settle(regrown({ ...other, text }, size.width, size.height)) : other));
     } else {
       const fresh = finalItem({ id: newId(), kind: 'text', ...styles.text, text, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, ...size });
       items = [...items, fresh];
@@ -1084,9 +1272,83 @@
   }
   fileInput.addEventListener('change', () => { const file = fileInput.files && fileInput.files[0]; if (file) insertImage(file); });
 
+  // ---------------------------------------------------------------- cropping a picture
+  // The part of a picture kept is a window onto all of it (its `crop`): nothing of it is lost, it can be cropped again.
+  // While cropping, the part kept and all of the picture are in the picture's own frame, from its box's top left corner
+  // (so they stay right if the page moves it meanwhile).
+  const lonePicture = () => { const chosen = selectedItems(); return chosen.length === 1 && chosen[0].kind === 'image' ? chosen[0] : null; };
+  const inside = (of, point) => point.x >= of.left && point.x <= of.right && point.y >= of.top && point.y <= of.bottom;
+  const fromCorner = (of, x, y) => ({ left: of.left - x, top: of.top - y, right: of.right - x, bottom: of.bottom - y, width: of.width, height: of.height });
+  // Where the picture being cropped is now: { item (as shown), own (its box), angle, middle }.
+  function cropPlace() {
+    const item = cropping && byId(cropping.id);
+    if (!item) return null;
+    const current = shown(item), own = localBoundsOf(current);
+    return { item: current, own, angle: rotationOf(current), middle: middleOf(own) };
+  }
+  // A point on the page, in the frame of the picture being cropped.
+  function cropPoint(place, point) {
+    const local = turnPoint(point.x, point.y, place.middle.x, place.middle.y, -place.angle);
+    return { x: local.x - place.own.left, y: local.y - place.own.top };
+  }
+  const cropHandles = (of) => anchorPoints(of).map((point, i) => ({ name: HANDLES[i], ...point })).filter((point) => point.name);
+  const cropHandleAt = (local) => cropHandles(cropping.box).find((one) => Math.abs(one.x - local.x) <= HANDLE_REACH + 2 && Math.abs(one.y - local.y) <= HANDLE_REACH + 2) || null;
+  // Cropping the picture selected starts (a double click on it, Enter, the style panel's Crop).
+  function startCrop() {
+    const item = lonePicture();
+    if (!item || cropping) return;
+    closeEditor();
+    const current = shown(item), own = localBoundsOf(current);
+    cropping = { id: item.id, frame: fromCorner(pictureFrame(current), own.left, own.top), box: fromCorner(own, own.left, own.top) };
+    hovered = null;
+    hideTip();
+    status.textContent = texts.cropHint;
+    paintPanel();
+    schedule();
+  }
+  function cancelCrop() {
+    if (!cropping) return;
+    cropping = null;
+    surface.style.cursor = '';
+    paintPanel();
+    schedule();
+  }
+  // The crop done: the picture shows the part kept, where it was (one change to undo; none when nothing changed).
+  function applyCrop() {
+    if (!cropping) return;
+    const place = cropPlace(), { frame: whole, box: kept } = cropping;
+    cropping = null;
+    surface.style.cursor = '';
+    if (place) {
+      const { item, own } = place;
+      const next = cropped(item, fromCorner(whole, -own.left, -own.top), fromCorner(kept, -own.left, -own.top));
+      if (JSON.stringify(cropOf(next)) !== JSON.stringify(cropOf(item)) || ['x', 'y', 'width', 'height'].some((name) => Math.abs(next[name] - item[name]) > 0.05)) {
+        replaceCropped(next);
+        return;
+      }
+    }
+    paintPanel();
+    schedule();
+  }
+  function replaceCropped(next) {
+    remember();
+    bake(new Set([next.id]));
+    items = items.map((item) => (item.id === next.id ? settle(next) : item));
+    changed();
+  }
+  // All of the picture again: while cropping, the part kept is all of it; else the picture selected shows all of it.
+  function uncrop() {
+    if (cropping) { cropping.box = { ...cropping.frame }; paintPanel(); schedule(); return; }
+    const item = lonePicture();
+    if (!item || !item.crop) return;
+    const current = shown(item), whole = pictureFrame(current);
+    replaceCropped(cropped(current, whole, whole));
+  }
+
   // ---------------------------------------------------------------- editing the selection
   function deleteSelection() {
     if (!selected.size) return;
+    cancelCrop();
     remember();
     items = items.filter((item) => !selected.has(item.id));
     selected.clear();
@@ -1101,6 +1363,7 @@
   // Copies of objects (copied, or the selection: Ctrl+D), a little further down, selected.
   function pasteCopies(list) {
     if (!list || !list.length || !roomFor(list.length)) return;
+    applyCrop();
     remember();
     let z = nextZ();
     const copies = list.map((item) => settle({ ...moved(item, PASTE_OFFSET, PASTE_OFFSET), id: newId(), z: z++ }));
@@ -1110,10 +1373,11 @@
     changed();
     if (clipboard === list) clipboard = copies.map((item) => ({ ...item }));
   }
-  const duplicateSelection = () => pasteCopies(selectedItems().map(shown));
+  const duplicateSelection = () => { applyCrop(); pasteCopies(selectedItems().map(shown)); };
   // The selection one step up (`step` 1) or down (-1), past the next object that isn't selected.
   function restack(step) {
     if (!selected.size) return;
+    applyCrop();
     const list = [...items];
     const indexes = list.map((item, i) => (selected.has(item.id) ? i : -1)).filter((i) => i >= 0);
     if (step > 0) indexes.reverse();
@@ -1139,7 +1403,40 @@
     items = items.map((item) => (selected.has(item.id) ? settle(moved(item, dx, dy)) : item));
     changed();
   }
+  // The selection turned by `amount` degrees clockwise (the keys: , and .; the style panel's buttons), about its middle (presses
+  // close together: about the same point, one change to undo). `step`: one object goes to the next angle of that many degrees.
+  let lastTurn = null;
+  function turnSelection(amount, step = 0) {
+    if (!selected.size) return;
+    applyCrop();
+    const chosen = selectedItems().map(shown), lone = chosen.length === 1 && !isPointKind(chosen[0].kind) ? chosen[0] : null;
+    if (lone && step) {
+      const angle = rotationOf(lone), steps = angle / step;
+      const next = amount > 0 ? (Math.floor(steps + 1e-6) + 1) * step : (Math.ceil(steps - 1e-6) - 1) * step;
+      amount = next - angle;
+    }
+    const ids = [...selected].sort().join(' ');
+    if (!lastTurn || Date.now() - lastTurn.at > NUDGE_MILLISECONDS || lastTurn.ids !== ids) {
+      remember();
+      lastTurn = { ids, pivot: middleOf(union(chosen.map(boundsOf))) };
+    }
+    lastTurn.at = Date.now();
+    bake(selected);
+    items = items.map((item) => (selected.has(item.id) ? settle(rotated(item, lastTurn.pivot, amount)) : item));
+    changed();
+  }
+  // The selection's boxed objects upright again (each about its own middle).
+  function straighten() {
+    const turned = selectedItems().filter(rotationOf);
+    if (!turned.length) return;
+    applyCrop();
+    remember();
+    bake(new Set(turned.map((item) => item.id)));
+    items = items.map((item) => (selected.has(item.id) && rotationOf(item) ? settle(rotated(item, middleOf(localBoundsOf(item)), -rotationOf(item))) : item));
+    changed();
+  }
   function selectAll() {
+    applyCrop();
     if (tool !== 'select') setTool('select');
     selected = new Set(items.map((item) => item.id));
     paintPanel();
@@ -1148,6 +1445,7 @@
   // Tab on the drawing layer: the next object (Shift: the one before) selected, as a keyboard's way to reach each one.
   function selectNext(back) {
     if (!items.length) return false;
+    applyCrop();
     const ids = items.map((item) => item.id);
     const current = selected.size === 1 ? ids.indexOf([...selected][0]) : -1;
     const next = current < 0 ? (back ? ids.length - 1 : 0) : current + (back ? -1 : 1);
@@ -1164,6 +1462,7 @@
   }
   async function clearPage() {
     if (!items.length) return;
+    cancelCrop();
     closeEditor();
     remember();
     items = [];
@@ -1408,9 +1707,47 @@
     line.append(forward, backward, twin, remove);
     actions.append(line);
     rows.arrange = { element: actions };
+    const turning = row('rotation', texts.rotation, 'draw-rotation-row');
+    const angle = make('span', 'value', 'draw-rotation-value');
+    rows.rotation.title.append(angle);
+    const turns = make('div', 'actions');
+    const turnLeft = button('tool', 'draw-rotate-left', texts.rotateLeft, 'rotateLeft', ',');
+    const turnRight = button('tool', 'draw-rotate-right', texts.rotateRight, 'rotateRight', '.');
+    const upright = button('tool', 'draw-straighten', texts.straighten, 'straighten');
+    turnLeft.addEventListener('click', () => turnSelection(-TURN_STEP, TURN_STEP));
+    turnRight.addEventListener('click', () => turnSelection(TURN_STEP, TURN_STEP));
+    upright.addEventListener('click', straighten);
+    turns.append(turnLeft, turnRight, upright);
+    turning.append(turns);
+    Object.assign(rows.rotation, { value: angle, straighten: upright });
+    const crop = row('crop', texts.crop, 'draw-crop-row');
+    const idle = make('div', 'actions', 'draw-crop-idle');
+    const startButton = button('tool wide', 'draw-crop', texts.crop, 'crop', 'Enter');
+    startButton.append(document.createTextNode(texts.crop));
+    const uncropButton = button('tool', 'draw-uncrop', texts.uncrop, 'uncrop');
+    startButton.addEventListener('click', startCrop);
+    uncropButton.addEventListener('click', uncrop);
+    idle.append(startButton, uncropButton);
+    const active = make('div', 'actions', 'draw-crop-active');
+    const applyButton = button('tool wide accent', 'draw-crop-apply', texts.cropApply, 'apply', 'Enter');
+    applyButton.append(document.createTextNode(texts.cropApply));
+    const resetButton = button('tool', 'draw-crop-reset', texts.uncrop, 'uncrop');
+    const cancelButton = button('tool', 'draw-crop-cancel', texts.cropCancel, 'cancel', 'Esc');
+    applyButton.addEventListener('click', applyCrop);
+    resetButton.addEventListener('click', uncrop);
+    cancelButton.addEventListener('click', cancelCrop);
+    active.append(applyButton, resetButton, cancelButton);
+    crop.append(idle, active);
+    Object.assign(rows.crop, { idle, active, uncrop: uncropButton });
     const hint = make('div', 'hint', 'draw-hint');
     hint.textContent = texts.snapping;
     rows.hint = { element: hint };
+    const turnHint = make('div', 'hint', 'draw-rotate-hint');
+    turnHint.textContent = texts.rotateHint;
+    rows.rotateHint = { element: turnHint };
+    const cropHint = make('div', 'hint', 'draw-crop-hint');
+    cropHint.textContent = texts.cropHint;
+    rows.cropHint = { element: cropHint };
     panel.append(
       colorRow('stroke', false), colorRow('fill', true),
       segmentRow('pattern', texts.pattern, Object.entries(texts.patterns), patternPreview),
@@ -1420,7 +1757,7 @@
       segmentRow('font', texts.font, Object.entries(texts.fonts), fontPreview),
       sliderRow('radius', texts.radius, 0, 60, ''),
       sliderRow('opacity', texts.opacity, 5, 100, '%'),
-      actions, hint,
+      turning, crop, actions, cropHint, hint, turnHint,
     );
   }
   // What the panel is about: the selection, else the tool's next object. { kinds, values (the first one's), properties }.
@@ -1480,6 +1817,21 @@
     if (!rows.pattern.element.hidden) checkRadios(rows.pattern.group, (element) => element.dataset.value === (valueOf(context, 'pattern') || 'solid'));
     show('arrange', context.selection);
     show('hint', tool === 'select');
+    const boxed = context.selection ? context.values.filter((item) => !isPointKind(item.kind)) : [];
+    if (show('rotation', context.selection)) {
+      const lone = context.values.length === 1 ? context.values[0] : null;
+      rows.rotation.value.textContent = lone && !isPointKind(lone.kind) ? degrees(rotationOf(lone)) : '';
+      rows.rotation.straighten.disabled = !boxed.some(rotationOf);
+    }
+    const picture = context.values.length === 1 && context.values[0].kind === 'image' ? context.values[0] : null;
+    if (show('crop', !!cropping || !!picture)) {
+      rows.crop.idle.hidden = !!cropping;
+      rows.crop.active.hidden = !cropping;
+      rows.crop.uncrop.disabled = !picture || !picture.crop;
+    }
+    show('rotateHint', tool === 'select' && !cropping);
+    show('cropHint', !!cropping);
+    if (cropping) for (const name of ['stroke', 'fill', 'pattern', 'size', 'dash', 'pen', 'font', 'radius', 'opacity', 'arrange', 'hint', 'rotation']) show(name, name === 'opacity' && context.properties.has('opacity'));
     panel.hidden = !context.properties.size && tool !== 'select';
   }
   // A style chosen: given to the selection (one change to undo, however long a slider is dragged), and to the next ones.
@@ -1497,8 +1849,8 @@
       burst = live;
       items = items.map((item) => {
         if (!selected.has(item.id) || !PROPERTIES[item.kind].includes(name)) return item;
-        if (name === 'size' && item.kind === 'text') return { ...item, fontSize: value, ...measure(item.text, value, item.font) };
-        if (name === 'font') return { ...item, font: value, ...measure(item.text, item.fontSize, value) };
+        if (name === 'size' && item.kind === 'text') { const size = measure(item.text, value, item.font); return regrown({ ...item, fontSize: value }, size.width, size.height); }
+        if (name === 'font') { const size = measure(item.text, item.fontSize, value); return regrown({ ...item, font: value }, size.width, size.height); }
         return { ...item, [name === 'size' ? 'strokeWidth' : name]: value };
       });
       changed();
@@ -1511,6 +1863,7 @@
   }
   function setTool(id) {
     if (!toolButtons.has(id) || id === 'image') return;
+    applyCrop();
     closeEditor();
     tool = id;
     for (const [name, element] of toolButtons) if (name !== 'image') element.setAttribute('aria-pressed', String(name === id));
@@ -1594,6 +1947,20 @@
       return false;
     }
     if (field && field.type === 'range' && (ARROWS[key] || key === 'Home' || key === 'End' || key === 'PageUp' || key === 'PageDown')) return false;
+    if (cropping && !mod && !event.altKey) {
+      if (key === 'Escape') { event.preventDefault(); if (!gesture) cancelCrop(); return true; }
+      if (key === 'Enter' && !control) { event.preventDefault(); if (!gesture) applyCrop(); return true; }
+      if (ARROWS[key] && !control) {
+        event.preventDefault();
+        const place = cropPlace(), [x, y] = ARROWS[key], step = event.shiftKey ? BIG_STEP : STEP;
+        if (place && !gesture) {
+          const along = turnPoint(x * step, y * step, 0, 0, -place.angle);
+          cropping.box = panCrop(cropping.box, cropping.frame, along.x, along.y);
+          schedule();
+        }
+        return true;
+      }
+    }
     if (key === 'Escape') {
       event.preventDefault();
       if (gesture) return true;
@@ -1624,6 +1991,13 @@
       return true;
     }
     if (key === ']' || key === '[') { event.preventDefault(); restack(key === ']' ? 1 : -1); return true; }
+    if ((event.code === 'Comma' || event.code === 'Period') && selected.size && !field) {
+      event.preventDefault();
+      const sign = event.code === 'Period' ? 1 : -1;
+      if (event.shiftKey) turnSelection(sign * FINE_TURN_STEP); else turnSelection(sign * TURN_STEP, TURN_STEP);
+      return true;
+    }
+    if (key === 'Enter' && !control && !field && lonePicture()) { event.preventDefault(); startCrop(); return true; }
     if (key === 'Tab' && target === surface) {
       if (selectNext(event.shiftKey)) { event.preventDefault(); return true; }
       return false;
@@ -1676,8 +2050,18 @@
   surface.addEventListener('pointerleave', () => { if (hovered && !gesture) { hovered = null; schedule(); } });
   surface.addEventListener('dblclick', (event) => {
     if (tool !== 'select') return;
-    const point = pagePoint(event), target = topAt(shownItems(), point.x, point.y, 4);
+    const point = pagePoint(event);
+    if (cropping) {
+      const place = cropPlace();
+      if (place && inside(cropping.box, cropPoint(place, point))) applyCrop();
+      return;
+    }
+    const target = topAt(shownItems(), point.x, point.y, 4);
     if (target && target.kind === 'text') openEditor(byId(target.id));
+    if (target && target.kind === 'image') {
+      selected = new Set([target.id]);
+      startCrop();
+    }
   });
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
   surface.addEventListener('dragover', (event) => { if (event.dataTransfer && [...event.dataTransfer.types].includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } });
@@ -1713,6 +2097,7 @@
   }
   function stopDrawing() {
     if (!drawing) return;
+    applyCrop();
     closeEditor();
     drawing = false;
     gesture = null;
@@ -1820,6 +2205,7 @@
       clearTimeout(saveTimer);
       saveTimer = 0;
       closeEditor();
+      cropping = null;
       pageKey = answer.key || '';
       lastRevision = answer.rev || '';
       hidden = answer.hidden === true;

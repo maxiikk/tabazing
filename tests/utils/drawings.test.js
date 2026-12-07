@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { KEY, LIMITS } from '../../utils/constants.js';
 import {
   cleanDrawingItem, drawingPageKey, drawingKey, drawingImageKey, getDrawingIndex, getDrawing, saveDrawing, setDrawingHidden, drawingCounts, getAllDrawings, mergeDrawings,
+  drawingThumbnailKey, drawingThumbnail, getDrawingThumbnails, removeDrawing,
 } from '../../utils/drawings.js';
 
 const URL = 'https://example.com/docs?b=2&a=1#intro';
@@ -27,6 +28,52 @@ describe('an object as kept', () => {
     expect(cleanDrawingItem(pen({ kind: 'blob' }))).toBeNull();
     expect(cleanDrawingItem(picture({ image: '../x' }))).toBeNull();
     expect(cleanDrawingItem(pen({ points: Array(2 * LIMITS.DRAWING_POINTS_MAX + 10).fill(1) })).points).toHaveLength(2 * LIMITS.DRAWING_POINTS_MAX);
+  });
+
+  it('a box keeps its turn (to a tenth, -180 to 180; none when upright); a picture the part of it it shows (none for all of it)', () => {
+    expect(cleanDrawingItem(square({ rotation: 30.04 })).rotation).toBe(30);
+    expect(cleanDrawingItem(square({ rotation: 270 })).rotation).toBe(-90);
+    expect(cleanDrawingItem(square({ rotation: -180 })).rotation).toBe(180);
+    expect(cleanDrawingItem(square({ rotation: 360 }))).not.toHaveProperty('rotation');
+    expect(cleanDrawingItem(square({ rotation: 'up' }))).not.toHaveProperty('rotation');
+    expect(cleanDrawingItem(square())).not.toHaveProperty('rotation'); // (one kept before there were turns: as it was)
+    expect(cleanDrawingItem(pen({ rotation: 45 }))).not.toHaveProperty('rotation'); // (a stroke's points turn)
+    expect(cleanDrawingItem(picture({ crop: { x: 0.25, y: 0.1, width: 0.5, height: 0.123456 } })).crop).toEqual({ x: 0.25, y: 0.1, width: 0.5, height: 0.1235 });
+    expect(cleanDrawingItem(picture({ crop: { x: 0.8, y: -1, width: 0.9, height: 2 } })).crop).toEqual({ x: 0.8, y: 0, width: 0.2, height: 1 });
+    expect(cleanDrawingItem(picture({ crop: { x: 0, y: 0, width: 1, height: 1 } }))).not.toHaveProperty('crop');
+    expect(cleanDrawingItem(picture({ crop: { x: 0.1 } }))).not.toHaveProperty('crop');
+    expect(cleanDrawingItem(square({ crop: { x: 0.1, y: 0, width: 0.5, height: 1 } }))).not.toHaveProperty('crop');
+  });
+});
+
+describe('in small (the switcher’s Drawings)', () => {
+  it('an SVG of all the objects fitted in, turned as they are, text made safe, pictures as their boxes', () => {
+    const svg = drawingThumbnail([square({ rotation: 45 }), { ...cleanDrawingItem({ id: 'text0001', kind: 'text', x: 0, y: 0, width: 80, height: 20, text: '<b>&"x"', fontSize: 18 }), z: 2 }, cleanDrawingItem(picture({ z: 3 }))]);
+    expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"')).toBe(true);
+    expect(svg).toMatch(/<rect [^>]*transform="rotate\(45 /);
+    expect(svg).toContain('&lt;b&gt;&amp;&quot;x&quot;');
+    expect(svg).not.toContain('<b>');
+    expect(svg).not.toContain('data:');
+    expect(drawingThumbnail([])).toBe('');
+  });
+
+  it('never too long: strokes made simpler, then the bottom ones left out', () => {
+    const wiggle = (i) => cleanDrawingItem(pen({ id: 'pen' + String(i).padStart(5, '0'), z: i, points: Array.from({ length: 400 }, (_, j) => (j % 2 ? 100 + 40 * Math.sin(j / 3 + i) : j * 2)) }));
+    const svg = drawingThumbnail(Array.from({ length: 30 }, (_, i) => wiggle(i)));
+    expect(svg.length).toBeLessThanOrEqual(6000);
+    expect(svg.endsWith('</svg>')).toBe(true);
+  });
+
+  it('kept as a page is saved and gone with it; made (and kept) for a page drawn on before', async () => {
+    await saveDrawing(URL, 'Docs', { put: [square()] });
+    const key = drawingPageKey(URL);
+    expect((await stored())[drawingThumbnailKey(key)]).toMatch(/^<svg.*<rect /);
+    await chrome.storage.local.set({ [KEY.DRAWINGS]: { ...(await getDrawingIndex()), 'https://old.example/': { url: 'https://old.example/', title: '', t: 1, count: 1, bytes: 1, rev: 'a' } }, [drawingKey('https://old.example/')]: { items: [pen()], images: {} } });
+    const thumbnails = await getDrawingThumbnails([key, 'https://old.example/', 'https://none.example/']);
+    expect(Object.keys(thumbnails).sort()).toEqual([key, 'https://old.example/']);
+    expect((await stored())[drawingThumbnailKey('https://old.example/')]).toBe(thumbnails['https://old.example/']);
+    await saveDrawing(URL, 'Docs', { remove: ['rect0001'] });
+    expect((await stored())[drawingThumbnailKey(key)]).toBeUndefined();
   });
 });
 
@@ -103,6 +150,21 @@ describe('saved by the page', () => {
     expect((await getDrawing(URL)).hidden).toBe(true);
     expect(await setDrawingHidden(URL, false)).toBe(false);
     expect((await getDrawingIndex())[drawingPageKey(URL)].hidden).toBeUndefined();
+  });
+
+  it('deleted (the switcher’s Drawings): all of the page’s, to put back as they were', async () => {
+    await saveDrawing(URL, 'Docs', { put: [pen(), picture({ rotation: 30, crop: { x: 0.5, y: 0, width: 0.5, height: 1 } })], images: { picture01: PNG } });
+    await setDrawingHidden(URL, true);
+    const removed = await removeDrawing(URL);
+    expect(removed).toEqual({ url: URL, title: 'Docs', t: expect.any(Number), hidden: true, items: expect.any(Array), images: { picture01: PNG } });
+    expect(Object.keys(await stored())).toEqual([KEY.DRAWINGS]);
+    expect(await removeDrawing(URL)).toBeNull();
+    await mergeDrawings([removed]);
+    const back = await getDrawing(URL);
+    expect(back).toMatchObject({ hidden: true, images: { picture01: PNG } });
+    expect((await getDrawingIndex())[drawingPageKey(URL)].t).toBe(removed.t); // (when it last changed, as it was)
+    expect(back.items).toEqual(removed.items.map((item) => expect.objectContaining({ id: item.id, z: item.z })));
+    expect(back.items[1]).toMatchObject({ rotation: 30, crop: { x: 0.5, y: 0, width: 0.5, height: 1 } });
   });
 
   it('two saves at once: one after the other, neither lost', async () => {

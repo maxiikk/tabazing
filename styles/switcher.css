@@ -1461,6 +1461,39 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
 .sticky-mark svg { color: #a77f00; }
 .sticky-mark:hover { background: linear-gradient(170deg, #fff4b0, #fbe07a); }
 
+/* ---------- Drawings: the pages drawn on, each as a small picture of its drawings (switcher.js openDrawings) ---------- */
+.drawings-view .archive-panel { width: min(900px, 94vw); }
+.drawings-view .archive-title .count-badge:empty { display: none; }
+.drawings-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; padding: 2px; }
+.drawings-item {
+  position: relative; display: grid; grid-template-rows: auto auto; gap: 8px; padding: 8px; cursor: pointer; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--md-surface-container);
+  transition: background-color .12s var(--ease), border-color .12s var(--ease), transform .14s var(--ease), box-shadow .14s var(--ease);
+}
+.drawings-item:hover { background: var(--fill); transform: translateY(-2px); box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .3); }
+.drawings-item[aria-selected="true"] { background: var(--md-secondary-container); border-color: color-mix(in srgb, var(--md-primary) 45%, transparent); }
+/* the drawings in small, on a sheet with a faint dot grid (they keep their own colours, as on the page) */
+.drawings-item-picture {
+  display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-medium); color: #8a8f99;
+  background: radial-gradient(circle, rgba(0, 0, 0, .1) 1px, transparent 1.2px) 0 0 / 12px 12px, #fbfbfc; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06);
+}
+.drawings-item-picture svg { width: 28px; height: 28px; opacity: .6; }
+.drawings-item-thumbnail { display: block; width: 100%; height: 100%; object-fit: contain; }
+.drawings-item-text { display: grid; gap: 2px; min-width: 0; padding-inline-end: 60px; }
+.drawings-item-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.drawings-item-line img.favicon { flex: none; width: 16px; height: 16px; border-radius: 3px; }
+.drawings-item-title { font-size: 13.5px; font-weight: 600; color: var(--md-on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.drawings-item-hidden { font-style: italic; }
+.drawings-item-actions { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; }
+.drawings-item .quick-button { width: 26px; height: 26px; box-shadow: none; opacity: 0; }
+.drawings-item:hover .quick-button, .drawings-item[aria-selected="true"] .quick-button, .drawings-item .quick-button:focus-visible { opacity: 1; }
+.drawings-item .quick-button.delete:hover { background: var(--md-error-container); color: var(--md-on-error-container); }
+@media (prefers-reduced-motion: reduce) { .drawings-item, .drawings-item:hover { transition: none; transform: none; } }
+/* a tab's card: how many objects are drawn on its page (a click opens them) */
+.drawing-mark { border-color: color-mix(in srgb, #3b86e3 50%, transparent); background: color-mix(in srgb, #3b86e3 16%, transparent); }
+.drawing-mark svg { color: #3b86e3; }
+.drawing-mark:hover { background: color-mix(in srgb, #3b86e3 28%, transparent); }
+
 /* ---------- the search's results: a paper that drops down from the search field ---------- */
 .dropdown .dropdown-row + .dropdown-row, .palette-list .dropdown-row + .dropdown-row { margin-top: 2px; }
 .dropdown {
