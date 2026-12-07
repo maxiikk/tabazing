@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.50.0] - 2026-12-07
+
+### Added
+
+- **A guided tour.** Right after you install Windowful tabs, a short tour shows you around: the switcher dims and a spotlight frames one thing at a time, with a card beside it saying what it does and how to reach it:
+  - Switching like Alt+Tab (with your own shortcuts), searching, what each card can do, the views in the menu, the command palette, the page tools and their Ctrl+Alt shortcuts, the selection toolbar, sticky notes and Draw, the media downloader and Settings.
+  - Its last step has quick switches for showing tabs from every window, Lite mode and Windowful tabs in the browser’s right-click menus.
+  - Move through it with **Next** and **Back**, the arrow keys or **Enter**; **Esc** or **Skip** ends it. It never shows after an update (that’s What’s new), and **Take the tour** in Settings or in the command palette shows it again.
+- **Search your settings.** A search box at the top of Settings (press **/** or **Ctrl+F**) finds any setting in every category at once:
+  - By its name, its note and other words for it, in your language and in English: “dark” finds the theme, “hotkey” or “keybind” the shortcuts, “weather” or “city” the weather’s place. Capitals and accents don’t matter.
+  - What matches is marked, under its category’s name; **↓** goes into the results and **↑** / **↓** through them; **Esc** empties the box, then closes Settings.
+- **Settings in the command palette.** Type a setting’s name in the palette (“theme”, “lite”) and **Settings › Theme** opens Settings right on it, which flashes so you see it.
+
+### Changed
+
+- The first-run tour is new: up to nine short steps over the switcher itself, instead of a long series of dialogs. **Replay the tour** in Settings is now **Take the tour**.
 ## [6.49.0] - 2026-12-07
 
 ### Added
@@ -1435,7 +1451,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.49.0]: https://github.com/maxiikk/tabazing/compare/e4061a1...HEAD
+[6.50.0]: https://github.com/maxiikk/tabazing/compare/7496a41...HEAD
+[6.49.0]: https://github.com/maxiikk/tabazing/compare/e4061a1...7496a41
 [6.48.0]: https://github.com/maxiikk/tabazing/compare/9475c2a...e4061a1
 [6.47.1]: https://github.com/maxiikk/tabazing/compare/24f7073...9475c2a
 [6.47.0]: https://github.com/maxiikk/tabazing/compare/a50ef3a...24f7073

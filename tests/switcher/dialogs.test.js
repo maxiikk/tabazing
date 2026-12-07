@@ -23,11 +23,9 @@ describe('showDialog / closeDialog', () => {
     expect(switcher.state.modal).toBe('ask');
     expect(byTestId('dialog-text', byTestId('dialog')).textContent).toBe('Hello');
     expect(document.activeElement).toBe(main);
-    cardOf('B').classList.add('tour-highlight');
     switcher.closeDialog();
     expect(modalOpen()).toBe(false);
     expect(switcher.state.modal).toBe(null);
-    expect(cardOf('B').classList.contains('tour-highlight')).toBe(false);
     expect(document.activeElement).toBe(byTestId('search'));
   });
 });
@@ -59,50 +57,93 @@ describe('whenTapMode', () => {
 });
 
 describe('the tour', () => {
-  it('walks through every step: Next, Back, then Done remembers it', async () => {
+  const tourIds = (switcher) => switcher.TOUR.map((step) => step.id);
+  const stepOf = () => byTestId('tour-step-of').textContent;
+  const title = () => byTestId('dialog-title').textContent;
+  const spotlight = () => byTestId('tour-spotlight');
+  const texts = () => allByTestId('dialog-text').map((paragraph) => paragraph.textContent);
+
+  it('walks through every step with a spotlight on what it is about: Next, Back, then Done remembers it', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     switcher.tourStep(0);
-    const stepCount = switcher.TOUR.length; // the steps for what is on screen (one window, nothing playing: no windows or media step)
-    expect(switcher.TOUR.map((step) => step.id)).toEqual(['switch', 'move', 'search', 'palette', 'work', 'cards', 'later', 'views', 'many', 'sort', 'settings']);
+    const ids = tourIds(switcher);
+    expect(ids.slice(0, 5)).toEqual(['switch', 'search', 'cards', 'views', 'palette']);
+    expect(ids).toContain('on-page'); // (no target: always there)
+    expect(ids[ids.length - 1]).toBe('settings');
     expect(switcher.state.modal).toBe('tour');
-    expect(byTestId('dialog-title').textContent).toBe(translate('tourSwitchTitle'));
-    expect(byTestId('tour-step-number').textContent).toBe('1');
-    expect(byTestId('tour-step-of').textContent).toBe(`1 / ${stepCount}`);
+    expect(title()).toBe(translate('tourSwitchTitle'));
+    expect(stepOf()).toBe(`1 / ${ids.length}`);
+    expect(allByTestId('tour-dot')).toHaveLength(ids.length);
+    expect(allByTestId('tour-dot')[0].classList.contains('on')).toBe(true);
     expect(byTestId('tour-back')).toBe(null);
     expect(byTestId('tour-skip')).not.toBe(null);
-    expect(allByTestId('card-tab').find((card) => card.getAttribute('aria-selected') === 'true').classList.contains('tour-highlight')).toBe(true);
+    expect(spotlight().classList.contains('empty')).toBe(false);
+    expect(byTestId('dialog').dataset.side).toBeTruthy();
+    expect(document.activeElement).toBe(byTestId('tour-next'));
     byTestId('tour-next').click();
-    expect(byTestId('dialog-title').textContent).toBe(translate('tour2Title'));
+    expect(title()).toBe(translate('tour3Title'));
+    expect(allByTestId('tour-dot')[0].classList.contains('past')).toBe(true);
+    expect(allByTestId('tour-dot')[1].classList.contains('on')).toBe(true);
     byTestId('tour-back').click();
-    expect(byTestId('tour-step-number').textContent).toBe('1');
-    for (let i = 1; i < stepCount; i++) byTestId('tour-next').click();
-    expect(byTestId('dialog-title').textContent).toBe(translate('tourSettingsTitle'));
-    expect(byTestId('menu-button').classList.contains('tour-highlight')).toBe(true);
+    expect(stepOf()).toBe(`1 / ${ids.length}`);
+    for (let i = 1; i < ids.length; i++) byTestId('tour-next').click();
+    expect(title()).toBe(translate('tourSettingsTitle'));
+    expect(texts()).toContain(translate('tourSettingsSearch'));
     expect(byTestId('tour-next')).toBe(null);
     expect(byTestId('tour-skip')).toBe(null);
     byTestId('tour-done').click();
     expect(modalOpen()).toBe(false);
-    expect(byTestId('settings-button').classList.contains('tour-highlight')).toBe(false);
+    expect(spotlight()).toBe(null);
     await vi.waitFor(async () => expect(await local('onb')).toMatchObject({ tour: true, flyout: true }));
   });
 
-  it('Skip ends it; arrows step through it; Esc ends it without closing the switcher', async () => {
-    const switcher = await boot({ tabs: defaultTabs, beforeImport: () => chrome.storage.local.set({ onb: { tour: false } }) });
+  it('the step about the pages themselves points at nothing: the card in the middle, everything dimmed', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.tourStep(0);
+    switcher.tourStep(tourIds(switcher).indexOf('on-page'));
+    expect(title()).toBe(translate('tourOnPageTitle'));
+    expect(texts()).toEqual([translate('tourOnPageBody'), translate('tourOnPageFind')]);
+    expect(spotlight().classList.contains('empty')).toBe(true);
+    expect(byTestId('dialog').dataset.side).toBeUndefined();
+  });
+
+  it('Skip ends it; → and Enter go on, ← back; Esc ends it without closing the switcher', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
     await chrome.storage.local.set({ onb: { tour: false } });
     switcher.tourStep(0);
     byTestId('tour-skip').click();
     expect(modalOpen()).toBe(false);
     await vi.waitFor(async () => expect((await local('onb')).tour).toBe(true));
 
+    await chrome.storage.local.set({ onb: { tour: false } });
     switcher.tourStep(0);
+    const count = switcher.TOUR.length;
     key('ArrowRight');
-    expect(byTestId('tour-step-number').textContent).toBe('2');
+    expect(stepOf()).toBe(`2 / ${count}`);
+    document.activeElement.blur();
+    key('Enter');
+    expect(stepOf()).toBe(`3 / ${count}`);
+    byTestId('tour-back').focus();
+    key('Enter'); // (a focused button presses itself: Enter is not Next there)
+    expect(stepOf()).toBe(`3 / ${count}`);
+    key('ArrowLeft');
     key('ArrowLeft');
     key('ArrowLeft'); // stays on the first
-    expect(byTestId('tour-step-number').textContent).toBe('1');
+    expect(stepOf()).toBe(`1 / ${count}`);
     key('Escape');
     expect(modalOpen()).toBe(false);
     expect(switcher.state.done).toBe(false);
+    await vi.waitFor(async () => expect((await local('onb')).tour).toBe(true));
+  });
+
+  it('right to left, ← goes on and → back', async () => {
+    const switcher = await boot({ tabs: defaultTabs, preferences: { lang: 'he' } });
+    switcher.tourStep(0);
+    const count = switcher.TOUR.length;
+    key('ArrowLeft');
+    expect(stepOf()).toBe(`2 / ${count}`);
+    key('ArrowRight');
+    expect(stepOf()).toBe(`1 / ${count}`);
   });
 
   it('ArrowRight on the last step ends it', async () => {
@@ -113,75 +154,130 @@ describe('the tour', () => {
     expect(modalOpen()).toBe(false);
   });
 
-  it('the "many at once" step shows every tick box (and points at the selected one), until the step changes', async () => {
+  it('Tab stays in its card', async () => {
     const switcher = await boot({ tabs: defaultTabs });
-    switcher.tourStep(0);
-    const many = switcher.TOUR.findIndex((step) => step.id === 'many');
-    switcher.tourStep(many);
-    expect(document.documentElement.classList.contains('tour-picking')).toBe(true);
-    const selectedCard = allByTestId('card-tab').find((card) => card.getAttribute('aria-selected') === 'true');
-    expect(byTestId('card-pick', selectedCard).classList.contains('tour-highlight')).toBe(true);
-    expect(byTestId('dialog-text').textContent).toBe(translate('tourManyBody', { key: 'Ctrl' }));
-    switcher.tourStep(many + 1);
-    expect(document.documentElement.classList.contains('tour-picking')).toBe(false);
-    switcher.tourStep(many);
-    key('Escape');
-    expect(document.documentElement.classList.contains('tour-picking')).toBe(false);
+    switcher.tourStep(1);
+    byTestId('tour-next').focus();
+    expect(key('Tab').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(byTestId('tour-skip'));
+    expect(key('Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(byTestId('tour-next'));
   });
 
-  it('adds a windows step and a media step when those are on screen', async () => {
-    const switcher = await boot({ tabs: defaultTabs, preferences: { allWindows: true }, beforeImport: () => { chrome._addTab({ windowId: 2, title: 'W', url: 'https://w.example/' }); } });
-    switcher.state.media = [{ tabId: switcher.state.tabs[0].id, frameId: 0, tab: switcher.state.tabs[0], title: 'Song', site: 'a.example', playing: true }];
-    switcher.renderPlayer();
+  it('leaves out a step whose target is not on screen, at the start or by the time it comes', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    byTestId('search-box').hidden = true;
     switcher.tourStep(0);
-    const ids = switcher.TOUR.map((step) => step.id);
-    expect(ids).toContain('windows');
-    expect(ids).toContain('player');
-    switcher.tourStep(ids.indexOf('windows'));
-    expect(byTestId('windows').classList.contains('tour-highlight')).toBe(true);
-    expect(byTestId('dialog-title').textContent).toBe(translate('tourWindowTitle'));
-    switcher.tourStep(ids.indexOf('player'));
-    expect(byTestId('player').classList.contains('tour-highlight')).toBe(true);
+    expect(tourIds(switcher)).not.toContain('search');
+    expect(tourIds(switcher)).not.toContain('palette');
+    switcher.endTour();
+    byTestId('search-box').hidden = false;
+
+    switcher.tourStep(0);
+    const count = switcher.TOUR.length;
+    switcher.tourStep(tourIds(switcher).indexOf('cards'));
+    byTestId('menu-button').hidden = true; // the views menu's step goes
+    byTestId('tour-next').click();
+    expect(title()).toBe(translate('tourPaletteTitle'));
+    expect(stepOf()).toBe(`4 / ${count - 1}`);
+    expect(tourIds(switcher)).not.toContain('views');
+    byTestId('tour-back').click();
+    expect(title()).toBe(translate('tourCardsTitle'));
   });
 
-  it('every step says Alt+Q / Alt+W the corrected way: previous / next card in the list, wrapping around', async () => {
+  it('the first step names the switcher’s keys as the browser has them', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     switcher.tourStep(0);
+    expect(texts()[0]).toBe(translate('tourOpenBody', { modifier: 'Alt', letter: 'Q' }));
     expect(byTestId('dialog').textContent).toContain(translate('keyPreviousTab'));
     expect(byTestId('dialog').textContent).toContain(translate('keyNextTab'));
-    expect(translate('tourSwitchBody')).toMatch(/Hold Alt and press Q/);
-    expect(translate('keyPreviousTab')).toBe('previous card in the list (wraps around)');
+    switcher.endTour();
+    chrome.commands.getAll.mockResolvedValue([{ name: 'open-switcher', shortcut: 'Ctrl+Shift+Y' }]);
+    switcher.tourStep(0);
+    await waitFor(() => texts()[0] === translate('tourOpenBody', { modifier: 'Ctrl+Shift', letter: 'Y' }));
+    expect(allByTestId('dialog-keys-combo')[0].textContent).toContain('Y');
   });
 
-  it('the "move" step teaches the jump letters (Alt+J) and renaming a tab (F2) among its keys', async () => {
-    const switcher = await boot({ tabs: defaultTabs });
-    switcher.tourStep(switcher.TOUR_ALL.findIndex((step) => step.id === 'move'));
-    const rows = allByTestId('dialog-keys-combo').map((combo, i) => [combo.textContent, allByTestId('dialog-keys-action')[i].textContent]);
-    expect(rows).toEqual(expect.arrayContaining([['Alt+J', translate('keyJumpLetters')], ['F2', translate('keyRename')]]));
-    expect(rows.map(([, what]) => what).indexOf(translate('keyJumpLetters'))).toBe(2); // (after picking a card and its digit)
-  });
-
-  it('the "cards" step says what the cards’ buttons do as Settings -> Cards shows them: on the picture, always, only ×, none', async () => {
+  it('the cards step says what the cards’ buttons do as Settings -> Cards shows them: on the picture, always, only ×, none', async () => {
     for (const [cardButtons, words] of [['hover', 'The buttons on its picture'], ['always', 'Its buttons pin it'], ['close', 'Its × closes the tab'], ['none', 'Everything it can do is in its menu (right-click the card, or Shift+F10)']]) {
       const switcher = await boot({ tabs: defaultTabs, preferences: { cardButtons } });
       switcher.tourStep(switcher.TOUR_ALL.findIndex((step) => step.id === 'cards'));
-      const text = allByTestId('dialog-text')[0].textContent;
+      const text = texts()[0];
       expect(text, cardButtons).toBe(translate('tourCardsBody', { buttons: cardButtons, key: 'Shift+F10' }));
       expect(text, cardButtons).toContain(words);
     }
   });
 
-  it('placeTour puts the card next to its target, or nowhere in particular without one', async () => {
+  it('the page tools step shows some tools’ shortcuts, or where to set them while they are off', async () => {
     const switcher = await boot({ tabs: defaultTabs });
+    const step = switcher.TOUR_ALL.find((other) => other.id === 'page-tools');
+    let body = step.body().map((node) => node.textContent);
+    expect(body[0]).toBe(translate('tourPageToolsBody'));
+    expect(body[1]).toBe(translate('tourPageToolsKeys', { shown: 'true', keys: 'Ctrl+Alt' }));
+    expect(body[2]).toContain(translate('pageToolScreenshot'));
+    const off = await boot({ tabs: defaultTabs, preferences: { pageKeys: false } });
+    body = off.TOUR_ALL.find((other) => other.id === 'page-tools').body().map((node) => node.textContent);
+    expect(body).toEqual([translate('tourPageToolsBody'), translate('tourPageToolsKeys', { shown: 'false', keys: 'Ctrl+Alt' })]);
+  });
+
+  it('the last step’s quick settings save at once', async () => {
+    const switcher = await boot({ tabs: defaultTabs, preferences: { browserMenus: true } });
+    switcher.tourStep(0);
+    switcher.tourStep(switcher.TOUR.length - 1);
+    expect(byTestId('tour-toggles-title').textContent).toBe(translate('tourQuickToggles'));
+    const box = byTestId('tour-toggle-browser-menus');
+    expect(byTestId('tour-toggle-browser-menus-label').textContent).toBe(translate('settingsBrowserMenus'));
+    expect(box.checked).toBe(true);
+    box.click();
+    await vi.waitFor(async () => expect((await preferences()).browserMenus).toBe(false));
+    expect(byTestId('tour-toggle-all-windows')).not.toBe(null);
+    expect(byTestId('tour-toggle-lite')).not.toBe(null);
+  });
+
+  it('placeTour: the card below what is along the top, beside what is lower down, always on screen; with no target in the middle', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    switcher.tourStep(0);
     const dialog = byTestId('dialog');
+    Object.defineProperty(dialog, 'offsetWidth', { configurable: true, value: 360 });
+    Object.defineProperty(dialog, 'offsetHeight', { configurable: true, value: 200 });
     const target = byTestId('search');
     target.getBoundingClientRect = () => ({ left: 100, right: 300, top: 10, bottom: 40, width: 200, height: 30 });
     switcher.placeTour(target);
-    expect(dialog.dataset.side).toBe('below'); // the top strip: below it
-    expect(dialog.style.top).toBe('58px');
+    expect(dialog.dataset.side).toBe('below');
+    expect(dialog.style.top).toBe('62px'); // (its bottom, 6 px around it, 16 px apart)
+    expect([spotlight().style.left, spotlight().style.top, spotlight().style.width, spotlight().style.height]).toEqual(['94px', '4px', '212px', '42px']);
+    const card = cardOf('B');
+    card.getBoundingClientRect = () => ({ left: 200, right: 400, top: 300, bottom: 420, width: 200, height: 120 });
+    switcher.placeTour(card);
+    expect(dialog.dataset.side).toBe('right');
+    expect(dialog.style.left).toBe('422px');
+    card.getBoundingClientRect = () => ({ left: 700, right: 1000, top: 300, bottom: 420, width: 300, height: 120 });
+    switcher.placeTour(card);
+    expect(dialog.dataset.side).toBe('left');
+    expect(dialog.style.left).toBe('318px');
+    card.getBoundingClientRect = () => ({ left: 200, right: 400, top: 700, bottom: 760, width: 200, height: 60 });
+    switcher.placeTour(card);
+    expect(dialog.style.top).toBe(`${window.innerHeight - 200 - 12}px`); // (kept on screen)
     switcher.placeTour(null);
     expect(dialog.dataset.side).toBeUndefined();
-    expect(dialog.style.left).toBe('');
+    expect(spotlight().classList.contains('empty')).toBe(true);
+    expect(dialog.style.left).toBe(`${(window.innerWidth - 360) / 2}px`);
+  });
+
+  it('right to left, the card goes on the left of a target first; a resize moves it with its target', async () => {
+    const switcher = await boot({ tabs: defaultTabs, preferences: { lang: 'he' } });
+    switcher.tourStep(0);
+    const dialog = byTestId('dialog');
+    Object.defineProperty(dialog, 'offsetWidth', { configurable: true, value: 360 });
+    Object.defineProperty(dialog, 'offsetHeight', { configurable: true, value: 200 });
+    const card = allByTestId('card-tab').find((other) => other.getAttribute('aria-selected') === 'true');
+    card.getBoundingClientRect = () => ({ left: 500, right: 700, top: 300, bottom: 420, width: 200, height: 120 });
+    switcher.placeTour(card);
+    expect(dialog.dataset.side).toBe('left');
+    expect(dialog.style.left).toBe('118px');
+    card.getBoundingClientRect = () => ({ left: 450, right: 650, top: 300, bottom: 420, width: 200, height: 120 });
+    window.dispatchEvent(new Event('resize'));
+    await waitFor(() => dialog.style.left === '68px');
   });
 });
 
@@ -259,7 +355,8 @@ describe('firstRun', () => {
     await switcher.firstRun();
     expect((await local('rv')).opens).toBe(opens + 1);
     await waitFor(() => switcher.state.modal === 'tour');
-    expect(byTestId('tour-step-number').textContent).toBe('1');
+    expect(byTestId('tour-step-of').textContent).toMatch(/^1 \/ \d+$/);
+    expect(byTestId('tour-spotlight')).not.toBe(null);
     expect((await local('onb')).flyout).toBe(true);
   });
 
@@ -722,13 +819,14 @@ describe('Settings', () => {
     expect(switcher.state.done).toBe(false);
   });
 
-  it('"Replay the tour" closes Settings and starts the tour', async () => {
+  it('"Take the tour" closes Settings and starts the tour again', async () => {
     const switcher = await boot({ tabs: defaultTabs });
     await open();
+    expect(byTestId('settings-tour').textContent).toBe(translate('settingsTour'));
     byTestId('settings-tour').click();
     expect(byTestId('settings')).toBe(null);
     expect(switcher.state.modal).toBe('tour');
-    expect(byTestId('tour-step-number').textContent).toBe('1');
+    expect(byTestId('tour-step-of').textContent).toMatch(/^1 \/ \d+$/);
   });
 
   it('Private windows: says whether Chrome lets Windowful tabs in them, and opens its extension page to change it', async () => {

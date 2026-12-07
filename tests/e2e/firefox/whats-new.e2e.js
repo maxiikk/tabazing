@@ -32,7 +32,7 @@ const open = (name) => extension.openPage(`${servers.main}/p/${name}`);
 async function shownCard(page) {
   const frame = await extension.overlayFrame(page);
   return frame ? frame.evaluate(() => (document.querySelector('[data-testid="modal"]').hidden ? ''
-    : document.querySelector('[data-testid="tour-step-number"]') ? 'tour' : document.querySelector('[data-testid="whats-new-body"]') ? 'whats-new' : '')).catch(() => '') : '';
+    : document.querySelector('[data-testid="tour-step-of"]') ? 'tour' : document.querySelector('[data-testid="whats-new-body"]') ? 'whats-new' : '')).catch(() => '') : '';
 }
 
 describe('What’s new in Firefox, after an update', () => {

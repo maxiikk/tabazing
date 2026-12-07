@@ -492,16 +492,3 @@ describe('the palette\'s group actions', () => {
     expect(switcher.paletteActions().map((action) => action.id)).not.toContain('ungroup-group'); // A isn't in a group
   });
 });
-
-describe('the tour', () => {
-  it('has a step about groups, while a tile is on screen', async () => {
-    const switcher = await boot({ tabs: TABS(), ...withGroup() });
-    switcher.tourStep(0);
-    expect(switcher.TOUR.map((x) => x.id)).toContain('groups');
-    switcher.closeDialog();
-    chrome._reset();
-    const secondSwitcher = await boot({ tabs: [{ title: 'A', url: 'https://a.example/' }] });
-    secondSwitcher.tourStep(0);
-    expect(secondSwitcher.TOUR.map((x) => x.id)).not.toContain('groups');
-  });
-});

@@ -747,7 +747,7 @@ describe('making one', () => {
 });
 
 describe('keys and words for them', () => {
-  it('the shortcuts list Alt+A, Alt+Shift+`, Alt+Shift+] / [ and opening a closed tab behind (the page keys too); the tour step names them', async () => {
+  it('the shortcuts list Alt+A, Alt+Shift+`, Alt+Shift+] / [ and opening a closed tab behind (the page keys too)', async () => {
     const switcher = await boot({ tabs: TABS() });
     const group = switcher.shortcutGroups().find(([id]) => id === 'workspaces')[2];
     expect(group.map(([, what]) => what)).toEqual([translate('keyWorkspace'), translate('keyWorkspaceAll'), translate('keyPagePreviousWorkspace'), translate('keyWorkspaceStep'), translate('keyAddToWorkspace'), translate('keyMemberBehind')]);
@@ -758,21 +758,5 @@ describe('keys and words for them', () => {
     const page = switcher.shortcutGroups().find(([id]) => id === 'page')[2];
     expect(page.at(-1)).toEqual([['Alt+Shift+]', 'Alt+Shift+['], translate('keyWorkspaceStep')]);
     expect(translate('settingsPageKeysNote')).toContain('] ');
-    const step = switcher.TOUR_ALL.find((x) => x.id === 'work');
-    const body = step.body();
-    expect(body[0].textContent).toBe(translate('tourWorkBody'));
-    const keys = body.find((node) => node.dataset.testid === 'dialog-keys');
-    expect([...keys.querySelectorAll('[data-testid="dialog-keys-action"]')].map((x) => x.textContent)).toEqual([translate('keyWorkspace'), translate('keyAddToWorkspace'), translate('keyPagePreviousWorkspace'), translate('keyWorkspaceStep'), translate('keySearchSource'), translate('keyRelated')]);
-    expect([...keys.querySelectorAll('[data-testid="dialog-keys-combo"]')][3].textContent).toBe('Alt+Shift+]Alt+Shift+[');
-  });
-
-  it('the tour step names the browser’s own right-click menu too, with its items’ names; not while Settings has it turned off', async () => {
-    const switcher = await boot({ tabs: TABS() });
-    const step = switcher.TOUR_ALL.find((x) => x.id === 'work');
-    const tip = translate('tourWorkMenus', { add: translate('menuAddToWorkspace'), star: translate('menuStar') });
-    expect(tip).toContain('“Add to workspace”, “Star this page”');
-    expect(step.body().map((node) => node.textContent)).toContain(tip);
-    const without = await boot({ tabs: TABS(), preferences: { browserMenus: false } });
-    expect(without.TOUR_ALL.find((x) => x.id === 'work').body().map((node) => node.textContent)).not.toContain(tip);
   });
 });

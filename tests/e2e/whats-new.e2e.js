@@ -41,7 +41,7 @@ afterAll(async () => {
 const onboard = () => extension.run(() => chrome.storage.local.get('onb').then((stored) => stored.onb || {}));
 // What the switcher over `page` shows of its first-run cards: 'tour', 'whats-new' or ''.
 const shownCard = (page) => (switcherFrame(page) ? switcherFrame(page).evaluate(() => (document.querySelector('[data-testid="modal"]').hidden ? ''
-  : document.querySelector('[data-testid="tour-step-number"]') ? 'tour' : document.querySelector('[data-testid="whats-new-body"]') ? 'whats-new' : '')).catch(() => '') : '');
+  : document.querySelector('[data-testid="tour-step-of"]') ? 'tour' : document.querySelector('[data-testid="whats-new-body"]') ? 'whats-new' : '')).catch(() => '') : '');
 
 describe('What’s new, after an update', () => {
   it('a fresh install: the tour, not the notes (nothing is new)', async () => {

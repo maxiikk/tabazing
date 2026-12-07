@@ -984,7 +984,7 @@ describe('small pieces', () => {
     expect(css).toMatch(/^:focus-visible \{ outline: 3px solid var\(--focus\); outline-offset: 2px; \}/m); // MUI's halo: the accent, translucent
     expect(css).toMatch(/:root \{[^}]*--focus: color-mix\(in srgb, var\(--accent\) 50%, transparent\)/);
     expect(css).toMatch(/\.card\[aria-selected="true"\] \{[^}]*box-shadow: 0 0 0 2px var\(--ring\)/);
-    expect(css).toMatch(/\.tour-highlight \{ outline: 3px solid var\(--ring\)/);
+    expect(css).toMatch(/\.tour-spotlight \{[^}]*box-shadow: 0 0 0 3px var\(--ring\)/);
   });
 
   it('setTop: the card area starts under the header, the toolbar and a shown alert', async () => {

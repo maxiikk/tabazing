@@ -2,6 +2,39 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.50.0",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**A guided tour.** Right after you install Windowful tabs, a short tour shows you around: the switcher dims and a spotlight frames one thing at a time, with a card beside it saying what it does and how to reach it:",
+            "items": [
+              "Switching like Alt+Tab (with your own shortcuts), searching, what each card can do, the views in the menu, the command palette, the page tools and their Ctrl+Alt shortcuts, the selection toolbar, sticky notes and Draw, the media downloader and Settings.",
+              "Its last step has quick switches for showing tabs from every window, Lite mode and Windowful tabs in the browser’s right-click menus.",
+              "Move through it with **Next** and **Back**, the arrow keys or **Enter**; **Esc** or **Skip** ends it. It never shows after an update (that’s What’s new), and **Take the tour** in Settings or in the command palette shows it again."
+            ]
+          },
+          {
+            "text": "**Search your settings.** A search box at the top of Settings (press **/** or **Ctrl+F**) finds any setting in every category at once:",
+            "items": [
+              "By its name, its note and other words for it, in your language and in English: “dark” finds the theme, “hotkey” or “keybind” the shortcuts, “weather” or “city” the weather’s place. Capitals and accents don’t matter.",
+              "What matches is marked, under its category’s name; **↓** goes into the results and **↑** / **↓** through them; **Esc** empties the box, then closes Settings."
+            ]
+          },
+          "**Settings in the command palette.** Type a setting’s name in the palette (“theme”, “lite”) and **Settings › Theme** opens Settings right on it, which flashes so you see it."
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "The first-run tour is new: up to nine short steps over the switcher itself, instead of a long series of dialogs. **Replay the tour** in Settings is now **Take the tour**."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.49.0",
     "date": "2026-12-07",
     "sections": [
@@ -592,19 +625,6 @@ export const RELEASES = [
           "The media list no longer shows advertisements’ videos, player streams that only play inside the site’s own player, or the page itself listed as a video.",
           "An expired or refused link now says so (?HTTP 410?, with a hint to reload the page and try again), and a web page sent in place of the file fails clearly instead of being saved or converted as if it were media.",
           "Converting to MP3, M4A and the like no longer fails over the title, artist and cover tags: when those can’t be written, the file is converted without them."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.29.1",
-    "date": "2026-12-01",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "Ticking one file in the media downloader no longer ticks every file whose size had already been looked up.",
-          "The mouse wheel now scrolls every list and card in Windowful tabs that has a scroll bar, such as the keyboard and mouse shortcuts card. Before, some showed a scroll bar that the wheel couldn’t move. The page under Windowful tabs still never scrolls."
         ]
       }
     ]

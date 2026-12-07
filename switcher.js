@@ -15580,6 +15580,7 @@ const PALETTE_SOURCES = {
   snippets: { icon: 'snippet', label: 'paletteSourceSnippets' },
 };
 const PALETTE_TYPED_MAX = 8; // actions shown while typing (the search results and the quick answer come with them)
+const PALETTE_SETTINGS_MAX = 3; // and settings ("Settings › …") with them
 const PALETTE_USEFUL = ['new-tab', 'new-window', 'incognito', 'reopen', 'dupes', 'settings']; // first with nothing typed
 // Chrome's own zoom steps (its menu's − and +).
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
@@ -15791,12 +15792,13 @@ function paletteWebItem(typed) {
 }
 
 // The actions that can run now: one about the current tab needs that tab (it may still be loading).
-const paletteAllActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions(), ...snippetActions(), ...formFillerActions()];
+const paletteAllActions = () => [...PALETTE_ACTIONS, ...workspaceActions(), ...windowActions(), ...snippetActions(), ...formFillerActions(), ...settingsActions()];
 const paletteActions = () => paletteAllActions().filter((action) => (!action.tab || !!sourceTab()) && (!action.when || action.when()));
 // An action's name even where it can't run (its title may read the current tab).
 const paletteActionName = (action) => { try { return action.title(); } catch { return action.id; } };
 // What an action is found by: its title and keywords in the interface language, and in English (so "new tab"
-// finds it in every language). The words are scored like the search (searchScore, remembered per field).
+// finds it in every language). The words are scored like the search (searchScore, remembered per field). An action may say
+// its own (`fields`: a setting's name and other words, without the "Settings ›" its title starts with).
 function inEnglish(callback) {
   const currentLocale = getLocale();
   if (currentLocale === 'en') return callback();
@@ -15804,6 +15806,7 @@ function inEnglish(callback) {
   try { return callback(); } finally { setLocale(currentLocale); }
 }
 function actionFields(action) {
+  if (action.fields) return action.fields();
   const [title, keywords] = [action.title(), action.keywords()];
   return [title, keywords, ...inEnglish(() => [action.title(), action.keywords()])];
 }
@@ -15885,7 +15888,10 @@ function paletteItems(text = elements.paletteInput.value) {
   const rows = dropdownRows(typed);
   const scored = rows.filter((row) => row.kind && row.score > 0);
   const rest = rows.filter((row) => !(row.kind && row.score > 0)); // "Open …", "Search Google for …", and notes
-  out.push(...[...actions.slice(0, PALETTE_TYPED_MAX), ...scored].sort((x, y) => y.score - x.score || (x.kind === 'action' ? 0 : 1) - (y.kind === 'action' ? 0 : 1)), ...rest);
+  // (Settings' own rows besides the other actions: "theme" finds the theme's actions and "Settings › Theme" both.)
+  const isSetting = (item) => item.action.id.startsWith('setting:');
+  const shownActions = [...actions.filter((item) => !isSetting(item)).slice(0, PALETTE_TYPED_MAX), ...actions.filter(isSetting).slice(0, PALETTE_SETTINGS_MAX)];
+  out.push(...[...shownActions, ...scored].sort((x, y) => y.score - x.score || (x.kind === 'action' ? 0 : 1) - (y.kind === 'action' ? 0 : 1)), ...rest);
   return out;
 }
 
@@ -16740,6 +16746,7 @@ function showDialog(kind, nodes) {
   elements.dialog.classList.toggle('manual', kind === 'tour');
   elements.dialog.classList.toggle('bookmark-dialog', kind === 'bookmark' || kind === 'bookmark-edit');
   elements.dialog.classList.toggle('whats-new-dialog', kind === 'whats-new');
+  if (kind !== 'tour') { elements.modal.querySelectorAll('.tour-spotlight').forEach((spotlight) => spotlight.remove()); elements.dialog.removeAttribute('style'); elements.dialog.removeAttribute('data-side'); }
   updateInert();
   const first = elements.dialog.querySelector('textarea, .primary') || elements.dialog.querySelector('button');
   if (first) first.focus({ preventScroll: true });
@@ -16749,8 +16756,8 @@ function closeDialog() {
   elements.modal.hidden = true;
   if (snippetFormCancel) { const cancel = snippetFormCancel; snippetFormCancel = null; cancel(); }
   updateInert();
-  document.querySelectorAll('.tour-highlight').forEach((element) => element.classList.remove('tour-highlight'));
-  document.documentElement.classList.remove('tour-picking');
+  elements.modal.querySelectorAll('.tour-spotlight').forEach((spotlight) => spotlight.remove());
+  elements.modal.classList.remove('tour');
   const back = dialogBack;
   dialogBack = null;
   (back && back !== document.body && back.isConnected ? back : elements.search).focus({ preventScroll: true });
@@ -16769,87 +16776,180 @@ function whenTapMode(callback) {
   setTimeout(tick, 350);
 }
 
-// ---- first-run tour: short cards in the accent colour, each pointing at what it explains.
+// ---- the tour: a spotlight on one thing at a time (the rest of the switcher dimmed) and a card beside it that says what
+// it is for. Shown once on a fresh install (firstRun), again from Settings or the command palette. ← → (mirrored right to
+// left), Enter or the card's buttons move along, Esc ends it; Tab stays in the card. A step whose target is not on screen
+// (a feature turned off) is left out; one with no target (`target: null`) talks about the pages themselves, in the middle.
 const keyRows = (...rows) => { const container = makeElement('div', 'keys', null, 'dialog-keys'); rows.forEach(([keys, word]) => { const comboElement = makeElement('span', '', null, 'dialog-keys-combo'); comboElement.append(...keys); container.append(comboElement, makeElement('span', '', word, 'dialog-keys-action')); }); return container; };
 const ALT = IS_MAC ? '⌥' : 'Alt+';
 const PALETTE_KEY = IS_MAC ? '⌥R' : 'Alt+R'; // the 'open-palette' command's suggested key (manifest.json)
 
-// The work step's word on the browser's own right-click menus, with their items' names (while Settings has them shown).
-const browserMenusTip = () => (preference('browserMenus') ? [paragraph(translate('tourWorkMenus', { add: translate('menuAddToWorkspace'), star: translate('menuStar') }))] : []);
-// `when`: shown only if that is on screen. `picking`: the step shows every card's tick box.
+// The commands' keys as the browser has them now (read as the tour starts); one without a key: its in-page Alt key (hotkey.js).
+let tourShortcuts = {};
+async function readTourShortcuts() {
+  let commands = [];
+  try { commands = await chrome.commands.getAll(); } catch {}
+  const shortcuts = Object.fromEntries((commands || []).filter((command) => command.shortcut).map((command) => [command.name, command.shortcut]));
+  const changed = JSON.stringify(shortcuts) !== JSON.stringify(tourShortcuts);
+  tourShortcuts = shortcuts;
+  return changed;
+}
+const commandKey = (name) => tourShortcuts[name] || ALT + (COMMANDS.find((command) => command.name === name) || { key: '' }).key;
+// "Hold Alt and press Q": the switcher's key, its modifiers apart from its last key.
+function switcherKeyParts() {
+  const caps = keyCaps(commandKey('open-switcher'));
+  return { modifier: caps.slice(0, -1).join(IS_MAC ? '' : '+') || caps[0], letter: caps[caps.length - 1] };
+}
+// A switch on the last step that saves its preference at once, as Settings' own does.
+function tourToggle(key, label, testid, then) {
+  const box = makeElement('input', '', null, 'tour-toggle-' + testid);
+  box.type = 'checkbox';
+  box.checked = !!preference(key);
+  box.addEventListener('change', async () => {
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: box.checked };
+    await updatePreferences({ [key]: box.checked }).catch(() => {});
+    if (then && !state.done) await then();
+  });
+  const labelElement = makeElement('label', 'check', label, 'tour-toggle-' + testid + '-label');
+  labelElement.prepend(box);
+  return labelElement;
+}
+const SELECTED_CARD = '[data-testid="card-tab"][aria-selected="true"]';
 const TOUR_ALL = [
-  { id: 'switch', title: () => translate('tourSwitchTitle'), highlight: '.card[aria-selected="true"]', body: () => [
-    paragraph(translate('tourSwitchBody')),
-    keyRows([[keyLabel(ALT + 'Q')], translate('keyPreviousTab')], [[keyLabel(ALT + 'W')], translate('keyNextTab')], [[keyLabel(ALT + 'E')], translate('keyStay')])] },
-  { id: 'move', title: () => translate('tour2Title'), highlight: '.card[aria-selected="true"]', body: () => [
-    keyRows([[keyLabel('←'), keyLabel('→'), keyLabel('↑'), keyLabel('↓')], translate('keyPick')], [[keyLabel(ALT + '1'), keyLabel('…'), keyLabel(ALT + '9')], translate('keyNumber')], [[keyLabel(ALT + 'J')], translate('keyJumpLetters')],
-      [[keyLabel('Enter')], translate('keyOpen')], [[keyLabel('Space')], translate('keyPreview')], [[keyLabel('F2')], translate('keyRename')],
-      [[keyLabel('Del', '⌘⌫')], translate('keyClose')], [[keyLabel('Ctrl+Z', '⌘Z')], translate('keyUndo')], [[keyLabel('Shift+F10')], translate('keyActions')], [[keyLabel('Esc')], translate('keyLeave')]),
-    paragraph(translate('tourKeysMore'))] },
-  { id: 'search', title: () => translate('tour3Title'), highlight: '.search', body: () => [paragraph(translate('tour3Body')), keyRows([[keyLabel('Ctrl+F', '⌘F')], translate('keySearch')])] },
-  { id: 'palette', title: () => translate('tourPaletteTitle'), highlight: '.search', body: () => [paragraph(translate('tourPaletteBody', { key: PALETTE_KEY })), keyRows([[keyLabel('>'), keyLabel('Ctrl+K', '⌘K')], translate('keyPaletteIn')])] },
-  { id: 'groups', title: () => translate('tourGroupsTitle'), highlight: '.group-tile', when: () => !!document.querySelector('.group-tile'), body: () => [paragraph(translate('tourGroupsBody'))] },
-  { id: 'work', title: () => translate('tourWorkTitle'), highlight: '#workspaces', body: () => [paragraph(translate('tourWorkBody')), ...browserMenusTip(),
-    keyRows([[keyLabel('Alt+Shift+1', '⌥⇧1'), keyLabel('…'), keyLabel('Alt+Shift+9', '⌥⇧9')], translate('keyWorkspace')], [[keyLabel(ALT + 'A')], translate('keyAddToWorkspace')], [[keyLabel('Alt+Shift+`', '⌥⇧`')], translate('keyPagePreviousWorkspace')],
-      [[keyLabel('Alt+Shift+]', '⌥⇧]'), keyLabel('Alt+Shift+[', '⌥⇧[')], translate('keyWorkspaceStep')],
-      [[keyLabel('Alt+↓', '⌥↓')], translate('keySearchSource')], [[keyLabel('Alt+L', '⌥L')], translate('keyRelated')])] },
-  { id: 'cards', title: () => translate('tourCardsTitle'), highlight: '.card[aria-selected="true"]', body: () => [paragraph(translate('tourCardsBody', { buttons: preference('cardButtons'), key: 'Shift+F10' })), paragraph(translate('tourCardsMouse', { key: IS_MAC ? '⌘' : 'Ctrl' }))] },
-  { id: 'later', title: () => translate('tourLaterTitle'), highlight: '#menu-button', body: () => [paragraph(translate('tourLaterBody'))] },
-  { id: 'views', title: () => translate('tourViewsTitle'), highlight: '#menu-button', body: () => [paragraph(translate('tourViewsBody')), keyRows([[keyLabel('Ctrl+H', '⌘Y')], translate('keyHistory')], [[keyLabel('Ctrl+Shift+O', '⌘⌥B')], translate('keyBookmarks')])] },
-  { id: 'many', title: () => translate('tourManyTitle'), highlight: '.card[aria-selected="true"] .pick', picking: true, body: () => [paragraph(translate('tourManyBody', { key: IS_MAC ? '⌘' : 'Ctrl' }))] },
-  { id: 'sort', title: () => translate('tourSortTitle'), highlight: '.sort-box', body: () => [paragraph(translate('tourSortBody'))] },
-  { id: 'windows', title: () => translate('tourWindowTitle'), highlight: '#windows', when: () => !elements.windows.hidden, body: () => [paragraph(translate('tourWindowBody'))] },
-  { id: 'player', title: () => translate('tourPlayerTitle'), highlight: '#player', when: () => !elements.player.hidden, body: () => [paragraph(translate('tourPlayerBody'))] },
-  { id: 'settings', title: () => translate('tourSettingsTitle'), highlight: '#menu-button', body: () => [paragraph(translate('tourSettingsBody'))] },
+  { id: 'switch', target: SELECTED_CARD, title: () => translate('tourSwitchTitle'), body: () => [
+    paragraph(translate('tourOpenBody', switcherKeyParts())),
+    keyRows([[keyLabel(commandKey('open-switcher'))], translate('keyPreviousTab')], [[keyLabel(commandKey('open-switcher-reverse'))], translate('keyNextTab')], [[keyLabel(commandKey('open-switcher-stay'))], translate('keyStay')])] },
+  { id: 'search', target: '[data-testid="search-box"]', title: () => translate('tour3Title'), body: () => [paragraph(translate('tour3Body')), keyRows([[keyLabel('Ctrl+F', '⌘F')], translate('keySearch')])] },
+  { id: 'cards', target: SELECTED_CARD, title: () => translate('tourCardsTitle'), body: () => [
+    paragraph(translate('tourCardsBody', { buttons: preference('cardButtons'), key: 'Shift+F10' })), paragraph(translate('tourManyBody', { key: IS_MAC ? '⌘' : 'Ctrl' })),
+    keyRows([[keyLabel('Enter')], translate('keyOpen')], [[keyLabel('Space')], translate('keyPreview')], [[keyLabel('F2')], translate('keyRename')], [[keyLabel('Del', '⌘⌫')], translate('keyClose')])] },
+  { id: 'views', target: '[data-testid="menu-button"]', title: () => translate('tourViewsTitle'), body: () => [
+    paragraph(translate('tourViewsBody')), keyRows([[keyLabel('Ctrl+H', '⌘Y')], translate('keyHistory')], [[keyLabel('Ctrl+Shift+O', '⌘⌥B')], translate('keyBookmarks')])] },
+  { id: 'palette', target: '[data-testid="search-box"]', title: () => translate('tourPaletteTitle'), body: () => [
+    paragraph(translate('tourPaletteBody', { key: commandKey('open-palette') })), keyRows([[keyLabel('>'), keyLabel('Ctrl+K', '⌘K')], translate('keyPaletteIn')])] },
+  { id: 'page-tools', target: '[data-testid="page-tools-button"]', title: () => translate('pageToolsTitle'), body: () => {
+    const keys = pageToolShortcuts();
+    const examples = ['screenshot', 'color', 'measure', 'draw'].map((id) => PAGE_TOOLS.find((tool) => tool.id === id)).filter((tool) => tool && keys[tool.id]);
+    return [paragraph(translate('tourPageToolsBody')), paragraph(translate('tourPageToolsKeys', { shown: String(examples.length > 0), keys: PAGE_TOOL_KEY_PREFIX })),
+      ...(examples.length ? [keyRows(...examples.map((tool) => [[keyLabel(pageToolKeyText(keys[tool.id]))], translate(tool.label)]))] : [])];
+  } },
+  { id: 'on-page', target: null, title: () => translate('tourOnPageTitle'), body: () => [paragraph(translate('tourOnPageBody')), paragraph(translate('tourOnPageFind'))] },
+  { id: 'media', target: '[data-testid="downloads-button"]', title: () => translate('downloadsTitle'), body: () => [paragraph(translate('tourMediaBody'))] },
+  { id: 'settings', target: '[data-testid="menu-button"]', title: () => translate('tourSettingsTitle'), body: () => {
+    const toggles = makeElement('div', 'tour-toggles', null, 'tour-toggles');
+    toggles.setAttribute('role', 'group');
+    toggles.setAttribute('aria-label', translate('tourQuickToggles'));
+    toggles.append(makeElement('p', 'tour-toggles-title', translate('tourQuickToggles'), 'tour-toggles-title'),
+      tourToggle('allWindows', translate('settingsAllWindows'), 'all-windows', async () => { state.scope = 'all'; await reload(); }),
+      tourToggle('lite', translate('settingsLite'), 'lite', async () => { applyLite(); await reload(); }),
+      tourToggle('browserMenus', translate('settingsBrowserMenus'), 'browser-menus'));
+    return [paragraph(translate('tourSettingsBody')), paragraph(translate('tourSettingsSearch')), toggles];
+  } },
 ];
+// What a step points at, when it is on screen (not hidden, not behind a closed view), else null. The tour's own dialog makes
+// the rest of the switcher inert (updateInert): that does not count.
+function tourTarget(step) {
+  const element = step && step.target ? document.querySelector(step.target) : null;
+  const inert = element && element.closest('[inert]');
+  return element && !element.closest('[hidden]') && (!inert || inert.parentElement === elements.app) && (!element.checkVisibility || element.checkVisibility()) ? element : null;
+}
 let TOUR = TOUR_ALL;
 let tourAt = 0;
+// Step `i` of the tour; one whose target has gone meanwhile is left out, the next one in the same direction shown instead.
 function tourStep(i) {
-  if (i === 0) TOUR = TOUR_ALL.filter((x) => !x.when || x.when());
-  tourAt = Math.max(0, Math.min(TOUR.length - 1, i));
-  const step = TOUR[tourAt];
+  const starting = state.modal !== 'tour';
+  if (starting || i === 0) {
+    TOUR = TOUR_ALL.filter((step) => !step.target || tourTarget(step));
+    readTourShortcuts().then((changed) => { if (changed && state.modal === 'tour' && !state.done) tourStep(tourAt); }); // (the keys as they are now)
+  }
+  const backwards = !starting && i < tourAt;
+  const at = Math.max(0, Math.min(TOUR.length - 1, i));
+  const step = TOUR[at];
+  const target = tourTarget(step);
+  if (step.target && !target) {
+    TOUR = TOUR.filter((other) => other !== step);
+    if (!TOUR.length) return endTour();
+    if (backwards) tourAt -= 1; // (the step shown moved up one: the next try goes on in the same direction)
+    return tourStep(backwards ? at - 1 : at);
+  }
+  tourAt = at;
   const last = tourAt === TOUR.length - 1;
-  document.querySelectorAll('.tour-highlight').forEach((element) => element.classList.remove('tour-highlight'));
-  document.documentElement.classList.toggle('tour-picking', !!step.picking); // (before the tick box is looked for)
-  const selector = typeof step.highlight === 'function' ? step.highlight() : step.highlight;
-  const target = selector && document.querySelector(selector);
-  if (target) target.classList.add('tour-highlight');
-  const row = makeElement('div', 'row', null, 'tour-buttons');
-  row.append(makeElement('span', 'step-of', `${tourAt + 1} / ${TOUR.length}`, 'tour-step-of'), makeElement('span', 'grow', null, 'tour-spacer'));
-  if (tourAt > 0) row.append(button('tour-back', translate('back'), 'quiet', () => tourStep(tourAt - 1)));
-  if (!last) row.append(button('tour-skip', translate('skip'), 'quiet', endTour));
-  row.append(button(last ? 'tour-done' : 'tour-next', translate(last ? 'done' : 'next'), 'primary', () => (last ? endTour() : tourStep(tourAt + 1))));
+  const progress = makeElement('div', 'tour-progress', null, 'tour-progress');
+  const dots = makeElement('div', 'tour-dots', null, 'tour-dots');
+  dots.setAttribute('aria-hidden', 'true');
+  TOUR.forEach((other, j) => dots.append(makeElement('span', 'tour-dot' + (j === tourAt ? ' on' : j < tourAt ? ' past' : ''), null, 'tour-dot')));
+  progress.append(dots, makeElement('span', 'step-of', `${tourAt + 1} / ${TOUR.length}`, 'tour-step-of'));
   const title = makeElement('h3', '', step.title(), 'dialog-title');
   title.id = 'dlg-title';
-  const stepNumber = makeElement('span', 'num', String(tourAt + 1), 'tour-step-number');
-  showDialog('tour', [stepNumber, title, ...step.body(), row]);
-  placeTour(target);
+  const row = makeElement('div', 'row', null, 'tour-buttons');
+  if (!last) row.append(button('tour-skip', translate('skip'), 'quiet', endTour));
+  row.append(makeElement('span', 'grow', null, 'tour-spacer'));
+  if (tourAt > 0) row.append(button('tour-back', translate('back'), 'quiet', () => tourStep(tourAt - 1)));
+  row.append(button(last ? 'tour-done' : 'tour-next', translate(last ? 'done' : 'next'), 'primary', () => (last ? endTour() : tourStep(tourAt + 1))));
+  showDialog('tour', [progress, title, ...step.body(), row]);
+  placeTour(target, { instant: starting });
 }
 
-// The tour card sits next to what it talks about, on the side with the most room, so it covers as
-// little of the switcher as it can. With nothing to point at, it sits in the middle.
-function placeTour(target) {
-  const dialog = elements.dialog;
-  dialog.style.left = dialog.style.top = '';
-  dialog.removeAttribute('data-side');
-  if (!target) return;
-  if (target.scrollIntoViewIfNeeded) target.scrollIntoViewIfNeeded(false);
-  const bounds = target.getBoundingClientRect(), windowWidth = window.innerWidth, windowHeight = window.innerHeight;
-  const dialogWidth = dialog.offsetWidth, dialogHeight = dialog.offsetHeight, gap = 18;
-  const room = { right: windowWidth - bounds.right, left: bounds.left, below: windowHeight - bounds.bottom, above: bounds.top };
-  // Things along the top strip (the search box, the toolbar) get the card below them; others beside.
-  const topStrip = bounds.bottom < 150 && room.below >= dialogHeight + gap;
-  const side = topStrip ? 'below' : room.right >= dialogWidth + gap ? 'right' : room.left >= dialogWidth + gap ? 'left' : room.below >= dialogHeight + gap ? 'below' : room.above >= dialogHeight + gap ? 'above' : 'right';
+// The spotlight: a hole over the target in the dimmed switcher (its shadow is the dimming), which glides from one target to the
+// next (switcher.css; at once without animations). The card goes beside the target, on the side with the most room, and
+// always on screen; with nothing to point at, both are in the middle.
+const TOUR_GAP = 16, TOUR_MARGIN = 12, TOUR_PADDING = 6, TOUR_TIGHT = 4, TOUR_NARROWEST = 260;
+function tourSpotlight() {
+  let spotlight = elements.modal.querySelector('.tour-spotlight');
+  if (!spotlight) { spotlight = makeElement('div', 'tour-spotlight', null, 'tour-spotlight'); spotlight.setAttribute('aria-hidden', 'true'); elements.modal.prepend(spotlight); }
+  return spotlight;
+}
+function placeTour(target, { instant = false, scroll = true } = {}) {
+  const dialog = elements.dialog, spotlight = tourSpotlight();
+  elements.modal.classList.toggle('tour-instant', instant);
+  if (target && scroll) { if (target.scrollIntoViewIfNeeded) target.scrollIntoViewIfNeeded(false); else target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  dialog.style.width = '';
+  const windowWidth = window.innerWidth, windowHeight = window.innerHeight;
+  let dialogWidth = dialog.offsetWidth, dialogHeight = dialog.offsetHeight;
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-  let x, y;
-  if (side === 'right' || side === 'left') { x = side === 'right' ? bounds.right + gap : bounds.left - gap - dialogWidth; y = clamp(bounds.top + bounds.height / 2 - dialogHeight / 2, 12, windowHeight - dialogHeight - 12); }
-  else { y = side === 'below' ? bounds.bottom + gap : bounds.top - gap - dialogHeight; x = clamp(bounds.left + bounds.width / 2 - dialogWidth / 2, 12, windowWidth - dialogWidth - 12); }
-  dialog.style.left = clamp(x, 12, windowWidth - dialogWidth - 12) + 'px';
-  dialog.style.top = clamp(y, 12, windowHeight - dialogHeight - 12) + 'px';
-  dialog.dataset.side = side;
-  // the arrow points at the middle of the target
-  dialog.style.setProperty('--anchor-x', clamp(bounds.left + bounds.width / 2 - parseFloat(dialog.style.left), 48, dialogWidth - 18) + 'px');
-  dialog.style.setProperty('--anchor-y', clamp(bounds.top + bounds.height / 2 - parseFloat(dialog.style.top), 48, dialogHeight - 18) + 'px'); // below the step number in the corner
+  const place = (element, left, top, width, height) => Object.assign(element.style, { left: left + 'px', top: top + 'px', ...(width === undefined ? {} : { width: width + 'px', height: height + 'px' }) });
+  dialog.removeAttribute('data-side');
+  spotlight.classList.toggle('empty', !target);
+  if (!target) {
+    place(spotlight, windowWidth / 2, windowHeight / 2, 0, 0);
+    place(dialog, Math.max(TOUR_MARGIN, (windowWidth - dialogWidth) / 2), Math.max(TOUR_MARGIN, (windowHeight - dialogHeight) / 2));
+  } else {
+    const bounds = target.getBoundingClientRect();
+    const hole = { left: clamp(bounds.left - TOUR_PADDING, 2, windowWidth - 2), top: clamp(bounds.top - TOUR_PADDING, 2, windowHeight - 2), right: clamp(bounds.right + TOUR_PADDING, 2, windowWidth - 2), bottom: clamp(bounds.bottom + TOUR_PADDING, 2, windowHeight - 2) };
+    place(spotlight, hole.left, hole.top, Math.max(0, hole.right - hole.left), Math.max(0, hole.bottom - hole.top));
+    const room = { right: windowWidth - hole.right, left: hole.left, below: windowHeight - hole.bottom, above: hole.top };
+    const sizeOf = (side) => (side === 'left' || side === 'right' ? dialogWidth : dialogHeight);
+    const fits = (side, space = TOUR_GAP + TOUR_MARGIN) => room[side] >= sizeOf(side) + space;
+    // Things along the top strip (the search box, the header's buttons) get the card below them; others beside, at the
+    // end of the line first (right, or left right to left), else wherever it fits, else closer up to it (a small window),
+    // else beside it made narrower, else where there is the most room.
+    const order = hole.bottom < 150 ? ['below', 'above'] : isRtl() ? ['left', 'right', 'below', 'above'] : ['right', 'left', 'below', 'above'];
+    const roomy = order.find((side) => fits(side));
+    const narrow = !roomy && !order.some((side) => fits(side, 2 * TOUR_TIGHT)) && order.find((side) => (side === 'left' || side === 'right') && room[side] - 2 * TOUR_TIGHT >= TOUR_NARROWEST);
+    if (narrow) {
+      dialog.style.width = room[narrow] - 2 * TOUR_TIGHT + 'px';
+      dialogWidth = dialog.offsetWidth;
+      dialogHeight = dialog.offsetHeight;
+    }
+    const side = roomy || order.find((side) => fits(side, 2 * TOUR_TIGHT)) || Object.keys(room).sort((first, second) => room[second] - room[first])[0];
+    const gap = roomy ? TOUR_GAP : TOUR_TIGHT, margin = roomy ? TOUR_MARGIN : TOUR_TIGHT;
+    const middleX = (hole.left + hole.right) / 2, middleY = (hole.top + hole.bottom) / 2;
+    const x = side === 'right' ? hole.right + gap : side === 'left' ? hole.left - gap - dialogWidth : middleX - dialogWidth / 2;
+    const y = side === 'below' ? hole.bottom + gap : side === 'above' ? hole.top - gap - dialogHeight : middleY - dialogHeight / 2;
+    const left = clamp(x, margin, Math.max(margin, windowWidth - dialogWidth - margin)), top = clamp(y, margin, Math.max(margin, windowHeight - dialogHeight - margin));
+    place(dialog, left, top);
+    dialog.dataset.side = side;
+    // the card's arrow points at the middle of the target
+    dialog.style.setProperty('--anchor-x', clamp(middleX - left, 24, dialogWidth - 24) + 'px');
+    dialog.style.setProperty('--anchor-y', clamp(middleY - top, 24, dialogHeight - 24) + 'px');
+  }
+  if (instant) { void dialog.offsetWidth; elements.modal.classList.remove('tour-instant'); } // (placed at once, then gliding again)
+}
+// The window resized: the spotlight and the card follow their target (once a frame).
+let tourPlaceFrame = 0;
+function replaceTour() {
+  if (state.modal !== 'tour' || tourPlaceFrame) return;
+  tourPlaceFrame = requestAnimationFrame(() => { tourPlaceFrame = 0; if (state.modal === 'tour' && !state.done) placeTour(tourTarget(TOUR[tourAt]), { instant: true, scroll: false }); });
 }
 function endTour() {
   updateOnboard({ tour: true, flyout: true }).catch(() => {});
@@ -17384,12 +17484,14 @@ async function openSettings(anchor = elements.menuButton, redraw = false) {
   x.append(svgOf(ICON.close));
   x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeSettings(); });
   const head = makeElement('div', 'settings-head', null, 'settings-header');
-  head.append(title, x);
+  head.append(title, settingsSearchBox(), x);
   const tabs = makeElement('div', 'settings-tabs', null, 'settings-tabs');
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', translate('settingsCategoriesAria'));
   tabs.addEventListener('keydown', settingsTabKey);
   const body = makeElement('div', 'settings-body', null, 'settings-body');
+  body.addEventListener('keydown', settingsResultsKey);
+  body.addEventListener('keydown', (event) => { if (event.target instanceof Element && event.target.matches('.fancy-select')) settingsResultsKey(event); }, true); // (before the choice's own ↑ ↓ open it)
   const panes = settingsPanes(preferences, anchor);
   for (const { id, label, icon } of SETTINGS_CATEGORIES) {
     const tab = makeElement('button', 'settings-tab', null, 'settings-tab-' + id);
@@ -17407,8 +17509,12 @@ async function openSettings(anchor = elements.menuButton, redraw = false) {
     pane.id = 'set-pane-' + id;
     pane.setAttribute('role', 'tabpanel');
     pane.setAttribute('aria-labelledby', tab.id);
+    const paneHeading = makeElement('h2', 'settings-pane-heading', translate(label), 'settings-pane-heading');
+    paneHeading.hidden = true; // (shown while searching: what the settings found are under)
+    pane.prepend(paneHeading);
     body.append(pane);
   }
+  body.append(settingsSearchEmpty());
   panel.append(head, tabs, body);
   const back = makeElement('div', 'settings-back', null, 'settings-backdrop');
   back.append(panel);
@@ -17421,11 +17527,14 @@ async function openSettings(anchor = elements.menuButton, redraw = false) {
   back.onFocus = () => { if (back.isConnected) settingsCommands(); };
   const old = document.querySelector('#app > .settings-back');
   const mark = old && settingsFocusMark(old);
+  const oldSearch = old && old.querySelector('[data-testid="settings-search"]');
+  const query = oldSearch ? oldSearch.value : '';
   if (old) { settingsDetach(old); old.replaceWith(back); } else elements.app.append(back);
   document.addEventListener('mousedown', back.onDown, true);
   window.addEventListener('focus', back.onFocus);
   settingsLayout();
   settingsSelect(settingsTab, { focus: !redraw, save: false });
+  if (query) { settingsSearchInput().value = query; settingsSearch(query); } // (drawn again while searching: still)
   updateInert();
   settingsCommands();
   // Drawn again (a new language, a workspace made or deleted...), the focus that was in it: where it was (the language, the
@@ -17461,10 +17570,12 @@ function closeSettings() {
   viewBack(settingsAnchor).focus({ preventScroll: true });
 }
 
-// Show one category: its tab selected (the only one Tab reaches, as in any tab list), its panel shown.
+// Show one category: its tab selected (the only one Tab reaches, as in any tab list), its panel shown (a search ends).
 function settingsSelect(id, { focus = true, save = true } = {}) {
   if (!SETTINGS_CATEGORIES.some((category) => category.id === id)) id = 'look';
   settingsTab = id;
+  const input = settingsSearchInput();
+  if (input && input.value) { input.value = ''; settingsSearchReset(input.closest('.settings-panel')); }
   for (const tab of document.querySelectorAll('.settings-back .settings-tab')) {
     const on = tab.dataset.cat === id;
     tab.setAttribute('aria-selected', String(on));
@@ -17501,11 +17612,294 @@ function settingsLayout(width = window.innerWidth) {
   panel.classList.toggle('narrow', narrow);
   panel.querySelector('.settings-tabs').setAttribute('aria-orientation', narrow ? 'horizontal' : 'vertical');
 }
-// While Settings is open it has the keyboard: Esc closes it (an open select list closes itself first), and every
-// other key belongs to the focused control, never to the switcher behind.
+// While Settings is open it has the keyboard: Esc empties its search box, then closes it (an open select list closes
+// itself first); `/` (outside a text box) and Ctrl+F go to the search box. Every other key belongs to the focused
+// control, never to the switcher behind.
 function settingsKey(event) {
   if (event.target instanceof Element && event.target.closest('.menu')) return;
-  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSettings(); }
+  const input = settingsSearchInput();
+  if (event.key === 'Escape') {
+    event.preventDefault(); event.stopPropagation();
+    if (input && input.value) clearSettingsSearch(); else closeSettings();
+    return;
+  }
+  const typing = event.target instanceof Element && event.target.closest(`${TEXT_FIELD}, textarea, [contenteditable="true"], [contenteditable=""]`);
+  const find = (event.key === '/' && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) || ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f');
+  if (find && input) { event.preventDefault(); event.stopPropagation(); input.focus({ preventScroll: true }); input.select(); }
+}
+
+// ---- Settings' search box (its header): finds a setting by its name, its note, the choices it offers and other words for
+// it (SETTINGS_KEYWORD_LABELS: "dark" finds the theme, "hotkey" the shortcuts), in the interface's language and in English, with
+// letters' case and accents aside. What matches shows from every category, each under its name, the words marked; the
+// rest hides (a section with nothing left too, the heading of one with something stays). `/` or Ctrl+F goes to it, ↓ from
+// it to the results, ↑ ↓ through them; Esc empties it, then closes Settings. A tab chosen empties it.
+// What a setting, a section or a whole category is found by besides its words (its test id: the message of the words).
+const SETTINGS_KEYWORD_LABELS = {
+  'settings-language-label': 'settingsKeywordsLanguage', 'settings-theme-label': 'settingsKeywordsTheme', 'settings-accent-label': 'settingsKeywordsAccent',
+  'settings-animations-label': 'settingsKeywordsMotion', 'settings-weather': 'settingsKeywordsWeather', 'settings-lite-label': 'settingsKeywordsLite',
+  'settings-all-windows-label': 'settingsKeywordsWindows', 'settings-browser-menus-label': 'settingsKeywordsMenus', 'settings-cards-size': 'settingsKeywordsSize',
+  'settings-startup-label': 'settingsKeywordsStartup', 'settings-private-windows': 'settingsKeywordsPrivate', 'settings-panel-keys': 'settingsKeywordsShortcuts',
+};
+const settingsFold = (text) => fold(String(text || '')).replace(/ς/g, 'σ'); // (Greek's last sigma is a sigma)
+const settingsWords = (query) => settingsFold(query).split(/\s+/).filter(Boolean);
+const keywordsOf = (testid) => (SETTINGS_KEYWORD_LABELS[testid] ? [translate(SETTINGS_KEYWORD_LABELS[testid]), inEnglish(() => translate(SETTINGS_KEYWORD_LABELS[testid]))].join(' ') : '');
+// The settings in `body` (the categories' panels), as they show: each control with the notes under it (a note first in its
+// part: with the control after it). `context`: what each is under (its category's name and its sections' headings, their
+// words), which finds them all.
+function settingsEntries(body) {
+  const entries = [];
+  const walk = (container, context) => {
+    let entry = null, notes = [];
+    for (const child of container.children) {
+      if (child.matches('h2, h3, .settings-section-head, .settings-search-empty')) continue;
+      if (child.matches('section.settings-section')) {
+        const heading = child.querySelector(':scope > h3, :scope > .settings-section-head > h3');
+        walk(child, { pane: context.pane, sections: [...context.sections, child], text: [context.text, heading ? heading.textContent : '', keywordsOf(child.dataset.testid)].join(' ') });
+        entry = null;
+        continue;
+      }
+      if (child.matches('.popover-fine-print') && entry) { entry.elements.push(child); continue; }
+      if (child.matches('.popover-fine-print')) { notes.push(child); continue; }
+      entry = { elements: [...notes, child], context };
+      notes = [];
+      entries.push(entry);
+    }
+    if (notes.length) entries.push({ elements: notes, context });
+  };
+  for (const pane of body.querySelectorAll(':scope > .settings-pane')) {
+    const tab = SETTINGS_CATEGORIES.find((category) => 'settings-panel-' + category.id === pane.dataset.testid);
+    walk(pane, { pane, sections: [], text: [tab ? translate(tab.label) : '', keywordsOf(pane.dataset.testid)].join(' ') });
+  }
+  for (const entry of entries) {
+    entry.keywords = entry.elements.flatMap((element) => [element, ...element.querySelectorAll('[data-testid]')]).map((element) => keywordsOf(element.dataset.testid)).join(' ');
+    entry.text = entry.elements.map((element) => element.textContent).join(' ');
+  }
+  return entries;
+}
+// Its words marked (<mark>) where they show, not in what can't hold one (a choice, a key, a text box).
+const SETTINGS_UNMARKED = 'select, option, .fancy-select, kbd, input, textarea, svg, mark, style, script';
+function markSettingsWords(root, words) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (node.nodeValue.trim() && !node.parentElement.closest(SETTINGS_UNMARKED)) texts.push(node);
+  for (const node of texts) {
+    const text = node.nodeValue, folded = settingsFold(text);
+    if (folded.length !== text.length) continue; // (a letter that folds into two: the places would not match)
+    const spans = [];
+    for (const word of words) for (let at = folded.indexOf(word); at >= 0; at = folded.indexOf(word, at + word.length)) spans.push([at, at + word.length]);
+    if (!spans.length) continue;
+    spans.sort((first, second) => first[0] - second[0]);
+    const merged = [];
+    for (const span of spans) { const last = merged[merged.length - 1]; if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1]); else merged.push([...span]); }
+    const parts = [];
+    let from = 0;
+    for (const [start, end] of merged) {
+      if (start > from) parts.push(document.createTextNode(text.slice(from, start)));
+      parts.push(makeElement('mark', 'settings-mark', text.slice(start, end), 'settings-search-mark'));
+      from = end;
+    }
+    if (from < text.length) parts.push(document.createTextNode(text.slice(from)));
+    node.replaceWith(...parts);
+  }
+}
+function unmarkSettings(root) {
+  const parents = new Set();
+  root.querySelectorAll('mark.settings-mark').forEach((mark) => { parents.add(mark.parentNode); mark.replaceWith(...mark.childNodes); });
+  parents.forEach((parent) => parent.normalize());
+}
+const settingsSearchInput = () => document.querySelector('.settings-back [data-testid="settings-search"]');
+// Back to no search: everything shown again, nothing marked (the category shown: settingsSelect's or the search's caller's).
+function settingsSearchReset(panel) {
+  const body = panel.querySelector('.settings-body');
+  unmarkSettings(body);
+  body.querySelectorAll('.search-miss').forEach((element) => element.classList.remove('search-miss'));
+  body.querySelectorAll('.settings-pane-heading').forEach((heading) => { heading.hidden = true; });
+  panel.querySelector('.settings-search-empty').hidden = true;
+  panel.classList.remove('searching');
+}
+// Shows what matches `query` (every word of it, in the setting or what it is under); nothing typed: the category chosen.
+// Returns how many settings match.
+function settingsSearch(query) {
+  const panel = document.querySelector('.settings-back .settings-panel');
+  if (!panel) return 0;
+  const body = panel.querySelector('.settings-body');
+  settingsSearchReset(panel);
+  const words = settingsWords(query);
+  const panes = [...body.querySelectorAll(':scope > .settings-pane')];
+  body.scrollTop = 0;
+  if (!words.length) { panes.forEach((pane) => { pane.hidden = pane.id !== 'set-pane-' + settingsTab; }); return 0; }
+  panel.classList.add('searching');
+  const shown = new Set();
+  let found = 0;
+  for (const entry of settingsEntries(body)) {
+    const own = settingsFold(entry.text + ' ' + entry.keywords), context = settingsFold(entry.context.text);
+    if (!words.every((word) => own.includes(word) || context.includes(word))) { entry.elements.forEach((element) => element.classList.add('search-miss')); continue; }
+    found++;
+    [entry.context.pane, ...entry.context.sections].forEach((element) => shown.add(element));
+    entry.elements.forEach((element) => markSettingsWords(element, words));
+  }
+  for (const section of body.querySelectorAll('section.settings-section')) {
+    if (!shown.has(section)) { section.classList.add('search-miss'); continue; }
+    const heading = section.querySelector(':scope > h3, :scope > .settings-section-head > h3');
+    if (heading) markSettingsWords(heading, words);
+  }
+  for (const pane of panes) {
+    pane.hidden = !shown.has(pane);
+    const heading = pane.querySelector(':scope > .settings-pane-heading');
+    heading.hidden = pane.hidden;
+    if (!pane.hidden) markSettingsWords(heading, words);
+  }
+  const empty = panel.querySelector('.settings-search-empty');
+  empty.hidden = found > 0;
+  if (!found) empty.querySelector('[data-testid="settings-search-none"]').textContent = translate('settingsSearchNone', { query: query.trim() });
+  return found;
+}
+function clearSettingsSearch({ focus = true } = {}) {
+  const input = settingsSearchInput();
+  if (!input) return;
+  input.value = '';
+  settingsSearch('');
+  if (focus) input.focus({ preventScroll: true });
+}
+// Settings' header: the search box, its magnifier; the message for when nothing matches, its button that empties the box.
+function settingsSearchBox() {
+  const box = makeElement('label', 'settings-search', null, 'settings-search-box');
+  const icon = makeElement('span', 'settings-search-icon', null, 'settings-search-icon');
+  icon.append(svgOf(ICON.zoom));
+  const input = makeElement('input', '', null, 'settings-search');
+  input.type = 'search';
+  input.placeholder = translate('settingsSearchPlaceholder');
+  input.setAttribute('aria-label', translate('settingsSearchPlaceholder'));
+  input.setAttribute('aria-keyshortcuts', '/ Control+F');
+  input.spellcheck = false;
+  input.autocomplete = 'off';
+  input.addEventListener('input', () => settingsSearch(input.value));
+  // ↓: on to the first setting found.
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowDown' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const first = settingsResultControls()[0];
+    if (!first) return;
+    event.preventDefault();
+    first.focus();
+  });
+  box.append(icon, input);
+  return box;
+}
+function settingsSearchEmpty() {
+  const empty = makeElement('div', 'settings-search-empty', null, 'settings-search-empty');
+  empty.hidden = true;
+  empty.setAttribute('role', 'status');
+  empty.append(makeElement('p', '', '', 'settings-search-none'), button('settings-search-clear', translate('settingsSearchClear'), 'settings-button', () => clearSettingsSearch()));
+  return empty;
+}
+// While searching, each setting found is one stop for ↑ ↓ (its first control), as a list's rows; ↑ from the first goes back
+// to the box. A list inside one (the shortcuts) moves through its own rows first (arrowRows), and on at its ends; a choice
+// (a fancy select) opens with Alt+↓, Enter or Space then.
+function settingsResultControls() {
+  const body = document.querySelector('.settings-back .settings-body');
+  if (!body) return [];
+  return settingsEntries(body).filter((entry) => !entry.elements[0].closest('.search-miss, [hidden]'))
+    .map((entry) => entry.elements.flatMap(rowControls).find((control) => control.tabIndex >= 0 && !control.closest('.search-miss'))).filter(Boolean);
+}
+function settingsResultsKey(event) {
+  const { key, target } = event;
+  if ((key !== 'ArrowDown' && key !== 'ArrowUp') || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (!event.currentTarget.closest('.settings-panel.searching') || !(target instanceof Element) || (target.closest(OWN_ARROWS) && !target.matches('.fancy-select'))) return;
+  const body = event.currentTarget;
+  const entries = settingsEntries(body).filter((entry) => !entry.elements[0].closest('.search-miss, [hidden]'));
+  const at = entries.findIndex((entry) => entry.elements.some((element) => element.contains(target)));
+  if (at < 0) return;
+  const controls = settingsResultControls();
+  const now = controls.findIndex((control) => entries[at].elements.some((element) => element.contains(control)));
+  const to = key === 'ArrowDown' ? controls[now + 1] : now > 0 ? controls[now - 1] : settingsSearchInput();
+  if (!to) return;
+  event.preventDefault();
+  if (target.matches('.fancy-select')) event.stopPropagation();
+  to.focus();
+  if (to !== settingsSearchInput()) to.scrollIntoView({ block: 'nearest' });
+}
+
+// ---- a setting from the command palette: "Settings › Theme" opens Settings on its category, scrolled to it, which flashes.
+// The palette's list of them is read from Settings drawn aside (in the interface's language and in English), once a language.
+let settingsIndexCache = null;
+function settingsIndexOf(preferences) {
+  const body = makeElement('div', 'settings-body', null, 'settings-body');
+  const panes = settingsPanes(preferences, elements.menuButton, { aside: true });
+  for (const { id } of SETTINGS_CATEGORIES) body.append(panes[id]);
+  const items = new Map();
+  const add = (category, key, name, keywords, where) => { if (key && name && !items.has(key)) items.set(key, { category, key, name: name.trim(), keywords, where }); };
+  for (const entry of settingsEntries(body)) {
+    const category = entry.context.pane.dataset.testid.replace('settings-panel-', '');
+    const tab = SETTINGS_CATEGORIES.find((other) => other.id === category);
+    const section = entry.context.sections[entry.context.sections.length - 1];
+    const sectionName = section ? (section.querySelector(':scope > h3, :scope > .settings-section-head > h3') || {}).textContent || '' : '';
+    const where = [translate(tab.label), sectionName].filter(Boolean).join(' › ');
+    for (const sectionElement of entry.context.sections) {
+      const heading = sectionElement.querySelector(':scope > h3, :scope > .settings-section-head > h3');
+      if (heading) add(category, sectionElement.dataset.testid, heading.textContent, keywordsOf(sectionElement.dataset.testid), translate(tab.label));
+    }
+    const element = entry.elements.find((item) => !item.matches('.popover-fine-print'));
+    if (!element) continue;
+    const label = element.matches('.settings-field') ? element.querySelector(':scope > label') : element.matches('label.check, button') ? element : null;
+    if (label) add(category, label.dataset.testid, label.textContent, [entry.keywords, keywordsOf(section && section.dataset.testid), keywordsOf(entry.context.pane.dataset.testid)].join(' '), where);
+  }
+  return items;
+}
+let settingsIndexing = false; // (Settings drawn aside lists the palette's actions: none of these then)
+const settingsIndexReady = () => !!settingsIndexCache && settingsIndexCache.language === uiLang();
+// The palette's "Settings › …" rows: only once two letters are typed (never in its list with nothing typed). Their list
+// is read when the page is idle after the palette opens (Settings drawn twice takes a moment), then shows.
+async function settingsIndex() {
+  const language = uiLang();
+  if (settingsIndexReady()) return settingsIndexCache.items;
+  const stored = await getPreferences().catch(() => ({}));
+  if (settingsIndexReady()) return settingsIndexCache.items;
+  const preferences = { ...PREFERENCES_FALLBACK, startup: false, accent: ACCENTS[0], ...stored };
+  settingsIndexing = true;
+  let items, english;
+  try {
+    items = [...settingsIndexOf(preferences).values()];
+    english = inEnglish(() => settingsIndexOf(preferences));
+  } finally { settingsIndexing = false; }
+  for (const item of items) { const other = english.get(item.key); item.englishName = other ? other.name : ''; item.englishKeywords = other ? other.keywords : ''; }
+  settingsIndexCache = { language, items };
+  return items;
+}
+let settingsIndexWaiting = false;
+function prepareSettingsIndex() {
+  if (settingsIndexWaiting || settingsIndexing || settingsIndexReady()) return;
+  settingsIndexWaiting = true;
+  const build = async () => {
+    if (!state.palette || state.done) { settingsIndexWaiting = false; return; }
+    try { await settingsIndex(); } finally { settingsIndexWaiting = false; }
+    if (state.palette && !state.done && paletteQuery().typed.length >= 2) renderPalette();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(build, { timeout: 1000 }); else setTimeout(build, 300);
+}
+function settingsActions() {
+  if (!settingsIndexReady()) { prepareSettingsIndex(); return []; }
+  if (paletteQuery().typed.length < 2) return [];
+  return settingsIndexCache.items.map((item) => ({
+    id: 'setting:' + item.key, group: 'tabazing', icon: 'gear', opensView: true, remembered: false,
+    title: () => translate('paletteSettingTitle', { name: item.name }), keywords: () => item.keywords, subtitle: () => item.where,
+    fields: () => [item.name, item.keywords, item.englishName, item.englishKeywords], run: () => openSetting(item.category, item.key),
+  }));
+}
+const SETTINGS_FLASH_MILLISECONDS = 2000;
+async function openSetting(category, key) {
+  if (!settingsOpen()) await openSettings(elements.menuButton);
+  if (!settingsOpen()) return;
+  settingsSelect(category, { focus: false });
+  const found = document.querySelector(`.settings-back .settings-body [data-testid="${key}"]`);
+  const target = found && (found.closest('.settings-field') || found);
+  if (!target) return;
+  target.scrollIntoView({ block: 'center' });
+  target.classList.remove('settings-flash');
+  void target.offsetWidth; // (flashes again when it already was)
+  target.classList.add('settings-flash');
+  setTimeout(() => target.classList.remove('settings-flash'), SETTINGS_FLASH_MILLISECONDS);
+  const control = rowControls(target).find((item) => item.tabIndex >= 0) || target.querySelector('.fancy-select');
+  if (control) control.focus({ preventScroll: true });
 }
 
 // ---- Settings -> Shortcuts -> Page tools: each page tool's shortcut on web pages (hotkey.js; utils/page-tool-keys.js), its
@@ -17594,8 +17988,9 @@ async function setPageToolKeys(own, note) {
   toast(note);
 }
 
-// The categories' contents: { look, cards, search, behave, keys }, each a panel of controls that save themselves.
-function settingsPanes(preferences, anchor) {
+// The categories' contents: { look, cards, search, behave, keys }, each a panel of controls that save themselves. `aside`:
+// drawn only to be read (the palette's list of settings), so nothing it draws is applied (the accent colour).
+function settingsPanes(preferences, anchor, { aside = false } = {}) {
   const pane = (id, ...nodes) => { const paneElement = makeElement('div', 'settings-pane', null, 'settings-panel-' + id); paneElement.append(...nodes); return paneElement; };
   const fine = (text, testid) => makeElement('p', 'popover-fine-print', text, testid);
   // A part of a category, under its heading.
@@ -17698,7 +18093,7 @@ function settingsPanes(preferences, anchor) {
   custom.addEventListener('input', () => pickAccent(custom.value, false)); // try it live...
   custom.addEventListener('change', () => { asking = false; pickAccent(custom.value); window.focus(); }); // ...keep it when chosen
   accents.append(custom);
-  pickAccent(preferences.accent, false);
+  if (!aside) pickAccent(preferences.accent, false);
   const theme = select('theme', translate('settingsTheme'), [['system', translate('settingsThemeSystem')], ['dark', translate('settingsThemeDark')], ['light', translate('settingsThemeLight')],
     ['midnight', translate('settingsThemeMidnight')], ['ocean', translate('settingsThemeOcean')], ['forest', translate('settingsThemeForest')], ['paper', translate('settingsThemePaper')], ['contrast', translate('settingsThemeContrast')]], preferences.theme);
   theme.addEventListener('change', () => setTheme(theme.value));
@@ -19082,9 +19477,11 @@ function dialogKey(event) {
   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); return state.modal === 'tour' ? endTour() : askLater(); }
   if (state.modal === 'whats-new') return scrollNotes(event);
   if (state.modal === 'tour' && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    const direction = event.key === 'ArrowRight' || event.key === 'ArrowLeft' ? ahead(event.key) : 0;
+    // Enter goes on too, but a focused button presses itself (Back, Skip) and a switch on the last step is left alone.
+    const enter = event.key === 'Enter' && !(event.target instanceof Element && event.target.closest('button, a[href], input'));
+    const direction = enter ? 1 : event.key === 'ArrowRight' || event.key === 'ArrowLeft' ? ahead(event.key) : 0;
     if (direction > 0) { event.preventDefault(); tourAt < TOUR.length - 1 ? tourStep(tourAt + 1) : endTour(); }
-    else if (direction < 0) { event.preventDefault(); tourStep(tourAt - 1); }
+    else if (direction < 0) { event.preventDefault(); if (tourAt > 0) tourStep(tourAt - 1); }
   }
 }
 
@@ -19576,7 +19973,7 @@ function listen() {
   }, 80));
   // Dragging a window's edge sends a resize event per mouse move: one redraw per frame is enough.
   window.addEventListener('resize', () => {
-    if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; if (!state.done) { relayout(); settingsLayout(); } });
+    if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; if (!state.done) { relayout(); settingsLayout(); replaceTour(); } });
   });
   window.addEventListener('contextmenu', (event) => { if (menuKeyAt && performance.now() - menuKeyAt < 1000) event.preventDefault(); }); // the card's menu took that key
   elements.scroller.addEventListener('scroll', hideTip, { passive: true });
@@ -20078,14 +20475,14 @@ export {
   JUMP_LETTERS, jumpLabels, labelJump, startJump, endJump, paintJump, jumpLetter, jumpKey, jumpTo, topLayer, customTitle, tabTitle, namedTier, renameTab, nameTab, isUnseen, everyTab, sleepOthers, muteOthers, LINKS_CONFIRM, LINKS_WHERE, openLinksDialog, openLinks, previewLinkDialog, previewSettings,
   userBusy, fileLinksOpen, offerUndoLeft,
   openBig, closeBig, closePops, menu, fancySelect, asking, keyLabel, paragraph, button, showDialog, closeDialog,
-  whenTapMode, keyRows, ALT, TOUR_ALL, TOUR, tourAt, tourStep, placeTour, endTour, openUrl, reviewDone,
+  whenTapMode, keyRows, ALT, TOUR_ALL, TOUR, tourAt, tourStep, placeTour, endTour, tourTarget, replaceTour, readTourShortcuts, commandKey, settingsSearch, settingsEntries, settingsIndex, settingsActions, openSetting, clearSettingsSearch, settingsResultControls, SETTINGS_KEYWORD_LABELS, openUrl, reviewDone,
   WHATS_NEW_MAX, loadReleases, RELEASE_HEADINGS, releaseDay, showWhatsNew, releaseBlock, releaseList, markdownNodes, scrollNotes, SHOWN_AT_LAUNCH, showAtLaunch,
   showDuplicates,
   DOWNLOAD_DEFAULTS, downloader, mediaFiles, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
   canInspectNetwork, openNetwork, openDownloadManager, openSiteCodeManager, openRequestRulesManager, throttleOf, throttleBadge, stopThrottling, loadThrottled, throttledChanged, downloadSettings,
   visibleDownloads, selectedDownloads, renderDownloads, downloadRow, tickDownloads, downloadRowMenu, copyDownloadLinks, deepSearch, recorder, sendDownloads, variantFor, openDownloadOptions, closeDownloadOptions,
   showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKindsKey, downloadsKey, downloadsListKey, lengthText, saveFile,
-  SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, browserMenusTip, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,
+  SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,
   goReview, askStep1, askStep2, askLater, showAlert, requestHostAccess, missingPreviews, updateSweepButton,
   plainCaptureError, healthCheck, lightMediaQuery, themePreference, applyTheme, openSettings, closeSettings, settingsOpen, settingsSelect, settingsTabKey, settingsLayout, settingsKey, settingsPanes,
   settingsCommands, settingsDetach, commandRow, keyCaps, COMMANDS, BROWSER_PAGES, browserPage, openShortcutSettings, SETTINGS_NARROW_WIDTH, SETTINGS_CATEGORIES, shortcutSections, firstRun, dialogKey, MODIFIERS,

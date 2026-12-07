@@ -444,12 +444,12 @@ html.lines2 .grid:not(.small):not(.list) .head > :not(.title):not(.head-buttons)
   border: 1.5px solid var(--md-outline); background: var(--md-surface-container); color: transparent; display: none; align-items: center; justify-content: center;
   transition: background-color .12s var(--ease), border-color .12s var(--ease);
 }
-.card:hover .pick, .picking .pick, .tour-picking .pick, .pick.on, .pick.mixed { display: inline-flex; }
+.card:hover .pick, .picking .pick, .pick.on, .pick.mixed { display: inline-flex; }
 /* a group's tile with some of its tabs ticked: a dash in its box */
 .pick.mixed { border-color: var(--md-primary); background: var(--md-primary); }
 .pick.mixed svg { display: none; }
 .pick.mixed::before { content: ''; width: 8px; height: 2px; border-radius: 1px; background: var(--md-on-primary); }
-.card:hover .pick + .favicon, .picking .pick + .favicon, .tour-picking .pick + .favicon { display: none; }
+.card:hover .pick + .favicon, .picking .pick + .favicon { display: none; }
 .pick:hover { border-color: var(--md-primary); }
 .pick:focus-visible { display: inline-flex; }
 .pick.on { background: var(--md-primary); border-color: var(--md-primary); color: var(--md-on-primary); }
@@ -795,19 +795,23 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .faces { display: flex; gap: 8px; margin-top: 12px; }
 .dialog hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0 12px; }
 .faces .button { flex: 1; height: 44px; padding: 0 6px; }
-.dots { display: flex; gap: 6px; }
-.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--fill-2); }
-.dots i.on { background: var(--md-primary); }
-.modal-back.tour { background: rgba(0, 0, 0, .14); display: block; padding: 0; }
-.modal-back.tour .dialog { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); animation: none; }
-.modal-back.tour .dialog[data-side] { transform: none; }
-/* the tour card's arrow, pointing at what the step is about */
+/* ---------- the tour: the switcher dimmed but for a spotlight on what a step is about, a card beside it ----------
+   The spotlight's huge shadow is the dimming; it glides from one target to the next (placeTour), and the card with it. */
+.modal-back.tour { background: none; display: block; padding: 0; animation: none; }
+.tour-spotlight {
+  position: fixed; border-radius: var(--radius-medium); pointer-events: none; box-shadow: 0 0 0 3px var(--ring), 0 0 0 200vmax rgba(0, 0, 0, .55);
+  transition: left .35s var(--ease-out), top .35s var(--ease-out), width .35s var(--ease-out), height .35s var(--ease-out), box-shadow .2s; animation: fadein .2s ease both;
+}
+.tour-spotlight.empty { box-shadow: 0 0 0 0 transparent, 0 0 0 200vmax rgba(0, 0, 0, .55); }
+.modal-back.tour .dialog { position: fixed; margin: 0; animation: fadein .16s ease both; transition: left .35s var(--ease-out), top .35s var(--ease-out); }
+.modal-back.tour-instant .tour-spotlight, .modal-back.tour-instant .dialog { transition: none; }
+@media (prefers-reduced-motion: reduce) { .tour-spotlight, .modal-back.tour .dialog { transition: none; animation: none; } }
+/* the card's arrow, pointing at what the step is about */
 .dialog.manual[data-side]::after { content: ''; position: absolute; width: 14px; height: 14px; background: inherit; border: inherit; }
 .dialog.manual[data-side="right"]::after { left: -8px; top: calc(var(--anchor-y) - 7px); transform: rotate(45deg); border-width: 0 0 1px 1px; }
 .dialog.manual[data-side="left"]::after { right: -8px; top: calc(var(--anchor-y) - 7px); transform: rotate(45deg); border-width: 1px 1px 0 0; }
 .dialog.manual[data-side="below"]::after { top: -8px; left: calc(var(--anchor-x) - 7px); transform: rotate(45deg); border-width: 1px 0 0 1px; }
 .dialog.manual[data-side="above"]::after { bottom: -8px; left: calc(var(--anchor-x) - 7px); transform: rotate(45deg); border-width: 0 1px 1px 0; }
-.tour-highlight { outline: 3px solid var(--ring); outline-offset: 4px; border-radius: var(--radius-medium); box-shadow: 0 0 0 10px var(--halo); }
 
 /* ---------- alert: a quiet banner, not a warning ---------- */
 .alert {
@@ -818,17 +822,13 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .alert .button { height: 30px; background: none; border: 0; padding: 0 10px; color: var(--md-primary); text-decoration: none; }
 .alert .button:hover { background: color-mix(in srgb, var(--md-primary) 10%, transparent); }
 
-/* ---------- the tour: a card tinted with the accent, an arrow at what it explains ---------- */
+/* ---------- the tour's card: tinted with the accent, its progress on top ---------- */
 .dialog.manual {
   --ink: var(--md-on-surface); background: color-mix(in srgb, var(--md-primary) 12%, var(--md-surface-container-high)); color: var(--ink);
   border: 1px solid color-mix(in srgb, var(--md-primary) 40%, var(--line)); border-radius: var(--radius-large);
   padding: 18px 18px 14px; width: min(360px, calc(100% - 24px)); box-shadow: var(--elevation-5); position: relative;
 }
-.dialog.manual .num {
-  position: absolute; top: 16px; inset-inline-end: 16px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: var(--radius-full); display: grid; place-items: center;
-  background: var(--md-primary); color: var(--md-on-primary); font: 600 12px 'Roboto', sans-serif;
-}
-.dialog.manual h3 { font-size: 18px; line-height: 26px; font-weight: 600; margin-block: 0 10px; margin-inline: 0 40px; color: var(--ink); }
+.dialog.manual h3 { font-size: 18px; line-height: 26px; font-weight: 600; margin: 0 0 8px; color: var(--ink); }
 .dialog.manual p { color: var(--md-on-surface-variant); font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
 .dialog.manual kbd { margin: 0 2px; }
 .dialog.manual .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin: 4px 0 12px; font-size: 13px; color: var(--md-on-surface-variant); }
@@ -836,6 +836,14 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .dialog.manual :focus-visible, .toast :focus-visible { outline-color: var(--focus); }
 .dialog.manual .button.quiet { color: var(--md-on-surface-variant); }
 .dialog.manual .button.quiet:hover { color: var(--md-on-surface); background: var(--fill); }
+.dialog.manual .tour-progress { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.tour-dots { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tour-dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--md-primary) 22%, transparent); transition: width .25s var(--ease-out), background-color .25s; }
+.tour-dot.past { background: color-mix(in srgb, var(--md-primary) 55%, transparent); }
+.tour-dot.on { width: 18px; background: var(--md-primary); }
+.dialog.manual .step-of { font-size: 12px; font-weight: 600; color: var(--foreground-3); font-variant-numeric: tabular-nums; }
+.tour-toggles { display: grid; margin: 4px 0 0; padding: 6px 12px; border-radius: var(--radius-medium); background: var(--fill); }
+.dialog.manual .tour-toggles-title { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--foreground-3); }
 
 /* the media list (the player's chevron) */
 .popover.media-popover { width: 440px; max-width: calc(100vw - 24px); padding: 10px 6px 6px; gap: 6px; }
@@ -900,6 +908,30 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 /* Settings -> Shortcuts */
 .settings-section { display: grid; gap: 8px; margin-bottom: 18px; }
 .settings-section h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--foreground-3); }
+/* Settings' search box (in its header), and what it finds: under their categories' names, the words marked; the rest hidden */
+.settings-panel label.settings-search {
+  flex: 0 1 260px; min-width: 0; height: 36px; display: flex; align-items: center; gap: 8px; padding-inline: 10px; cursor: text;
+  border-radius: var(--radius-full); background: var(--md-surface-container-highest); border: 1px solid var(--line); color: var(--foreground-3); font-weight: 400;
+}
+.settings-panel label.settings-search:focus-within { border-color: var(--md-primary); box-shadow: 0 0 0 1px var(--md-primary); }
+.settings-search-icon { display: inline-flex; flex: none; }
+.settings-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--md-on-surface); font: inherit; font-size: 14px; }
+.settings-panel.narrow label.settings-search { flex-basis: 180px; }
+.settings-panel .search-miss { display: none !important; }
+.settings-pane-heading { margin: 0 0 6px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--md-primary); }
+.settings-panel.searching .settings-pane:not([hidden]) { margin-bottom: 18px; }
+.settings-panel mark.settings-mark { background: color-mix(in srgb, var(--md-primary) 30%, transparent); color: inherit; border-radius: 3px; padding: 0; }
+.settings-search-empty { display: grid; justify-items: center; gap: 4px; padding: 48px 16px; text-align: center; color: var(--foreground-3); }
+.settings-search-empty p { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.settings-panel .settings-search-empty .settings-button { justify-self: center; }
+/* a setting the command palette opened Settings at: it lights up for a moment */
+.settings-flash { border-radius: var(--radius-medium); animation: settings-flash 2s var(--ease-out) both; }
+@keyframes settings-flash {
+  0%, 40% { background: color-mix(in srgb, var(--md-primary) 20%, transparent); box-shadow: 0 0 0 6px color-mix(in srgb, var(--md-primary) 20%, transparent); }
+  100% { background: transparent; box-shadow: 0 0 0 6px transparent; }
+}
+html.still .settings-flash, html.lite .settings-flash { outline: 2px solid var(--md-primary); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { .settings-flash { animation: none; outline: 2px solid var(--md-primary); outline-offset: 4px; } }
 .settings-section-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
 .settings-section > .popover-fine-print { margin: 0; }
 .command-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -916,7 +948,7 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .settings-panel .keys-group h5 { margin: 8px 0; }
 .settings-panel.narrow .command-row { grid-template-columns: minmax(0, 1fr) auto; }
 .settings-panel.narrow .command-row .button { grid-column: 2; }
-:is(.popover, .settings-panel) .check { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 400; color: var(--md-on-surface); margin-top: 2px; min-height: 36px; }
+:is(.popover, .settings-panel, .tour-toggles) .check { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 400; color: var(--md-on-surface); margin-top: 2px; min-height: 36px; }
 .popover .popover-error { color: var(--md-error); }
 /* the shortcuts card (ⓘ) */
 .popover.keys-popover { width: 480px; max-width: calc(100vw - 24px); padding-block: 12px 14px; padding-inline: 18px 6px; gap: 8px; grid-template-rows: auto minmax(0, 1fr); }
@@ -944,8 +976,6 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 /* the narrower tour card: keep its buttons on one line */
 .dialog.manual .row { flex-wrap: nowrap; gap: 6px; margin-top: 14px; justify-content: flex-start; }
 .dialog.manual .row .button { height: 32px; padding: 0 12px; font-size: 13px; }
-.dialog.manual .dots { flex-wrap: wrap; max-width: 70px; }
-.dialog.manual .step-of { font-size: 12px; font-weight: 600; color: var(--foreground-3); }
 #actions:has(.actions-buttons[hidden]) .grow { display: none; }
 
 /* ---------- card numbers: press 1-9 to switch to that card ---------- */
@@ -1852,33 +1882,33 @@ html.palette-solo #app > :not(.palette):not(.toast):not(.live):not(.menu) { visi
 .settings-panel .fancy-select { width: 100%; height: 40px; justify-content: space-between; font-size: 14px; font-weight: 400; padding-block: 0 0; padding-inline: 12px 10px; }
 
 /* ---------- checkboxes in the small cards; in Settings they are switches ---------- */
-:is(.popover, .settings-panel) .check input[type="checkbox"] {
+:is(.popover, .settings-panel, .tour-toggles) .check input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; flex: none; box-sizing: border-box; width: 18px; height: 18px; margin: 0; padding: 0; border-radius: 5px;
   border: 1.5px solid var(--md-outline); background: var(--md-surface-container); cursor: pointer;
   display: inline-grid; place-content: center; transition: background .12s, border-color .12s;
 }
-:is(.popover, .settings-panel) .check input[type="checkbox"]::after {
+:is(.popover, .settings-panel, .tour-toggles) .check input[type="checkbox"]::after {
   content: ''; width: 12px; height: 12px; background: var(--md-on-primary); transform: scale(0); transition: transform .12s var(--ease);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' stroke='black' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' stroke='black' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-:is(.popover, .settings-panel) .check input[type="checkbox"]:hover { border-color: var(--md-primary); }
-:is(.popover, .settings-panel) .check input[type="checkbox"]:checked { background: var(--md-primary); border-color: var(--md-primary); }
-:is(.popover, .settings-panel) .check input[type="checkbox"]:checked::after { transform: scale(1); }
+:is(.popover, .settings-panel, .tour-toggles) .check input[type="checkbox"]:hover { border-color: var(--md-primary); }
+:is(.popover, .settings-panel, .tour-toggles) .check input[type="checkbox"]:checked { background: var(--md-primary); border-color: var(--md-primary); }
+:is(.popover, .settings-panel, .tour-toggles) .check input[type="checkbox"]:checked::after { transform: scale(1); }
 /* Settings: each switch at the end of its row (the label first): a slim rounded track and a round thumb */
-.settings-panel .check { flex-direction: row-reverse; justify-content: space-between; gap: 16px; padding: 6px 0; min-height: 44px; }
-.settings-panel .check input[type="checkbox"] {
+:is(.settings-panel, .tour-toggles) .check { flex-direction: row-reverse; justify-content: space-between; gap: 16px; padding: 6px 0; min-height: 44px; }
+:is(.settings-panel, .tour-toggles) .check input[type="checkbox"] {
   position: relative; width: 40px; height: 24px; border-radius: var(--radius-full); border: 1px solid var(--md-outline);
   background: var(--md-surface-container-highest); display: block; transition: background-color .2s var(--ease), border-color .2s var(--ease);
 }
-.settings-panel .check input[type="checkbox"]::after {
+:is(.settings-panel, .tour-toggles) .check input[type="checkbox"]::after {
   content: ''; position: absolute; top: 50%; inset-inline-start: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
   -webkit-mask: none; mask: none; transform: translateY(-50%); box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: inset-inline-start .2s var(--ease), width .2s var(--ease);
 }
-.settings-panel .check input[type="checkbox"]:checked { background: var(--md-primary); border-color: var(--md-primary); }
-.settings-panel .check input[type="checkbox"]:checked::after { inset-inline-start: 19px; transform: translateY(-50%); }
-.settings-panel .check input[type="checkbox"]:active::after { width: 20px; }
-.settings-panel .check input[type="checkbox"]:checked:active::after { inset-inline-start: 15px; }
+:is(.settings-panel, .tour-toggles) .check input[type="checkbox"]:checked { background: var(--md-primary); border-color: var(--md-primary); }
+:is(.settings-panel, .tour-toggles) .check input[type="checkbox"]:checked::after { inset-inline-start: 19px; transform: translateY(-50%); }
+:is(.settings-panel, .tour-toggles) .check input[type="checkbox"]:active::after { width: 20px; }
+:is(.settings-panel, .tour-toggles) .check input[type="checkbox"]:checked:active::after { inset-inline-start: 15px; }
 
 /* ---------- Time on sites (switcher.js openUsage): the period, three tiles, a chart, focus mode and the sites ----------
    One column of quiet cards on the dialog's surface; the accent marks what is chosen and the bars. The chart's bars are

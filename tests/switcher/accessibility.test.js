@@ -140,7 +140,8 @@ describe('Settings', () => {
     expect(focused()).toBe(byTestId('settings-tab-look'));
     for (const id of REST) expect(byTestId(id).hasAttribute('inert'), id).toBe(true);
     const list = switcher.tabbables(dialog);
-    expect(list[0]).toBe(byTestId('settings-close'));
+    expect(list[0]).toBe(byTestId('settings-search'));
+    expect(list[1]).toBe(byTestId('settings-close'));
     expect(list).toContain(byTestId('settings-tab-look'));
     expect(list).not.toContain(byTestId('settings-tab-cards')); // one tab stop for the tab list
     expect(list).not.toContain(byTestId('settings-pinned-first')); // nor the hidden categories' controls
