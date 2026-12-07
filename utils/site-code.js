@@ -79,6 +79,23 @@ export function updateSiteCode(change) {
 }
 /** The rules that apply to the page at `url`, in their order. */
 export const rulesForUrl = (rules, url) => (canHaveRules(url) ? rules.filter((rule) => ruleMatches(rule, url)) : []);
+/**
+ * The rules that are on and put CSS or JS in the page at `url`, in their order, as a function of `url`: each rule's expression
+ * (matchSource, as pages test it) is compiled once here, not for each page asked about (the switcher's cards).
+ */
+export function siteCodeMatcher(rules) {
+  const compiled = [];
+  for (const rule of rules) {
+    const source = rule.enabled && (hasCss(rule) || hasJs(rule)) ? matchSource(rule) : '';
+    if (!source) continue;
+    try { compiled.push({ rule, expression: new RegExp(source) }); } catch { /* (an expression that can't be read applies nowhere) */ }
+  }
+  return (url) => {
+    if (!compiled.length || !canHaveRules(url)) return [];
+    const address = withoutHash(url);
+    return compiled.filter(({ expression }) => expression.test(address)).map(({ rule }) => rule);
+  };
+}
 
 /**
  * Save a rule: a new one (no id, or one not kept yet: added at the end) or a change to one (in its place). Resolves to it,

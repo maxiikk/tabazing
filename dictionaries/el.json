@@ -3643,6 +3643,12 @@
   "drawingsCount": "{count, plural, one {# αντικείμενο} other {# αντικείμενα}}",
   "drawingsHiddenThere": "κρυμμένα στη σελίδα",
   "cardDrawings": "{count, plural, one {# σχεδιασμένο αντικείμενο σε αυτή τη σελίδα. Κάντε κλικ για να το δείτε} other {# σχεδιασμένα αντικείμενα σε αυτή τη σελίδα. Κάντε κλικ για να τα δείτε}}",
+  "cardSiteCode": "Κανόνες σε αυτήν τη σελίδα: {rules}. Κάντε κλικ για να τους δείτε",
+  "cardSiteCodeCss": "{count, plural, one {# κανόνας CSS} other {# κανόνες CSS}}",
+  "cardSiteCodeJs": "{count, plural, one {# κανόνας JS} other {# κανόνες JS}}",
+  "cardSiteCodeRequests": "{count, plural, one {# κανόνας αιτημάτων} other {# κανόνες αιτημάτων}}",
+  "cardSiteCodeFailed": "Το σενάριο του «{name}» απέτυχε: {message}",
+  "cardSiteCodeFailedLine": "Το σενάριο του «{name}» απέτυχε στη γραμμή {line}: {message}",
   "paletteOpenDrawings": "Άνοιγμα σχεδίων",
   "paletteKeywordsOpenDrawings": "σχέδια σχέδιο ζωγραφική πένα σημειώσεις σχήματα σελίδες drawings draw"
 }

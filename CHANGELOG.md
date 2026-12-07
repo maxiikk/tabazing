@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.49.0] - 2026-12-07
+
+### Added
+
+- **See which tabs your own rules change.** In Windowful tabs, the card of a tab whose page one of your [Site CSS & JS](#site-css--js) rules applies to now shows a small **{ }** mark with how many rules apply there, so a site that looks or behaves differently tells you why:
+  - Its tooltip says what kinds: “Rules on this page: 2 CSS rules and 1 JS rule”.
+  - Request rules limited to that site or to that tab count too (“…and 3 request rules”); rules for every site don’t, as they would mark every card.
+  - When a rule’s script failed on the page, the mark turns red with a dot, and the tooltip names the rule, the line and the error.
+  - Click it to open Site CSS & JS on that page, its tab brought to the front (Request rules for that tab, when only those apply).
+
 ## [6.48.0] - 2026-12-07
 
 ### Added
@@ -1425,7 +1435,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.48.0]: https://github.com/maxiikk/tabazing/compare/9475c2a...HEAD
+[6.49.0]: https://github.com/maxiikk/tabazing/compare/e4061a1...HEAD
+[6.48.0]: https://github.com/maxiikk/tabazing/compare/9475c2a...e4061a1
 [6.47.1]: https://github.com/maxiikk/tabazing/compare/24f7073...9475c2a
 [6.47.0]: https://github.com/maxiikk/tabazing/compare/a50ef3a...24f7073
 [6.46.0]: https://github.com/maxiikk/tabazing/compare/817ff40...a50ef3a

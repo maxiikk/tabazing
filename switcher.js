@@ -48,6 +48,8 @@ import { fold } from './utils/page-text.js';
 import { HIGHLIGHT_COLORS, highlightKey, getHighlights, highlightCounts, removeHighlights, restoreHighlights, highlightsMarkdown, orderOnPage, textFragmentLink } from './utils/highlights.js';
 import { STICKY_COLORS, getStickyNotes, stickyCounts, removeStickyNotes, restoreStickyNotes } from './utils/sticky-notes.js';
 import { getDrawingIndex, drawingCounts, getDrawingThumbnails, removeDrawing, mergeDrawings } from './utils/drawings.js';
+import { getSiteCode, siteCodeMatcher, hasCss, hasJs } from './utils/site-code.js';
+import { getRequestRules, pageRulesMatcher } from './utils/request-rules.js';
 import { snoozeTimes, whenLabel } from './utils/snooze.js';
 import { WINDOW_NAMES, getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, setWindowName } from './utils/window-names.js';
 import { siteInfo, siteScope, SITE_ADDRESSES } from './utils/sites.js';
@@ -160,6 +162,7 @@ const state = {
   stickyNotesView: null, // the Sticky notes dialog while it is open (openStickyNotes)
   drawingCounts: {}, // normalized URL -> how many objects are drawn on its page (utils/drawings.js), for the cards' mark
   drawingsView: null, // the Drawings dialog while it is open (openDrawings)
+  siteCodeMarks: null, // the Site CSS & JS rules, Request rules and scripts' errors, ready to match pages (readSiteCodeMarks), for the cards' mark
   allWindows: false, // Settings: show the tabs of every window (else only the one Windowful tabs was opened in)
   private: false, // opened in a private window: it lists only private windows' tabs (sameProfile)
   otherWindows: [], // ids of the other normal windows ("Merge" pulls their tabs in)
@@ -430,7 +433,7 @@ async function load(preferences = null, { previews = true } = {}) {
   const preferencesRead = preferences ? Promise.resolve(preferences) : getPreferences().catch(() => PREFERENCES_FALLBACK);
   // (alongside: tabs not visited yet, the names given to tabs, how many highlights pages have)
   const marksRead = Promise.all([getUnseen().catch(() => ({})), getTitles().catch(() => ({})), getHighlights().then(highlightCounts).catch(() => ({})),
-    getStickyNotes().then(stickyCounts).catch(() => ({})), getDrawingIndex().then(drawingCounts).catch(() => ({}))]);
+    getStickyNotes().then(stickyCounts).catch(() => ({})), getDrawingIndex().then(drawingCounts).catch(() => ({})), readSiteCodeMarks()]);
   const workspacesRead = getWorkspaces().catch(() => ({ list: [], current: null, last: null }));
   // This window's tabs show, or all windows' (Settings). Only this window's: the others' too while there are workspaces, to
   // know which are open, and where; asked for in the same question when a small read says there are (haveWorkspaces), not
@@ -474,7 +477,7 @@ async function load(preferences = null, { previews = true } = {}) {
     getWorkspaceTabs().catch(() => ({})),
   ]);
   state.changed = changed;
-  [state.unseen, state.titles, state.highlightCounts, state.stickyCounts, state.drawingCounts] = await marksRead;
+  [state.unseen, state.titles, state.highlightCounts, state.stickyCounts, state.drawingCounts, state.siteCodeMarks] = await marksRead;
   takeWorkspaces(workspaces);
   state.workspaceTabs = workspaceTabs;
   state.workspaceOthers = workspaces.list.length ? sortByUse((await othersRead).filter((tab) => tab.windowId !== CONTEXT.sourceWindow && sameProfile(tab) && !isOwnUrl(urlOf(tab))), mru) : [];
@@ -1472,6 +1475,58 @@ function drawingMark(url) {
   mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDrawings({ page: urlKey(url) }).catch((error) => toast(translate('actionFailed'), error)); });
   return mark;
 }
+// The Site CSS & JS rules and the Request rules that apply to a tab's page (utils/site-code.js, utils/request-rules.js), and
+// their mark beside the drawings': how many, a warning tint when a rule's script failed (its error, kept while the browser
+// is open), and a click that opens Site CSS & JS on that page (Request rules, on a page only those apply to). The rules are
+// read, and their expressions compiled, once for each change (readSiteCodeMarks); what applies to a page is kept until then.
+const NO_SITE_CODE = Object.freeze({ css: 0, js: 0, rules: 0, requests: 0, failed: [] });
+async function readSiteCodeMarks() {
+  const [siteCode, requestRules, stored] = await Promise.all([getSiteCode().catch(() => ({ rules: [] })), getRequestRules().catch(() => null),
+    chrome.storage.session.get(KEY.SITE_CODE_ERRORS).catch(() => ({}))]);
+  const errors = stored && stored[KEY.SITE_CODE_ERRORS];
+  return { rulesOf: siteCodeMatcher(siteCode.rules), requestRulesOf: pageRulesMatcher(requestRules), errors: errors && typeof errors === 'object' && !Array.isArray(errors) ? errors : {}, pages: new Map() };
+}
+function siteCodeOf(url, tabId) {
+  const marks = state.siteCodeMarks;
+  if (!marks || !url) return NO_SITE_CODE;
+  const key = tabId + ' ' + url;
+  if (marks.pages.has(key)) return marks.pages.get(key);
+  const rules = marks.rulesOf(url), requests = marks.requestRulesOf(url, tabId).length;
+  const failed = rules.filter((rule) => hasJs(rule) && marks.errors[rule.id] && typeof marks.errors[rule.id] === 'object')
+    .map((rule) => ({ name: rule.name, line: Number(marks.errors[rule.id].line) || 0, message: String(marks.errors[rule.id].message || '') }));
+  const found = rules.length || requests ? { css: rules.filter(hasCss).length, js: rules.filter(hasJs).length, rules: rules.length, requests, failed } : NO_SITE_CODE;
+  marks.pages.set(key, found);
+  return found;
+}
+// What the mark says, as text (cardSignature).
+function siteCodeSignature(url, tabId) {
+  const found = siteCodeOf(url, tabId);
+  return found === NO_SITE_CODE ? '' : [found.css, found.js, found.rules, found.requests, ...found.failed.map(({ name, line, message }) => name + ':' + line + ':' + message)].join('\u0002');
+}
+function siteCodeMark(tab, url) {
+  const found = siteCodeOf(url, tab.id);
+  if (found === NO_SITE_CODE) return null;
+  const mark = makeElement('button', 'highlight-mark site-code-mark' + (found.failed.length ? ' failed' : ''), null, 'card-site-code');
+  mark.type = 'button';
+  mark.tabIndex = -1; // (the keyboard has Site CSS & JS's shortcut, the menu, the palette)
+  mark.append(svgOf(ICON.siteCode), makeElement('span', '', String(found.rules + found.requests), 'card-site-code-count'));
+  const kinds = [found.css && translate('cardSiteCodeCss', { count: found.css }), found.js && translate('cardSiteCodeJs', { count: found.js }),
+    found.requests && translate('cardSiteCodeRequests', { count: found.requests })].filter(Boolean);
+  const failures = found.failed.map(({ name, line, message }) => (line > 0 ? translate('cardSiteCodeFailedLine', { name, line, message }) : translate('cardSiteCodeFailed', { name, message })));
+  mark.title = [translate('cardSiteCode', { rules: listOf(kinds) }), ...failures].join('\n');
+  mark.setAttribute('aria-label', mark.title);
+  mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openRulesOn(tab, found.rules > 0).catch((error) => toast(translate('actionFailed'), error)); });
+  return mark;
+}
+// Site CSS & JS opened on a tab's page, and the tab shown (`siteCode` false: Request rules, for its tab). A page that won't
+// have it (asleep, or one no extension may touch): the page of every rule.
+async function openRulesOn(tab, siteCode) {
+  if (state.done) return;
+  if (!siteCode) return openRequestRulesManager(tab);
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.PAGE_TOOLS, action: 'start', tool: 'site-code', tabId: tab.id }).catch(() => null);
+  if (!answer || !answer.ok) return openSiteCodeManager();
+  try { await switchToTab(tab); } catch { finish('cancel'); }
+}
 // The colour a grouped tab's card is edged in, outside its group's own view ('': none).
 const groupEdge = (tab) => (preference('showGroupEdge') !== false && tab.groupId >= 0 && tab.groupId !== state.inGroup && state.groups.has(tab.groupId) ? groupColor(state.groups.get(tab.groupId)) : '');
 // A sleeping tab's moon in its row, when sleeping tabs aren't dimmed (on a picture its "Asleep" says it).
@@ -1494,7 +1549,7 @@ function cardSignature(entry, index) {
     getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : '',
     isUnseen(tab), customTitle(url), workspaceTagSignature(tab), pictureInPictureCard(tab.id),
     preference('cardButtons'), preference('cardPicture'), preference('showHost'), preference('showFavicons'), preference('showTags'), preference('showNotePreview'), usedTime(tab), groupEdge(tab), preference('dimAsleep'),
-    highlightCountOf(url), stickyCountOf(url), drawingCountOf(url), throttleOf(tab.id) ? throttleOf(tab.id).preset : ''].join('\u0001');
+    highlightCountOf(url), stickyCountOf(url), drawingCountOf(url), siteCodeSignature(url, tab.id), throttleOf(tab.id) ? throttleOf(tab.id).preset : ''].join('\u0001');
 }
 // The same for a workspace's closed tab's card.
 function memberSignature(entry) {
@@ -1560,6 +1615,8 @@ function buildCard(entry, index) {
     if (stickyNotes) head.append(stickyNotes);
     const drawings = drawingMark(entry.url);
     if (drawings) head.append(drawings);
+    const siteCode = siteCodeMark(tab, entry.url);
+    if (siteCode) head.append(siteCode);
     // Its tags (days since it was used, its window, pinned, back from snooze) sit on the picture, top left, as
     // small pills; in a list, compact in the row. The header keeps its room for the title. (Settings -> Cards: none at all.)
     const flags = makeElement('span', 'flags', null, 'card-flags');
@@ -6543,10 +6600,9 @@ async function openSiteCodeManager() {
   const answer = await chrome.runtime.sendMessage({ type: MESSAGE.SITE_CODE, action: 'manager', tabId: CONTEXT.sourceTab }).catch(() => null);
   if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
 }
-// Request rules' manager page (request-rules.html), the same way: about the page the switcher was opened over (its recent
-// requests, throttling it) when that is a web page.
-async function openRequestRulesManager() {
-  const tab = sourceTab();
+// Request rules' manager page (request-rules.html), the same way: about the page the switcher was opened over (or `tab`'s: its
+// recent requests, throttling it) when that is a web page.
+async function openRequestRulesManager(tab = sourceTab()) {
   const answer = await chrome.runtime.sendMessage({ type: MESSAGE.REQUEST_RULES, action: 'manager', ...(tab && /^https?:/i.test(urlOf(tab)) ? { tabId: tab.id } : {}) }).catch(() => null);
   if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
 }
@@ -10559,6 +10615,17 @@ async function refreshDrawings() {
   state.drawingCounts = counts;
   if (state.drawingsView) { Object.assign(state.drawingsView, { pages, thumbnails }); drawDrawings(); }
   if (changed) redraw();
+}
+// The Site CSS & JS rules, the Request rules or the scripts' errors changed (here, in a manager, on a page, by a restore):
+// the cards' marks drawn again when one of the tabs shown would say otherwise.
+async function refreshSiteCodeMarks() {
+  const marks = await readSiteCodeMarks();
+  if (state.done) return;
+  const markOf = (entry) => (entry.kind === 'tab' && entry.tab ? siteCodeSignature(urlOf(entry.tab), entry.tab.id) : '');
+  const before = new Map(state.entries.map((entry) => [entry, markOf(entry)]));
+  state.siteCodeMarks = marks;
+  const changed = new Set(state.entries.filter((entry) => markOf(entry) !== before.get(entry)));
+  if (changed.size) redraw((entry) => changed.has(entry));
 }
 function closeDrawings() {
   closePops();
@@ -19581,10 +19648,12 @@ function listen() {
     if (area === 'local' && changes[KEY.FAVICONS] && IS_FIREFOX) getFavicons().then((favicons) => { state.favicons = favicons; }).catch(() => {}); // (Firefox: a site's icon kept)
     if (area === 'local' && changes[KEY.FOCUS] && !state.done) focusChanged(changes[KEY.FOCUS].newValue || null); // focus mode began, moved on or ended (the header's pill)
     if (area === 'local' && changes[KEY.WATCHES] && !state.done) watchesChanged(); // a watched page looked at, changed, or a watch edited
+    if (area === 'session' && changes[KEY.SITE_CODE_ERRORS] && !state.done) refreshSiteCodeMarks().catch(() => {}); // a rule's script failed on a page, or ran again
     if (area !== 'local' || state.done) return;
     if (changes[KEY.HIGHLIGHTS]) refreshHighlights().catch(() => {}); // a page highlighted, or a restore: the cards' marks, the dialog
     if (changes[KEY.STICKY_NOTES]) refreshStickyNotes().catch(() => {}); // a note stuck, changed or taken off, or a restore: the same
     if (changes[KEY.DRAWINGS]) refreshDrawings().catch(() => {}); // a page drawn on, its drawings deleted, or a restore: the same
+    if (changes[KEY.SITE_CODE] || changes[KEY.REQUEST_RULES]) refreshSiteCodeMarks().catch(() => {}); // a rule saved, turned on or off, deleted: the cards' marks
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
     if (changes[KEY.FORM_SETS]) getFormSets().then(({ sets }) => { state.formSets = sets; if (state.palette) renderPalette(); }).catch(() => {});
@@ -20065,6 +20134,7 @@ export {
   stickyCountOf, stickyMark, stickyNotesOpen, openStickyNotes, stickyNotesGroups, drawStickyNotes, stickyNotesGroup, stickyNoteShown, stickyNotesRow, stickyNotesSelect, stickyNotesColor,
   openStickyNoteAt, stickyNoteCopy, deleteStickyNote, refreshStickyNotes, closeStickyNotes, stickyNotesKey,
   drawingCountOf, drawingMark, drawingsOpen, openDrawings, drawingsShown, drawDrawings, drawingsRow, drawingsSelect, openDrawingAt, deleteDrawing, refreshDrawings, closeDrawings, drawingsKey,
+  readSiteCodeMarks, siteCodeOf, siteCodeSignature, siteCodeMark, openRulesOn, refreshSiteCodeMarks,
   PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, pageToolAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
   dialogPage, focusIn, liveReloadEvery, liveReloadHow, sendLiveReload, openLiveReloadDialog, ENVIRONMENT_KIND_LABELS, environmentLabel, openEnvironmentsDialog,
   replaceChoices, keepPlace, toolIconButton, siteDataRows, sendSiteData, openSiteDataDialog, pageErrorShown, pageErrorWhere, sendPageErrors, openPageErrorsDialog,

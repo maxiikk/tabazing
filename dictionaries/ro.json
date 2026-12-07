@@ -3643,6 +3643,12 @@
   "drawingsCount": "{count, plural, one {# obiect} few {# obiecte} other {# de obiecte}}",
   "drawingsHiddenThere": "ascunse pe pagină",
   "cardDrawings": "{count, plural, one {# obiect desenat pe această pagină. Clic pentru a-l vedea} few {# obiecte desenate pe această pagină. Clic pentru a le vedea} other {# de obiecte desenate pe această pagină. Clic pentru a le vedea}}",
+  "cardSiteCode": "Reguli pe această pagină: {rules}. Dă clic ca să le vezi",
+  "cardSiteCodeCss": "{count, plural, one {# regulă CSS} few {# reguli CSS} other {# de reguli CSS}}",
+  "cardSiteCodeJs": "{count, plural, one {# regulă JS} few {# reguli JS} other {# de reguli JS}}",
+  "cardSiteCodeRequests": "{count, plural, one {# regulă pentru cereri} few {# reguli pentru cereri} other {# de reguli pentru cereri}}",
+  "cardSiteCodeFailed": "Scriptul din „{name}” a eșuat: {message}",
+  "cardSiteCodeFailedLine": "Scriptul din „{name}” a eșuat la linia {line}: {message}",
   "paletteOpenDrawings": "Deschide desenele",
   "paletteKeywordsOpenDrawings": "desene desen schiță creion adnotări forme pagini"
 }

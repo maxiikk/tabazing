@@ -188,7 +188,7 @@ export const KEY = Object.freeze({
   FORM_SETS: 'formSets',      // storage.local: { sets: [{ id, name, origin, path, digit, passwords, fields, created, updated }], options: { fillOnOpen, locale, seed } } the Form filler's saved values and settings (utils/form-sets.js)
   SITE_CODE: 'siteCode',      // storage.local: { rules: [{ id, name, enabled, scope, target, css, js, runAt, world, created, updated, url }] } Site CSS & JS's rules, in the order they are put in pages (utils/site-code.js)
   SITE_CSS: 'siteCss',        // storage.local: [{ id, match, css }] the CSS of the rules that are on, for site-css.js to read as pages load (written by the background with the rules)
-  SITE_CODE_ERRORS: 'siteCodeErrors', // storage.session: { [rule id]: { message, line, column, url, at } } the last error each rule's script had (background only)
+  SITE_CODE_ERRORS: 'siteCodeErrors', // storage.session: { [rule id]: { message, line, column, url, at } } the last error each rule's script had (written by the background; the switcher's cards show it)
   REQUEST_RULES: 'requestRules', // storage.local: { paused, rules: [{ id, name, enabled, action, match, filter, types, domains, methods, tabId, redirect, mockType, mockBody, headers, created, updated }] } Request rules, the first winning (utils/request-rules.js)
   REQUEST_RULE_ERRORS: 'requestRuleErrors', // storage.session: { [rule id]: message } what the browser said when a rule couldn’t be registered (background only)
   REQUEST_RULE_HITS: 'requestRuleHits', // storage.session: { [rule id]: { count, last } } how often each rule applied since the browser started (background only)

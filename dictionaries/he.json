@@ -3643,6 +3643,12 @@
   "drawingsCount": "{count, plural, one {עצם אחד} two {שני עצמים} other {# עצמים}}",
   "drawingsHiddenThere": "מוסתרים בדף",
   "cardDrawings": "{count, plural, one {עצם מצויר אחד בדף הזה. לחיצה מציגה אותו} two {שני עצמים מצוירים בדף הזה. לחיצה מציגה אותם} other {# עצמים מצוירים בדף הזה. לחיצה מציגה אותם}}",
+  "cardSiteCode": "כללים בדף הזה: {rules}. לחיצה מציגה אותם",
+  "cardSiteCodeCss": "{count, plural, one {כלל CSS אחד} two {שני כללי CSS} other {# כללי CSS}}",
+  "cardSiteCodeJs": "{count, plural, one {כלל JS אחד} two {שני כללי JS} other {# כללי JS}}",
+  "cardSiteCodeRequests": "{count, plural, one {כלל בקשות אחד} two {שני כללי בקשות} other {# כללי בקשות}}",
+  "cardSiteCodeFailed": "הסקריפט של “{name}” נכשל: {message}",
+  "cardSiteCodeFailedLine": "הסקריפט של “{name}” נכשל בשורה {line}: {message}",
   "paletteOpenDrawings": "פתיחת הציורים",
   "paletteKeywordsOpenDrawings": "ציורים ציור סקיצה עט הערות צורות דפים"
 }

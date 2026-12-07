@@ -3643,6 +3643,12 @@
   "drawingsCount": "{count, plural, zero {لا عناصر} one {عنصر واحد} two {عنصران} few {# عناصر} other {# عنصر}}",
   "drawingsHiddenThere": "مخفية في الصفحة",
   "cardDrawings": "{count, plural, zero {لا رسومات في هذه الصفحة} one {عنصر مرسوم واحد في هذه الصفحة. انقر لرؤيته} two {عنصران مرسومان في هذه الصفحة. انقر لرؤيتهما} few {# عناصر مرسومة في هذه الصفحة. انقر لرؤيتها} other {# عنصرًا مرسومًا في هذه الصفحة. انقر لرؤيتها}}",
+  "cardSiteCode": "القواعد في هذه الصفحة: {rules}. انقر لعرضها",
+  "cardSiteCodeCss": "{count, plural, zero {لا قواعد CSS} one {قاعدة CSS واحدة} two {قاعدتا CSS} few {# قواعد CSS} many {# قاعدةً CSS} other {# قاعدة CSS}}",
+  "cardSiteCodeJs": "{count, plural, zero {لا قواعد JS} one {قاعدة JS واحدة} two {قاعدتا JS} few {# قواعد JS} many {# قاعدةً JS} other {# قاعدة JS}}",
+  "cardSiteCodeRequests": "{count, plural, zero {لا قواعد للطلبات} one {قاعدة واحدة للطلبات} two {قاعدتان للطلبات} few {# قواعد للطلبات} many {# قاعدةً للطلبات} other {# قاعدة للطلبات}}",
+  "cardSiteCodeFailed": "فشل النص البرمجي لـ«{name}»: {message}",
+  "cardSiteCodeFailedLine": "فشل النص البرمجي لـ«{name}» في السطر {line}: {message}",
   "paletteOpenDrawings": "فتح الرسومات",
   "paletteKeywordsOpenDrawings": "رسومات رسم تخطيط قلم تعليقات أشكال صفحات"
 }

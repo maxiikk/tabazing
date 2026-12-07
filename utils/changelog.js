@@ -2,6 +2,26 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.49.0",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**See which tabs your own rules change.** In Windowful tabs, the card of a tab whose page one of your [Site CSS & JS](#site-css--js) rules applies to now shows a small **{ }** mark with how many rules apply there, so a site that looks or behaves differently tells you why:",
+            "items": [
+              "Its tooltip says what kinds: “Rules on this page: 2 CSS rules and 1 JS rule”.",
+              "Request rules limited to that site or to that tab count too (“…and 3 request rules”); rules for every site don’t, as they would mark every card.",
+              "When a rule’s script failed on the page, the mark turns red with a dot, and the tooltip names the rule, the line and the error.",
+              "Click it to open Site CSS & JS on that page, its tab brought to the front (Request rules for that tab, when only those apply)."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.48.0",
     "date": "2026-12-07",
     "sections": [
@@ -585,54 +605,6 @@ export const RELEASES = [
         "items": [
           "Ticking one file in the media downloader no longer ticks every file whose size had already been looked up.",
           "The mouse wheel now scrolls every list and card in Windowful tabs that has a scroll bar, such as the keyboard and mouse shortcuts card. Before, some showed a scroll bar that the wheel couldn’t move. The page under Windowful tabs still never scrolls."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.29.0",
-    "date": "2026-12-01",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**The media downloader in the browser’s right-click menus:**",
-            "items": [
-              "On a page, **Media downloader ▸** shows the page’s media, or at once, without opening the list, downloads **the best video**, **the best audio** or **all the pictures** in one ZIP.",
-              "On a video or a sound, **Download this video** / **Download this audio**. One the page streams opens the media downloader on its kind instead.",
-              "On a link, **Find media at this link** looks up what is at that address.",
-              "The toolbar button’s menu opens the media downloader too."
-            ]
-          },
-          {
-            "text": "**More sites and players in the media downloader:**",
-            "items": [
-              "Twitch past broadcasts and live channels, Kick, Rumble, Odysee, BitChute, PeerTube, TED, Coub, 9GAG, Imgur, Pinterest, Bluesky and the Internet Archive.",
-              "Pornhub, YouPorn, RedTube, Tube8, XVideos, XNXX, xHamster, SpankBang, Eporner, YouJizz and sites built on the KVS player, in every quality.",
-              "Videos in JW Player (and its playlists), Video.js, Plyr, Vidstack, Mux, Cloudflare Stream, Bunny Stream, api.video, Bitmovin, THEOplayer, Shaka, Clappr, Flowplayer, ArtPlayer, DPlayer, MediaElement and others, and the addresses a page names in its own setup."
-            ]
-          },
-          "**More filters**: a minimum **length**, the **site** a row comes from, **Only the best of each** (one video and one sound per video) and hiding what you already **downloaded**.",
-          "**More in the list’s ⋯ menu**: **Select the ones not downloaded**, **Invert selection**, **Save as playlist (.m3u)** to play in VLC or mpv, **Save as table (.csv)** and **Show the hidden ones**.",
-          "**More in a row’s ⋯ menu**, also opened with a right-click: **Copy title**, **Select every MP4** (or the row’s format) and **Hide from the list** (with Undo).",
-          "**Drag a row out** of the list onto a folder or the desktop to save its file there.",
-          "**More keys in the list**: **Ctrl+Enter** downloads the ticked rows, **Ctrl+I** turns the ticks round, **Delete** hides a row, **Shift+F10** or the Menu key opens its ⋯, **Ctrl+F** or **/** goes to the search, and **←** **→** **Home** **End** move between the kinds."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "**The media downloader opens on All**, not on Videos (on a music site, still on Audio).",
-          "Screen readers hear how many rows the list shows as it changes."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "Some of the media downloader’s Russian and Hebrew texts were garbled.",
-          "**Ctrl+Enter** on a row’s box downloaded that row as well as the ticked ones.",
-          "The Menu key opened a row’s menu and closed it again at once."
         ]
       }
     ]

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { KEY, MESSAGE } from '../../utils/constants.js';
 import {
   getSiteCode, saveRule, setRuleEnabled, removeRule, restoreRule, duplicateRule, moveRule, exportRule, importRule, mergeSiteCode,
-  cssEntries, cssPatterns, userScriptsFor, wrapScript, rulesForUrl, RELAY_SCRIPT_ID,
+  cssEntries, cssPatterns, userScriptsFor, wrapScript, rulesForUrl, siteCodeMatcher, RELAY_SCRIPT_ID,
 } from '../../utils/site-code.js';
 
 const SITE = 'https://example.com';
@@ -113,6 +113,24 @@ describe('what pages get', () => {
       ['site-code-' + isolated.id, ['https://example.com/*'], 'document_start', 'USER_SCRIPT'],
       ['site-code-' + main.id, ['*://*/*', 'file:///*'], 'document_idle', 'MAIN'],
     ]);
+  });
+
+  it('the rules that put CSS or JS in a page, as the cards ask: those that are on and have code, each expression compiled once', async () => {
+    await saveRule({ name: 'CSS', scope: 'site', target: SITE, css: 'a{}' });
+    await saveRule({ name: 'Off', scope: 'site', target: SITE, css: 'b{}', enabled: false });
+    await saveRule({ name: 'Empty', scope: 'site', target: SITE, css: '  ', js: '' });
+    await saveRule({ name: 'Page', scope: 'page', target: SITE + '/cart', js: 'c()' });
+    await saveRule({ name: 'Shop', scope: 'regex', target: 'shop', js: 'd()' });
+    const compile = vi.spyOn(globalThis, 'RegExp');
+    const rulesOf = siteCodeMatcher((await getSiteCode()).rules);
+    const compiled = compile.mock.calls.length;
+    expect(rulesOf(SITE + '/').map((rule) => rule.name)).toEqual(['CSS']);
+    expect(rulesOf(SITE + '/cart#top').map((rule) => rule.name)).toEqual(['CSS', 'Page']);
+    expect(rulesOf('https://shop.example.org/').map((rule) => rule.name)).toEqual(['Shop']);
+    expect(rulesOf('chrome://settings/').map((rule) => rule.name)).toEqual([]);
+    expect(compile.mock.calls.length).toBe(compiled);
+    compile.mockRestore();
+    expect(siteCodeMatcher([])(SITE + '/')).toEqual([]);
   });
 });
 

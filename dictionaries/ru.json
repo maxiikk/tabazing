@@ -3643,6 +3643,12 @@
   "drawingsCount": "{count, plural, one {# объект} many {# объектов} other {# объекта}}",
   "drawingsHiddenThere": "скрыты на странице",
   "cardDrawings": "{count, plural, one {# нарисованный объект на этой странице. Нажмите, чтобы увидеть} few {# нарисованных объекта на этой странице. Нажмите, чтобы увидеть} many {# нарисованных объектов на этой странице. Нажмите, чтобы увидеть} other {# нарисованного объекта на этой странице. Нажмите, чтобы увидеть}}",
+  "cardSiteCode": "Правила на этой странице: {rules}. Нажмите, чтобы посмотреть",
+  "cardSiteCodeCss": "{count, plural, one {# правило CSS} many {# правил CSS} other {# правила CSS}}",
+  "cardSiteCodeJs": "{count, plural, one {# правило JS} many {# правил JS} other {# правила JS}}",
+  "cardSiteCodeRequests": "{count, plural, one {# правило запросов} many {# правил запросов} other {# правила запросов}}",
+  "cardSiteCodeFailed": "Скрипт «{name}» завершился с ошибкой: {message}",
+  "cardSiteCodeFailedLine": "Скрипт «{name}» завершился с ошибкой в строке {line}: {message}",
   "paletteOpenDrawings": "Открыть рисунки",
   "paletteKeywordsOpenDrawings": "рисунки рисовать набросок перо пометки фигуры страницы"
 }

@@ -3643,6 +3643,12 @@
   "drawingsCount": "{count, plural, one {# objeto} other {# objetos}}",
   "drawingsHiddenThere": "ocultos en la página",
   "cardDrawings": "{count, plural, one {# objeto dibujado en esta página. Haz clic para verlo} other {# objetos dibujados en esta página. Haz clic para verlos}}",
+  "cardSiteCode": "Reglas en esta página: {rules}. Haz clic para verlas",
+  "cardSiteCodeCss": "{count, plural, one {# regla CSS} other {# reglas CSS}}",
+  "cardSiteCodeJs": "{count, plural, one {# regla JS} other {# reglas JS}}",
+  "cardSiteCodeRequests": "{count, plural, one {# regla de solicitudes} other {# reglas de solicitudes}}",
+  "cardSiteCodeFailed": "El script de «{name}» falló: {message}",
+  "cardSiteCodeFailedLine": "El script de «{name}» falló en la línea {line}: {message}",
   "paletteOpenDrawings": "Abrir dibujos",
   "paletteKeywordsOpenDrawings": "dibujos dibujar boceto lápiz anotaciones formas páginas"
 }

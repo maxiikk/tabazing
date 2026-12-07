@@ -1493,6 +1493,17 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
 .drawing-mark { border-color: color-mix(in srgb, #3b86e3 50%, transparent); background: color-mix(in srgb, #3b86e3 16%, transparent); }
 .drawing-mark svg { color: #3b86e3; }
 .drawing-mark:hover { background: color-mix(in srgb, #3b86e3 28%, transparent); }
+/* a tab's card: how many Site CSS & JS and Request rules apply to its page (a click opens Site CSS & JS there); a rule's
+   script that failed tints it the error's colour, with a dot */
+.site-code-mark { position: relative; border-color: color-mix(in srgb, #8b5cf6 50%, transparent); background: color-mix(in srgb, #8b5cf6 14%, transparent); }
+.site-code-mark svg { color: #8b5cf6; }
+.site-code-mark:hover { background: color-mix(in srgb, #8b5cf6 26%, transparent); }
+.site-code-mark.failed { border-color: color-mix(in srgb, var(--md-error) 60%, transparent); background: color-mix(in srgb, var(--md-error) 14%, transparent); color: var(--md-error); }
+.site-code-mark.failed svg { color: var(--md-error); }
+.site-code-mark.failed:hover { background: color-mix(in srgb, var(--md-error) 26%, transparent); }
+.site-code-mark.failed::after {
+  content: ''; position: absolute; top: -2px; inset-inline-end: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--md-error);
+}
 
 /* ---------- the search's results: a paper that drops down from the search field ---------- */
 .dropdown .dropdown-row + .dropdown-row, .palette-list .dropdown-row + .dropdown-row { margin-top: 2px; }

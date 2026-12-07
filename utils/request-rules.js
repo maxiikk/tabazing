@@ -13,7 +13,7 @@
 // Backed up as request-rules.json, without the tabs' ones; rules that come from a file come in turned off.
 import { KEY, LIMITS } from './constants.js';
 import { withLock } from './store.js';
-import { regexFilterRegex, conditionMatches } from './request-rules-match.js';
+import { regexFilterRegex, conditionMatches, hostOf } from './request-rules-match.js';
 
 export const RULE_ACTIONS = Object.freeze(['block', 'redirect', 'mock', 'headers', 'allow']);
 export const MATCH_KINDS = Object.freeze(['filter', 'regex']);
@@ -197,6 +197,20 @@ export function dnrPlan(data, openTabs = null) {
     list.push({ rule, dnr: dnrRuleOf(rule, id, active.length - index) });
   });
   return plan;
+}
+/**
+ * The rules that change the requests of a page, as a function of its `url` and its tab's id: those that are on (and not all
+ * paused) and are limited to sites the page is of (`domains`, the sites requests come from: its host or one above it) or to its
+ * tab, or both. Rules for every site in every tab are left out (they would be every page's).
+ */
+export function pageRulesMatcher(data) {
+  const scoped = data && !data.paused ? data.rules.filter((rule) => rule.enabled && (rule.domains.length || Number.isInteger(rule.tabId))) : [];
+  return (url, tabId) => {
+    if (!scoped.length || !/^https?:/i.test(url || '')) return [];
+    const host = hostOf(url);
+    return scoped.filter((rule) => (!Number.isInteger(rule.tabId) || rule.tabId === tabId)
+      && (!rule.domains.length || rule.domains.some((domain) => host === domain || host.endsWith('.' + domain))));
+  };
 }
 
 // ---------------------------------------------------------------- storage

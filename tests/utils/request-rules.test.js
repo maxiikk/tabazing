@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { KEY, LIMITS } from '../../utils/constants.js';
 import {
-  cleanRule, cleanDomains, ruleProblems, conditionOf, actionOf, dnrRuleOf, dnrPlan, mockUrl, isOwnDnrId, DYNAMIC_ID_BASE, SESSION_ID_BASE, ID_RANGE,
+  cleanRule, cleanDomains, ruleProblems, conditionOf, actionOf, dnrRuleOf, dnrPlan, pageRulesMatcher, mockUrl, isOwnDnrId, DYNAMIC_ID_BASE, SESSION_ID_BASE, ID_RANGE,
   getRequestRules, saveRequestRule, setRequestRuleEnabled, setRequestRulesPaused, removeRequestRule, restoreRequestRule, duplicateRequestRule, moveRequestRule,
   forgetTabRules, exportRequestRules, backupRequestRules, importRequestRules, mergeRequestRules, RULES_FILE_KIND,
 } from '../../utils/request-rules.js';
@@ -112,6 +112,19 @@ describe('the browser’s rules', () => {
     expect(plan.dynamic.every((entry) => isOwnDnrId(entry.dnr.id, DYNAMIC_ID_BASE))).toBe(true);
     expect(plan.session.every((entry) => isOwnDnrId(entry.dnr.id, SESSION_ID_BASE) && entry.dnr.id < SESSION_ID_BASE + ID_RANGE)).toBe(true);
     expect(ids.every((id) => id >= 2_000_000)).toBe(true);
+  });
+  it('the rules a page’s requests get, as the cards ask: on, limited to its site (or one above it) or to its tab, not paused', () => {
+    const data = { paused: false, rules: [rule({ id: 'all' }), rule({ id: 'site', domains: ['example.com'] }), rule({ id: 'tab', tabId: 5 }),
+      rule({ id: 'both', domains: ['shop.example.com'], tabId: 7 }), rule({ id: 'off', domains: ['example.com'], enabled: false })] };
+    const rulesOf = pageRulesMatcher(data);
+    const idsOf = (url, tabId) => rulesOf(url, tabId).map((found) => found.id);
+    expect(idsOf('https://example.com/a', 1)).toEqual(['site']);
+    expect(idsOf('https://shop.example.com/', 5)).toEqual(['site', 'tab']);
+    expect(idsOf('https://shop.example.com/', 7)).toEqual(['site', 'both']);
+    expect(idsOf('https://notexample.com/', 1)).toEqual([]);
+    expect(idsOf('chrome://settings/', 5)).toEqual([]);
+    expect(pageRulesMatcher({ ...data, paused: true })('https://example.com/', 5)).toEqual([]);
+    expect(pageRulesMatcher(null)('https://example.com/', 5)).toEqual([]);
   });
 });
 

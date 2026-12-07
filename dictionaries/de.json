@@ -3643,6 +3643,12 @@
   "drawingsCount": "{count, plural, one {# Objekt} other {# Objekte}}",
   "drawingsHiddenThere": "auf der Seite ausgeblendet",
   "cardDrawings": "{count, plural, one {# gezeichnetes Objekt auf dieser Seite. Klicken, um es zu sehen} other {# gezeichnete Objekte auf dieser Seite. Klicken, um sie zu sehen}}",
+  "cardSiteCode": "Regeln auf dieser Seite: {rules}. Klicken, um sie zu sehen",
+  "cardSiteCodeCss": "{count, plural, one {# CSS-Regel} other {# CSS-Regeln}}",
+  "cardSiteCodeJs": "{count, plural, one {# JS-Regel} other {# JS-Regeln}}",
+  "cardSiteCodeRequests": "{count, plural, one {# Anfrageregel} other {# Anfrageregeln}}",
+  "cardSiteCodeFailed": "Das Skript von „{name}“ ist fehlgeschlagen: {message}",
+  "cardSiteCodeFailedLine": "Das Skript von „{name}“ ist in Zeile {line} fehlgeschlagen: {message}",
   "paletteOpenDrawings": "Zeichnungen öffnen",
   "paletteKeywordsOpenDrawings": "zeichnungen zeichnen skizze stift anmerkungen formen seiten"
 }
