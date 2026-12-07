@@ -2,6 +2,24 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.47.1",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "kind": "changed",
+        "items": [
+          "**Site CSS & JS and the Request rules’ block, redirect and header changes are now checked in a real Firefox** on every release, along with mocks: **Allow scripts**, scripts running in the isolated world and the page’s, a script’s errors with their line, and CSS in place before a page is first shown."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "**Mock responses in Request rules now work in Firefox.** Firefox refused a mock rule (it won’t send a request to the `data:` address holding the answer), so the rules page listed it as an error and requests reached the real server. A mock now answers there too, with its body and content type, and still ranks among your other rules as listed. For that, Windowful tabs in Firefox also asks for `webRequestBlocking`, used only while one of your mocks is on."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.47.0",
     "date": "2026-12-05",
     "sections": [
@@ -635,24 +653,6 @@ export const RELEASES = [
           "The media downloader’s checkboxes were stretched sideways instead of square.",
           "The Markdown icon in the menus looked squashed.",
           "On small cards without a preview, the Capture preview button was squeezed smaller than the other buttons."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.27.1",
-    "date": "2026-12-01",
-    "sections": [
-      {
-        "kind": "changed",
-        "items": [
-          "Every kind in the media downloader (Videos, Audio, Images, Subtitles) can be picked, also when the page has none of it: the list then says so and offers to show every kind."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "In the overlay on a page, the media downloader’s list and its Options didn’t scroll with the mouse wheel or the touchpad, though they showed a scroll bar."
         ]
       }
     ]

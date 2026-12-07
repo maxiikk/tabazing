@@ -10,6 +10,9 @@ export const BROWSER_NAME = IS_FIREFOX ? 'Firefox' : 'Chrome';
 /** Whether a tab can be throttled (Request rules): Chrome's debugger API (the optional "debugger" permission), which Firefox
  * hasn't. */
 export const THROTTLING_AVAILABLE = !IS_FIREFOX;
+/** Whether a mock (Request rules) is answered from webRequest: Firefox's declarativeNetRequest refuses to redirect to a data:
+ * address, its blocking webRequest (the Firefox manifest's webRequestBlocking) doesn't. Chrome's declarativeNetRequest does it. */
+export const MOCKS_FROM_WEB_REQUEST = IS_FIREFOX;
 /** The origin the extension's frames run in: in Chrome its real id (getURL may give the per-session one of
  * use_dynamic_url); in Firefox its moz-extension://<uuid>, which is not the add-on's id. */
 export const EXTENSION_ORIGIN = IS_FIREFOX ? chrome.runtime.getURL('').replace(/\/+$/, '') // (moz-extension://<uuid>: a URL object may not say)

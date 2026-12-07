@@ -34,13 +34,18 @@ describe('the Firefox manifest', () => {
     expect(firefox.permissions).not.toContain('contextMenus');
   });
 
+  it('asks for webRequestBlocking, which answers a request rule’s mock there (Chrome gives it no such extension)', () => {
+    expect(MANIFEST.permissions).not.toContain('webRequestBlocking');
+    expect(firefox.permissions).toContain('webRequestBlocking');
+  });
+
   it('keeps the rest as Chrome has it: version, shortcuts, permissions, pages, policy', () => {
     for (const key of ['version', 'name', 'host_permissions', 'content_security_policy', 'action', 'icons', 'default_locale', 'incognito']) expect(firefox[key], key).toEqual(MANIFEST[key]);
     // Every shortcut but picture in picture's: Firefox lets no extension open it.
     const { 'toggle-picture-in-picture': picture, ...commands } = MANIFEST.commands;
     expect(picture).toBeTruthy();
     expect(firefox.commands).toEqual(commands);
-    expect(firefox.permissions).toEqual(MANIFEST.permissions.filter((permission) => !CHROME_ONLY_PERMISSIONS.includes(permission)).map((permission) => (permission === 'contextMenus' ? 'menus' : permission)));
+    expect(firefox.permissions).toEqual([...MANIFEST.permissions.filter((permission) => !CHROME_ONLY_PERMISSIONS.includes(permission)).map((permission) => (permission === 'contextMenus' ? 'menus' : permission)), 'webRequestBlocking']);
     expect(MANIFEST.background).toEqual({ service_worker: 'background.js', type: 'module' }); // (Chrome's is left as it was)
   });
 });

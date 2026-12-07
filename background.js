@@ -93,7 +93,7 @@ import { linkCheckAction } from './utils/link-check.js';
 import { getSiteCode, rulesForUrl, saveRule, setRuleEnabled, removeRule, restoreRule, duplicateRule, cleanRule, isRuleId, canHaveRules, ruleMatches as siteCodeRuleMatches, openableUrl, withoutHash } from './utils/site-code.js';
 import { syncSiteCode, siteCodeStatus, siteCodeErrors, clearSiteCodeError, noteSiteCodeError, runSiteCodeNow, DRAFT_RULE_ID } from './utils/site-code-scripts.js';
 import { forgetTabRules, cleanRule as cleanRequestRule } from './utils/request-rules.js';
-import { syncRequestRules, requestRuleErrors, checkRequestRule, requestRuleHits, clearRequestRuleHits, countRequest } from './utils/request-rules-sync.js';
+import { syncRequestRules, requestRuleErrors, checkRequestRule, requestRuleHits, clearRequestRuleHits, countRequest, listenForMocksAtStart } from './utils/request-rules-sync.js';
 import { throttleTab, unthrottleTab, forgetThrottled, throttledTabs, canThrottle } from './utils/throttling.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
@@ -3408,8 +3408,9 @@ async function siteCodeFromManager(message) {
 // The rules are registered with the browser (utils/request-rules-sync.js) whenever they change, and when the extension starts
 // (nothing is done when the browser has them already); a tab's rules go with the tab, and when the browser starts again (its
 // tabs have new ids). The requests rules acted on are counted as webRequest sees them. A throttled tab is forgotten when it
-// closes or the debugger is detached (Chrome's bar closed).
+// closes or the debugger is detached (Chrome's bar closed). Firefox answers mocks from webRequest (listenForMocksAtStart).
 const syncRequestRulesSoon = () => syncRequestRules().catch(() => {});
+listenForMocksAtStart();
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.REQUEST_RULES]) syncRequestRulesSoon(); });
 chrome.runtime.onStartup.addListener(() => { forgetTabRules().catch(() => 0).then(syncRequestRulesSoon); });
 chrome.runtime.onInstalled.addListener(() => syncRequestRulesSoon());

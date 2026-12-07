@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.47.1] - 2026-12-07
+
+### Fixed
+
+- **Mock responses in Request rules now work in Firefox.** Firefox refused a mock rule (it won’t send a request to the `data:` address holding the answer), so the rules page listed it as an error and requests reached the real server. A mock now answers there too, with its body and content type, and still ranks among your other rules as listed. For that, Windowful tabs in Firefox also asks for `webRequestBlocking`, used only while one of your mocks is on.
+
+### Changed
+
+- **Site CSS & JS and the Request rules’ block, redirect and header changes are now checked in a real Firefox** on every release, along with mocks: **Allow scripts**, scripts running in the isolated world and the page’s, a script’s errors with their line, and CSS in place before a page is first shown.
+
 ## [6.47.0] - 2026-12-05
 
 ### Added
@@ -1401,7 +1411,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.47.0]: https://github.com/maxiikk/tabazing/compare/a50ef3a...HEAD
+[6.47.1]: https://github.com/maxiikk/tabazing/compare/24f7073...HEAD
+[6.47.0]: https://github.com/maxiikk/tabazing/compare/a50ef3a...24f7073
 [6.46.0]: https://github.com/maxiikk/tabazing/compare/817ff40...a50ef3a
 [6.45.0]: https://github.com/maxiikk/tabazing/compare/b31d52c...817ff40
 [6.44.1]: https://github.com/maxiikk/tabazing/compare/7270ec8...b31d52c

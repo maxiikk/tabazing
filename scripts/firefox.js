@@ -6,7 +6,9 @@
 //   - what only Chrome knows is left out: the favicon permission (Firefox gives extensions no favicon service: the
 //     background keeps the icons itself, utils/browser.js), downloads.ui (Chrome's own download bubble) and the offscreen permission (Firefox's background has a DOM of
 //     its own to read watched pages with), and keys Firefox would warn about;
-//   - the right-click menus' permission under Firefox's own name, menus (its API, which has the tab strip's menu too).
+//   - the right-click menus' permission under Firefox's own name, menus (its API, which has the tab strip's menu too);
+//   - webRequestBlocking, which Chrome gives no such extension: Firefox's declarativeNetRequest won't answer a request with a
+//     Request rules mock (a data: address), its blocking webRequest does (utils/request-rules-sync.js).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +30,7 @@ export function firefoxManifest(manifest) {
   out.background = { scripts: [manifest.background.service_worker], type: manifest.background.type };
   delete out.minimum_chrome_version;
   out.permissions = out.permissions.filter((permission) => !CHROME_ONLY_PERMISSIONS.includes(permission)).map((permission) => (permission === 'contextMenus' ? 'menus' : permission));
+  out.permissions.push('webRequestBlocking'); // (a mock's answer: utils/request-rules-sync.js)
   if (out.optional_permissions) out.optional_permissions = out.optional_permissions.filter((permission) => !CHROME_ONLY_PERMISSIONS.includes(permission));
   for (const script of out.content_scripts) delete script.match_origin_as_fallback;
   for (const resource of out.web_accessible_resources) delete resource.use_dynamic_url;
