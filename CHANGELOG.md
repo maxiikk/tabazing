@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.50.2] - 2026-12-07
+
+### Changed
+
+- **One look for every page tool.** Page tools, Sticky notes, Draw, the selection toolbar and its highlights panel, Accessibility check, Form filler, Site CSS & JS, the snippet picker, Live reload and the JSON viewer now look like parts of one product, and like the switcher:
+  - They share the same colours, corners, shadows and type, and follow your **Theme** (light or dark, else your system?s) and your **Accent colour** from Settings.
+  - Panels have the same header with the close button at its end, the same buttons, fields, switches, lists, empty states, keyboard hints, tooltips and toasts, and the same focus ring when you move with the keyboard.
+  - Draw, the selection toolbar and Live reload?s pill, which were always dark, now follow the light or dark theme too.
+
 ## [6.50.1] - 2026-12-07
 
 ### Changed
@@ -1461,7 +1470,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.50.1]: https://github.com/maxiikk/tabazing/compare/0777ac7...HEAD
+[6.50.2]: https://github.com/maxiikk/tabazing/compare/be9d478...HEAD
+[6.50.1]: https://github.com/maxiikk/tabazing/compare/0777ac7...be9d478
 [6.50.0]: https://github.com/maxiikk/tabazing/compare/7496a41...0777ac7
 [6.49.0]: https://github.com/maxiikk/tabazing/compare/e4061a1...7496a41
 [6.48.0]: https://github.com/maxiikk/tabazing/compare/9475c2a...e4061a1

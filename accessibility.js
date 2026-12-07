@@ -21,7 +21,7 @@
   const existing = window.__tabazingAccessibility;
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
-  const rules = globalThis.__tabazingAccessibilityRules, axe = globalThis.axe;
+  const rules = globalThis.__tabazingAccessibilityRules, axe = globalThis.axe, ui = globalThis.__tabazingPageToolUi;
   if (!rules || !axe) return;
 
   const GROUP_STEP = 50; // findings a rule lists before a "Show more" row, and how many each adds
@@ -49,15 +49,11 @@
   };
 
   const STYLE = `
-    :host { all: initial; }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    .root { --surface: rgba(255, 255, 255, .98); --raised: #f4f6fa; --text: #172033; --muted: #5d6779; --line: rgba(20, 30, 50, .12); --accent: #6d4aff; --accent-soft: rgba(109, 74, 255, .12);
-      --shadow: 0 18px 48px rgba(15, 23, 42, .22), 0 2px 8px rgba(15, 23, 42, .12); --error: ${COLORS.error}; --warning: ${COLORS.warning}; --notice: ${COLORS.notice}; --order: ${COLORS.order};
+    .root { --error: ${COLORS.error}; --warning: ${COLORS.warning}; --notice: ${COLORS.notice}; --order: ${COLORS.order};
       --error-soft: rgba(229, 72, 77, .12); --warning-soft: rgba(245, 158, 11, .14); --notice-soft: rgba(59, 130, 246, .12);
-      font: 13px/1.45 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
-    @media (prefers-color-scheme: dark) { .root { --surface: rgba(22, 26, 36, .98); --raised: #1f2533; --text: #eef1f6; --muted: #9aa5b8; --line: rgba(255, 255, 255, .11); --accent: #9d86ff; --accent-soft: rgba(157, 134, 255, .16);
-      --shadow: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35); --error-soft: rgba(229, 72, 77, .2); --warning-soft: rgba(245, 158, 11, .2); --notice-soft: rgba(59, 130, 246, .2); } }
+      font: 13px/1.45 var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
+    @media (prefers-color-scheme: dark) { :host(:not([data-scheme="light"])) .root { --error-soft: rgba(229, 72, 77, .2); --warning-soft: rgba(245, 158, 11, .2); --notice-soft: rgba(59, 130, 246, .2); } }
+    :host([data-scheme="dark"]) .root { --error-soft: rgba(229, 72, 77, .2); --warning-soft: rgba(245, 158, 11, .2); --notice-soft: rgba(59, 130, 246, .2); }
     .layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
     .mark { position: fixed; top: 0; left: 0; border: 2px solid var(--color); border-radius: 3px; background: color-mix(in srgb, var(--color) 7%, transparent); will-change: transform; }
     .mark[data-severity="error"] { --color: var(--error); }
@@ -67,7 +63,6 @@
     .badge { all: unset; position: absolute; top: -10px; inset-inline-start: -10px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--color); color: #fff;
       font: 700 11px/20px system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .3); pointer-events: auto; cursor: pointer; }
     .badge:hover { filter: brightness(1.1); transform: scale(1.08); }
-    .badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .spotlight { position: fixed; top: 0; left: 0; border-radius: 4px; outline: 3px solid var(--color, var(--accent)); outline-offset: 2px; background: color-mix(in srgb, var(--color, var(--accent)) 14%, transparent);
       box-shadow: 0 0 0 9999px rgba(15, 23, 42, .18); z-index: 2; pointer-events: none; transition: opacity .2s; }
     .spotlight.flash { animation: flash ${FLASH_MILLISECONDS}ms ease forwards; }
@@ -82,31 +77,19 @@
     .order-badge.unseen { background: var(--error); }
     .order-badge.jump::after, .order-badge.unseen::after { content: "!"; margin-inline-start: 2px; }
     .panel { position: fixed; inset-block: 16px; inset-inline-end: 16px; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); height: max-content; display: flex; flex-direction: column;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
-      pointer-events: auto; overflow: hidden; z-index: 3; animation: enter .22s cubic-bezier(.2, .9, .3, 1.1); }
+      pointer-events: auto; overflow: hidden; z-index: 3; }
     .panel.start { inset-inline-end: auto; inset-inline-start: 16px; }
-    .panel:focus { outline: none; }
     .root.busy .panel, .root.busy .badge { pointer-events: none; }
     .root.ordering .marks { opacity: .3; }
     .root.ordering .marks .badge { visibility: hidden; }
-    @keyframes enter { from { opacity: 0; transform: translateY(-6px) scale(.99); } }
     svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     button { font: inherit; color: inherit; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 14px; padding-inline: 14px 10px; }
-    .logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #8b6bff, #5b3df5); box-shadow: 0 4px 12px rgba(109, 74, 255, .35); flex: none; }
-    .logo svg.icon { width: 18px; height: 18px; stroke-width: 1.4; }
-    .title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .icon-button { all: unset; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); cursor: pointer; flex: none; }
-    .icon-button:hover { background: var(--line); color: var(--text); }
-    .icon-button:focus-visible, .toggle:focus-visible, .chip:focus-visible, .action:focus-visible, .row:focus-visible, .link:focus-visible, .small:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .icon-button:disabled { opacity: .4; cursor: default; background: transparent; }
-    .toggle { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); font-weight: 550; font-size: 12px; cursor: pointer; white-space: nowrap; flex: none; }
-    .toggle:hover { background: var(--raised); }
+    .toggle { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--radius-control); border: 1px solid var(--outline); color: var(--text); font-weight: 600; font-size: 12px; cursor: pointer; white-space: nowrap; flex: none; }
+    .toggle:hover { background: var(--hover); }
     .toggle[aria-pressed="true"] { background: var(--order); border-color: var(--order); color: #fff; }
     .progress { padding: 0 14px 10px; display: flex; flex-direction: column; gap: 6px; }
     .bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
-    .fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #8b6bff, #5b3df5); transition: width .2s ease; }
+    .fill { height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
     .status { color: var(--muted); font-size: 12px; }
     .summary { display: flex; align-items: center; gap: 12px; padding: 4px 14px 12px; }
     .score { position: relative; width: 58px; height: 58px; flex: none; display: grid; place-items: center; }
@@ -127,15 +110,13 @@
     .dot.error { --color: var(--error); } .dot.warning { --color: var(--warning); } .dot.notice { --color: var(--notice); }
     .chip-count { font-variant-numeric: tabular-nums; font-weight: 700; }
     .filters { display: flex; gap: 8px; padding: 0 14px 12px; }
-    select, input { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 9px; height: 32px; min-width: 0; }
-    select { flex: 0 1 46%; padding: 0 8px; cursor: pointer; }
+    select { flex: 0 1 46%; }
     .search { flex: 1; position: relative; display: flex; align-items: center; }
     .search svg.icon { position: absolute; inset-inline-start: 9px; color: var(--muted); pointer-events: none; width: 14px; height: 14px; }
     .search input { width: 100%; padding-inline: 30px 8px; }
-    select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
     .list { flex: 1 1 auto; min-height: 60px; overflow: auto; border-block: 1px solid var(--line); padding: 6px; scrollbar-width: thin; overscroll-behavior: contain; }
     .row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: 9px; cursor: pointer; }
-    .row:hover, .row.hovered { background: var(--raised); }
+    .row:hover, .row.hovered { background: var(--hover); }
     .row .chevron { width: 14px; height: 14px; color: var(--muted); transition: transform .15s; }
     .row[aria-expanded="true"] .chevron { transform: rotate(90deg); }
     [dir="rtl"] .row .chevron { transform: scaleX(-1); }
@@ -155,11 +136,11 @@
     .tag { color: var(--muted); font-size: 12px; font-weight: 600; }
     .finding-row { font-size: 12.5px; padding-block: 5px; }
     .finding-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .finding-selector { font: 12px/1.4 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .finding-selector { font: 12px/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-note { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-details { margin: 2px 8px 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
     .label { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
-    .code { margin: 0; padding: 7px 9px; border-radius: 8px; background: var(--raised); font: 11.5px/1.5 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-all; max-height: 9em; overflow: auto; }
+    .code { margin: 0; padding: 7px 9px; border-radius: var(--radius-control); background: var(--raised); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; max-height: 9em; overflow: auto; }
     .selector-line { display: flex; gap: 6px; align-items: flex-start; }
     .selector-line .code { flex: 1; min-width: 0; }
     .messages { margin: 0; padding-inline-start: 16px; color: var(--text); font-size: 12px; }
@@ -170,24 +151,12 @@
     .swatch { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
     .swatch i { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; }
     .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-    .small { all: unset; display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line); font-size: 12px; font-weight: 550; cursor: pointer; white-space: nowrap; }
-    .small:hover { background: var(--raised); }
-    .small.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .small.primary:hover { filter: brightness(1.08); }
-    .small:disabled { opacity: .45; cursor: default; }
-    .small svg.icon { width: 14px; height: 14px; }
     .more { all: unset; display: block; margin: 2px 8px 6px; padding: 5px 8px; border-radius: 8px; color: var(--accent); font-weight: 600; font-size: 12px; cursor: pointer; }
     .more:hover { background: var(--accent-soft); }
-    .empty { padding: 26px 16px; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .empty svg.icon { width: 36px; height: 36px; color: #22a06b; stroke-width: 1.3; }
-    .empty strong { color: var(--text); font-size: 14px; }
+    .empty svg.icon { width: 36px; height: 36px; color: var(--success); }
     .foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px; flex-wrap: wrap; }
-    .action { all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 9px; border: 1px solid var(--line); font-weight: 550; font-size: 12px; cursor: pointer; white-space: nowrap; }
-    .action:hover { background: var(--raised); }
-    .action:disabled { opacity: .45; cursor: default; background: transparent; }
     .engine { margin-inline-start: auto; color: var(--muted); font-size: 11px; text-align: end; max-width: 46%; line-height: 1.35; }
-    .toast { position: absolute; inset-block-end: 58px; left: 50%; transform: translateX(-50%); padding: 7px 12px; border-radius: 9px; background: #151b25; color: #f2f4f8; font-weight: 550; font-size: 12px;
-      box-shadow: var(--shadow); opacity: 0; transition: opacity .15s; pointer-events: none; white-space: nowrap; }
+    .toast { position: absolute; inset-block-end: 58px; opacity: 0; transition: opacity .15s; pointer-events: none; white-space: nowrap; animation: none; }
     .toast.shown { opacity: 1; }
     .clipboard { position: fixed; inset-block-start: 0; opacity: 0; pointer-events: none; }
     @media (prefers-reduced-motion: reduce) { .panel, .spotlight, .fill, .arc, .chevron, .toast { animation: none !important; transition: none !important; } }
@@ -201,15 +170,8 @@
     + 'display:block!important;z-index:2147483646!important;overflow:visible!important;transform:none!important;filter:none!important;contain:none!important;opacity:1!important;'
     + 'pointer-events:none!important;');
   const shadow = host.attachShadow({ mode: 'closed' });
-  try {
-    const sheet = new CSSStyleSheet(); // (not an inline style: a page whose CSP allows none still takes it)
-    sheet.replaceSync(STYLE);
-    shadow.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = STYLE;
-    shadow.append(style);
-  }
+  ui.adopt(shadow, STYLE);
+  ui.look(host);
   const SVG = 'http://www.w3.org/2000/svg';
   const make = (tag, className, testid, text) => {
     const element = document.createElement(tag);
@@ -228,7 +190,7 @@
     return element;
   };
   const iconButton = (testid, name, label, action) => {
-    const button = make('button', 'icon-button', testid);
+    const button = make('button', 'icon-button ui-icon-button', testid);
     button.type = 'button';
     button.append(icon(name));
     button.setAttribute('aria-label', label);
@@ -236,7 +198,7 @@
     button.addEventListener('click', action);
     return button;
   };
-  const smallButton = (testid, name, label, action, className = 'small') => {
+  const smallButton = (testid, name, label, action, className = 'small ui-button ui-small') => {
     const button = make('button', className, testid);
     button.type = 'button';
     if (name) button.append(icon(name));
@@ -298,12 +260,12 @@
   const spotlight = make('div', 'spotlight', 'accessibility-spotlight');
   spotlight.hidden = true;
 
-  const panel = make('section', 'panel', 'accessibility-panel');
+  const panel = make('section', 'panel ui-panel', 'accessibility-panel');
   panel.tabIndex = -1;
-  const head = make('div', 'head', 'accessibility-head');
-  const logo = make('div', 'logo', 'accessibility-logo');
+  const head = make('div', 'head ui-header', 'accessibility-head');
+  const logo = make('div', 'logo ui-logo', 'accessibility-logo');
   logo.append(icon('logo'));
-  const title = make('h2', 'title', 'accessibility-title');
+  const title = make('h2', 'title ui-title', 'accessibility-title');
   const orderToggle = make('button', 'toggle', 'accessibility-tab-order');
   orderToggle.type = 'button';
   orderToggle.setAttribute('aria-pressed', 'false');
@@ -313,6 +275,7 @@
   const rerunButton = iconButton('accessibility-rerun', 'rerun', '', () => check());
   const dockButton = iconButton('accessibility-dock', 'dock', '', () => panel.classList.toggle('start'));
   const closeButton = iconButton('accessibility-close', 'close', '', () => close());
+  closeButton.classList.add('ui-close');
   head.append(logo, title, orderToggle, rerunButton, dockButton, closeButton);
 
   const progressBox = make('div', 'progress', 'accessibility-progress');
@@ -363,10 +326,10 @@
   summary.append(scoreBox, chips);
 
   const filters = make('div', 'filters', 'accessibility-filters');
-  const ruleSelect = make('select', null, 'accessibility-rule-filter');
+  const ruleSelect = make('select', 'ui-select', 'accessibility-rule-filter');
   ruleSelect.addEventListener('change', () => { ruleFilter = ruleSelect.value; render(); });
   const searchBox = make('label', 'search', 'accessibility-search-box');
-  const searchInput = make('input', null, 'accessibility-search');
+  const searchInput = make('input', 'ui-input', 'accessibility-search');
   searchInput.type = 'search';
   searchInput.addEventListener('input', () => { query = searchInput.value; render(); });
   searchBox.append(icon('search'), searchInput);
@@ -375,11 +338,11 @@
   const list = make('div', 'list', 'accessibility-list');
   list.setAttribute('role', 'region');
   const foot = make('div', 'foot', 'accessibility-foot');
-  const copyReportButton = smallButton('accessibility-copy-report', 'markdown', '', () => copyReport('markdown'), 'action');
-  const copyJsonButton = smallButton('accessibility-copy-json', 'json', '', () => copyReport('json'), 'action');
+  const copyReportButton = smallButton('accessibility-copy-report', 'markdown', '', () => copyReport('markdown'), 'action ui-button ui-small');
+  const copyJsonButton = smallButton('accessibility-copy-json', 'json', '', () => copyReport('json'), 'action ui-button ui-small');
   const engine = make('div', 'engine', 'accessibility-engine');
   foot.append(copyReportButton, copyJsonButton, engine);
-  const toast = make('div', 'toast', 'accessibility-toast');
+  const toast = make('div', 'toast ui-toast', 'accessibility-toast');
   toast.setAttribute('role', 'status');
   panel.append(head, progressBox, summary, filters, list, foot, toast);
   panel.setAttribute('role', 'dialog');
@@ -546,7 +509,7 @@
     if (failed) return;
     if (!shown.length) {
       if (scanning) return;
-      const empty = make('div', 'empty', 'accessibility-empty');
+      const empty = make('div', 'empty ui-empty', 'accessibility-empty');
       if (findings.length) empty.append(make('strong', null, 'accessibility-empty-title', texts.noMatches));
       else empty.append(icon('check'), make('strong', null, 'accessibility-empty-title', texts.noFindings), make('span', null, 'accessibility-empty-hint', texts.noFindingsHint));
       list.append(empty);
@@ -643,7 +606,7 @@
       details.append(line);
     }
     const buttons = make('div', 'buttons', 'accessibility-finding-buttons');
-    const showButton = smallButton('accessibility-show', 'target', texts.showOnPage, () => showOnPage(finding), 'small primary');
+    const showButton = smallButton('accessibility-show', 'target', texts.showOnPage, () => showOnPage(finding), 'small primary ui-button ui-small ui-primary');
     showButton.disabled = !canShow(finding);
     if (showButton.disabled) showButton.title = finding.pageWide ? texts.pageWide : texts.notShown;
     buttons.append(showButton);

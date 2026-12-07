@@ -15,6 +15,7 @@
   if (window.__windowfulSnippetInsert) return;
   const SNIPPET = 'tabazing:snippet'; // keep in sync with MESSAGE.SNIPPET in utils/constants.js
   const alive = () => { try { return !!chrome.runtime.id; } catch { return false; } };
+  const ui = window.__tabazingPageToolUi;
   const send = (message) => { if (alive()) chrome.runtime.sendMessage({ type: SNIPPET, ...message }).catch(() => {}); };
 
   // ---- the field
@@ -138,15 +139,11 @@
   // ---- what is shown: a panel at the caret, in a closed shadow root
   let open = null; // { host, close(restoreFocus) }
   const CSS = `
-:host { all: initial; }
-* { box-sizing: border-box; }
-.panel { --accent: #7dd3fc; --ink: #1b2a4a; --surface: #fffbfe; --surface-high: #f3edf7; --line: rgba(0,0,0,.12); --text: #1c1b1f; --muted: #605d66;
-  position: fixed; inset-block-start: 0; inset-inline-start: 0; display: flex; flex-direction: column; max-height: min(420px, calc(100vh - 16px));
-  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.12); overflow: hidden;
+.panel { position: fixed; inset-block-start: 0; inset-inline-start: 0; display: flex; flex-direction: column; max-height: min(420px, calc(100vh - 16px));
+    font: 13px/1.45 var(--font); color: var(--text); background: var(--surface); -webkit-font-smoothing: antialiased;
+    border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow); overflow: hidden;
   opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .12s ease, transform .12s ease; }
 .panel.shown { opacity: 1; transform: none; }
-@media (prefers-color-scheme: dark) { .panel { --surface: #211f26; --surface-high: #2b2930; --line: rgba(255,255,255,.12); --text: #e6e1e5; --muted: #a9a4b0; } }
 @media (prefers-reduced-motion: reduce) { .panel { transition: none; transform: none; } }
 .search { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-block-end: 1px solid var(--line); }
 .search svg { flex: none; width: 16px; height: 16px; fill: var(--muted); }
@@ -154,25 +151,21 @@ input, select { font: inherit; color: inherit; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 14px; }
 .body { display: flex; min-height: 0; flex: 1; }
 .list { flex: 1 1 46%; min-width: 0; overflow-y: auto; padding: 6px; margin: 0; list-style: none; }
-.row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; cursor: pointer; }
-.row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; cursor: pointer; }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.abbreviation { flex: none; font: 11px/1.5 ui-monospace, Consolas, monospace; padding: 1px 6px; border-radius: 6px; background: var(--surface-high); border: 1px solid var(--line); color: var(--muted); }
+.abbreviation { flex: none; font: 11px/1.5 var(--mono); padding: 1px 6px; border-radius: var(--radius-small); background: var(--raised); border: 1px solid var(--line); color: var(--muted); }
 .folder { flex: none; font-size: 11px; color: var(--muted); }
-.preview { flex: 1 1 54%; min-width: 0; overflow-y: auto; padding: 10px 12px; border-inline-start: 1px solid var(--line); background: var(--surface-high); white-space: pre-wrap; overflow-wrap: anywhere; }
-.chip { display: inline-block; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 40%, var(--text)); font: 11px/1.6 ui-monospace, Consolas, monospace; }
-.empty { padding: 16px 14px; color: var(--muted); }
+.preview { flex: 1 1 54%; min-width: 0; overflow-y: auto; padding: 10px 12px; border-inline-start: 1px solid var(--line); background: var(--sunken); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chip { display: inline-block; padding: 0 5px; border-radius: var(--radius-small); background: var(--accent-soft); color: var(--accent); font: 11px/1.6 var(--mono); }
+.empty { margin: 4px; padding: 16px 14px; }
 .foot { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-block-start: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .foot span { flex: 1; }
-button { font: inherit; cursor: pointer; border-radius: 999px; padding: 6px 14px; border: 1px solid var(--line); background: transparent; color: inherit; }
-button.link { padding: 2px 8px; border: 0; color: color-mix(in srgb, var(--accent) 40%, var(--text)); font-weight: 500; }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--ink); font-weight: 500; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.link { padding: 2px 8px; }
 form { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; overflow-y: auto; }
 .title { font-weight: 600; font-size: 13px; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-form input, form select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-high); color: var(--text); font-size: 13px; }
-.filled { max-height: 96px; overflow: hidden; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--line); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+form .ui-input, form .ui-select { width: 100%; }
+.filled { max-height: 96px; overflow: hidden; padding: 8px 10px; border-radius: var(--radius-control); border: 1px dashed var(--outline); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
 .buttons { display: flex; justify-content: flex-end; gap: 8px; }
 .toast { padding: 9px 12px; max-width: 320px; font-size: 12px; }
 `;
@@ -184,13 +177,15 @@ form input, form select { padding: 7px 10px; border-radius: 8px; border: 1px sol
     host.dataset.testid = 'snippet-host';
     host.style.cssText = 'all:initial;position:fixed;inset:0 auto auto 0;z-index:2147483647;display:block;';
     const root = host.attachShadow({ mode: 'closed' });
-    try { const sheet = new CSSStyleSheet(); sheet.replaceSync(CSS); root.adoptedStyleSheets = [sheet]; } catch { root.append(make('style', '', CSS, 'snippet-style')); }
+    ui.adopt(root, CSS);
+    ui.look(host);
     const panel = make('div', 'panel', undefined, testid);
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', label);
     panel.dir = job.dir === 'rtl' ? 'rtl' : 'ltr';
-    if (/^#[0-9a-f]{6}$/i.test(job.accent || '')) panel.style.setProperty('--accent', job.accent);
-    if (/^#[0-9a-f]{3,6}$/i.test(job.ink || '')) panel.style.setProperty('--ink', job.ink);
+    // (the accent at once, before ui.look has read it)
+    if (/^#[0-9a-f]{6}$/i.test(job.accent || '')) host.style.setProperty('--accent-base', job.accent);
+    if (/^#[0-9a-f]{3,6}$/i.test(job.ink || '')) host.style.setProperty('--on-accent-base', job.ink);
     root.append(panel);
     for (const type of ISOLATE) host.addEventListener(type, (event) => event.stopPropagation()); // the page's own shortcuts don't hear what is typed here
     return { host, root, panel };
@@ -257,11 +252,11 @@ form input, form select { padding: 7px 10px; border-radius: 8px; border: 1px sol
       const label = make('label', '', undefined, 'snippet-form-label');
       let control;
       if (item.kind === 'choice') {
-        control = make('select', '', undefined, 'snippet-form-choice');
+        control = make('select', 'ui-select', undefined, 'snippet-form-choice');
         for (const option of item.options) control.append(make('option', '', option, 'snippet-form-option'));
         label.append(item.name || job.texts.choose, control);
       } else {
-        control = make('input', '', undefined, 'snippet-form-input');
+        control = make('input', 'ui-input', undefined, 'snippet-form-input');
         control.type = 'text';
         control.value = item.value;
         control.autocomplete = 'off';
@@ -274,9 +269,9 @@ form input, form select { padding: 7px 10px; border-radius: 8px; border: 1px sol
     const values = () => controls.map((control) => control.value);
     const show = () => { filled.textContent = fill(job, values(), '…', selectedText(field, where)).text; };
     const buttons = make('div', 'buttons', undefined, 'snippet-form-buttons');
-    const cancel = make('button', '', job.texts.cancel, 'snippet-form-cancel');
+    const cancel = make('button', 'ui-button ui-small', job.texts.cancel, 'snippet-form-cancel');
     cancel.type = 'button';
-    const insert = make('button', 'primary', job.texts.insert, 'snippet-form-insert');
+    const insert = make('button', 'primary ui-button ui-small ui-primary', job.texts.insert, 'snippet-form-insert');
     insert.type = 'submit';
     buttons.append(cancel, insert);
     formElement.append(filled, buttons);
@@ -332,13 +327,13 @@ form input, form select { padding: 7px 10px; border-radius: 8px; border: 1px sol
     input.setAttribute('aria-controls', 'snippet-list');
     search.append(svg, input);
     const body = make('div', 'body', undefined, 'snippet-picker-body');
-    const list = make('ul', 'list', undefined, 'snippet-picker-list');
+    const list = make('ul', 'list ui-list', undefined, 'snippet-picker-list');
     list.id = 'snippet-list';
     list.setAttribute('role', 'listbox');
     const preview = make('div', 'preview', undefined, 'snippet-picker-preview');
     body.append(list, preview);
     const foot = make('div', 'foot', undefined, 'snippet-picker-foot');
-    const manage = make('button', 'link', job.texts.manage, 'snippet-picker-manage');
+    const manage = make('button', 'link ui-link', job.texts.manage, 'snippet-picker-manage');
     manage.type = 'button';
     foot.append(make('span', '', job.texts.hint, 'snippet-picker-hint'), manage);
     panel.append(search, body, foot);
@@ -362,7 +357,7 @@ form input, form select { padding: 7px 10px; border-radius: 8px; border: 1px sol
       shown = words.length ? job.snippets.map((snippet, i) => [snippet, score(snippet, words), i]).filter(([, value]) => value > 0).sort((first, second) => second[1] - first[1] || first[2] - second[2]).map(([snippet]) => snippet) : job.snippets.slice();
       active = 0;
       list.replaceChildren(...shown.map((snippet, i) => {
-        const row = make('li', 'row', undefined, 'snippet-picker-row');
+        const row = make('li', 'row ui-row', undefined, 'snippet-picker-row');
         row.id = 'snippet-' + i;
         row.setAttribute('role', 'option');
         row.append(make('span', 'name', snippet.name, 'snippet-picker-name'));
@@ -372,7 +367,7 @@ form input, form select { padding: 7px 10px; border-radius: 8px; border: 1px sol
         row.addEventListener('click', () => choose(i));
         return row;
       }));
-      if (!shown.length) list.append(make('li', 'empty', job.snippets.length ? job.texts.noMatches : job.texts.empty, 'snippet-picker-empty'));
+      if (!shown.length) list.append(make('li', 'empty ui-empty', job.snippets.length ? job.texts.noMatches : job.texts.empty, 'snippet-picker-empty'));
       mark();
     };
     const choose = (i) => {

@@ -14,7 +14,7 @@ const injected = () => chrome.scripting.executeScript.mock.calls.map(([details])
 it('a page that found JSON gets the rules and the viewer in its top frame; a frame, an own page or another sender gets nothing', async () => {
   const { tab } = seed('https://api.example/items');
   expect(await ask({ action: 'found' }, fromPage(tab))).toEqual({ shown: true });
-  expect(injected()).toEqual([{ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/json-viewer.js', 'json-viewer.js'] }]);
+  expect(injected()).toEqual([{ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/json-viewer.js', 'utils/page-tool-ui.js', 'json-viewer.js'] }]);
   await ask({ action: 'found' }, { ...fromPage(tab), frameId: 3 });
   await ask({ action: 'found' }, { id: 'another-extension', url: tab.url, tab, frameId: 0 });
   const { tab: own } = seed(environment.background.SWITCHER_URL);

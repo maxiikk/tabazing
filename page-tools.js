@@ -12,6 +12,7 @@
 (() => {
   if (window.__tabazingPageTools) return; // (run again: the one already here is started again)
   const PAGE_TOOLS = 'tabazing:page-tools'; // keep in sync with MESSAGE.PAGE_TOOLS in utils/constants.js
+  const ui = globalThis.__tabazingPageToolUi; // the page tools' look (utils/page-tool-ui.js)
   const GENERIC_FAMILIES = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'math', 'emoji', 'fangsong', '-apple-system', 'blinkmacsystemfont']);
   const LOUPE_CELLS = 15, LOUPE_CELL = 10; // the magnifier: 15 × 15 pixels of the screen, 10 CSS pixels each
   const RECAPTURE_MILLISECONDS = 350; // after a scroll or a resize, the screenshot is taken again once it settles
@@ -223,25 +224,20 @@
 
   // ---------------------------------------------------------------- what it shows
   const STYLE = `
-    :host { all: initial; }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    .root { --surface: rgba(255, 255, 255, .97); --text: #1b2230; --muted: #5d6779; --line: rgba(20, 30, 50, .14); --accent: #2f6fed; --accent-text: #fff; --shadow: 0 12px 32px rgba(15, 23, 42, .22), 0 2px 6px rgba(15, 23, 42, .12);
-      position: fixed; inset: 0; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text); pointer-events: none; }
-    @media (prefers-color-scheme: dark) { .root { --surface: rgba(24, 29, 39, .97); --text: #eef1f6; --muted: #9aa5b8; --line: rgba(255, 255, 255, .14); --accent: #6b9bff; --accent-text: #0d1320; --shadow: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35); } }
+    .root { position: fixed; inset: 0; font: 13px/1.4 var(--font); color: var(--text); pointer-events: none; -webkit-font-smoothing: antialiased; }
     .glass { position: fixed; inset: 0; pointer-events: auto; cursor: crosshair; }
     .glass.picking { cursor: none; }
     .layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
     .toolbar { position: fixed; inset-block-start: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; transition: inset-block-start .18s ease, opacity .18s ease; }
     .toolbar.away { inset-block-start: auto; inset-block-end: 14px; flex-direction: column-reverse; }
-    .tools { display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); backdrop-filter: blur(12px); }
-    .tool { all: unset; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; color: var(--text); cursor: pointer; font-weight: 500; white-space: nowrap; }
-    .tool:hover { background: var(--line); }
-    .tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .tools { display: flex; align-items: center; gap: 2px; padding: 4px; }
+    .tool { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--radius-control); color: var(--text); cursor: pointer; font-weight: 500; white-space: nowrap; transition: background-color var(--duration-short) var(--ease); }
+    .tool:hover { background: var(--hover); }
+    .tool:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
     .tool[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
     .tool svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     .divider { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line); }
-    .hint { padding: 3px 10px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; box-shadow: var(--shadow); max-width: min(640px, 92vw); text-align: center; }
+    .hint { padding: 3px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 12px; box-shadow: var(--shadow-small); max-width: min(640px, 92vw); text-align: center; }
     .box { position: fixed; border-style: solid; }
     .margin-box { border-color: rgba(246, 178, 107, .55); }
     .border-box { border-color: rgba(255, 229, 153, .75); }
@@ -249,10 +245,10 @@
     .content-box { background: rgba(111, 168, 220, .55); }
     .outline { position: fixed; outline: 1.5px solid #ff3d7f; outline-offset: -1px; }
     .outline.anchor { outline-color: var(--accent); outline-style: dashed; }
-    .tooltip { position: fixed; min-width: 240px; max-width: 360px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); backdrop-filter: blur(12px); }
+    .tooltip { position: fixed; min-width: 240px; max-width: 360px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow); }
     .tooltip.pinned { border-color: var(--accent); }
     .heading { display: flex; justify-content: space-between; gap: 12px; margin-block-end: 8px; font-weight: 600; }
-    .tag { color: #c2408f; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag { color: #c2408f; font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dimensions { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .font { font-size: 20px; line-height: 1.2; margin-block-end: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .stack { color: var(--muted); font-size: 11px; margin-block-end: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -262,7 +258,7 @@
     .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); flex: none; }
     .grade { font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 4px; background: #1f9d55; color: #fff; }
     .grade.fail { background: #d64545; }
-    .selector { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--line); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+    .selector { margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--line); font-family: var(--mono); font-size: 11px; color: var(--muted); word-break: break-all; }
     .guide { position: fixed; background: rgba(255, 61, 127, .7); }
     .guide.across { left: 0; right: 0; height: 1px; }
     .guide.down { top: 0; bottom: 0; width: 1px; }
@@ -274,64 +270,52 @@
     .distance.y { width: 1px; }
     .loupe { position: fixed; width: ${LOUPE_CELLS * LOUPE_CELL}px; height: ${LOUPE_CELLS * LOUPE_CELL}px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, .35), var(--shadow); transform: translate(-50%, -50%); }
     .loupe canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
-    .reading { position: fixed; display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 5px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); font: 600 12px/1.2 ui-monospace, Menlo, Consolas, monospace; transform: translateX(-50%); white-space: nowrap; }
+    .reading { position: fixed; display: flex; align-items: center; gap: 6px; padding: 4px 9px 4px 5px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-small); font: 600 12px/1.2 var(--mono); transform: translateX(-50%); white-space: nowrap; }
     .reading .swatch { width: 16px; height: 16px; border-radius: 50%; }
-    .toast { position: fixed; inset-block-end: 24px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 10px; background: #151b25; color: #f2f4f8; font-weight: 500; box-shadow: var(--shadow); max-width: min(560px, 90vw); }
     .codes { position: fixed; inset: 0; width: 100%; height: 100%; }
-    .codes polygon { fill: rgba(47, 111, 237, .14); stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
-    .codes text { fill: #fff; font: 700 13px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+    .codes polygon { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+    .codes text { fill: #fff; font: 700 13px var(--font); text-anchor: middle; dominant-baseline: central; }
     .codes circle { fill: var(--accent); }
-    .card { position: fixed; inset-block-start: 16px; inset-inline-end: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); pointer-events: auto; }
-    .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; font-weight: 600; font-size: 14px; }
+    .card { position: fixed; inset-block-start: 16px; inset-inline-end: 16px; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 12px 14px 14px; pointer-events: auto; }
+    .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 8px; }
     .result { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; padding: 10px 0; border-block-start: 1px solid var(--line); }
     .number { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
-    .text { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 8.5em; overflow: auto; }
+    .text { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 8.5em; overflow: auto; }
     .text strong { color: var(--accent); }
     .actions { grid-column: 2; display: flex; gap: 6px; }
-    .action { all: unset; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; font-weight: 500; color: var(--text); }
-    .action.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-    .action:hover { filter: brightness(1.08); background-color: var(--line); }
-    .action.primary:hover { background-color: var(--accent); }
-    .action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .close { all: unset; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; color: var(--muted); }
-    .close:hover { background: var(--line); color: var(--text); }
-    .close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
     .glass.off { pointer-events: none; }
     .glass.zapping { cursor: pointer; }
-    .glass.dim { background: rgba(15, 23, 42, .45); cursor: default; }
+    .glass.dim { background: var(--scrim); cursor: default; }
     @media (max-width: 860px) { .tools .tool > span { display: none; } }
     .selection { position: fixed; outline: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 0 100vmax rgba(15, 23, 42, .42); }
-    .outline.shoot { outline: 2px solid var(--accent); background: rgba(47, 111, 237, .08); }
+    .outline.shoot { outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
     .outline.zap { outline: 2px solid #e5484d; background: rgba(229, 72, 77, .16); }
-    .outline.flash { outline: 3px solid var(--accent); background: rgba(47, 111, 237, .14); animation: flash 1.6s ease forwards; }
+    .outline.flash { outline: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); animation: flash 1.6s ease forwards; }
     @keyframes flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
     .size.accent { background: var(--accent); color: var(--accent-text); }
-    .label-tag { position: fixed; padding: 2px 7px; border-radius: 6px; background: #e5484d; color: #fff; font: 600 11px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; max-width: min(420px, 80vw); overflow: hidden; text-overflow: ellipsis; }
+    .label-tag { position: fixed; padding: 2px 7px; border-radius: 6px; background: #e5484d; color: #fff; font: 600 11px/1.5 var(--mono); white-space: nowrap; max-width: min(420px, 80vw); overflow: hidden; text-overflow: ellipsis; }
     .panel { display: flex; align-items: center; gap: 6px; padding-block: 4px; padding-inline: 12px 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow); }
     .count { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
     .badge { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #e5484d; color: #fff; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
     .badge.none { background: var(--line); color: var(--muted); }
-    .action { display: inline-flex; align-items: center; gap: 6px; }
-    .action:disabled { opacity: .45; cursor: default; filter: none; background-color: transparent; }
-    .action svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-    .panel .action { padding: 3px 10px; border-radius: 999px; font-size: 12px; }
-    .card.center { inset-block-start: 50%; inset-inline-end: auto; left: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
+    .panel .action { border-radius: 999px; }
+    .card.center { inset-block-start: 50%; inset-inline-end: auto; left: 50%; translate: -50% -50%; width: min(640px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
     .card.center .card-heading { margin: 0; }
     .meta { color: var(--muted); font-weight: 500; font-size: 12px; font-variant-numeric: tabular-nums; margin-inline-start: auto; }
-    .preview { display: grid; place-items: center; min-height: 80px; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: repeating-conic-gradient(#e7e9ee 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+    .preview { display: grid; place-items: center; min-height: 80px; overflow: hidden; border-radius: var(--radius-card); border: 1px solid var(--line); background: repeating-conic-gradient(#e7e9ee 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
     .preview canvas { display: block; max-width: 100%; max-height: min(56vh, 520px); width: auto; height: auto; }
     .buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
     .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-block-end: 12px; }
-    .stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+    .stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--raised); }
     .stat-value { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .stat-label { color: var(--muted); font-size: 11px; line-height: 1.25; }
     .stat.warn .stat-value { color: #d64545; }
-    .section-title { margin: 0 0 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .section-title { margin: 0 0 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
     .headings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
     .heading-link { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding-block: 5px; padding-inline-end: 8px; border-radius: 8px; cursor: pointer; }
-    .heading-link:hover { background: var(--line); }
-    .heading-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-    .level { flex: none; min-width: 24px; padding: 1px 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font: 700 10px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; }
+    .heading-link:hover { background: var(--hover); }
+    .heading-link:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+    .level { flex: none; min-width: 24px; padding: 1px 4px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font: 700 10px/1.5 var(--mono); text-align: center; }
     .heading-link.skipped .level { background: rgba(214, 69, 69, .16); color: #d64545; }
     .heading-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .skip { flex: none; color: #d64545; font-weight: 700; }
@@ -341,10 +325,9 @@
     @media (prefers-reduced-motion: reduce) { .outline.flash { animation: none; } }
     @media (prefers-reduced-motion: reduce) { .toolbar { transition: none; } }
     .panel.wide { flex-wrap: wrap; justify-content: center; border-radius: 14px; max-width: min(760px, 94vw); padding: 4px 6px; }
-    .action[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
     .field { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
-    .field input { all: unset; box-sizing: border-box; width: 58px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: transparent; font-variant-numeric: tabular-nums; text-align: end; cursor: text; }
-    .field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .field input { all: unset; box-sizing: border-box; width: 58px; height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--text); background: var(--raised); font-variant-numeric: tabular-nums; text-align: end; cursor: text; }
+    .field input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
     .field input:disabled { opacity: .45; }
     .grid-column { position: fixed; top: 0; bottom: 0; background: rgba(255, 61, 127, .09); border-inline: 1px solid rgba(255, 61, 127, .3); }
     .outline.overflow { outline: 2px dashed #e5484d; background: rgba(229, 72, 77, .1); }
@@ -422,7 +405,7 @@
   function toast(text) {
     if (!state) return;
     state.toast?.remove();
-    const note = makeElement('div', 'toast', text, 'page-tools-toast');
+    const note = makeElement('div', 'toast ui-toast', text, 'page-tools-toast');
     note.setAttribute('role', 'status');
     state.root.append(note);
     state.toast = note;
@@ -437,7 +420,7 @@
   function buildToolbar() {
     const { texts } = state;
     const toolbar = makeElement('div', 'toolbar', null, 'page-tools-toolbar');
-    const tools = makeElement('div', 'tools', null, 'page-tools-modes');
+    const tools = makeElement('div', 'tools ui-bar', null, 'page-tools-modes');
     tools.setAttribute('role', 'toolbar');
     const modeButton = (mode, label) => {
       const button = makeElement('button', 'tool', null, 'page-tools-mode');
@@ -539,7 +522,7 @@
     const badge = makeElement('span', 'badge none', '0', 'page-tools-hidden-number');
     count.append(makeElement('span', '', texts.hiddenLabel, 'page-tools-hidden-label'), badge);
     const panelButton = (name, label, run, testid, keys) => {
-      const button = makeElement('button', 'action', null, testid);
+      const button = makeElement('button', 'action ui-button ui-small', null, testid);
       button.type = 'button';
       button.append(icon(name), makeElement('span', '', label));
       if (keys) button.setAttribute('aria-keyshortcuts', keys);
@@ -836,24 +819,18 @@
 
   // ---------------------------------------------------------------- what the cards share
   function closeButton() {
-    const close = makeElement('button', 'close', null, 'page-tools-card-close');
-    close.type = 'button';
-    close.title = state.texts.close;
-    close.setAttribute('aria-label', state.texts.close);
-    close.append(icon('close'));
-    close.addEventListener('click', (event) => { event.stopPropagation(); stop(); });
-    return close;
+    return ui.closeButton('page-tools-card-close', state.texts.close, (event) => { event.stopPropagation(); stop(); }, 'close');
   }
   // A card's title row (`extra`: shown between the title and ×); the card is named by its title.
   function cardHeading(card, title, extra) {
-    const heading = makeElement('div', 'card-heading', null, 'page-tools-card-heading'), text = makeElement('span', '', title, 'page-tools-card-title');
+    const heading = makeElement('div', 'card-heading', null, 'page-tools-card-heading'), text = makeElement('span', 'ui-title', title, 'page-tools-card-title');
     text.id = 'page-tools-card-title';
     heading.append(text, ...(extra ? [extra] : []), closeButton());
     card.setAttribute('aria-labelledby', text.id);
     return heading;
   }
   function actionButton(name, label, run, testid, { primary = false, keys = '' } = {}) {
-    const button = makeElement('button', 'action' + (primary ? ' primary' : ''), null, testid);
+    const button = makeElement('button', 'action ui-button ui-small' + (primary ? ' primary ui-primary' : ''), null, testid);
     button.type = 'button';
     button.append(icon(name), makeElement('span', '', label));
     if (keys) button.setAttribute('aria-keyshortcuts', keys);
@@ -980,7 +957,7 @@
     state.toolbar.hidden = true;
     state.glass.classList.add('dim');
     clearLayer();
-    const card = makeElement('div', 'card center', null, 'page-tools-shot');
+    const card = makeElement('div', 'card center ui-panel', null, 'page-tools-shot');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     const size = makeElement('span', 'meta', numberText(canvas.width) + ' × ' + numberText(canvas.height) + ' px', 'page-tools-shot-size');
@@ -1244,7 +1221,7 @@
     const { texts } = state, outline = readOutline();
     let readingTime = '';
     try { readingTime = new Intl.NumberFormat(state.lang || undefined, { style: 'unit', unit: 'minute', unitDisplay: 'long' }).format(Math.ceil(outline.words / WORDS_PER_MINUTE)); } catch { readingTime = numberText(Math.ceil(outline.words / WORDS_PER_MINUTE)); }
-    const card = makeElement('div', 'card', null, 'page-tools-outline-card');
+    const card = makeElement('div', 'card ui-panel', null, 'page-tools-outline-card');
     card.setAttribute('role', 'dialog');
     const stats = makeElement('div', 'stats', null, 'page-tools-stats');
     const stat = (value, label, testid, warn = false) => {
@@ -1377,13 +1354,13 @@
       outlines.append(polygon, badge, number);
     });
     state.layer.append(outlines);
-    const card = makeElement('div', 'card', null, 'page-tools-card');
+    const card = makeElement('div', 'card ui-panel', null, 'page-tools-card');
     card.setAttribute('role', 'dialog');
     card.append(cardHeading(card, texts.codesFound));
     results.forEach(({ text }, i) => {
       const result = makeElement('div', 'result', null, 'page-tools-result'), { box, link } = codeText(text);
       const actions = makeElement('div', 'actions', null, 'page-tools-result-actions');
-      const action = (label, primary, run, testid) => { const button = makeElement('button', 'action' + (primary ? ' primary' : ''), label, testid); button.type = 'button'; button.addEventListener('click', run); actions.append(button); };
+      const action = (label, primary, run, testid) => { const button = makeElement('button', 'action ui-button ui-small' + (primary ? ' primary ui-primary' : ''), label, testid); button.type = 'button'; button.addEventListener('click', run); actions.append(button); };
       if (link) action(texts.openLink, true, () => { send({ action: 'open', url: link }).catch(() => {}); stop(); }, 'page-tools-result-open');
       action(texts.copy, !link, async () => toast((await copyText(text)) ? texts.copied : texts.copyFailed), 'page-tools-result-copy');
       result.append(makeElement('span', 'number', String(i + 1), 'page-tools-result-number'), box, actions);
@@ -1543,13 +1520,13 @@
     host.style.setProperty('outline', 'none', 'important'); // (the layout's outlines leave the tools be)
     host.setAttribute('contenteditable', 'false'); // (editing the page's text leaves the tools be)
     const shadow = host.attachShadow({ mode: 'closed' });
-    const style = document.createElement('style');
-    style.textContent = STYLE;
+    ui.adopt(shadow, STYLE);
+    ui.look(host);
     const root = makeElement('div', 'root', null, 'page-tools-root');
     root.dir = dir === 'rtl' ? 'rtl' : 'ltr';
     if (lang) root.lang = lang;
     const layer = makeElement('div', 'layer', null, 'page-tools-layer');
-    shadow.append(style, root);
+    shadow.append(root);
     state = {
       host, shadow, root, layer, texts, lang, mode: tool, glass: null, toolbar: null, hint: null, hiddenPanel: null, shotPanel: null, layoutPanel: null, layout: null, last: null, hovered: null, pinned: null, anchor: null,
       drag: null, ruler: null, selection: null, widen: 0, busy: false, shot: null, shotCard: null, editing: null, pixel: null, loupe: null, toast: null, recaptureTimer: 0, flashTimer: 0,

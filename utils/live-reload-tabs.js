@@ -38,7 +38,7 @@ const writeLiveReloads = (reloads) => (Object.keys(reloads).length ? chrome.stor
 function startInPage(options) { if (window.__tabazingLiveReload) window.__tabazingLiveReload.start(options); }
 function stopInPage() { if (window.__tabazingLiveReload) window.__tabazingLiveReload.stop(); }
 async function runInPage(tabId, options) {
-  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['live-reload.js'] });
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'live-reload.js'] });
   await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: startInPage, args: [options] });
 }
 

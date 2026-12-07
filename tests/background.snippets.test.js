@@ -53,7 +53,7 @@ describe('the right-click menus', () => {
     chrome._data.tabs.find((x) => x.id === tab.id).title = 'Compose';
     await store([snippet('aaa', { name: 'Link', body: '{title} {url}{cursor}' })]);
     await click('snippet:aaa', { ...tab, title: 'Compose' }, { frameId: 2, editable: true });
-    expect(chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: tab.id, frameIds: [2] }, files: ['snippet-insert.js'] });
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: tab.id, frameIds: [2] }, files: ['utils/page-tool-ui.js', 'snippet-insert.js'] });
     const [[call, job, frameId]] = insertCalls();
     expect([call, frameId]).toEqual(['run', 2]);
     expect(job).toMatchObject({ name: 'Link', parts: ['Compose https://mail.example/compose', { kind: 'cursor' }], fields: [], clipboard: false, claimed: false });

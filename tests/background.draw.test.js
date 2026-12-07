@@ -7,7 +7,7 @@ import { environment, flush, freshWorker, seed, send, fromPage, fromSwitcherPage
 
 freshWorker();
 const settle = async () => { await vi.advanceTimersByTimeAsync(50); await flush(20); };
-const injected = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details.files ? details.files[0] : details.func.name).filter((name) => /draw|pageAnchors/i.test(name));
+const injected = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details.files ? details.files.at(-1) : details.func.name).filter((name) => /draw|pageAnchors/i.test(name));
 const complete = async (tab, url = tab.url) => {
   Object.assign(chrome._data.tabs.find((x) => x.id === tab.id), { url, status: 'complete' });
   chrome.tabs.onUpdated._emit(tab.id, { status: 'complete' }, { ...tab, url, status: 'complete' });
@@ -107,7 +107,7 @@ describe('what a page asks', () => {
     const { tab: twin } = seed('https://page.example/a#elsewhere');
     const key = drawingPageKey(tab.url);
     expect(await ask({ action: 'save', key, put: [box('abcdef01')] }, fromPage(tab))).toMatchObject({ count: 1 });
-    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: twin.id, frameIds: [0] }, files: ['draw.js'] }));
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: twin.id, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'draw.js'] }));
     const many = Array.from({ length: 499 }, (_, i) => box('item' + String(i).padStart(4, '0'), { z: i + 1 }));
     expect(await ask({ action: 'save', key, put: many }, fromPage(tab))).toMatchObject({ count: 500 });
     const over = await ask({ action: 'save', key, put: [box('toomany01', { z: 600 })] }, fromPage(tab));

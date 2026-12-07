@@ -17,7 +17,7 @@
   const existing = window.__tabazingFormFiller;
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
-  const formData = globalThis.__tabazingFormData, formFields = globalThis.__tabazingFormFields;
+  const formData = globalThis.__tabazingFormData, formFields = globalThis.__tabazingFormFields, ui = globalThis.__tabazingPageToolUi;
   if (!formData || !formFields) return;
 
   const MESSAGE_TYPE = 'tabazing:form-filler'; // keep in sync with MESSAGE.FORM_FILLER in utils/constants.js
@@ -44,66 +44,27 @@
   };
 
   const STYLE = `
-    :host { all: initial; }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    .root { --surface: rgba(255, 255, 255, .98); --raised: #f3f6f8; --text: #14202b; --muted: #5b6875; --line: rgba(20, 35, 50, .12); --accent: #0d9488; --accent-strong: #0f766e;
-      --accent-soft: rgba(13, 148, 136, .12); --danger: #dc2626; --danger-soft: rgba(220, 38, 38, .1); --warning: #b45309; --warning-soft: rgba(245, 158, 11, .14);
-      --shadow: 0 18px 48px rgba(15, 23, 42, .22), 0 2px 8px rgba(15, 23, 42, .12);
-      font: 13px/1.45 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
-    @media (prefers-color-scheme: dark) { .root { --surface: rgba(20, 26, 33, .98); --raised: #1d2630; --text: #eaf0f4; --muted: #95a3b0; --line: rgba(255, 255, 255, .11); --accent: #2dd4bf;
-      --accent-strong: #5eead4; --accent-soft: rgba(45, 212, 191, .14); --danger: #f87171; --danger-soft: rgba(248, 113, 113, .14); --warning: #fbbf24; --warning-soft: rgba(251, 191, 36, .13);
-      --shadow: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35); } }
+    .root { font: 13px/1.45 var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
     .panel { position: fixed; inset-block-start: 16px; inset-inline-end: 16px; width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
-      pointer-events: auto; overflow: hidden; z-index: 3; animation: enter .22s cubic-bezier(.2, .9, .3, 1.1); }
+      pointer-events: auto; overflow: hidden; z-index: 3; }
     .panel.start { inset-inline-end: auto; inset-inline-start: 16px; }
-    .panel:focus { outline: none; }
-    @keyframes enter { from { opacity: 0; transform: translateY(-6px) scale(.99); } }
     svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     [dir="rtl"] .back svg.icon, [dir="rtl"] .chevron { transform: scaleX(-1); }
     button, input, select { font: inherit; color: inherit; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .head { display: flex; align-items: center; gap: 8px; padding-block: 12px 10px; padding-inline: 14px 10px; }
-    .logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #2dd4bf, #0d9488 55%, #0e7490); box-shadow: 0 4px 12px rgba(13, 148, 136, .35); flex: none; }
-    .logo svg.icon { width: 18px; height: 18px; stroke-width: 1.4; }
-    .title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .icon-button { all: unset; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); cursor: pointer; flex: none; }
-    .icon-button:hover { background: var(--line); color: var(--text); }
-    .icon-button.danger:hover { background: var(--danger-soft); color: var(--danger); }
-    .icon-button:focus-visible, .button:focus-visible, .row-main:focus-visible, .disclosure:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .section { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 10px; }
     .actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-    .button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line);
-      font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--text); }
-    .button:hover { background: var(--raised); }
-    .button.primary { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 2px 10px rgba(13, 148, 136, .28); }
-    .button.primary:hover { background: var(--accent-strong); }
-    @media (prefers-color-scheme: dark) { .button.primary { color: #062a26; } }
-    .button.primary.invalid { background: var(--danger); box-shadow: 0 2px 10px rgba(220, 38, 38, .28); }
-    @media (prefers-color-scheme: dark) { .button.primary.invalid { color: #2a0606; } }
-    .button.big { height: 38px; font-size: 14px; }
-    .button.small { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
-    .button.danger { color: var(--danger); }
-    .button.danger:hover { background: var(--danger-soft); }
-    .button:disabled { opacity: .45; cursor: default; }
+    .button.primary.invalid { background: var(--danger); color: #fff; }
     .switch { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 11px; background: var(--raised); cursor: pointer; }
     .switch.on { background: var(--danger-soft); }
     .switch-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .switch-label { font-weight: 600; display: flex; align-items: center; gap: 6px; }
     .switch.on .switch-label { color: var(--danger); }
     .hint { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
-    input[type="checkbox"].toggle { appearance: none; -webkit-appearance: none; margin: 1px 0 0; width: 32px; height: 18px; border-radius: 999px; background: var(--line); position: relative; flex: none; cursor: pointer; transition: background .15s; }
-    input[type="checkbox"].toggle::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: inset-inline-start .15s; }
-    input[type="checkbox"].toggle:checked { background: var(--accent); }
     .switch.on input[type="checkbox"].toggle:checked { background: var(--danger); }
-    input[type="checkbox"].toggle:checked::after { inset-inline-start: 16px; }
     .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .field-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-    select, input[type="text"] { width: 100%; height: 32px; padding: 0 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); color: var(--text); min-width: 0; }
-    select { cursor: pointer; }
-    select:focus-visible, input[type="text"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+    select, input[type="text"] { width: 100%; }
     .disclosure { all: unset; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; border-radius: 6px; padding: 2px 4px; margin-inline-start: -4px; align-self: flex-start; }
     .disclosure:hover { color: var(--text); }
     .disclosure .chevron { width: 12px; height: 12px; transition: transform .15s; }
@@ -118,19 +79,16 @@
     .note svg.icon { width: 14px; height: 14px; margin-top: 1px; }
     .sets { list-style: none; margin: 0; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
     .set { display: flex; align-items: center; gap: 2px; border-radius: 10px; padding-inline-end: 4px; }
-    .set:hover, .set.current { background: var(--raised); }
+    .set:hover, .set.current { background: var(--hover); }
     .row-main { all: unset; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; cursor: pointer; }
     .digit { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; flex: none; font: 700 12px/1 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
-      background: var(--accent-soft); color: var(--accent-strong); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+      background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
     .digit.none { background: transparent; border-style: dashed; border-color: var(--line); color: var(--muted); }
     .set-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .set-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .set-path { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .set .icon-button { width: 28px; height: 28px; opacity: 0; }
     .set:hover .icon-button, .set.current .icon-button, .set .icon-button:focus-visible { opacity: 1; }
-    .empty { margin: 2px 14px 14px; padding: 18px 14px; border-radius: 12px; border: 1px dashed var(--line); text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; }
-    .empty svg.icon { width: 26px; height: 26px; color: var(--accent); stroke-width: 1.3; margin-bottom: 2px; }
-    .empty strong { color: var(--text); font-size: 13px; }
     .view-head { display: flex; align-items: center; gap: 6px; padding: 0 14px 10px; }
     .view-title { margin: 0; font-size: 14px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .warning { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 9px; background: var(--warning-soft); color: var(--warning); font-size: 12px; }
@@ -140,8 +98,8 @@
     .table th { text-align: start; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 0 4px; }
     .table th.tight, .table td.tight { width: 32px; }
     .table td { padding: 0 2px; vertical-align: middle; }
-    .key { font: 11.5px/1.3 ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; padding: 0 2px; }
-    .key-type { color: var(--muted); font: 10.5px/1.3 system-ui, sans-serif; display: block; padding: 0 2px; }
+    .key { font: 11.5px/1.3 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; padding: 0 2px; }
+    .key-type { color: var(--muted); font: 10.5px/1.3 var(--font); display: block; padding: 0 2px; }
     .table input[type="text"], .table select { height: 28px; font-size: 12px; }
     .buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .buttons .spacer { flex: 1; }
@@ -151,13 +109,8 @@
     .flash.invalid { outline-color: var(--danger); background: var(--danger-soft); }
     .flash.form { outline-style: dashed; background: transparent; outline-offset: 4px; }
     @keyframes flash { 0% { opacity: 0; } 15% { opacity: 1; } 65% { opacity: 1; } 100% { opacity: 0; } }
-    .toast { position: fixed; inset-block-end: 28px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 14px; padding-inline: 14px 10px; border-radius: 11px;
-      background: #151b25; color: #f2f4f8; font-weight: 550; font-size: 13px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); border: 1px solid #2c3646; opacity: 0; transition: opacity .15s;
-      pointer-events: none; max-width: min(560px, calc(100vw - 32px)); z-index: 4; }
+    .toast { opacity: 0; transition: opacity .15s; pointer-events: none; animation: none; }
     .toast.shown { opacity: 1; pointer-events: auto; }
-    .toast-undo { all: unset; color: #5eead4; font-weight: 700; cursor: pointer; padding: 3px 8px; border-radius: 7px; }
-    .toast-undo:hover { background: rgba(255, 255, 255, .08); }
-    .toast-undo:focus-visible { outline: 2px solid #5eead4; outline-offset: 1px; }
     @media (prefers-reduced-motion: reduce) { .panel, .flash, .toast, .chevron, input[type="checkbox"].toggle, input[type="checkbox"].toggle::after { animation: none !important; transition: none !important; } }
     @media print { .root { display: none !important; } }
   `;
@@ -169,15 +122,8 @@
     + 'display:block!important;z-index:2147483646!important;overflow:visible!important;transform:none!important;filter:none!important;contain:none!important;opacity:1!important;'
     + 'pointer-events:none!important;');
   const shadow = host.attachShadow({ mode: 'closed' });
-  try {
-    const sheet = new CSSStyleSheet(); // (not an inline style: a page whose CSP allows none still takes it)
-    sheet.replaceSync(STYLE);
-    shadow.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = STYLE;
-    shadow.append(style);
-  }
+  ui.adopt(shadow, STYLE);
+  ui.look(host);
   const SVG = 'http://www.w3.org/2000/svg';
   const make = (tag, className, testid, text) => {
     const element = document.createElement(tag);
@@ -195,14 +141,14 @@
     element.innerHTML = ICONS[name];
     return element;
   };
-  const iconButton = (testid, name, action, className = 'icon-button') => {
+  const iconButton = (testid, name, action, className = 'icon-button ui-icon-button') => {
     const button = make('button', className, testid);
     button.type = 'button';
     button.append(icon(name));
     button.addEventListener('click', action);
     return button;
   };
-  const textButton = (testid, name, action, className = 'button') => {
+  const textButton = (testid, name, action, className = 'button ui-button') => {
     const button = make('button', className, testid);
     button.type = 'button';
     if (name) button.append(icon(name));
@@ -270,28 +216,28 @@
   // ---------------------------------------------------------------- the panel
   const root = make('div', 'root', 'form-filler-root');
   const flashLayer = make('div', 'layer', 'form-filler-flashes');
-  const panel = make('section', 'panel', 'form-filler-panel');
+  const panel = make('section', 'panel ui-panel', 'form-filler-panel');
   panel.tabIndex = -1;
   panel.setAttribute('role', 'dialog');
-  const head = make('div', 'head', 'form-filler-head');
-  const logo = make('div', 'logo', 'form-filler-logo');
+  const head = make('div', 'head ui-header', 'form-filler-head');
+  const logo = make('div', 'logo ui-logo', 'form-filler-logo');
   logo.append(icon('logo'));
-  const title = make('h2', 'title', 'form-filler-title');
+  const title = make('h2', 'title ui-title', 'form-filler-title');
   title.id = 'form-filler-title';
   panel.setAttribute('aria-labelledby', title.id);
   const dockButton = iconButton('form-filler-dock', 'dock', () => panel.classList.toggle('start'));
-  const closeButton = iconButton('form-filler-close', 'close', () => close());
+  const closeButton = iconButton('form-filler-close', 'close', () => close(), 'icon-button ui-icon-button ui-close');
   head.append(logo, title, dockButton, closeButton);
 
   // -- the main view: fill, clear, the options and the saved sets
   const mainView = make('div', 'body', 'form-filler-main');
   const mainSection = make('div', 'section', 'form-filler-main-section');
   const actions = make('div', 'actions', 'form-filler-actions');
-  const fillButton = textButton('form-filler-fill', 'fill', () => fillFields({ invalid: invalidMode }), 'button primary big');
-  const clearButton = textButton('form-filler-clear', 'clear', () => clearFields(), 'button big');
+  const fillButton = textButton('form-filler-fill', 'fill', () => fillFields({ invalid: invalidMode }), 'button primary big ui-button ui-primary ui-big');
+  const clearButton = textButton('form-filler-clear', 'clear', () => clearFields(), 'button big ui-button ui-big');
   actions.append(fillButton, clearButton);
   const invalidSwitch = make('label', 'switch', 'form-filler-invalid-row');
-  const invalidInput = checkbox('form-filler-invalid', 'toggle');
+  const invalidInput = checkbox('form-filler-invalid', 'toggle ui-switch');
   invalidInput.setAttribute('role', 'switch');
   const invalidText = make('span', 'switch-text', 'form-filler-invalid-text');
   const invalidLabel = make('span', 'switch-label', 'form-filler-invalid-label');
@@ -301,7 +247,7 @@
   invalidInput.addEventListener('change', () => setInvalid(invalidInput.checked));
   const scopeField = make('label', 'field', 'form-filler-scope-field');
   const scopeLabel = make('span', 'field-label', 'form-filler-scope-label');
-  const scopeSelect = make('select', null, 'form-filler-scope');
+  const scopeSelect = make('select', 'ui-select', 'form-filler-scope');
   scopeField.append(scopeLabel, scopeSelect);
   scopeSelect.addEventListener('change', () => { const form = chosenForm(); if (form) flash([form], 'form'); });
   scopeSelect.addEventListener('focus', () => refreshForms());
@@ -322,12 +268,12 @@
   });
   const localeField = make('label', 'field', 'form-filler-locale-field');
   const localeLabel = make('span', 'field-label', 'form-filler-locale-label');
-  const localeSelect = make('select', null, 'form-filler-locale');
+  const localeSelect = make('select', 'ui-select', 'form-filler-locale');
   localeField.append(localeLabel, localeSelect);
   localeSelect.addEventListener('change', () => saveOptions({ locale: localeSelect.value }));
   const seedField = make('label', 'field', 'form-filler-seed-field');
   const seedLabel = make('span', 'field-label', 'form-filler-seed-label');
-  const seedInput = make('input', null, 'form-filler-seed');
+  const seedInput = make('input', 'ui-input', 'form-filler-seed');
   seedInput.type = 'text';
   seedInput.maxLength = 40;
   seedInput.spellcheck = false;
@@ -345,7 +291,7 @@
   const setsHead = make('div', 'sets-head', 'form-filler-sets-head');
   const setsTitle = make('h3', 'sets-title', 'form-filler-sets-title');
   setsTitle.id = 'form-filler-sets-title';
-  const saveAsButton = textButton('form-filler-save-as', 'save', () => openSave(), 'button small');
+  const saveAsButton = textButton('form-filler-save-as', 'save', () => openSave(), 'button small ui-button ui-small');
   setsHead.append(setsTitle, saveAsButton);
   const privateNote = make('p', 'note', 'form-filler-private');
   const privateText = make('span', null, 'form-filler-private-text');
@@ -353,7 +299,7 @@
   const setList = make('ul', 'sets', 'form-filler-sets');
   setList.setAttribute('aria-labelledby', setsTitle.id);
   setList.addEventListener('keydown', onListKey);
-  const empty = make('div', 'empty', 'form-filler-empty');
+  const empty = make('div', 'empty ui-empty', 'form-filler-empty');
   const emptyTitle = make('strong', null, 'form-filler-empty-title');
   const emptyHint = make('span', null, 'form-filler-empty-hint');
   empty.append(icon('empty'), emptyTitle, emptyHint);
@@ -363,20 +309,20 @@
   const saveView = make('form', 'body', 'form-filler-save-view');
   saveView.noValidate = true;
   const saveHead = make('div', 'view-head', 'form-filler-save-head');
-  const saveBack = iconButton('form-filler-save-back', 'back', () => showView('main'), 'icon-button back');
+  const saveBack = iconButton('form-filler-save-back', 'back', () => showView('main'), 'icon-button ui-icon-button back');
   const saveTitle = make('h3', 'view-title', 'form-filler-save-title');
   saveHead.append(saveBack, saveTitle);
   const saveSection = make('div', 'section', 'form-filler-save-section');
   const saveNameField = make('label', 'field', 'form-filler-save-name-field');
   const saveNameLabel = make('span', 'field-label', 'form-filler-save-name-label');
-  const saveName = make('input', null, 'form-filler-save-name');
+  const saveName = make('input', 'ui-input', 'form-filler-save-name');
   saveName.type = 'text';
   saveName.maxLength = 80;
   saveName.autocomplete = 'off';
   saveNameField.append(saveNameLabel, saveName);
   const saveDigitField = make('label', 'field', 'form-filler-save-digit-field');
   const saveDigitLabel = make('span', 'field-label', 'form-filler-save-digit-label');
-  const saveDigit = make('select', null, 'form-filler-save-digit');
+  const saveDigit = make('select', 'ui-select', 'form-filler-save-digit');
   saveDigitField.append(saveDigitLabel, saveDigit);
   const saveRow = make('div', 'row2', 'form-filler-save-row');
   saveRow.append(saveNameField, saveDigitField);
@@ -394,7 +340,7 @@
   passwordsWarning.hidden = true;
   passwordsInput.addEventListener('change', () => { passwordsWarning.hidden = !passwordsInput.checked; });
   const saveButtons = make('div', 'buttons', 'form-filler-save-buttons');
-  const saveConfirm = textButton('form-filler-save-confirm', 'save', null, 'button primary');
+  const saveConfirm = textButton('form-filler-save-confirm', 'save', null, 'button primary ui-button ui-primary');
   saveConfirm.type = 'submit';
   const saveCancel = textButton('form-filler-save-cancel', null, () => showView('main'));
   saveButtons.append(saveConfirm, saveCancel);
@@ -406,26 +352,26 @@
   const editView = make('form', 'body', 'form-filler-edit-view');
   editView.noValidate = true;
   const editHead = make('div', 'view-head', 'form-filler-edit-head');
-  const editBack = iconButton('form-filler-edit-back', 'back', () => showView('main'), 'icon-button back');
+  const editBack = iconButton('form-filler-edit-back', 'back', () => showView('main'), 'icon-button ui-icon-button back');
   const editTitle = make('h3', 'view-title', 'form-filler-edit-title');
   editHead.append(editBack, editTitle);
   const editSection = make('div', 'section', 'form-filler-edit-section');
   const editNameField = make('label', 'field', 'form-filler-edit-name-field');
   const editNameLabel = make('span', 'field-label', 'form-filler-edit-name-label');
-  const editName = make('input', null, 'form-filler-edit-name');
+  const editName = make('input', 'ui-input', 'form-filler-edit-name');
   editName.type = 'text';
   editName.maxLength = 80;
   editName.autocomplete = 'off';
   editNameField.append(editNameLabel, editName);
   const editDigitField = make('label', 'field', 'form-filler-edit-digit-field');
   const editDigitLabel = make('span', 'field-label', 'form-filler-edit-digit-label');
-  const editDigit = make('select', null, 'form-filler-edit-digit');
+  const editDigit = make('select', 'ui-select', 'form-filler-edit-digit');
   editDigitField.append(editDigitLabel, editDigit);
   const editRow = make('div', 'row2', 'form-filler-edit-row');
   editRow.append(editNameField, editDigitField);
   const editPathField = make('label', 'field', 'form-filler-edit-path-field');
   const editPathLabel = make('span', 'field-label', 'form-filler-edit-path-label');
-  const editPath = make('input', null, 'form-filler-edit-path');
+  const editPath = make('input', 'ui-input', 'form-filler-edit-path');
   editPath.type = 'text';
   editPath.spellcheck = false;
   editPath.autocomplete = 'off';
@@ -443,22 +389,22 @@
   const tableBody = make('tbody', null, 'form-filler-edit-table-body');
   table.append(tableHead, tableBody);
   const editButtons = make('div', 'buttons', 'form-filler-edit-buttons');
-  const editSave = textButton('form-filler-edit-save', 'save', null, 'button primary');
+  const editSave = textButton('form-filler-edit-save', 'save', null, 'button primary ui-button ui-primary');
   editSave.type = 'submit';
   const editCancel = textButton('form-filler-edit-cancel', null, () => showView('main'));
   const spacer = make('span', 'spacer', 'form-filler-edit-spacer');
   const editDuplicate = iconButton('form-filler-edit-duplicate', 'copy', () => editing && duplicateSet(editing.id));
-  const editDelete = iconButton('form-filler-edit-delete', 'remove', () => editing && removeSet(editing.id), 'icon-button danger');
+  const editDelete = iconButton('form-filler-edit-delete', 'remove', () => editing && removeSet(editing.id), 'icon-button ui-icon-button ui-danger danger');
   editButtons.append(editSave, editCancel, spacer, editDuplicate, editDelete);
   editSection.append(editRow, editPathField, editFieldsLabel, table, editButtons);
   editView.append(editHead, editSection);
   editView.addEventListener('submit', (event) => { event.preventDefault(); saveEdit(); });
 
   panel.append(head, mainView, saveView, editView);
-  const toast = make('div', 'toast', 'form-filler-toast');
+  const toast = make('div', 'toast ui-toast', 'form-filler-toast');
   toast.setAttribute('role', 'status');
   const toastText = make('span', null, 'form-filler-toast-text');
-  const toastUndo = make('button', 'toast-undo', 'form-filler-toast-undo');
+  const toastUndo = make('button', 'toast-undo ui-toast-action', 'form-filler-toast-undo');
   toastUndo.type = 'button';
   toastUndo.hidden = true;
   toastUndo.addEventListener('click', () => { const action = undoAction; hideToast(); if (action) action(); });
@@ -658,7 +604,7 @@
       setIconLabel(editButton, texts.edit || '');
       const duplicateButton = iconButton('form-filler-set-duplicate', 'copy', () => duplicateSet(set.id));
       setIconLabel(duplicateButton, texts.duplicate || '');
-      const removeButton = iconButton('form-filler-set-delete', 'remove', () => removeSet(set.id), 'icon-button danger');
+      const removeButton = iconButton('form-filler-set-delete', 'remove', () => removeSet(set.id), 'icon-button ui-icon-button ui-danger danger');
       setIconLabel(removeButton, texts.remove || '');
       for (const button of [editButton, duplicateButton, removeButton]) button.hidden = !!setup.private;
       item.append(main, editButton, duplicateButton, removeButton);
@@ -771,12 +717,12 @@
       const valueCell = make('td', null, 'form-filler-edit-field-value-cell');
       let input;
       if (field.type === 'checkbox' || field.type === 'radio') {
-        input = make('select', null, 'form-filler-edit-field-value');
+        input = make('select', 'ui-select', 'form-filler-edit-field-value');
         input.append(new Option(texts.ticked || '', 'true'), new Option(texts.notTicked || '', 'false'));
         input.value = String(field.checked !== false);
         input.addEventListener('change', () => { field.checked = input.value === 'true'; });
       } else {
-        input = make('input', null, 'form-filler-edit-field-value');
+        input = make('input', 'ui-input', 'form-filler-edit-field-value');
         input.type = 'text';
         input.autocomplete = 'off';
         input.spellcheck = false;
@@ -795,7 +741,7 @@
         renderEditFields();
         const next = tableBody.querySelectorAll('[data-testid="form-filler-edit-field-remove"]')[Math.min(index, editing.fields.length - 1)];
         (next || editName).focus();
-      }, 'icon-button danger');
+      }, 'icon-button ui-icon-button ui-danger danger');
       setIconLabel(remove, `${texts.removeField || ''}: ${fieldKey(field)}`);
       removeCell.append(remove);
       row.append(keyCell, valueCell, removeCell);

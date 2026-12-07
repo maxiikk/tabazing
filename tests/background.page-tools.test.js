@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals());
 const background = () => environment.background;
 const toasts = () => chrome.tabs.sendMessage.mock.calls.filter(([, message]) => message.type === MESSAGE.PAGE_TOAST).map(([, message]) => message.text);
 const started = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.func === background().startPageTools).map(([options]) => options.args[0]);
-const injected = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.files && options.files[0] === 'page-tools.js').map(([options]) => options.target);
+const injected = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.files && options.files.includes('page-tools.js')).map(([options]) => options.target);
 async function ask(message, sender) {
   const { result, respond } = send({ type: MESSAGE.PAGE_TOOLS, ...message }, sender);
   expect(result).toBe(true);

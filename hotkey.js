@@ -176,13 +176,17 @@
     if (old) old.remove();
     const host = document.createElement('div');
     host.id = 'windowful-tabs-toast';
-    host.style.cssText = 'all:initial;position:fixed;left:0;right:0;bottom:28px;z-index:2147483647;display:flex;justify-content:center;pointer-events:none';
+    host.style.cssText = 'all:initial;position:fixed;left:0;right:0;bottom:24px;z-index:2147483647;display:flex;justify-content:center;pointer-events:none';
     const root = host.attachShadow({ mode: 'closed' });
     const box = document.createElement('div');
     box.setAttribute('role', 'status');
     box.dir = dir;
     box.lang = lang;
-    box.style.cssText = 'font:500 14px/1.4 system-ui,sans-serif;color:#f2f4f8;background:#151b25;border:1px solid #3a4557;border-radius:10px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:min(560px,90vw)';
+    // (the page tools' toast, utils/page-tool-ui.js: the inverse of the system's scheme)
+    const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    box.style.cssText = 'font:500 13px/1.45 system-ui,-apple-system,"Segoe UI Variable Text","Segoe UI",Roboto,sans-serif;border-radius:12px;padding:10px 16px;max-width:min(560px,calc(100vw - 32px));-webkit-font-smoothing:antialiased;'
+      + (dark ? 'color:#11161e;background:#eceff4;box-shadow:0 4px 10px rgba(0,0,0,.35),0 14px 36px rgba(0,0,0,.55)'
+        : 'color:#f2f4f8;background:#1a202b;box-shadow:0 4px 10px rgba(15,20,30,.06),0 14px 32px rgba(15,20,30,.14)');
     root.append(box);
     (document.body || document.documentElement).append(host);
     setTimeout(() => { box.textContent = text; }, 50); // (a live region that comes with its text is often not read)

@@ -15,7 +15,7 @@
   const existing = window.__tabazingSiteCode;
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
-  const match = globalThis.__tabazingSiteCodeMatch, codeEditor = globalThis.__tabazingCodeEditor;
+  const match = globalThis.__tabazingSiteCodeMatch, codeEditor = globalThis.__tabazingCodeEditor, ui = globalThis.__tabazingPageToolUi;
   if (!match || !codeEditor) return;
 
   const MESSAGE_TYPE = 'tabazing:site-code'; // keep in sync with MESSAGE.SITE_CODE in utils/constants.js
@@ -46,61 +46,22 @@
   };
 
   const STYLE = `
-    :host { all: initial; }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    .root { --surface: rgba(255, 255, 255, .985); --raised: #f3f5f9; --text: #161d2b; --muted: #5d6779; --line: rgba(22, 32, 54, .12); --accent: #6d4aff; --accent-strong: #5a35f0;
-      --accent-soft: rgba(109, 74, 255, .11); --danger: #dc2626; --danger-soft: rgba(220, 38, 38, .1); --warning: #b45309; --warning-soft: rgba(245, 158, 11, .14); --success: #15803d;
-      --success-soft: rgba(22, 163, 74, .12); --shadow: 0 22px 60px rgba(15, 23, 42, .24), 0 2px 8px rgba(15, 23, 42, .12);
-      font: 13px/1.45 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
-    @media (prefers-color-scheme: dark) { .root { --surface: rgba(19, 22, 31, .985); --raised: #1d2230; --text: #ebeef5; --muted: #98a1b3; --line: rgba(255, 255, 255, .11);
-      --accent: #a28bff; --accent-strong: #bcabff; --accent-soft: rgba(162, 139, 255, .15); --danger: #f87171; --danger-soft: rgba(248, 113, 113, .14); --warning: #fbbf24;
-      --warning-soft: rgba(251, 191, 36, .13); --success: #4ade80; --success-soft: rgba(74, 222, 128, .13); --shadow: 0 22px 60px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .35); } }
+    .root { font: 13px/1.45 var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
     .panel { position: fixed; inset-block-start: 12px; inset-inline-end: 12px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); display: flex; flex-direction: column;
-      background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
-      pointer-events: auto; overflow: hidden; z-index: 3; animation: enter .22s cubic-bezier(.2, .9, .3, 1.1); }
+      pointer-events: auto; overflow: hidden; z-index: 3; }
     .panel.tall { height: calc(100vh - 24px); }
     .panel.start { inset-inline-end: auto; inset-inline-start: 12px; }
-    .panel:focus { outline: none; }
-    @keyframes enter { from { opacity: 0; transform: translateY(-6px) scale(.99); } }
     svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     [dir="rtl"] .back svg.icon { transform: scaleX(-1); }
     button, input, select, textarea { font: inherit; color: inherit; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    .head { display: flex; align-items: center; gap: 9px; padding-block: 12px 10px; padding-inline: 14px 10px; border-block-end: 1px solid var(--line); flex: none; }
-    .logo { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #a78bfa, #6d4aff 55%, #4338ca);
-      box-shadow: 0 4px 14px rgba(109, 74, 255, .38); flex: none; }
-    .logo svg.icon { width: 19px; height: 19px; stroke-width: 1.45; }
     .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .title { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .site { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; unicode-bidi: plaintext; }
-    .icon-button { all: unset; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); cursor: pointer; flex: none; }
-    .icon-button:hover { background: var(--line); color: var(--text); }
-    .icon-button.danger:hover { background: var(--danger-soft); color: var(--danger); }
-    .icon-button:focus-visible, .button:focus-visible, .row-main:focus-visible, .tab:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .tab:focus-visible { outline-offset: -3px; }
     .body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-    .button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--line);
-      font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--text); }
-    .button:hover { background: var(--raised); }
-    .button.primary { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 2px 10px rgba(109, 74, 255, .3); }
-    .button.primary:hover { background: var(--accent-strong); }
-    @media (prefers-color-scheme: dark) { .button.primary { color: #160d3a; } }
-    .button.small { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
-    .button.danger { color: var(--danger); }
-    .button.danger:hover { background: var(--danger-soft); }
-    .button:disabled { opacity: .45; cursor: default; }
-    .link { all: unset; color: var(--accent); font-weight: 600; cursor: pointer; border-radius: 4px; }
-    .link:hover { text-decoration: underline; }
-    input[type="checkbox"].toggle { appearance: none; -webkit-appearance: none; margin: 0; width: 32px; height: 18px; border-radius: 999px; background: var(--line); position: relative; flex: none; cursor: pointer; transition: background .15s; }
-    input[type="checkbox"].toggle::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: inset-inline-start .15s; }
-    input[type="checkbox"].toggle:checked { background: var(--accent); }
-    input[type="checkbox"].toggle:checked::after { inset-inline-start: 16px; }
     .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .field-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-    select, input[type="text"], input[type="url"] { width: 100%; height: 32px; padding: 0 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); color: var(--text); min-width: 0; }
-    select { cursor: pointer; }
-    select:focus-visible, input[type="text"]:focus-visible, input[type="url"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
-    .code-text { font: 12px ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace; direction: ltr; text-align: start; }
+    select, input[type="text"], input[type="url"] { width: 100%; }
+    .code-text { font: 12px var(--mono); direction: ltr; text-align: start; }
     input.invalid { border-color: var(--danger); background: var(--danger-soft); }
     .hint { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
     /* the list */
@@ -108,21 +69,18 @@
     .list-title { margin: 0; flex: 1; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
     .rules { list-style: none; margin: 0; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
     .rule { display: flex; align-items: center; gap: 6px; border-radius: 11px; padding-inline: 10px 4px; }
-    .rule:hover, .rule.current { background: var(--raised); }
+    .rule:hover, .rule.current { background: var(--hover); }
     .rule.off .rule-name { color: var(--muted); }
     .row-main { all: unset; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 8px 6px; border-radius: 10px; cursor: pointer; }
     .rule-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
     .rule-where { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rule-where .code-text { font-size: 11px; }
     .badges { display: inline-flex; gap: 4px; flex: none; }
-    .badge { font: 700 9.5px/1 ui-monospace, "Cascadia Code", Consolas, monospace; padding: 3px 5px; border-radius: 5px; letter-spacing: .03em; background: var(--accent-soft); color: var(--accent-strong); }
+    .badge { font: 700 9.5px/1 var(--mono); padding: 3px 5px; border-radius: 5px; letter-spacing: .03em; background: var(--accent-soft); color: var(--accent); }
     .badge.js { background: var(--warning-soft); color: var(--warning); }
     .badge.failed { background: var(--danger-soft); color: var(--danger); font-family: inherit; }
     .rule .icon-button { width: 28px; height: 28px; opacity: 0; }
     .rule:hover .icon-button, .rule.current .icon-button, .rule .icon-button:focus-visible { opacity: 1; }
-    .empty { margin: 6px 14px 14px; padding: 22px 16px; border-radius: 12px; border: 1px dashed var(--line); text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; }
-    .empty svg.icon { width: 28px; height: 28px; color: var(--accent); stroke-width: 1.3; margin-bottom: 2px; }
-    .empty strong { color: var(--text); font-size: 13px; }
     .list-foot { display: flex; gap: 8px; padding: 10px 14px 14px; border-block-start: 1px solid var(--line); }
     .list-foot .button.primary { flex: 1; }
     /* the editor */
@@ -132,7 +90,7 @@
     .edit-name:hover { border-color: var(--line) !important; }
     .edit-name:focus-visible { background: var(--raised) !important; }
     .switch-row { display: inline-flex; align-items: center; gap: 7px; padding: 0 8px; height: 30px; border-radius: 8px; cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; flex: none; }
-    .switch-row:hover { background: var(--raised); }
+    .switch-row:hover { background: var(--hover); }
     .where { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 6px 8px; padding: 8px 14px 0; flex: none; }
     .where .field-label { grid-column: 1 / -1; }
     .match-line { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 22px; font-size: 12px; }
@@ -145,7 +103,7 @@
     .try input { height: 28px; font-size: 12px; flex: 1; }
     .tabs-row { display: flex; align-items: flex-end; gap: 2px; padding: 10px 14px 0; border-block-end: 1px solid var(--line); flex: none; }
     .tab { all: unset; position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px 8px 0 0; cursor: pointer; color: var(--muted); font-weight: 600; font-size: 12.5px; }
-    .tab:hover { color: var(--text); background: var(--raised); }
+    .tab:hover { color: var(--text); background: var(--hover); }
     .tab[aria-selected="true"] { color: var(--text); }
     .tab[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: 8px; inset-block-end: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
     .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
@@ -172,20 +130,14 @@
     .problems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; flex: none; max-height: 64px; overflow: auto; }
     .problem { all: unset; display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--danger); cursor: pointer; border-radius: 5px; padding: 1px 4px; }
     .problem:hover { background: var(--danger-soft); }
-    .problem:focus-visible { outline: 2px solid var(--accent); }
     .problem svg.icon { width: 13px; height: 13px; }
     .keys { color: var(--muted); font-size: 11px; flex: none; }
     .edit-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px; flex: none; flex-wrap: wrap; }
     .edit-foot .spacer { flex: 1; }
     .confirm { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: 10px; background: var(--warning-soft); }
     .confirm-text { flex: 1; font-weight: 600; color: var(--warning); }
-    .toast { position: fixed; inset-block-end: 28px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding-block: 9px; padding-inline: 14px 10px; border-radius: 11px;
-      background: #171b26; color: #f2f4f8; font-weight: 550; font-size: 13px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); border: 1px solid #2d3446; opacity: 0; transition: opacity .15s;
-      pointer-events: none; max-width: min(560px, calc(100vw - 32px)); z-index: 4; }
+    .toast { opacity: 0; transition: opacity .15s; pointer-events: none; animation: none; }
     .toast.shown { opacity: 1; pointer-events: auto; }
-    .toast-undo { all: unset; color: #c4b5fd; font-weight: 700; cursor: pointer; padding: 3px 8px; border-radius: 7px; }
-    .toast-undo:hover { background: rgba(255, 255, 255, .08); }
-    .toast-undo:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 1px; }
     @media (prefers-reduced-motion: reduce) { .panel, .toast, input[type="checkbox"].toggle, input[type="checkbox"].toggle::after { animation: none !important; transition: none !important; } }
     @media print { .root { display: none !important; } }
   ` + codeEditor.STYLE;
@@ -197,15 +149,8 @@
     + 'display:block!important;z-index:2147483646!important;overflow:visible!important;transform:none!important;filter:none!important;contain:none!important;opacity:1!important;'
     + 'pointer-events:none!important;');
   const shadow = host.attachShadow({ mode: 'closed' });
-  try {
-    const sheet = new CSSStyleSheet(); // (not an inline style: a page whose CSP allows none still takes it)
-    sheet.replaceSync(STYLE);
-    shadow.adoptedStyleSheets = [sheet];
-  } catch {
-    const style = document.createElement('style');
-    style.textContent = STYLE;
-    shadow.append(style);
-  }
+  ui.adopt(shadow, STYLE);
+  ui.look(host);
   const SVG = 'http://www.w3.org/2000/svg';
   const make = (tag, className, testid, text) => {
     const element = document.createElement(tag);
@@ -223,14 +168,14 @@
     element.innerHTML = ICONS[name];
     return element;
   };
-  const iconButton = (testid, name, action, className = 'icon-button') => {
+  const iconButton = (testid, name, action, className = 'icon-button ui-icon-button') => {
     const button = make('button', className, testid);
     button.type = 'button';
     button.append(icon(name));
     button.addEventListener('click', action);
     return button;
   };
-  const textButton = (testid, name, action, className = 'button') => {
+  const textButton = (testid, name, action, className = 'button ui-button') => {
     const button = make('button', className, testid);
     button.type = 'button';
     if (name) button.append(icon(name));
@@ -241,7 +186,7 @@
   const setLabel = (button, label) => { button.lastChild.textContent = label; };
   const setIconLabel = (button, label) => { button.setAttribute('aria-label', label); button.title = label; };
   const select = (testid, values) => {
-    const element = make('select', null, testid);
+    const element = make('select', 'ui-select', testid);
     for (const value of values) element.append(Object.assign(make('option', null, `${testid}-option`), { value }));
     return element;
   };
@@ -288,21 +233,21 @@
 
   // ---------------------------------------------------------------- the panel
   const root = make('div', 'root', 'site-code-root');
-  const panel = make('section', 'panel', 'site-code-panel');
+  const panel = make('section', 'panel ui-panel', 'site-code-panel');
   panel.tabIndex = -1;
   panel.setAttribute('role', 'dialog');
-  const head = make('div', 'head', 'site-code-head');
-  const logo = make('div', 'logo', 'site-code-logo');
+  const head = make('div', 'head ui-header', 'site-code-head');
+  const logo = make('div', 'logo ui-logo', 'site-code-logo');
   logo.append(icon('logo'));
   const titles = make('div', 'titles', 'site-code-titles');
-  const title = make('h2', 'title', 'site-code-title');
+  const title = make('h2', 'title ui-title', 'site-code-title');
   title.id = 'site-code-title';
-  const siteLine = make('span', 'site', 'site-code-site');
+  const siteLine = make('span', 'site ui-subtitle', 'site-code-site');
   titles.append(title, siteLine);
   panel.setAttribute('aria-labelledby', title.id);
   const managerButton = iconButton('site-code-manager', 'list', () => ask('manager'));
   const dockButton = iconButton('site-code-dock', 'dock', () => panel.classList.toggle('start'));
-  const closeButton = iconButton('site-code-close', 'close', () => leave(() => close()));
+  const closeButton = iconButton('site-code-close', 'close', () => leave(() => close()), 'icon-button ui-icon-button ui-close');
   head.append(logo, titles, managerButton, dockButton, closeButton);
 
   // -- the list of this page's rules
@@ -314,33 +259,33 @@
   const ruleList = make('ul', 'rules', 'site-code-rules');
   ruleList.setAttribute('aria-labelledby', listTitle.id);
   ruleList.addEventListener('keydown', onListKey);
-  const empty = make('div', 'empty', 'site-code-empty');
+  const empty = make('div', 'empty ui-empty', 'site-code-empty');
   const emptyTitle = make('strong', null, 'site-code-empty-title');
   const emptyHint = make('span', null, 'site-code-empty-hint');
   empty.append(icon('empty'), emptyTitle, emptyHint);
   listView.append(listHead, ruleList, empty);
   const listFoot = make('div', 'list-foot', 'site-code-list-foot');
-  const newButton = textButton('site-code-new', 'plus', () => edit(null), 'button primary');
+  const newButton = textButton('site-code-new', 'plus', () => edit(null), 'button primary ui-button ui-primary');
   const allButton = textButton('site-code-all', 'list', () => ask('manager'));
   listFoot.append(newButton, allButton);
 
   // -- editing a rule
   const editView = make('div', 'edit', 'site-code-edit-view');
   const editHead = make('div', 'edit-head', 'site-code-edit-head');
-  const backButton = iconButton('site-code-back', 'back', () => leave(() => showList()), 'icon-button back');
-  const nameInput = make('input', 'edit-name', 'site-code-name');
+  const backButton = iconButton('site-code-back', 'back', () => leave(() => showList()), 'icon-button ui-icon-button back');
+  const nameInput = make('input', 'edit-name ui-input', 'site-code-name');
   nameInput.type = 'text';
   nameInput.maxLength = NAME_MAX;
   nameInput.autocomplete = 'off';
   nameInput.spellcheck = false;
   const enabledRow = make('label', 'switch-row', 'site-code-enabled-row');
-  const enabledInput = make('input', 'toggle', 'site-code-enabled');
+  const enabledInput = make('input', 'toggle ui-switch', 'site-code-enabled');
   enabledInput.type = 'checkbox';
   enabledInput.setAttribute('role', 'switch');
   const enabledLabel = make('span', null, 'site-code-enabled-label');
   enabledRow.append(enabledInput, enabledLabel);
   const duplicateButton = iconButton('site-code-duplicate', 'copy', () => duplicateDraft());
-  const deleteButton = iconButton('site-code-delete', 'remove', () => draft && draft.id && removeRule(draft.id), 'icon-button danger');
+  const deleteButton = iconButton('site-code-delete', 'remove', () => draft && draft.id && removeRule(draft.id), 'icon-button ui-icon-button ui-danger danger');
   editHead.append(backButton, nameInput, enabledRow, duplicateButton, deleteButton);
 
   const where = make('div', 'where', 'site-code-where');
@@ -348,7 +293,7 @@
   whereLabel.htmlFor = 'site-code-scope';
   const scopeSelect = select('site-code-scope', match.SCOPES);
   scopeSelect.id = 'site-code-scope';
-  const targetInput = make('input', 'code-text', 'site-code-target');
+  const targetInput = make('input', 'code-text ui-input', 'site-code-target');
   targetInput.type = 'text';
   targetInput.maxLength = TARGET_MAX;
   targetInput.spellcheck = false;
@@ -356,12 +301,12 @@
   targetInput.dir = 'ltr';
   const matchLine = make('div', 'match-line', 'site-code-match-line');
   const matchStatus = make('span', 'status', 'site-code-matches');
-  const tryToggle = make('button', 'link', 'site-code-try-toggle');
+  const tryToggle = make('button', 'link ui-link', 'site-code-try-toggle');
   tryToggle.type = 'button';
   matchLine.append(matchStatus, tryToggle);
   const tryRow = make('div', 'try', 'site-code-try');
   tryRow.hidden = true;
-  const tryInput = make('input', 'code-text', 'site-code-try-input');
+  const tryInput = make('input', 'code-text ui-input', 'site-code-try-input');
   tryInput.type = 'url';
   tryInput.spellcheck = false;
   tryInput.autocomplete = 'off';
@@ -424,7 +369,7 @@
   const [setupCard, setupBody] = card('setup', 'site-code-setup', 'key');
   const setupTitle = make('span', 'card-title', 'site-code-setup-title');
   const setupText = make('span', null, 'site-code-setup-message');
-  const setupButton = textButton('site-code-setup-button', null, () => ask('setup'), 'button primary small');
+  const setupButton = textButton('site-code-setup-button', null, () => ask('setup'), 'button primary small ui-button ui-primary ui-small');
   setupBody.append(setupTitle, setupText, setupButton);
   const [warningCard, warningBody] = card('warning', 'site-code-warning', 'shield');
   const warningText = make('span', null, 'site-code-warning-message');
@@ -454,7 +399,7 @@
   bottom.append(problemList, keysLine);
 
   const editFoot = make('div', 'edit-foot', 'site-code-edit-foot');
-  const saveButton = textButton('site-code-save', 'save', () => save(), 'button primary');
+  const saveButton = textButton('site-code-save', 'save', () => save(), 'button primary ui-button ui-primary');
   const discardButton = textButton('site-code-discard', null, () => discard());
   const runButton = textButton('site-code-run', 'play', () => runNow());
   const reloadButton = textButton('site-code-reload', 'reload', () => location.reload());
@@ -463,17 +408,17 @@
   const confirmBar = make('div', 'confirm', 'site-code-confirm');
   confirmBar.hidden = true;
   const confirmText = make('span', 'confirm-text', 'site-code-confirm-text');
-  const confirmDiscard = textButton('site-code-confirm-discard', null, null, 'button small danger');
-  const confirmKeep = textButton('site-code-confirm-keep', null, () => hideConfirm(), 'button small');
+  const confirmDiscard = textButton('site-code-confirm-discard', null, null, 'button small danger ui-button ui-small ui-danger');
+  const confirmKeep = textButton('site-code-confirm-keep', null, () => hideConfirm(), 'button small ui-button ui-small');
   confirmBar.append(confirmText, confirmDiscard, confirmKeep);
   editFoot.append(saveButton, discardButton, footSpacer, reloadButton, runButton, confirmBar);
   editView.append(editHead, where, tabsRow, panes, bottom, editFoot);
 
   panel.append(head, listView, listFoot, editView);
-  const toast = make('div', 'toast', 'site-code-toast');
+  const toast = make('div', 'toast ui-toast', 'site-code-toast');
   toast.setAttribute('role', 'status');
   const toastText = make('span', null, 'site-code-toast-text');
-  const toastUndo = make('button', 'toast-undo', 'site-code-toast-undo');
+  const toastUndo = make('button', 'toast-undo ui-toast-action', 'site-code-toast-undo');
   toastUndo.type = 'button';
   toastUndo.hidden = true;
   toastUndo.addEventListener('click', () => { const action = undoAction; hideToast(); if (action) action(); });
@@ -558,7 +503,7 @@
     rules.forEach((rule, index) => {
       const row = make('li', `rule${rule.enabled ? '' : ' off'}`, 'site-code-rule');
       row.dataset.ruleId = rule.id;
-      const toggle = make('input', 'toggle', 'site-code-rule-toggle');
+      const toggle = make('input', 'toggle ui-switch', 'site-code-rule-toggle');
       toggle.type = 'checkbox';
       toggle.setAttribute('role', 'switch');
       toggle.checked = rule.enabled;
@@ -578,7 +523,7 @@
       main.append(name, whereLine);
       main.addEventListener('click', () => edit(rule));
       main.addEventListener('focus', () => { currentRule = index; markCurrent(); });
-      const remove = iconButton('site-code-rule-remove', 'remove', () => removeRule(rule.id), 'icon-button danger');
+      const remove = iconButton('site-code-rule-remove', 'remove', () => removeRule(rule.id), 'icon-button ui-icon-button ui-danger danger');
       setIconLabel(remove, texts.remove || '');
       row.append(toggle, main, remove);
       ruleList.append(row);

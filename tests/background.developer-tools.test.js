@@ -10,7 +10,7 @@ freshWorker();
 const background = () => environment.background;
 const toasts = () => chrome.tabs.sendMessage.mock.calls.filter(([, message]) => message.type === MESSAGE.PAGE_TOAST).map(([, message]) => message.text);
 const started = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.func === background().startPageTools).map(([options]) => options.args[0]);
-const liveReloadRuns = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.files && options.files[0] === 'live-reload.js').map(([options]) => options.target.tabId);
+const liveReloadRuns = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.files && options.files.includes('live-reload.js')).map(([options]) => options.target.tabId);
 const liveReloadStarts = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.func && options.func.name === 'startInPage').map(([options]) => ({ tabId: options.target.tabId, ...options.args[0] }));
 const reloads = () => chrome.storage.session._data.get(KEY.LIVE_RELOADS) || {};
 const rules = () => [...chrome._data.sessionRules.values()];

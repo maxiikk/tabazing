@@ -24,8 +24,8 @@
   const existing = window.__tabazingStickyNotes;
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
-  const placement = window.__tabazingStickyPlacement;
-  if (!placement) return;
+  const placement = window.__tabazingStickyPlacement, ui = window.__tabazingPageToolUi;
+  if (!placement || !ui) return;
   const { SIZES } = placement;
 
   const NOTES_MAX = 50; // keep in sync with LIMITS.STICKY_NOTES_PER_PAGE_MAX
@@ -69,10 +69,8 @@
     check: '<path d="M3.5 8.3l2.9 2.9 6-6.4" stroke-width="2.2"/>',
   };
   const STYLE = `
-    :host { all: initial; }
-    * { box-sizing: border-box; }
     .layer { position: absolute; top: 0; left: 0; width: 0; height: 0; contain: layout style; -webkit-font-smoothing: antialiased;
-      font: 14px/1.55 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      font: 14px/1.55 var(--font); }
     svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; pointer-events: none; }
     button { font: inherit; color: inherit; margin: 0; padding: 0; border: 0; background: transparent; }
     :focus-visible { outline: 2px solid var(--ring, #1a5fd6); outline-offset: 1px; }
@@ -93,7 +91,6 @@
     @keyframes unstick { to { opacity: 0; scale: 0.9; rotate: 2deg; } }
     @keyframes flash { 0%, 100% { scale: 1; outline: 3px solid transparent; outline-offset: 10px; } 18% { scale: 1.05; outline: 3px solid var(--accent); outline-offset: 4px; }
       36% { scale: 1; } 52% { scale: 1.025; } 70% { scale: 1; outline: 3px solid var(--accent); outline-offset: 4px; } }
-    @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
     @media (prefers-reduced-motion: reduce) { .note, .note *, .toast { animation: none !important; transition: none !important; } }
     @media print { .layer, .toast { display: none !important; } }
     /* The paper: a soft light from the top, its bottom corner folded over (that corner is the resize grip, placed by coordinates) */
@@ -162,14 +159,6 @@
     .note.folded .peek:not([hidden]) { display: block; }
     .bubble:hover ~ .peek, .bubble:focus-visible ~ .peek { opacity: 1; translate: 0 -50%; }
     .copier { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-    .toast { position: fixed; z-index: 1; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px);
-      padding: 10px 10px 10px 16px; padding-inline: 16px 10px; border-radius: 14px; background: rgba(28, 29, 36, 0.96); color: #f3f4f8;
-      font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 14px 36px rgba(0, 0, 0, 0.32);
-      animation: rise 0.18s ease-out; pointer-events: auto; }
-    .toast[hidden] { display: none; }
-    .toast button { font-weight: 600; font-size: 12px; padding: 6px 12px; border-radius: 8px; color: #8ab4ff; cursor: pointer; }
-    .toast button:hover { background: rgba(138, 180, 255, 0.14); }
-    .toast button:focus-visible { outline-color: #8ab4ff; }
   `;
 
   let texts = null;
@@ -190,16 +179,16 @@
   host.setAttribute('style', 'position:absolute!important;top:0!important;left:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;'
     + 'display:block!important;z-index:2147483645!important;overflow:visible!important;transform:none!important;filter:none!important;contain:none!important;');
   const shadow = host.attachShadow({ mode: 'closed' });
-  const style = document.createElement('style');
-  style.textContent = STYLE;
+  ui.adopt(shadow, STYLE);
+  ui.look(host);
   const layer = document.createElement('div');
   layer.className = 'layer';
   const toast = document.createElement('div');
-  toast.className = 'toast';
+  toast.className = 'toast ui-toast';
   toast.hidden = true;
   toast.dataset.testid = 'sticky-notes-toast';
   toast.setAttribute('role', 'status');
-  shadow.append(style, layer, toast);
+  shadow.append(layer, toast);
   const attach = () => { if (!host.isConnected && root) root.append(host); };
   // What is typed in a note is the note's: the page's own shortcuts (a letter that searches, a key that pages) don't hear it.
   for (const type of ['keydown', 'keyup', 'keypress', 'copy', 'cut', 'paste', 'input', 'beforeinput', 'wheel']) {
@@ -915,7 +904,7 @@
     clearTimeout(toastTimer);
     toast.replaceChildren(document.createTextNode(text));
     if (action) {
-      const undo = button('', 'sticky-notes-undo', '');
+      const undo = button('ui-toast-action', 'sticky-notes-undo', '');
       undo.textContent = action;
       undo.addEventListener('click', () => { hideToast(); onAction(); });
       toast.append(undo);

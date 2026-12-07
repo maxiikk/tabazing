@@ -1,5 +1,7 @@
 // Browser APIs jsdom doesn't have but Windowful tabs' pages use. Kept minimal: enough for the code to run.
 import { vi } from 'vitest';
+// The page tools' shared look (utils/page-tool-ui.js), which the background injects before each of them.
+import '../../utils/page-tool-ui.js';
 
 if (!window.matchMedia) {
   window.matchMedia = vi.fn((query) => ({

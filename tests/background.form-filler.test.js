@@ -9,7 +9,7 @@ import { addFormSet, getFormSets } from '../utils/form-sets.js';
 import { environment, flush, freshWorker, seed, send, fromPage, fromSwitcherPage } from './helpers/background.js';
 
 freshWorker();
-const FILES = ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js', 'form-filler.js'];
+const FILES = ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js', 'utils/page-tool-ui.js', 'form-filler.js'];
 const calls = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details);
 const runs = () => calls().filter((details) => details.func === environment.background.runFormFiller);
 const injections = () => calls().filter((details) => details.files);

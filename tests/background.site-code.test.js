@@ -108,7 +108,7 @@ describe('the page tool and its panel', () => {
     const say = vi.fn();
     await environment.background.pageTool(structuredClone(tab), 'site-code', say);
     const calls = chrome.scripting.executeScript.mock.calls.map(([details]) => details);
-    expect(calls.filter((details) => details.files)).toEqual([{ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/site-code-match.js', 'utils/vendor/acorn.js', 'utils/code-editor.js', 'site-css.js', 'site-code.js'] }]);
+    expect(calls.filter((details) => details.files)).toEqual([{ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/site-code-match.js', 'utils/vendor/acorn.js', 'utils/code-editor.js', 'utils/page-tool-ui.js', 'site-css.js', 'site-code.js'] }]);
     const [setup] = calls.find((details) => details.func === environment.background.runSiteCode).args;
     expect(setup.rules.map((rule) => rule.name)).toEqual(['Here']);
     expect(setup.texts).toMatchObject({ title: 'Site CSS & JS', runAtOptions: { document_start: expect.any(String) }, worldOptions: { USER_SCRIPT: expect.any(String), MAIN: expect.any(String) } });

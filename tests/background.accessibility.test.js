@@ -7,7 +7,7 @@ import { MESSAGE } from '../utils/constants.js';
 import { environment, flush, freshWorker, seed, send, fromSwitcherPage } from './helpers/background.js';
 
 freshWorker();
-const FILES = ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'accessibility.js'];
+const FILES = ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'utils/page-tool-ui.js', 'accessibility.js'];
 const calls = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details);
 const toggles = () => calls().filter((details) => details.func === environment.background.toggleAccessibility);
 const injections = () => calls().filter((details) => details.files);

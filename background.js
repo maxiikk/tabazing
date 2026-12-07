@@ -1882,7 +1882,7 @@ function startPageTools(options) {
   if (window.__tabazingPageTools) window.__tabazingPageTools.start(options);
 }
 async function runPageTools(tabId, options) {
-  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['page-tools.js'] });
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'page-tools.js'] });
   await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: startPageTools, args: [{ ...options, ...pageDirection() }] });
 }
 // What the page shows on screen, as a PNG data: URL (the tab must be the one its window shows).
@@ -1961,7 +1961,7 @@ async function pageToolsMessage(message, sender) {
     }
     if (message.action !== 'start' || !['qr', ...MENU_PAGE_TOOLS].includes(message.tool)) return { ok: false };
     // (a page no extension may touch, like the browser's web store: said by the switcher, which is still there)
-    if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['page-tools.js'] }).then(() => true, () => false))) return { ok: false };
+    if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'page-tools.js'] }).then(() => true, () => false))) return { ok: false };
     if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'draw' && !(canDraw(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'accessibility' && !(canCheckAccessibility(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
@@ -2316,7 +2316,7 @@ async function snippetJob(tab, snippet) {
 // 'no-field', 'picker'), null when the frame couldn't take it.
 async function callSnippetInsert(tabId, frameId, call, job) {
   const target = { tabId, frameIds: [Number.isInteger(frameId) && frameId >= 0 ? frameId : 0] };
-  await chrome.scripting.executeScript({ target, files: ['snippet-insert.js'] });
+  await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'snippet-insert.js'] });
   const [injection] = await chrome.scripting.executeScript({ target, func: snippetInsertInPage, args: [call, job] });
   return injection ? injection.result : null;
 }
@@ -2574,7 +2574,7 @@ async function injectHighlighter(tab) {
     await chrome.scripting.insertCSS({ target, css: HIGHLIGHT_PAGE_CSS });
     await chrome.scripting.executeScript({ target, func: highlightAnchoring, args: [true, LIMITS.HIGHLIGHT_CONTEXT] });
     await chrome.scripting.executeScript({ target, func: selectionInsights, args: [true] });
-    await chrome.scripting.executeScript({ target, files: ['highlighter.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'highlighter.js'] });
   } catch { return false; }
   paintedTabs.add(tab.id);
   return true;
@@ -2823,7 +2823,7 @@ async function injectStickyNotes(tab) {
   try {
     await chrome.scripting.executeScript({ target, func: pageAnchors, args: [true] });
     await chrome.scripting.executeScript({ target, func: stickyPlacement, args: [true] });
-    await chrome.scripting.executeScript({ target, files: ['sticky-notes.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'sticky-notes.js'] });
   } catch { return false; }
   stuckTabs.add(tab.id);
   return true;
@@ -2931,7 +2931,7 @@ async function injectDraw(tab) {
   try {
     await chrome.scripting.executeScript({ target, func: pageAnchors, args: [true] });
     await chrome.scripting.executeScript({ target, func: drawingGeometry, args: [true] });
-    await chrome.scripting.executeScript({ target, files: ['draw.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'draw.js'] });
   } catch { return false; }
   drawTabs.add(tab.id);
   return true;
@@ -3041,7 +3041,7 @@ async function accessibilityInPage(tab, say) {
     const setup = await accessibilityTexts();
     const toggled = async () => ((await chrome.scripting.executeScript({ target, func: toggleAccessibility, args: [setup] })) || [])[0]?.result === true;
     if (await toggled()) return null;
-    await chrome.scripting.executeScript({ target, files: ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'accessibility.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'utils/page-tool-ui.js', 'accessibility.js'] });
     if (await toggled()) return null;
   } catch { /* (a page that takes no scripts) */ }
   say(translate('pageToolsCantRun'));
@@ -3148,7 +3148,7 @@ async function formFillerInPage(tab, say, { command = 'toggle', invalid = false,
     const setup = { ...(await formFillerSetup(tab)), command, invalid, setId };
     const ran = async () => ((await chrome.scripting.executeScript({ target, func: runFormFiller, args: [setup] })) || [])[0]?.result === true;
     if (await ran()) return null;
-    await chrome.scripting.executeScript({ target, files: ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js', 'form-filler.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js', 'utils/page-tool-ui.js', 'form-filler.js'] });
     if (await ran()) return null;
   } catch { /* (a page that takes no scripts) */ }
   say(translate('pageToolsCantRun'));
@@ -3240,7 +3240,7 @@ async function formFillerFromPage(tab, message) {
 // scripts are allowed or not, or the extension starts. The editor (utils/code-editor.js, acorn for JS's syntax errors) and its
 // panel are put in a page's top frame only when the tool runs.
 const canHaveSiteCode = (tab) => !!tab && Number.isInteger(tab.id) && canHaveRules(tab.url || '') && !ownPage(tab.url);
-const SITE_CODE_FILES = Object.freeze(['utils/site-code-match.js', 'utils/vendor/acorn.js', 'utils/code-editor.js', 'site-css.js', 'site-code.js']);
+const SITE_CODE_FILES = Object.freeze(['utils/site-code-match.js', 'utils/vendor/acorn.js', 'utils/code-editor.js', 'utils/page-tool-ui.js', 'site-css.js', 'site-code.js']);
 const syncSiteCodeSoon = (options) => syncSiteCode(options).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.SITE_CODE]) syncSiteCodeSoon({ inject: true }); });
 chrome.runtime.onStartup.addListener(() => syncSiteCodeSoon());
@@ -3506,7 +3506,7 @@ async function requestRulesMessage(message, sender) {
 const canViewJson = (tab) => !!tab && Number.isInteger(tab.id) && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
 async function showJsonViewer(tab) {
   if (!canViewJson(tab) || (preferencesKnown || await readPreferences()).jsonViewer === false) return false;
-  await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/json-viewer.js', 'json-viewer.js'] });
+  await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/json-viewer.js', 'utils/page-tool-ui.js', 'json-viewer.js'] });
   return true;
 }
 // A plural message as the page fills it in: its form for each plural category of the language, the count left as {count}.

@@ -7,7 +7,7 @@ import { environment, flush, freshWorker, seed, send, fromPage, fromSwitcherPage
 
 freshWorker();
 const settle = async () => { await vi.advanceTimersByTimeAsync(50); await flush(20); };
-const injected = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details.files ? details.files[0] : details.func.name).filter((name) => /sticky|pageAnchors/i.test(name));
+const injected = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details.files ? details.files.at(-1) : details.func.name).filter((name) => /sticky|pageAnchors/i.test(name));
 const complete = async (tab, url = tab.url) => {
   Object.assign(chrome._data.tabs.find((x) => x.id === tab.id), { url, status: 'complete' });
   chrome.tabs.onUpdated._emit(tab.id, { status: 'complete' }, { ...tab, url, status: 'complete' });

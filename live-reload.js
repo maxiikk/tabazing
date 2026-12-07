@@ -76,19 +76,16 @@
 
   // ---------------------------------------------------------------- what it shows
   const STYLE = `
-    :host { all: initial; }
-    .pill { position: fixed; inset-block-end: 14px; inset-inline-start: 14px; display: flex; align-items: center; gap: 8px; padding-block: 5px; padding-inline: 10px 5px;
-      border-radius: 999px; background: rgba(21, 27, 37, .92); color: #f2f4f8; font: 500 12px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, .25); pointer-events: auto; transition: opacity .2s ease; opacity: .85; }
+    .pill { position: fixed; inset-block-end: 14px; inset-inline-start: 14px; display: flex; align-items: center; gap: 8px; padding-block: 4px; padding-inline: 12px 4px;
+      border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--line); font: 500 12px/1.3 var(--font);
+      box-shadow: var(--shadow-small); pointer-events: auto; transition: opacity .2s ease; opacity: .9; }
     .pill:hover { opacity: 1; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #3ecf8e; box-shadow: 0 0 0 3px rgba(62, 207, 142, .25); flex: none; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); flex: none; }
     .pill.flash .dot { animation: pulse .8s ease 2; }
-    .pill.problem .dot { background: #f5a524; box-shadow: 0 0 0 3px rgba(245, 165, 36, .25); }
+    .pill.problem .dot { background: var(--warning); box-shadow: 0 0 0 3px var(--warning-soft); }
     @keyframes pulse { 50% { transform: scale(1.6); } }
     .text { white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .stop { all: unset; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .12); cursor: pointer; font-weight: 600; }
-    .stop:hover { background: rgba(255, 255, 255, .22); }
-    .stop:focus-visible { outline: 2px solid #6b9bff; outline-offset: 1px; }
+    .stop.ui-button { border-radius: 999px; }
     @media (prefers-reduced-motion: reduce) { .pill, .pill.flash .dot { transition: none; animation: none; } }
   `;
   let state = null;
@@ -105,18 +102,19 @@
     host.dataset.testid = 'live-reload-host';
     host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483646;pointer-events:none;display:block';
     const shadow = host.attachShadow({ mode: 'closed' });
-    const style = document.createElement('style');
-    style.textContent = STYLE;
+    const ui = window.__tabazingPageToolUi;
+    ui.adopt(shadow, STYLE);
+    ui.look(host);
     const pill = makeElement('div', 'pill', null, 'live-reload-pill');
     pill.dir = state.dir === 'rtl' ? 'rtl' : 'ltr';
     if (state.lang) pill.lang = state.lang;
     pill.setAttribute('role', 'status');
     const text = makeElement('span', 'text', '', 'live-reload-text');
-    const stop = makeElement('button', 'stop', state.texts.stop, 'live-reload-stop');
+    const stop = makeElement('button', 'stop ui-button ui-small', state.texts.stop, 'live-reload-stop');
     stop.type = 'button';
     stop.addEventListener('click', () => { chrome.runtime.sendMessage({ type: LIVE_RELOAD, action: 'stop' }).catch(() => {}); end(); });
     pill.append(makeElement('span', 'dot', null, 'live-reload-dot'), text, stop);
-    shadow.append(style, pill);
+    shadow.append(pill);
     (document.body || document.documentElement).append(host);
     Object.assign(state, { host, pill, text });
   }
