@@ -1852,6 +1852,7 @@ const PAGE_TOOLS_DELAY_MILLISECONDS = 250; // after the switcher was asked: it h
 async function pageToolTexts(count = 0) {
   await loadLang();
   return {
+    title: translate('pageToolsTitle'),
     inspect: translate('pageToolbarInspect'), measure: translate('pageToolbarMeasure'), color: translate('pageToolbarColor'), eyedropper: translate('pageToolbarEyedropper'), close: translate('pageToolbarClose'),
     inspectHint: translate('pageToolsInspectHint'), measureHint: translate('pageToolsMeasureHint'), colorHint: translate('pageToolsColorHint'),
     size: translate('pageToolsSize'), weight: translate('pageToolsWeight'), lineHeight: translate('pageToolsLineHeight'), letterSpacing: translate('pageToolsLetterSpacing'),

@@ -1523,6 +1523,9 @@
     ui.adopt(shadow, STYLE);
     ui.look(host);
     const root = makeElement('div', 'root', null, 'page-tools-root');
+    // A landmark of its own: the tools are not part of any of the page's.
+    root.setAttribute('role', 'region');
+    root.setAttribute('aria-label', texts.title);
     root.dir = dir === 'rtl' ? 'rtl' : 'ltr';
     if (lang) root.lang = lang;
     const layer = makeElement('div', 'layer', null, 'page-tools-layer');

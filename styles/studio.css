@@ -61,7 +61,7 @@
   --focus: color-mix(in srgb, var(--primary) 45%, transparent);
   --shadow: 0 4px 10px rgba(15,20,30,.06), 0 14px 32px rgba(15,20,30,.12);
   --failed: #dc2626;
-  --done: #15803d;
+  --done: #137638; /* (darker than green-700: 4.5:1 on its own 11% tint) */
   --tool: #7c3aed;
   --cut: #eab308;
   --stage: #12151b; --stage-line: #262c36;

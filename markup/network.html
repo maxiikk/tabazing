@@ -8,7 +8,7 @@
 </head>
 <body>
   <div class="app" id="app" data-testid="network-app">
-    <header class="toolbar" role="toolbar" aria-labelledby="network-heading" data-testid="network-toolbar">
+    <header class="toolbar" data-testid="network-toolbar">
       <h1 id="network-heading" class="heading" data-testid="network-heading">
         <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" data-testid="network-heading-icon"><path d="M2 12.5h3l2-9 2 9 2-5h3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span data-i18n="networkHeading" data-testid="network-heading-text">Network</span>
@@ -55,7 +55,7 @@
       <input id="import-file" type="file" accept=".har,application/json,.json" hidden data-testid="network-import-file">
     </header>
 
-    <div class="filters" data-testid="network-filters">
+    <div class="filters" role="search" data-testid="network-filters">
       <div class="filter-box" data-testid="network-filter-box">
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" data-testid="network-filter-icon"><path d="M2.5 3.5h11L9.2 8.6v4l-2.4 1.2V8.6z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>
         <input id="filter" type="search" spellcheck="false" autocomplete="off" data-i18n-placeholder="networkFilterPlaceholder" data-i18n-aria="networkFilter" aria-describedby="filter-help" data-testid="network-filter">
@@ -74,9 +74,9 @@
       </div>
     </div>
 
-    <p id="notice" class="notice" hidden data-testid="network-notice"></p>
+    <p id="notice" class="notice" role="status" hidden data-testid="network-notice"></p>
 
-    <div class="main" id="main" data-testid="network-main">
+    <main class="main" id="main" data-testid="network-main">
       <section class="list-pane" data-testid="network-list-pane">
         <div id="grid" class="grid" role="grid" tabindex="0" aria-labelledby="network-heading" aria-readonly="true" data-testid="network-grid">
           <div id="viewport" class="viewport" data-testid="network-viewport">
@@ -110,7 +110,7 @@
         <div id="detail-tabs" class="detail-tabs" role="tablist" data-i18n-aria="networkDetailTabs" data-testid="network-detail-tabs"></div>
         <div id="detail-panel" class="detail-panel" role="tabpanel" tabindex="0" data-testid="network-detail-panel"></div>
       </section>
-    </div>
+    </main>
 
     <footer id="summary" class="summary" data-testid="network-summary"></footer>
     <div id="live" class="visually-hidden" aria-live="polite" data-testid="network-live"></div>

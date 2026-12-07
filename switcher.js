@@ -3842,7 +3842,7 @@ function workspaceForm(anchor, { name, icon, color }, save) {
   popover.setAttribute('role', 'dialog');
   popover.setAttribute('aria-modal', 'true');
   popover.setAttribute('aria-labelledby', 'workspace-form-heading');
-  const heading = makeElement('h4', 'workspace-form-heading', translate('workspaceNew'), 'workspace-form-title');
+  const heading = makeElement('h3', 'workspace-form-heading', translate('workspaceNew'), 'workspace-form-title');
   heading.id = 'workspace-form-heading';
   const field = (label, control, testid) => { const box = makeElement('label', 'workspace-field', null, testid); box.append(makeElement('span', 'workspace-label', label, testid + '-text'), control); return box; };
   const nameInput = makeElement('input', 'workspace-input', null, 'workspace-form-name');
@@ -4846,6 +4846,7 @@ function renderDropdown() {
   if (!dropdownElement) {
     dropdownElement = makeElement('div', 'dropdown', null, 'search-dropdown');
     dropdownElement.setAttribute('role', 'listbox');
+    dropdownElement.setAttribute('aria-label', translate('searchResultsAria'));
     dropdownElement.id = 'dropdown';
     dropdownElement.addEventListener('mousedown', (event) => event.preventDefault()); // keep the focus (and the caret) in the search box
     elements.app.append(dropdownElement);
@@ -6441,7 +6442,7 @@ function openMediaList() {
   popover.setAttribute('aria-modal', 'true'); // Tab stays in it (keepFocusIn) until it closes
   popover.setAttribute('aria-label', translate('mediaList'));
   const rows = arrowRows(makeElement('div', 'media-list', null, 'media-rows'));
-  popover.append(makeElement('h4', '', translate('mediaList'), 'media-list-title'), rows);
+  popover.append(makeElement('h3', '', translate('mediaList'), 'media-list-title'), rows);
   popover.addEventListener('click', (event) => event.stopPropagation());
   popover.addEventListener('keydown', (event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); popover.close(); } });
   const outside = (event) => { if (!popover.contains(event.target) && !anchor.contains(event.target)) popover.close(); };
@@ -6740,7 +6741,7 @@ function downloadsSelect(label, testid, choices, value, onChange) {
 function buildDownloads(popover) {
   const listView = makeElement('div', 'downloads-view', null, 'downloads-list-view');
   const head = makeElement('div', 'downloads-head', null, 'downloads-head');
-  const heading = makeElement('h4', '', translate('downloadsHeading'), 'downloads-heading');
+  const heading = makeElement('h3', '', translate('downloadsHeading'), 'downloads-heading');
   heading.id = 'downloads-heading';
   const status = makeElement('span', 'downloads-status', null, 'downloads-status');
   status.setAttribute('role', 'status');
@@ -7045,7 +7046,7 @@ function renderDownloads() {
     chip.type = 'button';
     chip.dataset.kind = kind;
     chip.setAttribute('aria-pressed', String(downloader.kind === kind));
-    chip.setAttribute('aria-label', translate('chipAria', { name: translate(DOWNLOAD_KIND_LABELS[kind]), count }));
+    // (named by what it shows, the kind and how many: its flex items read with a space between them)
     if (kind !== 'all') chip.append(svgOf(ICON[DOWNLOAD_KIND_ICONS[kind]]));
     chip.append(makeElement('span', '', translate(DOWNLOAD_KIND_LABELS[kind]), 'downloads-kind-label'), makeElement('span', 'count-badge', String(count), 'downloads-kind-count'));
     chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.kind = kind; downloader.kindChosen = true; renderDownloads(); } });
@@ -7427,7 +7428,7 @@ function openDownloadPreview(item, from = document.activeElement) {
   const back = downloadsIconButton('back', translate('back'), 'downloads-preview-back');
   back.addEventListener('click', (event) => { event.stopPropagation(); closeDownloadPreview(); });
   const titles = makeElement('div', 'downloads-titles', null, 'downloads-preview-titles');
-  const heading = makeElement('h4', '', item.title || item.name, 'downloads-preview-heading');
+  const heading = makeElement('h3', '', item.title || item.name, 'downloads-preview-heading');
   heading.id = 'downloads-preview-heading';
   const facts = [file.format.toUpperCase(), file.height ? `${file.height}p` : '', item.duration ? formatDuration(item.duration) : '', shownSize(item) ? formatBytes(shownSize(item), uiLang()) : ''];
   titles.append(heading, makeElement('span', 'downloads-status', facts.filter(Boolean).join(' · '), 'downloads-preview-facts'));
@@ -7672,7 +7673,7 @@ function openDownloadOptions(items, from = document.activeElement) {
   const back = downloadsIconButton('back', translate('back'), 'downloads-options-back');
   back.addEventListener('click', (event) => { event.stopPropagation(); closeDownloadOptions(); });
   const titles = makeElement('div', 'downloads-titles', null, 'downloads-options-titles');
-  const heading = makeElement('h4', '', translate('downloadsOptionsHeading'), 'downloads-options-heading');
+  const heading = makeElement('h3', '', translate('downloadsOptionsHeading'), 'downloads-options-heading');
   heading.id = 'downloads-options-heading';
   titles.append(heading, makeElement('span', 'downloads-status', single ? single.name + '.' + extensionFor(single) : translate('downloadsFiles', { count: items.length }), 'downloads-options-subject'));
   head.append(back, titles);
@@ -9021,7 +9022,6 @@ function buildWatchDialog() {
   // the bar: the search box, the filters (each with how many it shows), Check all now, Mark all seen, Watch this tab
   const tools = makeElement('div', 'bookmarks-view-tools watch-tools', null, 'watch-tools');
   const find = searchField('watch-search', translate('watchSearch'), translate('watchSearch'));
-  find.input.setAttribute('aria-controls', 'watch-list');
   find.input.addEventListener('input', () => { if (!watchView) return; watchView.query = find.input.value; renderWatches(); });
   const filters = makeElement('div', 'watch-filters', null, 'watch-filters');
   filters.setAttribute('role', 'group');
@@ -9128,6 +9128,9 @@ function renderWatches() {
     paintWatchSelection(false);
     renderWatchDetail();
   }
+  // (the search controls the list only while it is shown: aria-controls may name only an element that is there)
+  if (view.list.isConnected) view.find.setAttribute('aria-controls', 'watch-list');
+  else view.find.removeAttribute('aria-controls');
   if (focused && !view.panel.contains(active)) {
     const again = view.panel.querySelector(`[data-testid="${focused}"]`);
     (again && !again.disabled ? again : view.shown.length ? view.list : view.find).focus({ preventScroll: true });
@@ -10719,6 +10722,8 @@ function openBackup() {
   zip.type = 'file';
   zip.accept = '.zip,application/zip';
   zip.tabIndex = -1;
+  // (pressed through their buttons: hidden from screen readers too)
+  for (const input of [folder, zip]) input.setAttribute('aria-hidden', 'true');
   // The system's file dialog takes the focus: that is not the user leaving Windowful tabs (asking), until it closes.
   const choose = (input) => { asking = true; input.value = ''; input.click(); };
   for (const input of [folder, zip]) {
@@ -10893,6 +10898,7 @@ async function openSnippets(id = null) {
   file.type = 'file';
   file.accept = '.json,application/json';
   file.tabIndex = -1;
+  file.setAttribute('aria-hidden', 'true'); // (pressed through Import)
   file.addEventListener('cancel', () => { asking = false; window.focus(); });
   file.addEventListener('change', () => { asking = false; window.focus(); importSnippets(file).catch((error) => toast(translate('snippetsImportError'), error)); });
   const settingsButton = iconButton('snippets-settings-button', 'gear', translate('snippetsSettings'), 'small', () => showSnippetPane(state.snippets.pane === 'settings' ? 'editor' : 'settings'));
@@ -11690,14 +11696,27 @@ function addHistory(items, previews) {
   const have = new Set(historyView.items.map((entry) => entry.url));
   const add = items.filter((x) => !have.has(x.url)).map((x) => historyEntry(x, previews));
   let day = historyView.items.length ? dayLabel(historyView.items[historyView.items.length - 1].item.timestamp) : '';
+  let group = historyView.list.lastElementChild;
   for (const entry of add) {
     const dayText = dayLabel(entry.item.timestamp);
-    if (dayText !== day) { historyView.list.append(makeElement('h3', 'history-day', dayText, 'history-day')); day = dayText; }
+    if (dayText !== day) { group = historyDay(dayText); historyView.list.append(group); day = dayText; }
     historyView.items.push(entry);
-    historyView.list.append(historyItem(entry));
+    group.append(historyItem(entry));
   }
   syncHistory();
   return add;
+}
+// A day's pages: a group named by the day (a listbox holds options and groups of them, not headings: the day shown above
+// them is for the eye, screen readers hear it as the group's name). It is display: contents (switcher.css): its day and
+// rows lay out as the list's own.
+function historyDay(dayText) {
+  const group = makeElement('div', 'history-day-group', null, 'history-day-group');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', dayText);
+  const heading = makeElement('div', 'history-day', dayText, 'history-day');
+  heading.setAttribute('aria-hidden', 'true');
+  group.append(heading);
+  return group;
 }
 function syncHistory() {
   const historyView = state.historyView;
@@ -11730,12 +11749,12 @@ function setHistoryLayout(layout) {
   const items = historyView.items;
   historyView.items = [];
   historyView.list.replaceChildren();
-  let day = '';
+  let day = '', group = null;
   for (const entry of items) {
     const dayText = dayLabel(entry.item.timestamp);
-    if (dayText !== day) { historyView.list.append(makeElement('h3', 'history-day', dayText, 'history-day')); day = dayText; }
+    if (dayText !== day) { group = historyDay(dayText); historyView.list.append(group); day = dayText; }
     historyView.items.push(entry);
-    historyView.list.append(historyItem(entry));
+    group.append(historyItem(entry));
   }
   syncHistory();
   historySelect(historyView.selected, false);
@@ -11904,7 +11923,7 @@ async function removeHistory(entries) {
       historyView.picked.delete(entry.key);
       entry.element.remove();
     }
-    historyView.list.querySelectorAll('.history-day').forEach((dayHeading) => { const next = dayHeading.nextElementSibling; if (!next || next.classList.contains('history-day')) dayHeading.remove(); }); // a day left empty
+    historyView.list.querySelectorAll('.history-day-group').forEach((group) => { if (group.childElementCount < 2) group.remove(); }); // a day left empty
     syncHistory();
     historySelect(Math.min(Number.isFinite(first) ? first : 0, historyView.items.length - 1), false);
   }
@@ -13947,7 +13966,7 @@ function openPageTools() {
   popover.setAttribute('aria-modal', 'true'); // Tab stays in it (keepFocusIn) until it closes
   popover.setAttribute('aria-labelledby', 'page-tools-heading');
   const head = makeElement('div', 'page-tools-head', null, 'page-tools-head');
-  const heading = makeElement('h4', '', translate('pageToolsTitle'), 'page-tools-heading');
+  const heading = makeElement('h3', '', translate('pageToolsTitle'), 'page-tools-heading');
   heading.id = 'page-tools-heading';
   const site = makeElement('span', 'page-tools-site' + (allowed ? '' : ' off'), allowed ? siteOf(urlOf(tab)) : translate('pageToolsCantRun'), 'page-tools-site');
   if (allowed) {
@@ -13963,7 +13982,7 @@ function openPageTools() {
   const developerGrid = makeElement('div', 'page-tools-grid', null, 'page-tools-developer-grid');
   developerGrid.setAttribute('role', 'group');
   developerGrid.setAttribute('aria-labelledby', 'page-tools-developer-heading');
-  const developerHeading = makeElement('h5', 'page-tools-section', translate('pageToolsForDevelopers'), 'page-tools-developer-heading');
+  const developerHeading = makeElement('h4', 'page-tools-section', translate('pageToolsForDevelopers'), 'page-tools-developer-heading');
   developerHeading.id = 'page-tools-developer-heading';
   const shortcuts = pageToolShortcuts();
   PAGE_TOOLS.forEach((tool, i) => {
@@ -14334,6 +14353,7 @@ function openQrDialog({ text, mode = 'create' } = {}) {
   file.type = 'file';
   file.accept = 'image/*';
   file.tabIndex = -1;
+  file.setAttribute('aria-hidden', 'true'); // (pressed through its button)
   file.addEventListener('cancel', () => { asking = false; window.focus(); });
   file.addEventListener('change', () => { asking = false; window.focus(); if (file.files && file.files[0]) scan(file.files[0]); });
   const choose = button('qr-choose', translate('qrScanChoose'), 'primary small', () => { asking = true; file.value = ''; file.click(); });
@@ -18879,7 +18899,7 @@ function pageToolShortcutGroup() {
 function shortcutSections(idPrefix) {
   return shortcutGroups().map(([id, name, rows]) => {
     const groupSection = makeElement('section', 'keys-group', null, 'keys-group');
-    const groupHeading = makeElement('h5', '', name, 'keys-group-title');
+    const groupHeading = makeElement('h4', '', name, 'keys-group-title');
     groupHeading.id = idPrefix + id;
     groupSection.setAttribute('aria-labelledby', groupHeading.id);
     const descriptionList = makeElement('dl', '', null, 'keys-list');
@@ -18901,7 +18921,7 @@ function openShortcuts(anchor = elements.keysButton) {
   popover.setAttribute('role', 'dialog');
   popover.setAttribute('aria-modal', 'true'); // Tab stays in it (keepFocusIn) until it closes
   popover.setAttribute('aria-labelledby', 'keys-heading');
-  const title = makeElement('h4', '', translate('keysTitle'), 'keys-title');
+  const title = makeElement('h3', '', translate('keysTitle'), 'keys-title');
   title.id = 'keys-heading';
   const x = makeElement('button', 'note-close', null, 'keys-close');
   x.type = 'button';
@@ -19135,7 +19155,7 @@ function weatherForecastNodes() {
     tiles.append(tile);
   }
   // The next 24 hours, across (one Tab stop, ← →).
-  const hoursHeading = makeElement('h5', 'weather-section-title', translate('weatherHourly'), 'weather-hours-title');
+  const hoursHeading = makeElement('h4', 'weather-section-title', translate('weatherHourly'), 'weather-hours-title');
   hoursHeading.id = 'weather-hours-heading';
   const hours = makeElement('ol', 'weather-hours', null, 'weather-hours');
   hours.setAttribute('aria-labelledby', hoursHeading.id);
@@ -19153,7 +19173,7 @@ function weatherForecastNodes() {
   rovingFocus(hours, { across: true });
   // The next 7 days, down (one Tab stop, ↑ ↓): each day's lowest to highest on a bar against the whole week's, today's
   // temperature now a dot on it.
-  const daysHeading = makeElement('h5', 'weather-section-title', translate('weatherDaily'), 'weather-days-title');
+  const daysHeading = makeElement('h4', 'weather-section-title', translate('weatherDaily'), 'weather-days-title');
   daysHeading.id = 'weather-days-heading';
   const days = makeElement('ol', 'weather-days', null, 'weather-days');
   days.setAttribute('aria-labelledby', daysHeading.id);
@@ -19322,7 +19342,7 @@ function openWeather({ search = false } = {}) {
   popover.setAttribute('role', 'dialog');
   popover.setAttribute('aria-modal', 'true'); // Tab stays in it (keepFocusIn) until it closes
   popover.setAttribute('aria-labelledby', 'weather-heading');
-  const heading = makeElement('h4', 'weather-heading', '', 'weather-heading');
+  const heading = makeElement('h3', 'weather-heading', '', 'weather-heading');
   heading.id = 'weather-heading';
   const where = makeElement('span', 'weather-where', '', 'weather-where');
   const titles = makeElement('div', 'weather-titles', null, 'weather-titles');

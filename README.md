@@ -1386,6 +1386,10 @@ Short messages appear at the bottom ("Copied 5 links", "Closed 2 tabs · Undo");
 
 After you have used Windowful tabs for a while, it may ask once "How is Windowful tabs working for you?". Your answer stays on your computer. The buttons only open a page (a Chrome Web Store review, or a short survey) in a new tab, where you decide what to send. **Don't ask again** stops it.
 
+### Accessibility
+
+Everything works from the keyboard, and screen readers hear what each card, row, button and field is. Windowful tabs checks itself with the same axe-core rules its **Accessibility check** uses (WCAG 2.2 A and AA, and best practices), in the dark theme, the light one and right to left. Two things are left as they are on purpose: the small buttons on a card or a row are for the mouse (the keyboard reaches the same actions through the card's menu and shortcuts), and while you search, the cards that don't match fade far back (the ones that match stay at full contrast).
+
 ---
 
 ## Privacy and permissions
@@ -1503,6 +1507,7 @@ npx puppeteer browsers install firefox@stable   # once, on a machine without Fir
 - **Tests find elements only by `data-testid`**, never by role, id, class or tag. Every element the extension creates carries one: in HTML as an attribute, in `switcher.js` through `makeElement(tag, className, text, testid)` (and `button(testid, label, className, action)` in dialogs), elsewhere via `element.dataset.testid`. Repeated elements share one test id per kind (`card-tab`, `card-closed`, `dropdown-row-mark`).
 - Names are written out in full words, in the code, the CSS classes, the test ids and the dictionary keys: `button`, not `btn`; `message`, not `msg`; `event`, not `e`. The few short ones left are stored data (a note's `{ u, n, t }`, the storage keys) and browser API names, which can't change without a migration.
 - The folder is `tests/`, not `__tests__`: Chrome refuses to load an unpacked extension that has a root entry starting with `_` (other than `_locales`).
+- `tests/e2e/accessibility-self.e2e.js` runs axe-core (`utils/vendor/`) over the switcher's main surfaces in the dark, light and right-to-left looks, and fails on any moderate, serious or critical finding, naming the rule and the element. The few things left out on purpose are listed at its top.
 
 ### Translations
 

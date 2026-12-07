@@ -5,7 +5,7 @@
 /* ---- the card: a grid of tiles, as many a row as the window has room for (four in most), each with its icon, name, what it does and its digit */
 .popover.page-tools-popover { width: min(1000px, calc(100vw - 24px)); max-width: calc(100vw - 24px); padding: 14px; gap: 10px; grid-template-rows: auto minmax(0, 1fr); }
 .page-tools-head { flex: none; display: flex; align-items: center; gap: 12px; padding-inline: 4px; min-width: 0; }
-.page-tools-head h4 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
+.page-tools-head h3 { flex: none; margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
 .page-tools-site {
   flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px;
   font-size: 12px; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -72,6 +72,8 @@
 .page-tool-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; margin-block-start: 3px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; color: #fbbf24; background: color-mix(in srgb, #f59e0b 18%, transparent); white-space: nowrap; }
 .page-tool-badge svg { width: 12px; height: 12px; }
 html.light .page-tool-badge { color: #b45309; }
+/* (on the light ground the tint is mixed darker, so every tool's colour reads at 4.5:1 on its tile) */
+html.light .page-tool-shortcut { color: color-mix(in srgb, var(--tint) 55%, var(--md-on-surface)); }
 /* (in a window not tall enough for every tile as it is, each says what it does in one line, and the tiles sit closer) */
 @media (max-height: 800px) {
   .page-tool-hint { -webkit-line-clamp: 1; line-clamp: 1; }

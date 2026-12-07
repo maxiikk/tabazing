@@ -182,7 +182,7 @@
     .swatch.none svg { width: 16px; height: 16px; stroke: var(--danger); }
     .custom { position: relative; width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(#ff4d4d, #ffcf33, #3ddc84, #33c3ff, #7a5cff, #ff4dd2, #ff4d4d);
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); overflow: hidden; cursor: pointer; }
-    .custom[aria-checked="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+    .custom.chosen { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
     .custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
     .custom:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
     .segments { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raised); }
@@ -1773,7 +1773,7 @@
       if (name === 'stroke' || name === 'fill') {
         const known = Object.values(SWATCHES).includes(value) || (name === 'fill' && value === '');
         checkRadios(row.group, (element) => element.dataset.value === value);
-        row.custom.setAttribute('aria-checked', String(!known && !!value));
+        row.custom.classList.toggle('chosen', !known && !!value);
         if (value && row.input.value !== value) row.input.value = value;
       } else if (name === 'size') {
         const kind = context.kinds.length === 1 ? context.kinds[0] : context.values.find((item) => PROPERTIES[item.kind].includes('size')).kind;

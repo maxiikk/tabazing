@@ -370,13 +370,14 @@ html.picking main { padding-block-end: 100px; scroll-padding-block-end: 84px; }
   z-index: 2; translate: 0 -3px; border-color: var(--ring); background: var(--md-surface-container-high);
   box-shadow: 0 0 0 2px var(--ring), 0 0 0 6px var(--halo), var(--elevation-3);
 }
-.grid .card:not([aria-selected="true"]):not(.dragging) .thumb { opacity: .86; } /* the picture only: the text keeps its contrast */
+.grid .card:not([aria-selected="true"]):not(.dragging) .thumb > .shot { opacity: .86; } /* the picture only: the text keeps its contrast (with no picture, the words in its place too) */
 /* Cards off screen are neither laid out nor painted until they scroll near (with 60+ tabs, most of them); the
    size they keep meanwhile is a card's (its picture is 16:10 of its width, plus the header). The clip margin
    lets what sits just outside a card still show: the drop markers, the corner buttons. */
 .grid:not(.list) .card { content-visibility: auto; contain-intrinsic-size: auto var(--card-width) auto calc((var(--card-width) - 16px) * .625 + 65px); overflow-clip-margin: 14px; }
 /* While searching, the cards that don't match step far back (they keep their places), and the selected one
-   doesn't glow: the glow is for a card the search found. */
+   doesn't glow: the glow is for a card the search found. (Their text falls below AA contrast on purpose: the matches,
+   at full contrast, are what is read; tests/e2e/accessibility-self.e2e.js leaves them out.) */
 .card.no-match { opacity: .32; box-shadow: none; }
 .card.no-match:hover { opacity: .6; }
 .card.no-match[aria-selected="true"], .card.picked.no-match[aria-selected="true"] { translate: none; box-shadow: none; border-color: var(--line); background: var(--md-surface-container-low); }
@@ -424,10 +425,11 @@ html.lines2 .grid:not(.small):not(.list) .head > :not(.title):not(.head-buttons)
 /* "Capture preview" on a card with no picture: a small outlined button */
 .snap {
   margin-top: 2px; height: 30px; padding: 0 12px; border-radius: var(--radius-small); cursor: pointer; font-size: 13px; font-weight: 500;
-  color: var(--md-primary); background: var(--md-surface-container-low); border: 1px solid color-mix(in srgb, var(--md-primary) 40%, var(--line)); opacity: .7;
-  transition: opacity .12s, background-color .15s var(--ease);
+  color: var(--md-primary); background: var(--md-surface-container-low); border: 1px solid color-mix(in srgb, var(--md-primary) 22%, var(--line));
+  transition: border-color .12s, background-color .15s var(--ease);
 }
-.card:hover .snap, .snap:focus-visible { opacity: 1; }
+/* (quiet until the card is pointed at through its edge only: its words keep 4.5:1) */
+.card:hover .snap, .snap:focus-visible { border-color: color-mix(in srgb, var(--md-primary) 40%, var(--line)); }
 .snap:hover:not(:disabled) { background: color-mix(in srgb, var(--md-primary) 12%, var(--md-surface-container-low)); }
 .snap:disabled { cursor: default; opacity: 1; border-style: dashed; color: var(--foreground-3); }
 .small .snap { height: 26px; padding: 0 10px; font-size: 12px; }
@@ -767,7 +769,7 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
    chevron pointing the way the submenu opens (toward the end: ▸, right to left ◂); while its submenu is open the item stays
    lit, as hovered */
 .menu-item-hint { flex: none; color: var(--md-on-surface-variant); font-family: inherit; font-size: 11px; font-weight: 400; white-space: nowrap; }
-.menu-item.danger .menu-item-hint { color: inherit; opacity: .8; }
+.menu-item.danger .menu-item-hint { color: var(--md-on-error-container); } /* (the deeper red: 4.5:1 on its keycap) */
 .menu-item-chevron { flex: none; display: grid; place-items: center; color: var(--md-on-surface-variant); }
 .menu-item-chevron svg { transform: rotate(calc(-90deg * var(--direction-sign))); }
 .menu-item.danger .menu-item-chevron { color: inherit; }
@@ -847,7 +849,7 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 
 /* the media list (the player's chevron) */
 .popover.media-popover { width: 440px; max-width: calc(100vw - 24px); padding: 10px 6px 6px; gap: 6px; }
-.popover.media-popover h4 { margin: 0 10px 2px; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
+.popover.media-popover h3 { margin: 0 10px 2px; font-size: 13px; font-weight: 600; color: var(--md-on-surface-variant); }
 .media-list { display: grid; gap: 2px; max-height: min(60vh, 440px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--md-outline) transparent; }
 /* A row isn't a control (its buttons are): no hover or "current" look of its own. */
 .media-row { display: flex; align-items: center; gap: 2px; padding-block: 4px 4px; padding-inline: 4px 6px; border-radius: var(--radius-small); cursor: pointer; min-width: 0; }
@@ -945,7 +947,7 @@ html.still .settings-flash, html.lite .settings-flash { outline: 2px solid var(-
 .command-keys kbd { font-size: 12px; padding: 1px 7px; }
 .command-unset { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--radius-extra-small); background: rgba(240,165,43,.16); color: #fbbf24; }
 .settings-panel .keys-group { margin-bottom: 4px; }
-.settings-panel .keys-group h5 { margin: 8px 0; }
+.settings-panel .keys-group h4 { margin: 8px 0; }
 .settings-panel.narrow .command-row { grid-template-columns: minmax(0, 1fr) auto; }
 .settings-panel.narrow .command-row .button { grid-column: 2; }
 :is(.popover, .settings-panel, .tour-toggles) .check { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 400; color: var(--md-on-surface); margin-top: 2px; min-height: 36px; }
@@ -953,9 +955,9 @@ html.still .settings-flash, html.lite .settings-flash { outline: 2px solid var(-
 /* the shortcuts card (ⓘ) */
 .popover.keys-popover { width: 480px; max-width: calc(100vw - 24px); padding-block: 12px 14px; padding-inline: 18px 6px; gap: 8px; grid-template-rows: auto minmax(0, 1fr); }
 .keys-head { display: flex; align-items: center; gap: 8px; }
-.keys-head h4 { flex: 1; margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.keys-head h3 { flex: 1; margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
 .keys-body { overflow-y: auto; overscroll-behavior: contain; padding-inline-end: 10px; scrollbar-width: thin; display: grid; gap: 16px; }
-.keys-group h5 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--foreground-3); }
+.keys-group h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--foreground-3); }
 .keys-group dl { margin: 0; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 6px 14px; align-items: baseline; }
 .keys-group dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px; max-width: 220px; }
 .keys-group dd { margin: 0; font-size: 13px; color: var(--md-on-surface-variant); }
@@ -1207,6 +1209,8 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
 .snippets-row-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--md-on-surface-variant); }
 .snippets-row-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snippets-row-folder, .snippets-row-uses { flex: none; padding: 0 6px; border-radius: var(--radius-full); background: var(--fill-2); line-height: 18px; font-size: 11px; }
+.snippets-row[aria-selected="true"] :is(.snippets-row-folder, .snippets-row-uses) { color: var(--md-on-surface); } /* (4.5:1 on the selected row's tint) */
+html.light :is(.snippets-row-abbreviation, .snippets-chip.field) { color: color-mix(in srgb, var(--md-primary) 80%, var(--md-on-surface)); } /* (the accent, a shade deeper: 4.5:1 on its own tint) */
 .snippets-empty { margin: 8px 4px; font-size: 13px; color: var(--foreground-3); }
 .snippets-side > .button.quiet { align-self: flex-start; margin-top: auto; }
 .snippets-main { min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 22px 20px; scrollbar-width: thin; scrollbar-color: var(--md-outline) transparent; }
@@ -1304,9 +1308,11 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
   color: var(--md-primary); background: var(--md-secondary-container); border: 1px solid color-mix(in srgb, var(--md-primary) 40%, transparent); }
 /* the history as a list (by day) or as cards: a heading for each day, a note when a search can't reach everything */
 .history-list { display: grid; gap: 1px; }
+/* a day's group (its heading and pages, role="group" for screen readers) lays out as the list's own children */
+.history-day-group { display: contents; }
 .history-day { margin: 14px 8px 4px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--md-on-surface-variant); }
-.history-list > .history-day:first-child, .history-grid > .history-day:first-child { margin-top: 2px; }
-.history-grid > .history-day { flex: 0 0 100%; margin: 14px 4px 0; }
+.history-list > .history-day-group:first-child > .history-day, .history-grid > .history-day-group:first-child > .history-day { margin-top: 2px; }
+.history-grid > .history-day-group > .history-day { flex: 0 0 100%; margin: 14px 4px 0; }
 .history-note { margin: 0 0 12px; font-size: 12px; color: var(--foreground-3); }
 .history .card .bookmarks-view-pick { flex: none; margin: 0 1px; }
 .history .card:hover .bookmarks-view-pick, .history.picking .card .bookmarks-view-pick, .history .card .bookmarks-view-pick.on { opacity: 1; }
@@ -1352,7 +1358,7 @@ html.alttab .bar.narrow #keys-button { grid-column: 6; }
 .bookmarks-view-path { color: var(--foreground-3); }
 .bookmarks-view-row.archive .bookmarks-view-folder { color: var(--md-on-surface-variant); }
 /* the rows far below aren't laid out until they come near (thousands of bookmarks stay quick) */
-.bookmarks-view-tree > .bookmarks-view-row, .history-list > .bookmarks-view-row { content-visibility: auto; contain-intrinsic-size: auto 50px; }
+.bookmarks-view-tree > .bookmarks-view-row, .history-list > .history-day-group > .bookmarks-view-row { content-visibility: auto; contain-intrinsic-size: auto 50px; }
 .bookmarks-view-tree > .bookmarks-view-row.folder { contain-intrinsic-size: auto 36px; }
 /* dragging rows: where they will land */
 .bookmarks-view-row.dragging { opacity: .45; }
@@ -2244,7 +2250,7 @@ html.light {
   --elevation-3: rgba(12,16,24,.07) 0 4px 16px 0, rgba(20,26,38,.07) 0 8px 16px -5px;
   --elevation-4: 0 4px 10px rgba(15,20,30,.06), 0 14px 32px rgba(15,20,30,.12);
   --elevation-5: 0 8px 18px rgba(15,20,30,.08), 0 24px 52px rgba(15,20,30,.16);
-  --foreground-3: #636d7e;
+  --foreground-3: #5e6879;
   --fill: rgba(77, 87, 104, .08);
   --fill-2: rgba(77, 87, 104, .14);
   --ring: var(--accent-ink); /* rings and outlines reach 3:1 on the light ground, whatever the accent */
@@ -2307,7 +2313,7 @@ html.theme-contrast .grid .card:not([aria-selected="true"]):not(.dragging) .thum
 .downloads-head { display: flex; align-items: center; gap: 2px; padding-block: 12px 8px; padding-inline: 16px 10px; }
 .downloads-head > .downloads-icon:first-child { margin-inline-start: -8px; }
 .downloads-titles { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.downloads-titles h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
+.downloads-titles h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--md-on-surface); }
 .downloads-status { font-size: 12px; color: var(--foreground-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .downloads-icon { width: 32px; height: 32px; }
 .downloads-icon svg { width: 15px; height: 15px; }

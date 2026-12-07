@@ -583,6 +583,6 @@ describe('layers and narrow windows (styles/switcher.css)', () => {
     expect(zIndexOf('.toast')).toBeGreaterThan(zIndexOf('.modal-back'));
     expect(zIndexOf('.big-backdrop')).toBeGreaterThan(zIndexOf('.menu'));
     expect(css).toMatch(/@media \(max-width: 760px\) \{[^@]*\.bookmarks-view-actions > :not\(\[data-testid="quick-more"\]\):not\(\.note\.on\) \{ display: none; \}/);
-    expect(css).toMatch(/\.bookmarks-view-tree > \.bookmarks-view-row, \.history-list > \.bookmarks-view-row \{ content-visibility: auto;/);
+    expect(css).toMatch(/\.bookmarks-view-tree > \.bookmarks-view-row, \.history-list > \.history-day-group > \.bookmarks-view-row \{ content-visibility: auto;/);
   });
 });

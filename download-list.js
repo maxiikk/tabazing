@@ -558,7 +558,6 @@ function render() {
   drawBulk();
   drawEmpty();
   elements.rows.style.height = `${state.height}px`;
-  elements.rows.setAttribute('aria-rowcount', String(state.order.length));
   // The lines in sight (and a little more above and below).
   const box = elements.rows.getBoundingClientRect();
   const from = Math.max(0, -box.top - OVERSCAN_PIXELS), to = -box.top + (window.innerHeight || 800) + OVERSCAN_PIXELS;
@@ -591,10 +590,10 @@ function render() {
   }
   if (hadFocus && hadFocus.isConnected && document.activeElement !== hadFocus) hadFocus.focus({ preventScroll: true });
   if (hadFocus && !hadFocus.isConnected && state.focused !== null) focusRecord(state.focused, { scroll: false });
-  // One stop for Tab: the row the keyboard is on (the list itself while it isn't drawn).
+  // One stop for Tab: the row the keyboard is on (the list itself while it isn't drawn; none while it is empty).
   const roving = state.focused ?? (state.order[0] && state.order[0].id);
   const rovingNode = roving === undefined ? null : elements.rows.querySelector(`[data-download-id="${roving}"]`);
-  elements.rows.tabIndex = rovingNode ? -1 : 0;
+  elements.rows.tabIndex = rovingNode || !state.order.length ? -1 : 0;
   for (const option of elements.rows.querySelectorAll('[role="option"]')) option.tabIndex = option === rovingNode ? 0 : -1;
   if (state.mediaPercent < 0) {
     document.title = summary.active && summary.fraction >= 0 ? translate('downloadPageProgress', { percent: Math.round(summary.fraction * 100) }) : translate('downloadPageTitle');

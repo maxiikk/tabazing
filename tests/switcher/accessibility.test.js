@@ -652,7 +652,7 @@ describe('the menu (☰)', () => {
   const items = () => [...byTestId('drawer').querySelectorAll('button.drawer-item')];
   it('a drawer from the left with History, Bookmarks, Archive, Watched pages, Backup, Network inspector, Download manager, Snippets, Site CSS & JS, Request rules, Settings and What’s new, each with its icon and name', async () => {
     await boot({ tabs: defaultTabs });
-    expect(byTestId('header').firstElementChild).toBe(byTestId('menu-button'));
+    expect(byTestId('header').querySelector('button')).toBe(byTestId('menu-button'));
     for (const id of ['settings-button', 'archive-button', 'history-button', 'bookmarks-button']) expect(byTestId('header').contains(byTestId(id)), id).toBe(false);
     expect(byTestId('drawer-back').hidden).toBe(true);
     expect(byTestId('menu-button').getAttribute('aria-expanded')).toBe('false');

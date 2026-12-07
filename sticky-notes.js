@@ -414,7 +414,15 @@
     const handle = button('handle', 'sticky-note-handle', texts.move, 'grip');
     handle.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Delete Control+D Control+C');
     const when = make('span', 'when', 'sticky-note-when');
-    handle.append(when);
+    const handleLabel = make('span', '', 'sticky-note-handle-label');
+    handleLabel.hidden = true;
+    handleLabel.textContent = texts.move;
+    // Its name starts with what it shows (when the note was written), then what it does.
+    when.id = 'sticky-note-when-' + note.id;
+    handleLabel.id = 'sticky-note-handle-label-' + note.id;
+    handle.removeAttribute('aria-label');
+    handle.setAttribute('aria-labelledby', `${when.id} ${handleLabel.id}`);
+    handle.append(when, handleLabel);
     const tools = make('div', 'tools', 'sticky-note-tools');
     const copy = button('tool', 'sticky-note-copy', texts.copy, 'copy');
     const twin = button('tool', 'sticky-note-duplicate', texts.duplicate, 'duplicate');

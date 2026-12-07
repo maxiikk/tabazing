@@ -7,14 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.50.3] - 2026-12-07
+
+### Fixed
+
+- **Screen readers hear the switcher better.** Windowful tabs now checks itself with the same rules as its own **Accessibility check**, in the dark theme, the light one and right to left, and what it found is fixed:
+  - The search’s list of results has a name, and the switcher has a main heading.
+  - In **History**, each day is announced as a group of the pages visited that day.
+  - Headings follow each other in order in Settings, the keyboard reference, Page tools, Weather and the media downloader.
+  - The media downloader’s type chips are read as they are shown, and the hidden file pickers of Backup and Snippets are no longer read out.
+  - A sticky note’s handle says when the note was written; Draw’s custom colour is no longer announced as a checked choice.
+  - Page tools on a web page are a region of their own; the Network inspector has its main area and its filters as a search area, and the link preview its page’s title as a heading.
+  - The Download manager’s empty list is no longer a stop for **Tab**.
+- **Easier to read: text now meets the WCAG AA contrast** in both themes with the default accent:
+  - A card’s address and capture button when it has no picture (only the picture is faded now).
+  - The hints in red menu items, the snippets’ chips and abbreviations, the keys shown next to page tools, and grey text in the light theme.
+  - Request rules’ **Block…** buttons, and the media studio’s **On this computer** badge in the light theme.
+
 ## [6.50.2] - 2026-12-07
 
 ### Changed
 
 - **One look for every page tool.** Page tools, Sticky notes, Draw, the selection toolbar and its highlights panel, Accessibility check, Form filler, Site CSS & JS, the snippet picker, Live reload and the JSON viewer now look like parts of one product, and like the switcher:
-  - They share the same colours, corners, shadows and type, and follow your **Theme** (light or dark, else your system?s) and your **Accent colour** from Settings.
+  - They share the same colours, corners, shadows and type, and follow your **Theme** (light or dark, else your system’s) and your **Accent colour** from Settings.
   - Panels have the same header with the close button at its end, the same buttons, fields, switches, lists, empty states, keyboard hints, tooltips and toasts, and the same focus ring when you move with the keyboard.
-  - Draw, the selection toolbar and Live reload?s pill, which were always dark, now follow the light or dark theme too.
+  - Draw, the selection toolbar and Live reload’s pill, which were always dark, now follow the light or dark theme too.
 
 ## [6.50.1] - 2026-12-07
 
@@ -1470,7 +1487,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.50.2]: https://github.com/maxiikk/tabazing/compare/be9d478...HEAD
+[6.50.3]: https://github.com/maxiikk/tabazing/compare/56b6c74...HEAD
+[6.50.2]: https://github.com/maxiikk/tabazing/compare/be9d478...56b6c74
 [6.50.1]: https://github.com/maxiikk/tabazing/compare/0777ac7...be9d478
 [6.50.0]: https://github.com/maxiikk/tabazing/compare/7496a41...0777ac7
 [6.49.0]: https://github.com/maxiikk/tabazing/compare/e4061a1...7496a41

@@ -2,6 +2,37 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.50.3",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "kind": "fixed",
+        "items": [
+          {
+            "text": "**Screen readers hear the switcher better.** Windowful tabs now checks itself with the same rules as its own **Accessibility check**, in the dark theme, the light one and right to left, and what it found is fixed:",
+            "items": [
+              "The search’s list of results has a name, and the switcher has a main heading.",
+              "In **History**, each day is announced as a group of the pages visited that day.",
+              "Headings follow each other in order in Settings, the keyboard reference, Page tools, Weather and the media downloader.",
+              "The media downloader’s type chips are read as they are shown, and the hidden file pickers of Backup and Snippets are no longer read out.",
+              "A sticky note’s handle says when the note was written; Draw’s custom colour is no longer announced as a checked choice.",
+              "Page tools on a web page are a region of their own; the Network inspector has its main area and its filters as a search area, and the link preview its page’s title as a heading.",
+              "The Download manager’s empty list is no longer a stop for **Tab**."
+            ]
+          },
+          {
+            "text": "**Easier to read: text now meets the WCAG AA contrast** in both themes with the default accent:",
+            "items": [
+              "A card’s address and capture button when it has no picture (only the picture is faded now).",
+              "The hints in red menu items, the snippets’ chips and abbreviations, the keys shown next to page tools, and grey text in the light theme.",
+              "Request rules’ **Block…** buttons, and the media studio’s **On this computer** badge in the light theme."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.50.2",
     "date": "2026-12-07",
     "sections": [
@@ -11,9 +42,9 @@ export const RELEASES = [
           {
             "text": "**One look for every page tool.** Page tools, Sticky notes, Draw, the selection toolbar and its highlights panel, Accessibility check, Form filler, Site CSS & JS, the snippet picker, Live reload and the JSON viewer now look like parts of one product, and like the switcher:",
             "items": [
-              "They share the same colours, corners, shadows and type, and follow your **Theme** (light or dark, else your system?s) and your **Accent colour** from Settings.",
+              "They share the same colours, corners, shadows and type, and follow your **Theme** (light or dark, else your system’s) and your **Accent colour** from Settings.",
               "Panels have the same header with the close button at its end, the same buttons, fields, switches, lists, empty states, keyboard hints, tooltips and toasts, and the same focus ring when you move with the keyboard.",
-              "Draw, the selection toolbar and Live reload?s pill, which were always dark, now follow the light or dark theme too."
+              "Draw, the selection toolbar and Live reload’s pill, which were always dark, now follow the light or dark theme too."
             ]
           }
         ]
@@ -584,32 +615,6 @@ export const RELEASES = [
           "The page tools’ grid says in a line what each tool does, and the tools that need a web page say so when the page isn’t one.",
           "**Measure:** the arrow keys move the ruler by a pixel (**Shift**: 10); with **Ctrl** they make it bigger or smaller.",
           "**Inspect fonts & styles** draws the element’s box model (margin, border, padding and content, in pixels) as the browser’s developer tools do."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.31.0",
-    "date": "2026-12-02",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Four new page tools**, in the wrench button’s grid (**7**, **8**, **9** and **0**), the command palette and the right-click menu’s **Page tools ▸**:",
-            "items": [
-              "**Screenshot:** drag over an area, click an element or press **Enter** for the whole visible page. The preview offers **Download PNG** (**Ctrl+S**, into your downloads folder, named after the site and the time), **Copy image** (**Ctrl+C**) and **New screenshot**.",
-              "**Hide elements:** click away ads, cookie banners, pop-ups or anything else in the way. **↑** and **↓** pick the element around or inside the one you point at; **Undo** (**Ctrl+Z**) and **Show all again** bring them back. They stay hidden until the page reloads.",
-              "**Edit page text:** change any text on the page, to try out wording or tidy it before printing or a screenshot. **Esc** stops editing; a reload puts it back.",
-              "**Page outline:** the page’s word count, reading time, headings, links and images (and those without alt text), with its headings as a nested list that marks skipped levels. Click a heading to jump to it, or **Copy as Markdown**."
-            ]
-          }
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "Downloads from the media downloader and the download manager are saved under the name and in the folder you chose again: Chrome used its own name while download rules were watching."
         ]
       }
     ]

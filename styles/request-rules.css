@@ -171,8 +171,8 @@ body.all-paused .list .row { opacity: .6; }
 .recent-url { flex: 1; min-inline-size: 0; font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; unicode-bidi: isolate; }
 .recent-host { color: var(--on-surface-variant); }
 .recent-item .badge { max-inline-size: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.block-button { flex: none; white-space: nowrap; color: var(--block); font-size: 12px; opacity: .75; }
-.block-button:hover:not(:disabled), .block-button:focus-visible { opacity: 1; color: var(--block); background: color-mix(in srgb, var(--block) 12%, transparent); }
+.block-button { flex: none; white-space: nowrap; color: var(--block); font-size: 12px; }
+.block-button:hover:not(:disabled), .block-button:focus-visible { color: var(--block); background: color-mix(in srgb, var(--block) 12%, transparent); }
 
 .throttled-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .throttled-item { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--container); }
