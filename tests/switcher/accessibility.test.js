@@ -66,9 +66,12 @@ describe('Tab', () => {
     switcher.toast('Closed', null, { label: 'Undo', run: () => {} });
     switcher.showAlert('Problem', 'Fix', () => {});
     const list = switcher.tabbables(byTestId('app'));
-    for (const id of ['menu-button', 'new-tab', 'search', 'keys-button', 'select-sort', 'star-filter', 'window-all', 'window-merge', 'toast-action', 'alert-button']) {
+    for (const id of ['menu-button', 'new-tab', 'search', 'keys-button', 'select-sort', 'window-all', 'toast-action', 'alert-button']) {
       expect(list, id).toContain(byTestId(id));
     }
+    // A toolbar or a list is one stop: its other buttons are reached with the arrows (the window list: the chosen one).
+    expect(list).not.toContain(byTestId('star-filter'));
+    expect(list).not.toContain(byTestId('window-merge'));
     // The merge button is a real button beside the window's (not inside it).
     const merge = byTestId('window-merge');
     expect(merge.tagName).toBe('BUTTON');
@@ -76,6 +79,35 @@ describe('Tab', () => {
     expect(merge.parentElement).toBe(allByTestId('window-item')[1].parentElement);
     // Buttons inside cards are not stops: the card's menu has their actions.
     expect(list.some((element) => element.closest('[data-testid="card-tab"]'))).toBe(false);
+  });
+
+  it('the arrows move within a focused bar (one stop each) and leave the cards where they are', async () => {
+    const switcher = await boot({
+      tabs: defaultTabs, preferences: { allWindows: true },
+      beforeImport: () => { chrome._addTab({ windowId: 2, title: 'D', url: 'https://d.example/', active: true }); },
+    });
+    const before = selectedTitle();
+    byTestId('select-sort').focus();
+    expect(key('ArrowRight').defaultPrevented).toBe(true);
+    expect(focused()).toBe(byTestId('star-filter'));
+    expect(byTestId('star-filter').tabIndex).toBe(0);
+    expect(byTestId('select-sort').tabIndex).toBe(-1);
+    expect(selectedTitle()).toBe(before);
+    key('Home');
+    expect(focused()).toBe(byTestId('select-sort'));
+    // The window list: ↓ from one window to the next, → to its merge button, the cards stay.
+    byTestId('window-all').focus();
+    key('ArrowDown');
+    expect(focused()).toBe(allByTestId('window-item')[0]);
+    key('ArrowDown');
+    expect(focused()).toBe(allByTestId('window-item')[1]);
+    key('ArrowRight');
+    expect(focused()).toBe(byTestId('window-merge'));
+    expect(selectedTitle()).toBe(before);
+    expect(switcher.state.done).toBe(false);
+    // With a modifier the key is not the bar's: the switcher's own, as before.
+    key('ArrowLeft', { ctrlKey: true });
+    expect(focused()).toBe(byTestId('window-merge'));
   });
 });
 

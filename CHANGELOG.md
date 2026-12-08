@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.51.0] - 2026-12-08
+
+### Added
+
+- **The media downloader works with the arrow keys alone.** Press **↓** (or **Enter**) on its button to open it, in its search box:
+  - **↓ ↑** go from part to part (the buttons at the top, the search, the kinds, the filters, the rows, the bar under them) and from row to row, staying on the same button of each row.
+  - **← →** go along the kinds and along a row (its tick box, its name, its buttons), **Home** and **End** to the first and last; typing a letter jumps to the kind or the row whose name starts with it.
+  - **Options…** goes the same way, choice by choice. **Esc** still closes it and goes back to its button.
+- **The arrow keys now move through every group of buttons**, as they do in menus:
+  - The bars around the cards, once you reach them with **Tab**: the windows, the workspaces, Sort and the filters, and the actions for the ticked tabs.
+  - The chips, toggles and colours of the views and dialogs: a workspace’s emoji and colours, a tab group’s colours, the weather’s units, hours and days, and the filters of Usage, Focus, Watched pages, Highlights and Sticky notes.
+  - The pages: the Network inspector’s kinds, the Download manager’s views, column heads and selection bar, Responsive views’ devices, the Request rules’ presets and choices, and the name parts in Image tools.
+  - Page tools: their toolbar and panels, the selection toolbar and its **More** menu, a sticky note’s buttons and the Accessibility check’s severities.
+  - In a grid they go to the item under or above as it shows at that width; in Arabic and Hebrew **← →** go the way they point. Greyed-out items are skipped.
+
+### Changed
+
+- **Each group of buttons is now one stop for Tab**, so **Tab** goes straight on to the next group, and coming back lands on the item you left.
+
+### Fixed
+
+- The arrow keys with **Alt**, **Ctrl** or **⌘** no longer change the Download manager’s view, a Request rule’s choice or the button chosen in the selection toolbar, and in right to left they go the way they point there too.
+- In the selection toolbar’s **More** menu, typing a letter goes to the item that starts with it, as in other menus.
 ## [6.50.3] - 2026-12-07
 
 ### Fixed
@@ -1487,7 +1510,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.50.3]: https://github.com/maxiikk/tabazing/compare/56b6c74...HEAD
+[6.51.0]: https://github.com/maxiikk/tabazing/compare/d3af0ab...HEAD
+[6.50.3]: https://github.com/maxiikk/tabazing/compare/56b6c74...d3af0ab
 [6.50.2]: https://github.com/maxiikk/tabazing/compare/be9d478...56b6c74
 [6.50.1]: https://github.com/maxiikk/tabazing/compare/0777ac7...be9d478
 [6.50.0]: https://github.com/maxiikk/tabazing/compare/7496a41...0777ac7

@@ -1,6 +1,6 @@
 // page-tools.js: what the in-page tools work out (the fonts of a stack, the one shown, an element's selector, the distances
 // between two boxes, the styles C copies), and the tools put on a page and taken off it.
-import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -151,6 +151,26 @@ describe('on a page', () => {
     tools.start({ tool: 'measure' });
     tools.start({ tool: 'inspect' });
     expect(document.querySelectorAll('[data-testid="page-tools-host"]')).toHaveLength(1);
+  });
+  it('the toolbar is one Tab stop and the arrows go along it (the page’s own arrows are left to the tool)', () => {
+    const attach = Element.prototype.attachShadow;
+    let root = null;
+    const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (options) { root = attach.call(this, options); return root; });
+    try { tools.start({ tool: 'hide', texts: {} }); } finally { spy.mockRestore(); }
+    const modes = [...root.querySelectorAll('[data-testid="page-tools-mode"]')];
+    expect(modes.filter((mode) => mode.tabIndex === 0)).toEqual([modes.find((mode) => mode.dataset.mode === 'hide')]);
+    modes[0].focus();
+    const press = (target, key) => { const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }); target.dispatchEvent(event); return event; };
+    expect(press(modes[0], 'ArrowRight').defaultPrevented).toBe(true);
+    expect(root.activeElement).toBe(modes[1]);
+    const buttons = [...modes[0].parentElement.querySelectorAll('button')], last = buttons[buttons.length - 1];
+    press(modes[1], 'End');
+    expect(root.activeElement).toBe(last);
+    expect(buttons.filter((button) => button.tabIndex === 0)).toEqual([last]);
+    expect(press(last, 'ArrowRight').defaultPrevented).toBe(false); // (the end: it stops)
+    expect(tools.running()).toBe(true);
+    document.body.focus();
+    expect(press(document.body, 'ArrowUp').defaultPrevented).toBe(true); // (hiding: a bigger box)
   });
 });
 

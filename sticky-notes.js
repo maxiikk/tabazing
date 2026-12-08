@@ -24,7 +24,7 @@
   const existing = window.__tabazingStickyNotes;
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
-  const placement = window.__tabazingStickyPlacement, ui = window.__tabazingPageToolUi;
+  const placement = window.__tabazingStickyPlacement, ui = window.__tabazingPageToolUi, arrowKeys = window.__tabazingArrowKeys;
   if (!placement || !ui) return;
   const { SIZES } = placement;
 
@@ -431,6 +431,9 @@
     const fold = button('tool', 'sticky-note-fold', texts.collapse, 'fold');
     const remove = button('tool danger', 'sticky-note-delete', texts.remove, 'trash');
     tools.append(copy, twin, colorButton, fold, remove);
+    tools.setAttribute('role', 'toolbar');
+    tools.setAttribute('aria-label', texts.note);
+    arrowKeys.rovingFocus(tools, { items: ':scope > button', rtl: () => layer.dir === 'rtl' });
     head.append(handle, tools);
     const colors = make('div', 'colors', 'sticky-note-colors');
     colors.setAttribute('role', 'radiogroup');

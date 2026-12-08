@@ -1883,7 +1883,7 @@ function startPageTools(options) {
   if (window.__tabazingPageTools) window.__tabazingPageTools.start(options);
 }
 async function runPageTools(tabId, options) {
-  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'page-tools.js'] });
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['utils/arrow-keys.js', 'utils/page-tool-ui.js', 'page-tools.js'] });
   await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: startPageTools, args: [{ ...options, ...pageDirection() }] });
 }
 // What the page shows on screen, as a PNG data: URL (the tab must be the one its window shows).
@@ -1962,7 +1962,7 @@ async function pageToolsMessage(message, sender) {
     }
     if (message.action !== 'start' || !['qr', ...MENU_PAGE_TOOLS].includes(message.tool)) return { ok: false };
     // (a page no extension may touch, like the browser's web store: said by the switcher, which is still there)
-    if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'page-tools.js'] }).then(() => true, () => false))) return { ok: false };
+    if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/arrow-keys.js', 'utils/page-tool-ui.js', 'page-tools.js'] }).then(() => true, () => false))) return { ok: false };
     if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'draw' && !(canDraw(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'accessibility' && !(canCheckAccessibility(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
@@ -2575,7 +2575,7 @@ async function injectHighlighter(tab) {
     await chrome.scripting.insertCSS({ target, css: HIGHLIGHT_PAGE_CSS });
     await chrome.scripting.executeScript({ target, func: highlightAnchoring, args: [true, LIMITS.HIGHLIGHT_CONTEXT] });
     await chrome.scripting.executeScript({ target, func: selectionInsights, args: [true] });
-    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'highlighter.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/arrow-keys.js', 'utils/page-tool-ui.js', 'highlighter.js'] });
   } catch { return false; }
   paintedTabs.add(tab.id);
   return true;
@@ -2824,7 +2824,7 @@ async function injectStickyNotes(tab) {
   try {
     await chrome.scripting.executeScript({ target, func: pageAnchors, args: [true] });
     await chrome.scripting.executeScript({ target, func: stickyPlacement, args: [true] });
-    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'sticky-notes.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/arrow-keys.js', 'utils/page-tool-ui.js', 'sticky-notes.js'] });
   } catch { return false; }
   stuckTabs.add(tab.id);
   return true;
@@ -3042,7 +3042,7 @@ async function accessibilityInPage(tab, say) {
     const setup = await accessibilityTexts();
     const toggled = async () => ((await chrome.scripting.executeScript({ target, func: toggleAccessibility, args: [setup] })) || [])[0]?.result === true;
     if (await toggled()) return null;
-    await chrome.scripting.executeScript({ target, files: ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'utils/page-tool-ui.js', 'accessibility.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'utils/arrow-keys.js', 'utils/page-tool-ui.js', 'accessibility.js'] });
     if (await toggled()) return null;
   } catch { /* (a page that takes no scripts) */ }
   say(translate('pageToolsCantRun'));

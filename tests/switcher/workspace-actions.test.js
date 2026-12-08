@@ -648,6 +648,35 @@ describe('making one', () => {
     expect(switcher.state.workspace).toBe(null);
   });
 
+  it('its icons and colours go with the arrows: one Tab stop each, a colour chosen as the arrows reach it (round from the last)', async () => {
+    const switcher = await boot({ tabs: TABS(), beforeImport: withWorkspaces(null, [WRIKE]) });
+    await realBackground();
+    selectCard(switcher, 'Shop build');
+    const selectedBefore = switcher.state.selected;
+    byTestId('workspace-new').click();
+    allByTestId('menu-item')[0].click();
+    const colors = allByTestId('workspace-form-color'), emojis = allByTestId('workspace-form-emoji');
+    const checked = () => colors.find((x) => x.getAttribute('aria-checked') === 'true');
+    expect(colors.filter((x) => x.tabIndex === 0)).toEqual([checked()]);
+    expect(emojis.filter((x) => x.tabIndex === 0)).toEqual([emojis[0]]);
+    const blue = checked();
+    blue.focus();
+    key('ArrowRight');
+    expect(document.activeElement).toBe(colors[colors.indexOf(blue) + 1]);
+    expect(checked()).toBe(document.activeElement);
+    key('End');
+    expect(checked()).toBe(colors.at(-1));
+    key('ArrowDown'); // (a radio group: round to the first)
+    expect(checked()).toBe(colors[0]);
+    expect(document.activeElement).toBe(colors[0]);
+    emojis[0].focus();
+    key('ArrowRight');
+    expect(document.activeElement).toBe(emojis[1]);
+    expect(emojis[1].getAttribute('aria-pressed')).toBe('false'); // (moving doesn't choose an icon: Enter or Space does)
+    expect(byTestId('workspace-form')).not.toBe(null);
+    expect(switcher.state.selected).toBe(selectedBefore);
+  });
+
   it('…of this window’s tabs: all of them, in their workspace, named after the window when it has a name', async () => {
     const switcher = await boot({ tabs: TABS(), beforeImport: () => chrome.storage.local.set({ windowNames: { 1: { name: 'Release', urls: [], t: 1 } } }) });
     answering({ ok: true, added: 5, kept: 0, skipped: 0, addedIds: [] });

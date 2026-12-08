@@ -170,6 +170,20 @@ describe('network page: the list', () => {
     await waitFor(() => filter.getAttribute('aria-invalid') === 'true');
   });
 
+  it('the type chips go with ← → (one Tab stop), stopping at the last', async () => {
+    const chips = allByTestId('network-kind');
+    expect(chips.filter((chip) => chip.tabIndex === 0)).toEqual([chips[0]]);
+    chips[0].focus();
+    chips[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(chips[1]);
+    expect(chips[1].getAttribute('aria-pressed')).toBe('false');
+    chips[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(chips.at(-1));
+    expect(chips.at(-1).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))).toBe(true); // (the last: it stops)
+    await waitFor(() => chips.at(-1).tabIndex === 0);
+    expect(chips.filter((chip) => chip.tabIndex === 0)).toEqual([chips.at(-1)]);
+  });
+
   it('moves with the arrow keys, opens with Enter, copies with Ctrl+C, closes with Escape', async () => {
     const grid = byTestId('network-grid');
     key(grid, 'ArrowDown');

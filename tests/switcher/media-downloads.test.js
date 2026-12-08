@@ -480,6 +480,72 @@ describe('a site’s rows, the preview, commands and links', () => {
 });
 
 describe('the keys', () => {
+  it('the arrows alone: ↓ on the button opens it, ↓ ↑ from part to part, ← → along one, letters to a row, one Tab stop for the rows', async () => {
+    await openWith();
+    byTestId('downloads-popover').close();
+    const button = byTestId('downloads-button');
+    button.focus();
+    expect(button.matches(':focus-visible')).toBe(true);
+    key('ArrowDown');
+    await waitFor(() => byTestId('downloads-list')?.getAttribute('aria-busy') === 'false' && allByTestId('downloads-row').length);
+    await tick(5);
+    expect(document.activeElement).toBe(byTestId('downloads-search'));
+    key('ArrowDown'); // the search -> the kinds (the one chosen)
+    expect(document.activeElement).toBe(kind('all'));
+    key('ArrowRight');
+    expect(document.activeElement).toBe(kind('video'));
+    key('End');
+    expect(document.activeElement).toBe(allByTestId('downloads-kind').at(-1));
+    key('Home');
+    expect(document.activeElement).toBe(kind('all'));
+    key('ArrowLeft'); // the first: it stays
+    expect(document.activeElement).toBe(kind('all'));
+    key('ArrowDown'); // the kinds -> the first row
+    const checks = () => allByTestId('downloads-row-check');
+    expect(document.activeElement).toBe(checks()[0]);
+    key('ArrowRight');
+    expect(document.activeElement).toBe(allByTestId('downloads-row-download')[0]);
+    key('ArrowDown'); // the same button of the next row
+    expect(document.activeElement).toBe(allByTestId('downloads-row-download')[1]);
+    // One Tab stop: the row last on; the others out of Tab's way.
+    const tabbable = [...byTestId('downloads-list').querySelectorAll('button, input')].filter((control) => control.tabIndex === 0);
+    expect(tabbable).toEqual([allByTestId('downloads-row-download')[1]]);
+    key('s'); // a letter: the row whose name starts with it
+    expect(byTestId('downloads-row-name', document.activeElement.closest('[data-testid="downloads-row"]')).textContent).toMatch(/^s/);
+    key('End');
+    key('ArrowDown'); // past the last row: the bar under the list
+    expect(byTestId('downloads-foot').contains(document.activeElement)).toBe(true);
+    key('ArrowUp');
+    expect(byTestId('downloads-list').contains(document.activeElement)).toBe(true);
+    key('Escape');
+    expect(byTestId('downloads-popover')).toBe(null);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('the arrows leave the search’s caret, a select’s list and keys with Ctrl, Alt or Shift alone', async () => {
+    await openWith();
+    const search = byTestId('downloads-search');
+    search.focus();
+    for (const name of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) expect(key(name).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(search);
+    expect(key('ArrowDown', { altKey: true }).defaultPrevented).toBe(false);
+    expect(key('ArrowDown', { isComposing: true }).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(search);
+    kind('video').focus();
+    expect(key('ArrowRight', { ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(kind('video'));
+  });
+
+  it('a row hidden with Delete leaves the focus on the one now in its place', async () => {
+    await openWith();
+    kind('video').click();
+    const downloads = () => allByTestId('downloads-row-download');
+    downloads()[2].focus();
+    key('Delete');
+    await waitFor(() => allByTestId('downloads-row').length === 2);
+    expect(document.activeElement).toBe(downloads()[1]);
+  });
+
   it('↓ ↑ Home End move between the rows, Enter on a row downloads it', async () => {
     await openWith();
     kind('video').click();

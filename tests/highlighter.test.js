@@ -391,13 +391,19 @@ describe('the selection’s tools', () => {
   it('More: a menu (↑ ↓) to keep it as a snippet (then edit it), copy it as a Markdown quote, search the site; and its words counted', async () => {
     answers.stats = { text: '2 words' };
     answers.snippet = { id: 'snippet1' };
-    state.texts = { ...TEXTS, snippetSaved: 'Saved as a snippet', snippetEdit: 'Edit', markdownCopied: 'Quote copied' };
+    state.texts = { ...TEXTS, snippetSaved: 'Saved as a snippet', snippetEdit: 'Edit', markdownCopied: 'Quote copied', snippet: 'Save as a snippet', markdown: 'Copy as Markdown', searchSite: 'Search this site' };
     await load();
     await showFor('lazy dog');
     await click(find('highlight-toolbar-more'));
     expect(find('highlight-more-menu').getAttribute('role')).toBe('menu');
     expect(sent().find((message) => message.action === 'stats')).toMatchObject({ words: 2, characters: 8 });
     expect(find('highlight-more-stats').textContent).toBe('2 words');
+    expect(root.activeElement).toBe(find('highlight-more-snippet'));
+    keyDown(find('highlight-more-snippet'), 'ArrowUp'); // (a menu: round from the first to the last)
+    expect(root.activeElement).toBe(find('highlight-more-site'));
+    keyDown(find('highlight-more-site'), 'c'); // (the item whose name starts with the letter typed)
+    expect(root.activeElement).toBe(find('highlight-more-markdown'));
+    keyDown(find('highlight-more-markdown'), 'ArrowUp');
     expect(root.activeElement).toBe(find('highlight-more-snippet'));
     keyDown(find('highlight-more-snippet'), 'ArrowDown');
     expect(root.activeElement).toBe(find('highlight-more-markdown'));

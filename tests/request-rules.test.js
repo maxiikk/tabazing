@@ -153,6 +153,30 @@ describe('the dialog', () => {
     const [rule] = (await getRequestRules()).rules;
     expect(rule.headers.map((header) => header.header)).toEqual(['Access-Control-Allow-Origin', 'Access-Control-Allow-Methods', 'Access-Control-Allow-Headers', 'Access-Control-Expose-Headers']);
   });
+  it('the arrows: a choice of one moves and chooses (round from the last), on/off chips only move; each group one Tab stop', async () => {
+    await open();
+    byTestId('request-rules-new').click();
+    const actions = [...byTestId('request-rules-actions').querySelectorAll('[role="radio"]')];
+    const checked = () => actions.find((button) => button.getAttribute('aria-checked') === 'true');
+    expect(actions.filter((button) => button.tabIndex === 0)).toEqual([checked()]);
+    checked().focus();
+    key(document.activeElement, 'End');
+    expect(document.activeElement).toBe(actions.at(-1));
+    expect(checked()).toBe(actions.at(-1));
+    key(document.activeElement, 'ArrowRight');
+    expect(checked()).toBe(actions[0]);
+    expect(document.activeElement).toBe(actions[0]);
+    key(document.activeElement, 'ArrowDown', { altKey: true }); // (not the group’s)
+    expect(checked()).toBe(actions[0]);
+    const types = allByTestId('request-rules-type');
+    expect(types.filter((button) => button.tabIndex === 0)).toEqual([types[0]]);
+    types[0].focus();
+    key(types[0], 'ArrowRight');
+    expect(document.activeElement).toBe(types[1]);
+    expect(types[1].getAttribute('aria-pressed')).toBe('false');
+    await flush();
+    expect(types.filter((button) => button.tabIndex === 0)).toEqual([types[1]]);
+  });
 });
 
 describe('Test a URL', () => {

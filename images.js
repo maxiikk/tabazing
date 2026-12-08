@@ -13,7 +13,9 @@ import { IMAGE_FORMATS, RESIZE_MODES, RENAME_TOKENS, formatOfType, outputFormat,
 import { uniqueNames, zipBlobs } from './utils/zip.js';
 import { downloadBlob } from './utils/download-names.js';
 import { getFiles } from './utils/studio-handoff.js';
+import './utils/arrow-keys.js';
 
+const arrowKeys = globalThis.__tabazingArrowKeys;
 await loadLang();
 const preferences = await getPreferences().catch(() => ({}));
 applyAccent(preferences.accent);
@@ -351,6 +353,7 @@ function patternField() {
     });
     tokens.append(button);
   }
+  arrowKeys.rovingFocus(tokens, { items: 'button' });
   const preview = makeElement('ol', 'rename-preview', '', 'images-rename-preview');
   preview.setAttribute('aria-label', translate('imagesRenamePreview'));
   syncs.push(() => {

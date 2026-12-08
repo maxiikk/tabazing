@@ -2,6 +2,48 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.51.0",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**The media downloader works with the arrow keys alone.** Press **↓** (or **Enter**) on its button to open it, in its search box:",
+            "items": [
+              "**↓ ↑** go from part to part (the buttons at the top, the search, the kinds, the filters, the rows, the bar under them) and from row to row, staying on the same button of each row.",
+              "**← →** go along the kinds and along a row (its tick box, its name, its buttons), **Home** and **End** to the first and last; typing a letter jumps to the kind or the row whose name starts with it.",
+              "**Options…** goes the same way, choice by choice. **Esc** still closes it and goes back to its button."
+            ]
+          },
+          {
+            "text": "**The arrow keys now move through every group of buttons**, as they do in menus:",
+            "items": [
+              "The bars around the cards, once you reach them with **Tab**: the windows, the workspaces, Sort and the filters, and the actions for the ticked tabs.",
+              "The chips, toggles and colours of the views and dialogs: a workspace’s emoji and colours, a tab group’s colours, the weather’s units, hours and days, and the filters of Usage, Focus, Watched pages, Highlights and Sticky notes.",
+              "The pages: the Network inspector’s kinds, the Download manager’s views, column heads and selection bar, Responsive views’ devices, the Request rules’ presets and choices, and the name parts in Image tools.",
+              "Page tools: their toolbar and panels, the selection toolbar and its **More** menu, a sticky note’s buttons and the Accessibility check’s severities.",
+              "In a grid they go to the item under or above as it shows at that width; in Arabic and Hebrew **← →** go the way they point. Greyed-out items are skipped."
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "**Each group of buttons is now one stop for Tab**, so **Tab** goes straight on to the next group, and coming back lands on the item you left."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "The arrow keys with **Alt**, **Ctrl** or **⌘** no longer change the Download manager’s view, a Request rule’s choice or the button chosen in the selection toolbar, and in right to left they go the way they point there too.",
+          "In the selection toolbar’s **More** menu, typing a letter goes to the item that starts with it, as in other menus."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.50.3",
     "date": "2026-12-07",
     "sections": [
@@ -585,36 +627,6 @@ export const RELEASES = [
         "kind": "fixed",
         "items": [
           "**Switch environment**: a long address (a preview’s host, a deep path) no longer stretches the list sideways. It ends in … inside its row, and its + stays in view."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.32.0",
-    "date": "2026-12-03",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Page tools for developers**, a second row in the wrench button’s grid (**For developers**), also in the command palette and the right-click menu’s **Page tools ▸**:",
-            "items": [
-              "**Responsive views:** the page at phone, tablet and desktop sizes side by side, in a tab of its own. Each view is as wide and tall as that screen, so the page’s media queries apply, and is drawn smaller to fit (or at the zoom you choose). Turn a view sideways, reload it, open it in a tab or remove it; add sizes from the list or type your own (they are kept). **Reload all** reloads every view; type another address at the top to see it instead.",
-              "**Live reload:** the page reloads by itself while you work on it. **When its files change** reads its page, style sheets and scripts every second: a changed style sheet is swapped in place (the scroll and what is typed stay), anything else reloads the page. **On a timer** reloads it every 2 seconds to 5 minutes. A small pill on the page says it is on, with its own **Stop**; the dialog lists every tab it is on.",
-              "**Switch environment:** open the page on local, staging or production, the rest of its address kept (`localhost:3000/cart?id=7` → `shop.example/cart?id=7`). Group a site’s addresses once (the open tabs of the same site elsewhere are suggested), then a click, or **1**–**9**, opens the page there; with **Shift**, or its **+**, in a new tab.",
-              "**Layout debugger:** every box on the page outlined by how deep it is, and what is wider than the screen marked in red with by how much (**N**: the next one). **G** lays a column grid over the page (columns, gutter and width, kept for next time); **O** turns the outlines off and on. The page can still be used meanwhile."
-            ]
-          },
-          "**Screenshot** takes the whole page too, top to bottom: press **F**, or **Whole page** in its toolbar.",
-          "**Page outline** checks what search engines and shared links see: the title and description (and their length), canonical link, language, viewport, robots directives and link preview image, each marked good, a warning or missing."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "The page tools’ grid says in a line what each tool does, and the tools that need a web page say so when the page isn’t one.",
-          "**Measure:** the arrow keys move the ruler by a pixel (**Shift**: 10); with **Ctrl** they make it bigger or smaller.",
-          "**Inspect fonts & styles** draws the element’s box model (margin, border, padding and content, in pixels) as the browser’s developer tools do."
         ]
       }
     ]

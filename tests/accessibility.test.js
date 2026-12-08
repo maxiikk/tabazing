@@ -201,6 +201,25 @@ describe('the check', () => {
 });
 
 describe('the list', () => {
+  it('the severity chips are one Tab stop, the arrows go along them (and stay inside the panel)', async () => {
+    await open();
+    const chips = ['error', 'warning', 'notice'].map((severity) => find('accessibility-filter-' + severity));
+    expect(chips.map((chip) => chip.tabIndex)).toEqual([0, -1, -1]);
+    const pageKeys = vi.fn();
+    document.addEventListener('keydown', pageKeys);
+    chips[0].focus();
+    const press = (key) => { const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }); root.activeElement.dispatchEvent(event); return event; };
+    expect(press('ArrowRight').defaultPrevented).toBe(true);
+    expect(root.activeElement).toBe(chips[1]);
+    press('End');
+    expect(root.activeElement).toBe(chips[2]);
+    expect(press('ArrowRight').defaultPrevented).toBe(false);
+    press('Home');
+    expect(root.activeElement).toBe(chips[0]);
+    expect(chips.map((chip) => chip.tabIndex)).toEqual([0, -1, -1]);
+    expect(pageKeys).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', pageKeys);
+  });
   it('filters by severity, by rule and by words', async () => {
     await open();
     await click(find('accessibility-filter-warning'));

@@ -121,6 +121,30 @@ describe('download manager: the list', () => {
     expect(byTestId('manager-view-grid').getAttribute('aria-checked')).toBe('true');
     expect(rows()).toEqual([]);
   });
+
+  it('the arrows: the view’s list / grid choose as they move, the column heads move along; one Tab stop each', async () => {
+    chrome._addDownloadItem({ id: 1, filename: 'C:\\Downloads\\a.png', mime: 'image/png' });
+    await open();
+    await waitFor(() => byTestId('manager-view-list').tabIndex === 0);
+    expect(byTestId('manager-view-grid').tabIndex).toBe(-1);
+    byTestId('manager-view-list').focus();
+    key(byTestId('manager-view-list'), 'ArrowRight', { altKey: true }); // (not the group’s)
+    expect(document.activeElement).toBe(byTestId('manager-view-list'));
+    key(byTestId('manager-view-list'), 'ArrowRight');
+    expect(document.activeElement).toBe(byTestId('manager-view-grid'));
+    await waitFor(() => allByTestId('manager-card').length === 1);
+    expect(byTestId('manager-view-grid').getAttribute('aria-checked')).toBe('true');
+    expect(byTestId('manager-view-grid').tabIndex).toBe(0);
+    key(byTestId('manager-view-grid'), 'ArrowRight'); // (round to the first)
+    await waitFor(() => rows().length === 1);
+    expect(document.activeElement).toBe(byTestId('manager-view-list'));
+    await waitFor(() => !byTestId('manager-column-head').hidden && !!byTestId('manager-column-name'));
+    const heads = [...byTestId('manager-column-head').querySelectorAll('button')];
+    expect(heads.filter((head) => head.tabIndex === 0)).toHaveLength(1);
+    heads[0].focus();
+    key(heads[0], 'End');
+    expect(document.activeElement).toBe(heads.at(-1));
+  });
 });
 
 describe('download manager: what can be done', () => {

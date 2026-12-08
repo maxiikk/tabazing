@@ -189,6 +189,22 @@ describe('by keyboard', () => {
     expect(sent().filter((message) => message.action === 'update').map((message) => message.change)).toEqual([{ color: 'pink' }, { color: 'grey' }]);
   });
 
+  it('its tools are a toolbar: one Tab stop, the arrows go along it', async () => {
+    state.items = [note()];
+    await load();
+    const tools = ['sticky-note-copy', 'sticky-note-duplicate', 'sticky-note-color-button', 'sticky-note-fold', 'sticky-note-delete'].map((testid) => find(testid));
+    expect(tools.map((tool) => tool.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    tools[0].focus();
+    keyDown(tools[0], 'ArrowRight');
+    expect(root.activeElement).toBe(tools[1]);
+    keyDown(tools[1], 'End');
+    expect(root.activeElement).toBe(tools[4]);
+    keyDown(tools[4], 'ArrowLeft');
+    expect(root.activeElement).toBe(tools[3]);
+    expect(tools.map((tool) => tool.tabIndex)).toEqual([-1, -1, -1, 0, -1]);
+    expect(findAll('sticky-note')).toHaveLength(1);
+  });
+
   it('folds into a bubble and opens again', async () => {
     state.items = [note()];
     await load();

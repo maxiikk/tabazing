@@ -2,6 +2,8 @@
 import { vi } from 'vitest';
 // The page tools' shared look (utils/page-tool-ui.js), which the background injects before each of them.
 import '../../utils/page-tool-ui.js';
+// The arrow keys through groups (utils/arrow-keys.js): injected before the page tools too.
+import '../../utils/arrow-keys.js';
 
 if (!window.matchMedia) {
   window.matchMedia = vi.fn((query) => ({

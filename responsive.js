@@ -9,7 +9,9 @@ import { translate } from './utils/translations.js';
 import { applyAccent } from './utils/accent.js';
 import { getPreferences } from './utils/store.js';
 import { DEVICES, VIEWS_MAX, ZOOMS, cleanViews, viewSize, sizeText, scaleFor, pageAddress, getViews, saveViews } from './utils/responsive-devices.js';
+import './utils/arrow-keys.js';
 
+const arrowKeys = globalThis.__tabazingArrowKeys;
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
 const ALLOW = 'clipboard-write; fullscreen';
 const VIEW_HEADER = 44; // px: a view's header and the gaps around it, taken off the stage's height when the views fit it
@@ -150,6 +152,9 @@ function drawView(item, index) {
     iconButton('responsive-view-open', 'open', translate('responsiveOpenTab'), () => chrome.tabs.create({ url: view.url }).catch(() => {})),
     iconButton('responsive-view-remove', 'remove', translate('responsiveRemove'), () => { view.views.splice(index, 1); keep(); drawViews(); }));
   head.append(names, actions);
+  actions.setAttribute('role', 'toolbar');
+  actions.setAttribute('aria-label', card.getAttribute('aria-label'));
+  arrowKeys.rovingFocus(actions, { keyOf: (button) => button.dataset.testid });
   const box = make('div', 'view-box', 'responsive-view-box');
   const frame = make('iframe', 'view-frame', 'responsive-view-frame');
   frame.setAttribute('sandbox', SANDBOX);

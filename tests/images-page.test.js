@@ -124,6 +124,14 @@ describe('the image tools', () => {
     allByTestId('images-token').find((token) => token.textContent === '{site}').click();
     expect(images.settings.pattern).toBe('{site}');
     expect(allByTestId('images-rename-new').map((line) => line.textContent)).toEqual(['IMG_1.webp', 'example.com.webp']);
+    const tokens = allByTestId('images-token');
+    expect(tokens.filter((token) => token.tabIndex === 0)).toEqual([tokens[0]]);
+    tokens[0].focus();
+    key(tokens[0], 'ArrowRight');
+    expect(document.activeElement).toBe(tokens[1]);
+    key(tokens[1], 'End');
+    expect(document.activeElement).toBe(tokens[tokens.length - 1]);
+    expect(tokens.filter((token) => token.tabIndex === 0)).toEqual([tokens[tokens.length - 1]]);
   });
 
   it('saves one ZIP of the pictures written, their metadata left out; or each as its own file', async () => {

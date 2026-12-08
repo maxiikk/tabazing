@@ -21,7 +21,7 @@
   const existing = window.__tabazingAccessibility;
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
-  const rules = globalThis.__tabazingAccessibilityRules, axe = globalThis.axe, ui = globalThis.__tabazingPageToolUi;
+  const rules = globalThis.__tabazingAccessibilityRules, axe = globalThis.axe, ui = globalThis.__tabazingPageToolUi, arrowKeys = globalThis.__tabazingArrowKeys;
   if (!rules || !axe) return;
 
   const GROUP_STEP = 50; // findings a rule lists before a "Show more" row, and how many each adds
@@ -323,6 +323,7 @@
     chipButtons[severity] = { chip, count, label };
     chips.append(chip);
   }
+  arrowKeys.rovingFocus(chips, { items: 'button', keyOf: (chip) => chip.dataset.severity });
   summary.append(scoreBox, chips);
 
   const filters = make('div', 'filters', 'accessibility-filters');

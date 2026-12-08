@@ -77,7 +77,9 @@ import { getWatches, updateWatch, addWatch, removeWatch, markWatchesSeen, unseen
 import { WATCH_INTERVALS, DEFAULT_INTERVAL, WATCH_CONDITIONS, NUMBER_CONDITIONS, isNumeric, parseNumber, samePage as sameWatchedPage } from './utils/page-watch.js';
 import { SNIPPET_LIMITS, SNIPPET_TRIGGERS, getSnippets, updateSnippets, mergeSnippets, parseSnippetFile, exportSnippets, abbreviationConflicts, snippetScore, expandSnippet, fillSnippet, cleanAbbreviation, cleanSite as cleanSnippetSite, newSnippetId, recordSnippetUse } from './utils/snippets.js';
 import { LINK_PREVIEW_TRIGGERS, LINK_PREVIEW_HOVER_DELAYS, LINK_PREVIEW_SIZES, LINK_PREVIEW_POSITIONS, LINK_PREVIEW_THEMES, LINK_PREVIEW_NEW_TAB_PLACES } from './utils/store.js';
+import './utils/arrow-keys.js'; // (a classic script, shared with the page tools: it sets globalThis.__tabazingArrowKeys)
 
+const arrowKeys = globalThis.__tabazingArrowKeys;
 // ----------------------------------------------------------------- timings
 // How long opening takes, as performance marks and measures (DevTools > Performance, or timings() below):
 //   tabazing:module    page start -> this script running (loading and parsing the code and the dictionaries)
@@ -3884,6 +3886,8 @@ function workspaceForm(anchor, { name, icon, color }, save) {
     colors.append(swatch);
   }
   paint();
+  rovingFocus(emojis, { orientation: 'grid', current: (picks) => picks.find((pick) => pick.getAttribute('aria-pressed') === 'true') });
+  rovingFocus(colors, { orientation: 'both', wrap: true, select: true, current: (swatches) => swatches.find((swatch) => swatch.getAttribute('aria-checked') === 'true') });
   const row = makeElement('div', 'row', null, 'workspace-form-buttons');
   const cancel = makeElement('button', 'button quiet', translate('cancel'), 'workspace-form-cancel');
   cancel.type = 'button';
@@ -5699,6 +5703,7 @@ function groupEditor(anchor, { title, color, heading }, save) {
     colors.append(swatch);
   }
   paint();
+  rovingFocus(colors, { orientation: 'both', wrap: true, select: true, current: (swatches) => swatches.find((swatch) => swatch.getAttribute('aria-checked') === 'true') });
   const row = makeElement('div', 'row', null, 'group-editor-buttons');
   const cancel = makeElement('button', 'button quiet', translate('cancel'), 'group-editor-cancel');
   cancel.type = 'button';
@@ -6810,13 +6815,22 @@ function buildDownloads(popover) {
   const kinds = makeElement('div', 'downloads-kinds', null, 'downloads-kinds');
   kinds.setAttribute('role', 'group');
   kinds.setAttribute('aria-label', translate('downloadsKinds'));
-  kinds.addEventListener('keydown', downloadsKindsKey);
+  rovingFocus(kinds, {
+    current: (chips) => chips.find((chip) => chip.getAttribute('aria-pressed') === 'true'), keyOf: (chip) => chip.dataset.kind,
+    typeahead: (chip) => chip.querySelector('[data-testid="downloads-kind-label"]').textContent,
+  });
   const notice = makeElement('div', 'downloads-notice', null, 'downloads-notice');
   notice.hidden = true;
   const list = makeElement('ul', 'downloads-list', null, 'downloads-list');
   list.id = 'downloads-list';
   list.setAttribute('aria-labelledby', 'downloads-heading');
   list.addEventListener('keydown', downloadsListKey);
+  // ↑ ↓ through the rows (to the same button of the next), ← → along a row, letters to the row whose name starts with them;
+  // one Tab stop for the whole list.
+  arrowRows(list, {
+    rows: '.downloads-row', roving: true, keyOf: (row) => row.dataset.key,
+    typeahead: (row) => row.querySelector('[data-testid="downloads-row-name"]').textContent,
+  });
   const empty = makeElement('div', 'downloads-empty', null, 'downloads-empty');
   empty.hidden = true;
 
@@ -6849,6 +6863,9 @@ function buildDownloads(popover) {
   });
   foot.append(allBox, selection, copy, options, download);
   listView.append(head, tools, kinds, filters, notice, list, empty, foot);
+  // ↑ ↓ from one part to the next (the header's buttons, the search and order, the kinds, the filters, the list, the bar
+  // under it), ← → along one.
+  arrowRows(listView);
   popover.append(listView);
   fancySelect(sort, { inPop: true });
   return { popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, empty, all, selection, copy, options, download, optionsView: null, previewView: null };
@@ -6974,8 +6991,9 @@ function hideDownloads(items) {
   const hadFocus = downloader.parts.popover.contains(document.activeElement) && !downloader.parts.search.matches(':focus');
   for (const item of items) { downloader.hidden.add(item.key); downloader.selected.delete(item.key); }
   renderDownloads();
-  // The focus on the row that took its place (else the one before it), not back at the search.
-  const next = at >= 0 && hadFocus ? downloader.parts.list.children[Math.min(at, downloader.parts.list.children.length - 1)] : null;
+  // The focus on the row that took its place (else the one before it), not back at the search (renderDownloads keeps it in
+  // the list when it was there, on the same button).
+  const next = at >= 0 && hadFocus && !downloader.parts.list.contains(document.activeElement) ? downloader.parts.list.children[Math.min(at, downloader.parts.list.children.length - 1)] : null;
   if (next) (next.querySelector('input:not(:disabled)') || next.querySelector('button')).focus({ preventScroll: true });
   toast(translate('downloadsHid', { count: items.length }), null, { label: translate('undo'), run: () => {
     for (const item of items) downloader.hidden.delete(item.key);
@@ -7053,22 +7071,25 @@ function renderDownloads() {
     return chip;
   }));
   if (focusedKind) { const chip = parts.kinds.querySelector(`[data-kind="${focusedKind}"]`); if (chip) chip.focus({ preventScroll: true }); }
+  arrowKeys.refresh(parts.kinds);
   renderDownloadFilters();
   renderDownloadsNotice();
   const shown = visibleDownloads();
   const shownKeys = new Set(shown.map((item) => item.key));
   for (const key of downloader.selected) if (!shownKeys.has(key)) downloader.selected.delete(key); // (what the list hides isn't downloaded)
   // The rows: one drawn before is kept while nothing it shows changed (its picture isn't loaded again, the focus stays on it).
-  const focused = parts.list.contains(document.activeElement) ? { key: document.activeElement.closest('.downloads-row').dataset.key, testid: document.activeElement.dataset.testid } : null;
+  const focused = parts.list.contains(document.activeElement) ? { key: document.activeElement.closest('.downloads-row').dataset.key, testid: document.activeElement.dataset.testid, index: [...parts.list.children].indexOf(document.activeElement.closest('.downloads-row')) } : null;
   const rows = shown.map((item, index) => downloadRow(item, index));
   const current = [...parts.list.children];
   if (current.length !== rows.length || rows.some((row, index) => current[index] !== row)) parts.list.replaceChildren(...rows);
   for (const key of downloader.rows.keys()) if (!shownKeys.has(key)) downloader.rows.delete(key);
   if (focused && !parts.list.contains(document.activeElement)) {
-    const row = rows.find((element) => element.dataset.key === focused.key);
-    const control = row && (row.querySelector(`[data-testid="${focused.testid}"]`) || row.querySelector('input'));
+    // The row gone (hidden, filtered out): the one now in its place.
+    const row = rows.find((element) => element.dataset.key === focused.key) || rows[Math.min(focused.index, rows.length - 1)];
+    const control = row && (row.querySelector(`[data-testid="${focused.testid}"]:not(:disabled)`) || row.querySelector('input:not(:disabled), button'));
     (control || parts.search).focus({ preventScroll: true });
   }
+  arrowKeys.refresh(parts.list);
   const busy = downloader.loading || downloader.lookingUp;
   parts.list.setAttribute('aria-busy', String(busy));
   // The count, said as it changes (and that more may come while sites or a link are still being asked).
@@ -7592,20 +7613,13 @@ function variantFor(item, quality) {
   return null;
 }
 
-// Keys in the list: ↑/↓, Home/End move between the rows (to the same button), Enter downloads the row, Ctrl+A ticks them all.
+// Keys in the list (the arrows: arrowRows): Enter downloads the row, Ctrl+A ticks them all, Delete hides the row, the menu key
+// opens its ⋯ menu.
 function downloadsListKey(event) {
-  const rows = [...downloader.parts.list.children];
   const row = event.target instanceof Element ? event.target.closest('.downloads-row') : null;
   if (!row) return;
-  const i = rows.indexOf(row), key = event.key;
-  const move = key === 'ArrowDown' ? i + 1 : key === 'ArrowUp' ? i - 1 : key === 'Home' ? 0 : key === 'End' ? rows.length - 1 : null;
-  if (move !== null && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    event.preventDefault();
-    const target = rows[Math.max(0, Math.min(rows.length - 1, move))];
-    const control = target.querySelector(`[data-testid="${event.target.dataset.testid}"]:not(:disabled)`) || target.querySelector('button');
-    control.focus();
-    control.scrollIntoView({ block: 'nearest' });
-  } else if (key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target.matches('input')) {
+  const key = event.key;
+  if (key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target.matches('input')) {
     event.preventDefault();
     const item = downloader.items.find((entry) => entry.key === row.dataset.key);
     if (item) row.querySelector('[data-testid="downloads-row-download"]').click();
@@ -7622,16 +7636,6 @@ function downloadsListKey(event) {
     menuKeyAt = performance.now(); // (the browser's contextmenu that follows the key: not again)
     row.querySelector('[data-testid="downloads-row-more"]').click();
   }
-}
-// The kinds: ←/→ (and Home/End) move between them.
-function downloadsKindsKey(event) {
-  const chips = [...downloader.parts.kinds.children], i = chips.indexOf(event.target), key = event.key;
-  if (i < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
-  const step = key === 'ArrowRight' || key === 'ArrowLeft' ? ahead(key) : 0;
-  const move = step ? (i + step + chips.length) % chips.length : key === 'Home' ? 0 : key === 'End' ? chips.length - 1 : -1;
-  if (move < 0) return;
-  event.preventDefault();
-  chips[move].focus();
 }
 // Esc: the search emptied, else out of the preview or Options back to the list, else the card closes. In the list: Ctrl+Enter
 // downloads the ticked rows, Ctrl+I turns the ticks round, Ctrl+F or / goes to the search.
@@ -7867,6 +7871,9 @@ function openDownloadOptions(items, from = document.activeElement) {
   start.type = 'submit';
   foot.append(reset, makeElement('span', 'downloads-selection', null, 'downloads-options-spacer'), cancel, start);
   view.append(head, body, foot);
+  // ↑ ↓ from field to field (a choice's own list opens on them), ← → along a row of them; the tokens one Tab stop.
+  if (!single) rovingFocus(tokens);
+  arrowRows(view, { rows: ':scope > .downloads-head, .downloads-section > :not(legend), :scope > .downloads-foot' });
   // A part only: from and to as seconds, m:ss or h:mm:ss; a wrong one is said and focused.
   const readTrim = () => {
     if (!trimmable) return { trim: null };
@@ -8508,6 +8515,7 @@ function usageLimitEditor(site) {
       });
       days.append(toggle);
     }
+    rovingFocus(days);
     row.append(minutesLabel, makeElement('span', 'usage-limit-days-label', translate('usageLimitDays'), 'usage-limit-days-label'), days);
     section.append(row);
     const status = limitFor(site, { [rule]: limit }, new Date().getDay());
@@ -8596,6 +8604,7 @@ function usageFocusCard() {
       chip.addEventListener('click', (event) => { event.stopPropagation(); if (!pointerAllowed() && event.detail !== 0) return; usage.focusMinutes = minutes; drawUsage(); });
       lengths.append(chip);
     }
+    rovingFocus(lengths, { current: (chips) => chips.find((chip) => chip.getAttribute('aria-pressed') === 'true') });
     const custom = makeElement('input', 'usage-length-custom', null, 'usage-focus-custom');
     custom.type = 'number';
     custom.min = '1';
@@ -9036,6 +9045,7 @@ function buildWatchDialog() {
     chips.set(filter, chip);
     filters.append(chip);
   }
+  rovingFocus(filters, { current: (all) => all.find((chip) => chip.getAttribute('aria-pressed') === 'true'), keyOf: (chip) => chip.dataset.filter });
   const withIcon = (element, icon) => { element.prepend(svgOf(ICON[icon])); return element; };
   const checkAllButton = withIcon(button('watch-check-all', translate('watchCheckAll'), 'small', () => checkAllWatches().catch((error) => toast(translate('actionFailed'), error))), 'reload');
   const markSeenButton = withIcon(button('watch-mark-seen', translate('watchMarkSeen'), 'small', () => markAllWatchesSeen().catch((error) => toast(translate('actionFailed'), error))), 'check');
@@ -9908,6 +9918,7 @@ async function openHighlights({ page = '' } = {}) {
     chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) highlightsColor(color); });
     colors.append(chip);
   }
+  rovingFocus(colors, { keyOf: (chip) => chip.dataset.color });
   const sort = makeElement('select', '', null, 'highlights-sort');
   sort.setAttribute('aria-label', translate('highlightsSortAria'));
   for (const [value, label] of [['recent', translate('highlightsSortRecent')], ['page', translate('highlightsSortPage')]]) {
@@ -10246,6 +10257,7 @@ async function openStickyNotes({ page = '' } = {}) {
     chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) stickyNotesColor(color); });
     colors.append(chip);
   }
+  rovingFocus(colors, { keyOf: (chip) => chip.dataset.paper });
   tools.append(find.box, colors);
   const body = makeElement('div', 'archive-body', null, 'sticky-notes-body');
   const list = makeElement('div', 'highlights-list sticky-notes-list', null, 'sticky-notes-list');
@@ -14064,23 +14076,14 @@ function openPageTools() {
   setTimeout(() => { if (popover.isConnected) document.addEventListener('mousedown', outside, true); }, 0);
   (grid.querySelector('.page-tool:not(.disabled)') || grid.firstChild).focus({ preventScroll: true });
 }
-// The tile under the one at `at` (↓; above it: ↑), by where they show, as the window's width sets the rows: in the next row
-// that way (across both grids), the one nearest across. None that way: it stays.
-function tileAcross(tiles, at, down) {
-  if (at < 0) return 0;
-  const boxes = tiles.map((tile) => tile.getBoundingClientRect()), from = boxes[at], middle = (box) => box.left + box.width / 2;
-  const ahead = boxes.map((box, i) => ({ box, i })).filter(({ box, i }) => i !== at && (down ? box.top >= from.bottom - 1 : box.bottom <= from.top + 1));
-  if (!ahead.length) return at;
-  const rowTop = down ? Math.min(...ahead.map(({ box }) => box.top)) : Math.max(...ahead.map(({ box }) => box.top));
-  const row = ahead.filter(({ box }) => Math.abs(box.top - rowTop) < 2);
-  return row.reduce((best, item) => (Math.abs(middle(item.box) - middle(from)) < Math.abs(middle(best.box) - middle(from)) ? item : best)).i;
-}
+const { tileAcross } = arrowKeys; // (the tile under or above one, as they show: the page tools' grid)
 
 // The arrow keys through a list's rows (`rows`: which of `list`'s elements are its rows, those hidden left out): ↑ ↓ to the
 // row below or above, on the same control of it as near as it has one (the address field of the next address, the delete
 // button of the next item), Home / End to the first or last row, ← → between a row's own controls. `grid`: rows laid out as
 // tiles (swatches, chips), ↑ ↓ to the one under or above as they show. The keys a control needs itself stay its own: a text
-// field's caret (← → Home End; ↑ ↓ still move), a radio group's, a select's, a slider's and a text area's.
+// field's caret (← → Home End; ↑ ↓ still move), a radio group's, a select's, a slider's and a text area's. (utils/arrow-keys.js,
+// which has the rest: `roving`, `keyOf`, `typeahead`.) rowControls and the selectors are Settings' own search results'.
 const ROW_CONTROLS = 'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 const OWN_ARROWS = 'textarea, select, [contenteditable="true"], [contenteditable=""], input[type="radio"], input[type="range"], input[type="number"], input[type="date"], input[type="time"], .fancy-select';
 const TEXT_FIELD = 'input:not([type="checkbox"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="color"]):not([type="file"]):not([type="image"])';
@@ -14089,29 +14092,10 @@ function rowControls(row) {
   const own = row.matches(ROW_CONTROLS) && usableControl(row) ? [row] : [];
   return [...own, ...[...row.querySelectorAll(ROW_CONTROLS)].filter(usableControl)];
 }
-function arrowRows(list, { rows = ':scope > *', grid = false } = {}) {
-  list.addEventListener('keydown', (event) => {
-    const { key, target } = event;
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
-    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key) || !(target instanceof Element) || target.closest(OWN_ARROWS)) return;
-    const field = target.matches(TEXT_FIELD);
-    if (field && key !== 'ArrowDown' && key !== 'ArrowUp') return;
-    const all = [...list.querySelectorAll(rows)].filter((row) => !row.closest('[hidden]') && rowControls(row).length);
-    const at = all.findIndex((row) => row === target || row.contains(target));
-    if (at < 0) return;
-    const own = rowControls(all[at]), column = Math.max(0, own.indexOf(target));
-    const pick = (row) => { const controls = row ? rowControls(row) : []; return controls[Math.min(column, controls.length - 1)]; };
-    const step = key === 'ArrowLeft' || key === 'ArrowRight' ? ahead(key) : 0;
-    const to = step ? own[column + step] || (grid ? pick(all[at + step]) : null)
-      : key === 'Home' ? pick(all[0]) : key === 'End' ? pick(all.at(-1))
-        : grid ? pick(all[tileAcross(all, at, key === 'ArrowDown')]) : pick(all[at + (key === 'ArrowDown' ? 1 : -1)]);
-    if (!to || to === target) return;
-    event.preventDefault();
-    event.stopPropagation();
-    to.focus();
-  });
-  return list;
-}
+function arrowRows(list, options = {}) { return arrowKeys.arrowRows(list, { rtl: isRtl, ...options }); }
+// One Tab stop for a group of items (chips, toggles, swatches, the weather's hours and days), the arrows between them
+// (utils/arrow-keys.js: `orientation`, `current`, `keyOf`, `select`...), right to left as the switcher's language is.
+function rovingFocus(container, options = {}) { return arrowKeys.rovingFocus(container, { rtl: isRtl, ...options }); }
 
 // ---- the QR code dialog: Create (a code for the page, a text, a Wi-Fi network or a contact, drawn here as it is typed,
 // copied or saved as PNG or SVG) and Scan (the codes in a picture: dropped, pasted or chosen; or on the page itself).
@@ -19084,25 +19068,6 @@ async function setWeatherUnits(units) {
 }
 const drawWeatherCard = () => { if (weatherCard) weatherCard.draw(); };
 
-// One Tab stop for a list of items (the weather's hours and days): the arrow keys move between them (← → `across`, else
-// ↑ ↓), Home / End to the first and the last; the one left is the one Tab comes back to.
-function rovingFocus(list, { across = false } = {}) {
-  const items = () => [...list.children];
-  items().forEach((item, i) => { item.tabIndex = i === 0 ? 0 : -1; });
-  list.addEventListener('focusin', (event) => { if (event.target.parentElement === list) for (const item of items()) item.tabIndex = item === event.target ? 0 : -1; });
-  list.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target.parentElement !== list) return;
-    const all = items(), at = all.indexOf(event.target);
-    const step = across ? (event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? ahead(event.key) : 0) : event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-    const to = step ? at + step : event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1 : null;
-    if (to === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (all[to]) all[to].focus();
-  });
-  return list;
-}
-
 // The forecast: the weather now, its details, the next 24 hours, the next 7 days, where it comes from.
 function weatherForecastNodes() {
   const { units } = weatherState;
@@ -19163,6 +19128,7 @@ function weatherForecastNodes() {
     const time = i === 0 ? translate('weatherNow') : placeTime(hour.time, { hour: 'numeric' });
     const item = makeElement('li', 'weather-hour', null, 'weather-hour');
     item.dataset.weatherFocus = 'hour-' + i;
+    item.tabIndex = 0; // (until rovingFocus leaves one Tab stop)
     item.setAttribute('aria-label', translate('weatherHourLabel', { time, temperature: weatherDegrees(hour.temperature), condition: conditionText(hour.code), rain: weatherPercent(hour.rain) }));
     const rain = makeElement('span', 'weather-hour-rain', hour.rain >= 10 ? weatherPercent(hour.rain) : '', 'weather-hour-rain');
     item.append(makeElement('span', 'weather-hour-time', time, 'weather-hour-time'), weatherPicture(weatherIcon(hour.code, hour.isDay), 'weather-hour-icon', 'weather-hour-icon', true),
@@ -19170,7 +19136,7 @@ function weatherForecastNodes() {
     for (const child of item.children) child.setAttribute('aria-hidden', 'true'); // (its label says it all)
     hours.append(item);
   });
-  rovingFocus(hours, { across: true });
+  rovingFocus(hours, { keyOf: (item) => item.dataset.weatherFocus });
   // The next 7 days, down (one Tab stop, ↑ ↓): each day's lowest to highest on a bar against the whole week's, today's
   // temperature now a dot on it.
   const daysHeading = makeElement('h4', 'weather-section-title', translate('weatherDaily'), 'weather-days-title');
@@ -19185,6 +19151,7 @@ function weatherForecastNodes() {
     const fullName = i === 0 ? translate('weatherToday') : placeTime(day.date, { weekday: 'long', day: 'numeric', month: 'long' });
     const row = makeElement('li', 'weather-day', null, 'weather-day');
     row.dataset.weatherFocus = 'day-' + i;
+    row.tabIndex = 0;
     row.setAttribute('aria-label', translate('weatherDayLabel', { day: fullName, condition: conditionText(day.code), high: weatherDegrees(day.high), low: weatherDegrees(day.low), rain: weatherPercent(day.rain) }));
     const range = makeElement('span', 'weather-range', null, 'weather-range');
     const fill = makeElement('span', 'weather-range-fill', null, 'weather-range-fill');
@@ -19199,7 +19166,7 @@ function weatherForecastNodes() {
     for (const child of row.children) child.setAttribute('aria-hidden', 'true');
     days.append(row);
   });
-  rovingFocus(days);
+  rovingFocus(days, { orientation: 'vertical', keyOf: (row) => row.dataset.weatherFocus });
   // Where it comes from, how old it is; a word when it couldn't be read again.
   const foot = makeElement('p', 'weather-foot', translate('weatherSource', { time: agoShort(weatherState.fetched) }), 'weather-source');
   const nodes = [nowBox, tiles, hoursHeading, hours, daysHeading, days, foot];
@@ -19364,6 +19331,7 @@ function openWeather({ search = false } = {}) {
     unitButton.dataset.units = value;
     units.append(unitButton);
   }
+  rovingFocus(units, { current: (all) => all.find((unitButton) => unitButton.getAttribute('aria-pressed') === 'true') });
   const back = headButton('weather-back', 'back', translate('weatherBack'), () => show('forecast'));
   const change = headButton('weather-change', 'zoom', translate('weatherChange'), () => show('search'));
   const refreshButton = headButton('weather-refresh', 'reload', translate('weatherRefresh'), () => loadWeather({ refresh: true }));
@@ -19560,6 +19528,9 @@ function onKeyDown(event) {
     else if (!MODIFIERS.has(event.key)) event.preventDefault();
     return;
   }
+  // In a group with arrow keys of its own (chips, a toolbar, swatches, a list's rows), reached from the keyboard: the key
+  // moves there (utils/arrow-keys.js), not the cards or the selected row of a view behind it.
+  if (event.target instanceof Element && event.target !== elements.search && event.target.matches(':focus-visible') && arrowKeys.handles(event)) return;
   if (state.modal) return dialogKey(event);
   if (watchOpen() && !drawerOpen() && !settingsOpen() && !backupOpen()) return watchKey(event);
   if (viewKey(event)) return;
@@ -19601,6 +19572,13 @@ function onKeyDown(event) {
   const control = target && target !== elements.search && target.closest('button, a[href], [role=button], [role=checkbox], [role=menuitem], [role=radio], [role=switch]');
   if (control && control.matches(':focus-visible') && (event.key === 'Enter' || event.key === ' ')) return;
   if (control && control.matches('.fancy-select') && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) return;
+  // A header button with a card or menu behind it, reached from the keyboard: ↓ opens it, as Enter does.
+  if (control && control.matches(':focus-visible') && control.closest('header.bar') && control.matches('[aria-haspopup]') && control.getAttribute('aria-expanded') !== 'true'
+    && event.key === 'ArrowDown' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    event.preventDefault();
+    event.stopPropagation();
+    return control.click();
+  }
   const typing = document.activeElement === elements.search && elements.search.value !== '';
   const key = event.key;
   if (searchFrame && (key === 'Enter' || key === 'Tab' || key.startsWith('Arrow'))) flushSearch(); // act on what was just typed
@@ -19962,6 +19940,19 @@ function listen() {
     const row = event.target instanceof Element && !event.target.closest('.window-merge, .window-more') ? event.target.closest('[data-window-id]') : null;
     if (row && pointerAllowed()) windowNameEditor(Number(row.dataset.windowId), row);
   });
+  // The arrows in the bars around the cards, once they have the focus from the keyboard (one Tab stop each): the windows
+  // (↑ ↓ from one to the next, ← → to its merge and ⋯), the workspaces, the Sort and the filters, the selection's actions.
+  // (Clicked, or the keys the bars don't use: the cards' own, as before.)
+  arrowRows(elements.windows, {
+    roving: true, keyOf: (row) => row.dataset.windowId || row.dataset.testid,
+    current: (controls) => controls.find((control) => control.getAttribute('aria-pressed') === 'true'),
+  });
+  rovingFocus(elements.workspaces, {
+    items: ':scope > button, :scope > .workspace-strip > button', keyOf: (chip) => chip.dataset.workspace || chip.dataset.testid,
+    current: (chips) => chips.find((chip) => chip.getAttribute('aria-pressed') === 'true'),
+  });
+  rovingFocus(document.querySelector('.view[role="toolbar"]'), { items: '.fancy-select, #star-filter, #quick-filters > button', keyOf: (item) => item.dataset.testid });
+  rovingFocus(elements.actions, { items: 'button', keyOf: (item) => item.dataset.testid });
   // The note at the bottom waits while the pointer or the focus is on it (its Undo stays reachable).
   elements.toast.addEventListener('mouseenter', toastPause);
   elements.toast.addEventListener('focusin', toastPause);
@@ -20501,7 +20492,7 @@ export {
   DOWNLOAD_DEFAULTS, downloader, mediaFiles, downloadsOpen, readDownloadSettings, saveDownloadSettings, checkDownloads, paintDownloadsButton, openDownloads, buildDownloads, loadDownloads, probeDownloads, pollRecording,
   canInspectNetwork, openNetwork, openDownloadManager, openSiteCodeManager, openRequestRulesManager, throttleOf, throttleBadge, stopThrottling, loadThrottled, throttledChanged, downloadSettings,
   visibleDownloads, selectedDownloads, renderDownloads, downloadRow, tickDownloads, downloadRowMenu, copyDownloadLinks, deepSearch, recorder, sendDownloads, variantFor, openDownloadOptions, closeDownloadOptions,
-  showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKindsKey, downloadsKey, downloadsListKey, lengthText, saveFile,
+  showDownloadsAtLaunch, runPendingLink, selectDownloads, invertDownloads, saveDownloadList, hideDownloads, copyDownloadName, downloadsKey, downloadsListKey, lengthText, saveFile,
   SUBMENU_SWITCH_MILLISECONDS, SUBMENU_AIM_SLACK, aimingAt, nameNewWorkspace, saveWindowAsWorkspace, paintWhatsNewDot,
   goReview, askStep1, askStep2, askLater, showAlert, requestHostAccess, missingPreviews, updateSweepButton,
   plainCaptureError, healthCheck, lightMediaQuery, themePreference, applyTheme, openSettings, closeSettings, settingsOpen, settingsSelect, settingsTabKey, settingsLayout, settingsKey, settingsPanes,

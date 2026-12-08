@@ -20,7 +20,7 @@
   const existing = window.__tabazingHighlighter;
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
-  const anchoring = window.__tabazingAnchoring, ui = window.__tabazingPageToolUi;
+  const anchoring = window.__tabazingAnchoring, ui = window.__tabazingPageToolUi, arrowKeys = window.__tabazingArrowKeys;
   if (!anchoring || !ui) return;
   const insights = window.__tabazingInsights || null;
 
@@ -606,24 +606,13 @@
     });
     return button;
   }
-  // ←/→ (the other way round right to left; ↑/↓ for a `vertical` one), Home and End move along a group's buttons; one of
-  // them is in the Tab order.
+  // ←/→ (the other way round right to left; ↑/↓ for a `vertical` one, which also goes to the item typed), Home and End move
+  // along a group's buttons, round from the last to the first; one of them (the chosen one, else the first) is in the Tab
+  // order (utils/arrow-keys.js).
   function rove(group, { vertical = false } = {}) {
-    const buttons = () => [...group.querySelectorAll(':scope > button:not(:disabled)')];
-    buttons().forEach((button, i) => { button.tabIndex = i ? -1 : 0; });
-    group.addEventListener('keydown', (event) => {
-      const list = buttons();
-      const at = list.indexOf(root.activeElement);
-      if (at < 0) return;
-      const rtl = layer.dir === 'rtl';
-      const forward = vertical ? 'ArrowDown' : rtl ? 'ArrowLeft' : 'ArrowRight', back = vertical ? 'ArrowUp' : rtl ? 'ArrowRight' : 'ArrowLeft';
-      const to = event.key === forward ? (at + 1) % list.length : event.key === back ? (at - 1 + list.length) % list.length : event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : -1;
-      if (to < 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      list[at].tabIndex = -1;
-      list[to].tabIndex = 0;
-      list[to].focus();
+    arrowKeys.rovingFocus(group, {
+      items: ':scope > button', orientation: vertical ? 'vertical' : 'horizontal', wrap: true, rtl: () => layer.dir === 'rtl',
+      current: (buttons) => buttons.find((button) => button.getAttribute('aria-pressed') === 'true'), typeahead: vertical ? (button) => button.textContent : null,
     });
   }
   // Beside a place on screen: above it, else below it, inside the window.

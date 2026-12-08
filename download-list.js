@@ -20,6 +20,9 @@ import {
 } from './utils/download-manager.js';
 import { keptFile, openInStudio, openStudioPage } from './utils/studio-handoff.js';
 import { formatSize, statusLine, SETTING_LABELS, SETTING_NOTE_LABELS, SECTION_LABELS, choiceText } from './utils/download-texts.js';
+import './utils/arrow-keys.js';
+
+const arrowKeys = globalThis.__tabazingArrowKeys;
 
 await loadLang();
 localizePage();
@@ -122,11 +125,7 @@ function applyLook() {
   const { downloadView, downloadDensity } = state.preferences;
   elements.manager.dataset.view = downloadView;
   elements.manager.dataset.density = downloadDensity;
-  for (const button of [elements.viewList, elements.viewGrid]) {
-    const on = button.dataset.view === downloadView;
-    button.setAttribute('aria-checked', String(on));
-    button.tabIndex = on ? 0 : -1;
-  }
+  for (const button of [elements.viewList, elements.viewGrid]) button.setAttribute('aria-checked', String(button.dataset.view === downloadView));
 }
 if (lightQuery) lightQuery.addEventListener('change', applyLook);
 async function readPreferences() {
@@ -233,13 +232,9 @@ elements.sort.addEventListener('change', () => savePreferences({ downloadSort: e
 elements.group.addEventListener('change', () => savePreferences({ downloadGroup: elements.group.value }));
 elements.direction.addEventListener('click', () => savePreferences({ downloadSortDirection: state.preferences.downloadSortDirection === 'descending' ? 'ascending' : 'descending' }));
 for (const button of [elements.viewList, elements.viewGrid]) button.addEventListener('click', () => savePreferences({ downloadView: button.dataset.view }));
-elements.viewList.parentElement.addEventListener('keydown', (event) => {
-  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-  event.preventDefault();
-  const next = state.preferences.downloadView === 'list' ? elements.viewGrid : elements.viewList;
-  savePreferences({ downloadView: next.dataset.view });
-  next.focus();
-});
+arrowKeys.rovingFocus(elements.viewList.parentElement, { orientation: 'both', wrap: true, select: true, current: (buttons) => buttons.find((button) => button.getAttribute('aria-checked') === 'true') });
+arrowKeys.rovingFocus(elements.bulk, { items: 'button', keyOf: (button) => button.dataset.testid });
+arrowKeys.rovingFocus(elements.columnHead, { items: 'button', keyOf: (button) => button.dataset.field });
 // The look of the list: its density, its columns, the pictures' previews.
 elements.display.addEventListener('click', () => {
   const { downloadDensity, downloadColumns, downloadPreviews } = state.preferences;

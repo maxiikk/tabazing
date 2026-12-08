@@ -20,7 +20,9 @@ import {
 } from './utils/request-rules.js';
 import { requestOutcome, conditionMatches, hostOf } from './utils/request-rules-match.js';
 import { THROTTLE_PRESETS, THROTTLE_PRESET_IDS, THROTTLE_PRESET_LABELS, THROTTLE_PROBLEM_LABELS, CPU_RATES, cleanThrottle } from './utils/throttle-settings.js';
+import './utils/arrow-keys.js';
 
+const arrowKeys = globalThis.__tabazingArrowKeys;
 const TOAST_MILLISECONDS = 2600;
 const UNDO_MILLISECONDS = 6000;
 const RECENT_MAX = 200;
@@ -450,31 +452,19 @@ function segmented(container, testid, options, onChange) {
     return button;
   });
   container.replaceChildren(...buttons);
-  container.onkeydown = (event) => {
-    const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-    if (!(event.key in keys) && event.key !== 'Home' && event.key !== 'End') return;
-    event.preventDefault();
-    const at = buttons.findIndex((button) => button.dataset.value === value);
-    const rtl = getComputedStyle(container).direction === 'rtl' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') ? -1 : 1;
-    const to = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (at + keys[event.key] * rtl + buttons.length) % buttons.length;
-    buttons[to].focus();
-    buttons[to].click();
-  };
   const control = {
     get value() { return value; },
     set(next) {
       value = next;
-      for (const button of buttons) {
-        const chosen = button.dataset.value === next;
-        button.setAttribute('aria-checked', String(chosen));
-        button.tabIndex = chosen ? 0 : -1;
-      }
+      for (const button of buttons) button.setAttribute('aria-checked', String(button.dataset.value === next));
+      arrowKeys.refresh(container);
     },
   };
   control.set(value);
+  arrowKeys.rovingFocus(container, { orientation: 'both', wrap: true, select: true, current: (all) => all.find((button) => button.getAttribute('aria-checked') === 'true') });
   return control;
 }
-// Buttons that are each on or off (aria-pressed).
+// Buttons that are each on or off (aria-pressed), gone through with ← →, as one stop for Tab.
 function chips(container, testid, options) {
   const buttons = options.map((option) => {
     const button = make('button', 'chip', testid, option.label);
@@ -485,6 +475,7 @@ function chips(container, testid, options) {
     return button;
   });
   container.replaceChildren(...buttons);
+  arrowKeys.rovingFocus(container, { keyOf: (button) => button.dataset.value });
   return {
     get value() { return buttons.filter((button) => button.getAttribute('aria-pressed') === 'true').map((button) => button.dataset.value); },
     set(values) { for (const button of buttons) button.setAttribute('aria-pressed', String(values.includes(button.dataset.value))); },
@@ -507,6 +498,7 @@ elements.headerPresets.replaceChildren(make('span', 'presets-label', 'request-ru
   button.addEventListener('click', () => addPreset(preset));
   return button;
 }));
+arrowKeys.rovingFocus(elements.headerPresets, { items: 'button' });
 
 function showAction() {
   const action = actionControl.value;

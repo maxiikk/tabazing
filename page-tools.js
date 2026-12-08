@@ -13,6 +13,7 @@
   if (window.__tabazingPageTools) return; // (run again: the one already here is started again)
   const PAGE_TOOLS = 'tabazing:page-tools'; // keep in sync with MESSAGE.PAGE_TOOLS in utils/constants.js
   const ui = globalThis.__tabazingPageToolUi; // the page tools' look (utils/page-tool-ui.js)
+  const arrowKeys = globalThis.__tabazingArrowKeys; // the arrows through the toolbar and the panels (utils/arrow-keys.js)
   const GENERIC_FAMILIES = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'math', 'emoji', 'fangsong', '-apple-system', 'blinkmacsystemfont']);
   const LOUPE_CELLS = 15, LOUPE_CELL = 10; // the magnifier: 15 × 15 pixels of the screen, 10 CSS pixels each
   const RECAPTURE_MILLISECONDS = 350; // after a scroll or a resize, the screenshot is taken again once it settles
@@ -454,6 +455,9 @@
     const hint = makeElement('div', 'hint', '', 'page-tools-hint');
     hint.setAttribute('aria-live', 'polite');
     toolbar.append(tools, hint, buildHiddenPanel(), buildShotPanel(), buildLayoutPanel());
+    arrowKeys.rovingFocus(tools, { keyOf: (button) => button.dataset.mode || button.dataset.testid, current: (buttons) => buttons.find((button) => button.getAttribute('aria-pressed') === 'true') });
+    for (const panel of [state.hiddenPanel.panel, state.shotPanel]) arrowKeys.rovingFocus(panel, { items: 'button' });
+    arrowKeys.rovingFocus(state.layoutPanel.panel, { items: '[aria-pressed]' });
     state.toolbar = toolbar;
     state.hint = hint;
     state.root.append(toolbar);
@@ -556,6 +560,7 @@
     clearLayer();
     closeShot();
     for (const button of state.toolbar.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    arrowKeys.refresh(state.toolbar.querySelector('[data-mode]').parentElement);
     const { texts } = state;
     state.hint.textContent = { inspect: texts.inspectHint, measure: texts.measureHint, color: texts.colorHint, screenshot: texts.screenshotHint, hide: texts.hideHint, edit: texts.editHint, layout: texts.layoutHint }[mode] || '';
     state.glass.classList.toggle('picking', mode === 'color');
@@ -1428,6 +1433,9 @@
       if (!state) return;
       const done = () => { event.preventDefault(); event.stopPropagation(); };
       if (event.key === 'Escape') { done(); stop(); return; }
+      // (An arrow on the toolbar or a panel, focused from the keyboard: theirs, not the ruler's, the loupe's or the hiding's.)
+      const inner = event.target === state.host ? state.shadow.activeElement : null;
+      if (inner && inner.matches(':focus-visible') && arrowKeys.handles(event, inner)) return;
       if (state.mode === 'layout') {
         // (O, G, N: unless typing, in the page or in the grid's fields)
         const target = event.target, typing = state.shadow.activeElement?.localName === 'input' || (target !== state.host && (target.isContentEditable || /^(input|textarea|select)$/.test(target.localName || '')));

@@ -22,6 +22,9 @@ import {
   queryParameters, payloadOf, errorKind, viewOf, prettyText, highlight, jsonPath, networkHook, networkHookTake,
   recordForHookEntry, pageTimings, recordForTiming, applyTiming, recordsText, responseBodyOf, replayOf, replayRequest, parseServerTiming,
 } from './utils/network.js';
+import './utils/arrow-keys.js';
+
+const arrowKeys = globalThis.__tabazingArrowKeys;
 
 await loadLang();
 const preferences = await getPreferences().catch(() => ({}));
@@ -800,6 +803,7 @@ function buildKinds() {
   });
   elements.kinds.replaceChildren(...chips);
   markKinds();
+  arrowKeys.rovingFocus(elements.kinds, { keyOf: (chip) => chip.dataset.kind });
 }
 // A chip alone shows only that kind; with Ctrl / Cmd, kinds add up (as in DevTools). All: every kind.
 function toggleKind(kind, add) {
