@@ -1527,7 +1527,9 @@ html.light :is(.snippets-row-abbreviation, .snippets-chip.field) { color: color-
   background: radial-gradient(circle, rgba(0, 0, 0, .1) 1px, transparent 1.2px) 0 0 / 12px 12px, #fbfbfc; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06);
 }
 .drawings-item-picture svg { width: 28px; height: 28px; opacity: .6; }
-.drawings-item-thumbnail { display: block; width: 100%; height: 100%; object-fit: contain; }
+.drawings-item-thumbnail { display: block; width: 100%; height: 100%; object-fit: contain; transition: opacity .18s ease-out; }
+.drawings-item-thumbnail:not([src]) { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .drawings-item-thumbnail { transition: none; } }
 .drawings-item-text { display: grid; gap: 2px; min-width: 0; padding-inline-end: 60px; }
 .drawings-item-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .drawings-item-line img.favicon { flex: none; width: 16px; height: 16px; border-radius: 3px; }

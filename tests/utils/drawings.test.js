@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { KEY, LIMITS } from '../../utils/constants.js';
 import {
   cleanDrawingItem, drawingPageKey, drawingKey, drawingImageKey, getDrawingIndex, getDrawing, saveDrawing, setDrawingHidden, drawingCounts, getAllDrawings, mergeDrawings,
-  drawingThumbnailKey, drawingThumbnail, getDrawingThumbnails, removeDrawing,
+  drawingThumbnailKey, drawingThumbnail, getDrawingThumbnails, removeDrawing, thumbnailPictures, thumbnailWithPictures, getPicturePreviews, drawingPreviewKey,
 } from '../../utils/drawings.js';
 
 const URL = 'https://example.com/docs?b=2&a=1#intro';
@@ -75,6 +75,48 @@ describe('in small (the switcher’s Drawings)', () => {
     await saveDrawing(URL, 'Docs', { remove: ['rect0001'] });
     expect((await stored())[drawingThumbnailKey(key)]).toBeUndefined();
   });
+
+  it('a picture: the part of it shown, turned and see-through as on the page; its small one put in its place', () => {
+    const svg = drawingThumbnail([cleanDrawingItem(picture({ rotation: 30, opacity: 0.5, crop: { x: 0.5, y: 0, width: 0.5, height: 0.25 } }))]);
+    expect(svg).toMatch(/<g transform="rotate\(30 [^"]+\)" opacity="0.5"><svg [^>]*viewBox="500 0 500 250" preserveAspectRatio="none"><rect data-picture="picture01" /);
+    expect(thumbnailPictures(svg + svg)).toEqual(['picture01']);
+    const shown = thumbnailWithPictures(svg, { picture01: PNG });
+    expect(shown).toContain(`<image href="${PNG}" width="1000" height="1000" preserveAspectRatio="none"/></svg></g>`);
+    expect(shown).not.toContain('data-picture');
+    expect(thumbnailWithPictures(svg, {})).toBe(svg); // (none to show: a grey box)
+    expect(thumbnailWithPictures(svg, { picture01: 'javascript:alert(1)' })).toBe(svg);
+  });
+
+  it('one kept before it showed pictures is made again (and kept)', async () => {
+    await saveDrawing(URL, 'Docs', { put: [picture()], images: { picture01: PNG } });
+    const key = drawingPageKey(URL), old = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100"><rect fill="#94a3b8"/></svg>';
+    await chrome.storage.local.set({ [drawingThumbnailKey(key)]: old });
+    const svg = (await getDrawingThumbnails([key]))[key];
+    expect(svg).toContain('data-picture="picture01"');
+    expect((await stored())[drawingThumbnailKey(key)]).toBe(svg);
+  });
+
+  it('a page’s pictures in small: made once and kept while the page has the picture, never in a backup', async () => {
+    const SMALL = 'data:image/webp;base64,UklGRg==';
+    await saveDrawing(URL, 'Docs', { put: [picture(), picture({ id: 'image002', image: 'picture02' })], images: { picture01: PNG, picture02: PNG } });
+    const key = drawingPageKey(URL);
+    const make = vi.fn(async (data) => (data === PNG ? SMALL : null));
+    expect(await getPicturePreviews(key, ['picture01', 'picture01', 'unknown01', '../x'], make)).toEqual({ picture01: SMALL });
+    expect(make).toHaveBeenCalledTimes(1);
+    expect((await stored())[drawingPreviewKey('picture01')]).toBe(SMALL);
+    expect(await getPicturePreviews(key, ['picture01'], make)).toEqual({ picture01: SMALL });
+    expect(make).toHaveBeenCalledTimes(1); // (kept)
+    const failing = vi.fn(async () => { throw new Error('no canvas'); });
+    expect(await getPicturePreviews(key, ['picture02'], failing)).toEqual({});
+    expect((await stored())[drawingPreviewKey('picture02')]).toBeUndefined();
+    expect(JSON.stringify(await getAllDrawings())).not.toContain(SMALL);
+    await saveDrawing(URL, 'Docs', { remove: ['image001'] });
+    expect((await stored())[drawingPreviewKey('picture01')]).toBeUndefined(); // (gone with its picture)
+    await getPicturePreviews(key, ['picture02'], make);
+    expect((await stored())[drawingPreviewKey('picture02')]).toBe(SMALL);
+    await removeDrawing(URL);
+    expect(Object.keys(await stored())).toEqual([KEY.DRAWINGS]);
+  });
 });
 
 describe('saved by the page', () => {
@@ -131,7 +173,7 @@ describe('saved by the page', () => {
   it('past the most pages kept, the one changed longest ago goes, with its images', async () => {
     const index = {};
     for (let i = 0; i < LIMITS.DRAWING_PAGES_MAX; i++) index['https://site.example/' + i] = { url: 'https://site.example/' + i, title: '', t: 1000 + i, count: 1, bytes: 10, rev: 'a' };
-    await chrome.storage.local.set({ [KEY.DRAWINGS]: index, [drawingKey('https://site.example/0')]: { items: [picture()], images: { picture01: PNG.length } }, [drawingImageKey('picture01')]: PNG });
+    await chrome.storage.local.set({ [KEY.DRAWINGS]: index, [drawingKey('https://site.example/0')]: { items: [picture()], images: { picture01: PNG.length } }, [drawingImageKey('picture01')]: PNG, [drawingPreviewKey('picture01')]: PNG });
     await saveDrawing(URL, 'Docs', { put: [pen()] });
     const now = await getDrawingIndex();
     expect(Object.keys(now)).toHaveLength(LIMITS.DRAWING_PAGES_MAX);
@@ -140,6 +182,7 @@ describe('saved by the page', () => {
     const left = await stored();
     expect(left[drawingKey('https://site.example/0')]).toBeUndefined();
     expect(left[drawingImageKey('picture01')]).toBeUndefined();
+    expect(left[drawingPreviewKey('picture01')]).toBeUndefined();
   });
 
   it('put away and shown again; kept so as the page changes', async () => {

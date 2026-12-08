@@ -2,6 +2,42 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.57.0",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Draw**: lines and arrows turn like everything else. Select one and drag the round handle beside its middle: it turns about its middle, with its angle shown beside the pointer, and **Shift** turns it in 15° steps.",
+            "items": [
+              "**,** and **.** turn it by 15° (**Shift**: 1°), **Ctrl+Z** undoes it, and the turned line keeps snapping to other objects’ centres and edges.",
+              "The panel shows the way it points, and **Straighten** lays it level or upright, whichever is nearer."
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          {
+            "text": "**Drawings** (in the menu ☰): a page’s small picture now shows the pictures you inserted as they are, cropped, turned and see-through, instead of grey boxes.",
+            "items": [
+              "Small copies of them are made once and kept, so the list stays quick; **Settings → Storage** counts them under caches and clears them with it, and backups leave them out.",
+              "The small pictures are drawn as you scroll to them, so a long list opens at once."
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "**Drawings**: the details under each page (site, objects, when) are separated by dots again, not question marks."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.56.0",
     "date": "2026-12-09",
     "sections": [
@@ -658,25 +694,6 @@ export const RELEASES = [
           "**Sticky notes look new**: softer paper colours that read well on light and dark pages, a strip of tape, a gently curled corner, a shadow that lifts while you drag, and a top bar that shows when the note was last changed (**Today 12:30**, **Yesterday** or the date). They pop in and out gently (still, if your system asks for less motion).",
           "A note now grows with its text until you resize it by hand, and the one you click comes to the front of the others and stays there.",
           "A folded note’s bubble shows the note’s first words when you point at it."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.37.0",
-    "date": "2026-12-03",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Sticky notes on pages**: the new **Sticky note** page tool (**Ctrl+Alt+P**, the Page tools card, or the page’s right-click menu **Page tools ▸ Sticky note**, which puts it where you clicked) sticks a note on the page, ready to write in. It is there again whenever you open the page, in any tab, after a restart too, and what you write is saved as you type.",
-            "items": [
-              "Drag its top bar to move it and its corner to resize it, choose one of seven colours, fold it into a small bubble, or delete it (with **Undo**). Everything works from the keyboard too: the arrows move it, **Enter** writes, **Delete** deletes.",
-              "**It stays where you put it**: a note is stuck to the part of the page under it, so it moves with it when the page changes above it, and keeps its place as the window is resized. It never goes off the page, never makes the page longer or wider, and isn’t printed.",
-              "Up to 50 notes a page. They aren’t kept in private windows, and are part of **Backup & Restore**."
-            ]
-          }
         ]
       }
     ]

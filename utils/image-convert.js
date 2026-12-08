@@ -302,6 +302,26 @@ export async function dataUrlOfBlob(blob) {
   return `data:${blob.type};base64,${btoa(binary)}`;
 }
 
+/** The longest side of a kept picture's small one (the switcher's Drawings' thumbnails, sharp at twice their size). */
+const PREVIEW_SIDE = 256;
+const PREVIEW_QUALITY = 0.8;
+/**
+ * A kept picture (a Blob) in small, as a Blob: its longest side at most `side`, WebP where the browser writes it, else JPEG
+ * (PNG when it has transparent parts).
+ */
+export async function previewPicture(blob, side = PREVIEW_SIDE) {
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const size = keptSize(bitmap.width, bitmap.height, side);
+    const { context, write } = surface(size.width, size.height);
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(bitmap, 0, 0, size.width, size.height);
+    const webp = await write('image/webp', PREVIEW_QUALITY).catch(() => null);
+    if (webp && webp.type === 'image/webp') return webp;
+    return hasAlpha(context.getImageData(0, 0, size.width, size.height).data) ? write('image/png') : write('image/jpeg', PREVIEW_QUALITY);
+  } finally { if (typeof bitmap.close === 'function') bitmap.close(); }
+}
+
 // The tracer, in a worker (utils/trace-worker.js); here when a worker can't be made.
 let traceWorker = null, traceWorkerFailed = false, traceCalls = 0;
 const tracePending = new Map();

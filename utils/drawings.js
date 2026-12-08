@@ -4,7 +4,9 @@
 //     loads (are there any to draw?) and by the switcher (the cards' mark);
 //   - drawingKey(key): one page's objects ({ items, images: [image ids] }), read only by that page;
 //   - drawingImageKey(id): one image put on a page (a data: URL), written once;
-//   - drawingThumbnailKey(key): the page's objects in small (an SVG's text), for the switcher's Drawings.
+//   - drawingThumbnailKey(key): the page's objects in small (an SVG's text), for the switcher's Drawings;
+//   - drawingPreviewKey(id): one image in small (a data: URL), for those thumbnails: a cache, made again when it is gone,
+//     never in a backup.
 // Where an object goes back to as the page changes size or content: utils/page-anchors.js (as a sticky note).
 
 import { KEY, LIMITS } from './constants.js';
@@ -35,11 +37,16 @@ export const drawingPageKey = (url) => highlightKey(url);
 export const drawingKey = (pageKey) => 'dw:' + pageKey;
 export const drawingImageKey = (id) => 'dwi:' + id;
 export const drawingThumbnailKey = (pageKey) => 'dwt:' + pageKey;
+export const drawingPreviewKey = (id) => 'dwp:' + id;
 
 // ---------------------------------------------------------------- a page's drawings in small (the switcher's Drawings)
 const geometry = drawingGeometry();
 const THUMBNAIL_WIDTH = 160, THUMBNAIL_HEIGHT = 100, THUMBNAIL_PAD = 6;
 const THUMBNAIL_MAX = 6000; // characters of one (the objects at the bottom left out past it)
+const THUMBNAIL_VERSION = 'data-version="2"'; // (one kept by an older version, its pictures grey boxes: made again)
+const PICTURE_SCALE = 1000; // a picture's own units in a thumbnail (the part it shows: its viewBox)
+// Where a picture goes in a thumbnail: a grey box until its picture is put in (thumbnailWithPictures).
+const PICTURE_PLACE = new RegExp(`<rect data-picture="([a-z0-9]{6,24})"[^>]*/>`, 'g');
 const FONT_FAMILIES = { sans: 'system-ui,sans-serif', serif: 'Georgia,serif', mono: 'ui-monospace,monospace', hand: 'cursive' };
 const escapeXml = (text) => text.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);
 // One object as an SVG element's text, in the small picture's frame (`place` turns a page's x / y into it).
@@ -64,15 +71,19 @@ function thumbnailElement(item, place, scale, tolerance) {
   const fill = item.fill || 'none', stroke = `stroke="${item.stroke}" stroke-width="${width}"`;
   if (item.kind === 'rect') return `<rect ${at} ${size} rx="${number(Math.min(item.radius || 0, item.width / 2, item.height / 2) * scale)}" fill="${fill}" ${stroke}${turn}${opacity}/>`;
   if (item.kind === 'ellipse') return `<ellipse cx="${number(corner.x + boxWidth / 2)}" cy="${number(corner.y + boxHeight / 2)}" rx="${number(boxWidth / 2)}" ry="${number(boxHeight / 2)}" fill="${fill}" ${stroke}${turn}${opacity}/>`;
-  if (item.kind === 'image') return `<rect ${at} ${size} fill="#94a3b8" fill-opacity="0.35" stroke="#94a3b8" stroke-width="0.8"${turn}${opacity}/>`;
+  if (item.kind === 'image') {
+    // (its picture's part shown: a window onto all of it, as on the page)
+    const crop = geometry.cropOf(item), view = [crop.x, crop.y, crop.width, crop.height].map((value) => number(value * PICTURE_SCALE)).join(' ');
+    return `<g${turn}${opacity}><svg ${at} ${size} viewBox="${view}" preserveAspectRatio="none"><rect data-picture="${item.image}" width="${PICTURE_SCALE}" height="${PICTURE_SCALE}" fill="#94a3b8" fill-opacity="0.35"/></svg></g>`;
+  }
   const fontSize = item.fontSize * scale, lines = item.text.split('\n').slice(0, 4);
   const spans = lines.map((line, i) => `<tspan x="${number(corner.x)}" y="${number(corner.y + fontSize * (0.95 + i * 1.25))}">${escapeXml(line.slice(0, 80))}</tspan>`).join('');
   return `<text font-size="${number(fontSize)}" font-family="${FONT_FAMILIES[item.font] || FONT_FAMILIES.sans}" fill="${item.stroke}"${turn}${opacity}>${spans}</text>`;
 }
 /**
  * A page's objects (bottom one first) in small, as an SVG's text (THUMBNAIL_WIDTH × THUMBNAIL_HEIGHT, all of them fitted
- * in): strokes simpler, pictures as their boxes; '' for none. Never longer than THUMBNAIL_MAX (strokes made simpler still,
- * then the objects at the bottom left out).
+ * in): strokes simpler, pictures as grey boxes where thumbnailWithPictures puts them; '' for none. Never longer than
+ * THUMBNAIL_MAX (strokes made simpler still, then the objects at the bottom left out).
  */
 export function drawingThumbnail(items) {
   if (!items.length) return '';
@@ -80,7 +91,7 @@ export function drawingThumbnail(items) {
   const scale = Math.min((THUMBNAIL_WIDTH - 2 * THUMBNAIL_PAD) / Math.max(1, area.width), (THUMBNAIL_HEIGHT - 2 * THUMBNAIL_PAD) / Math.max(1, area.height), 2);
   const left = (THUMBNAIL_WIDTH - area.width * scale) / 2, top = (THUMBNAIL_HEIGHT - area.height * scale) / 2;
   const place = (x, y) => ({ x: left + (x - area.left) * scale, y: top + (y - area.top) * scale });
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${THUMBNAIL_WIDTH} ${THUMBNAIL_HEIGHT}" width="${THUMBNAIL_WIDTH}" height="${THUMBNAIL_HEIGHT}">`;
+  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${THUMBNAIL_WIDTH} ${THUMBNAIL_HEIGHT}" width="${THUMBNAIL_WIDTH}" height="${THUMBNAIL_HEIGHT}" ${THUMBNAIL_VERSION}>`;
   let parts = [];
   for (const tolerance of [0.5, 1.5, 4]) {
     parts = items.map((item) => thumbnailElement(item, place, scale, tolerance));
@@ -90,6 +101,12 @@ export function drawingThumbnail(items) {
   while (parts.length > 1 && open.length + length + 6 > THUMBNAIL_MAX) length -= parts.shift().length;
   return open + parts.join('') + '</svg>';
 }
+/** The ids of the pictures a thumbnail shows (drawingThumbnail), each once. */
+export const thumbnailPictures = (svg) => [...new Set([...String(svg || '').matchAll(PICTURE_PLACE)].map((match) => match[1]))];
+/** A thumbnail with its pictures (`pictures`: { [id]: data: URL }, small ones: getPicturePreviews) in their places; one not given stays a grey box. */
+export const thumbnailWithPictures = (svg, pictures) => String(svg || '').replace(PICTURE_PLACE, (place, id) => (isImage(pictures[id])
+  ? `<image href="${pictures[id]}" width="${PICTURE_SCALE}" height="${PICTURE_SCALE}" preserveAspectRatio="none"/>`
+  : place));
 
 /** One object as stored, from anything: null when it isn't one (no id, no kind, no points, no image). */
 export function cleanDrawingItem(raw) {
@@ -214,6 +231,8 @@ export async function getDrawing(url) {
 const updateDrawings = (task) => withLock('drawings', task);
 const newRev = () => Math.random().toString(36).slice(2, 10);
 const imagesUsed = (items) => new Set(items.filter((item) => item.kind === 'image').map((item) => item.image));
+// What an image is kept under: itself and its small one (gone together).
+const imageKeys = (id) => [drawingImageKey(id), drawingPreviewKey(id)];
 // How big a page's drawings are: its objects and the images they use (`images`: { id: size }).
 const pageSize = (items, images) => sizeOf(items) + [...imagesUsed(items)].reduce((total, id) => total + (images[id] || 0), 0);
 // Write a page's objects and the images they use (`images`: { id: size } kept already, `added`: { id: data: URL } new ones),
@@ -225,7 +244,7 @@ async function writePage(index, key, url, title, items, images, added, when = 0)
   for (const [id, size] of Object.entries(images)) if (used.has(id)) kept[id] = size;
   const fresh = Object.entries(added).filter(([id]) => used.has(id) && !(id in kept));
   for (const [id, data] of fresh) kept[id] = data.length;
-  const removals = Object.keys(images).filter((id) => !used.has(id)).map(drawingImageKey);
+  const removals = Object.keys(images).filter((id) => !used.has(id)).flatMap(imageKeys);
   const writes = {};
   if (!items.length) {
     removals.push(drawingKey(key), drawingThumbnailKey(key));
@@ -242,7 +261,7 @@ async function writePage(index, key, url, title, items, images, added, when = 0)
   }
   for (const old of Object.keys(index).sort((first, second) => index[second].t - index[first].t).slice(LIMITS.DRAWING_PAGES_MAX)) {
     const page = await readPage(old);
-    removals.push(drawingKey(old), drawingThumbnailKey(old), ...Object.keys(page.images).map(drawingImageKey));
+    removals.push(drawingKey(old), drawingThumbnailKey(old), ...Object.keys(page.images).flatMap(imageKeys));
     delete index[old];
   }
   writes[KEY.DRAWINGS] = index;
@@ -297,7 +316,7 @@ export function setDrawingHidden(url, hidden) {
 
 /**
  * The pages' drawings in small (drawingThumbnail), for the switcher's Drawings: { [key]: an SVG's text }. A page drawn on
- * before they were kept has its own made now (and kept).
+ * before they were kept (or before they showed pictures) has its own made now (and kept).
  */
 export async function getDrawingThumbnails(keys) {
   if (!keys.length) return {};
@@ -305,7 +324,7 @@ export async function getDrawingThumbnails(keys) {
   const out = {}, missing = [];
   for (const key of keys) {
     const svg = stored[drawingThumbnailKey(key)];
-    if (typeof svg === 'string' && svg.startsWith('<svg')) out[key] = svg; else missing.push(key);
+    if (typeof svg === 'string' && svg.startsWith('<svg') && svg.slice(0, svg.indexOf('>')).includes(THUMBNAIL_VERSION)) out[key] = svg; else missing.push(key);
   }
   if (missing.length) {
     await updateDrawings(async () => {
@@ -317,6 +336,34 @@ export async function getDrawingThumbnails(keys) {
       }
       if (Object.keys(writes).length) await chrome.storage.local.set(writes);
     });
+  }
+  return out;
+}
+
+/**
+ * A page's pictures in small, for its thumbnail (thumbnailWithPictures): { [id]: data: URL }. Those not kept yet are made
+ * from the picture with `make` (its data: URL → the small one's, utils/image-convert.js previewPicture) and kept while the
+ * page has the picture; one gone, or that can't be made, is left out.
+ */
+export async function getPicturePreviews(pageKey, ids, make) {
+  const wanted = [...new Set(ids)].filter((id) => ID.test(id));
+  if (!wanted.length) return {};
+  const stored = await chrome.storage.local.get(wanted.map(drawingPreviewKey));
+  const out = {}, made = {}, missing = [];
+  for (const id of wanted) {
+    const kept = stored[drawingPreviewKey(id)];
+    if (isImage(kept)) out[id] = kept; else missing.push(id);
+  }
+  for (const [id, data] of Object.entries(await readImages(missing))) {
+    const small = await Promise.resolve().then(() => make(data)).catch(() => null);
+    if (isImage(small)) out[id] = made[id] = small;
+  }
+  if (Object.keys(made).length) {
+    await updateDrawings(async () => {
+      const page = await readPage(pageKey); // (a picture deleted meanwhile: its small one not kept)
+      const writes = Object.fromEntries(Object.entries(made).filter(([id]) => id in page.images).map(([id, data]) => [drawingPreviewKey(id), data]));
+      if (Object.keys(writes).length) await chrome.storage.local.set(writes);
+    }).catch(() => {}); // (the storage full: shown all the same, made again next time)
   }
   return out;
 }
@@ -335,7 +382,7 @@ export function removeDrawing(url) {
     const images = await readImages(Object.keys(page.images));
     delete index[key];
     await chrome.storage.local.set({ [KEY.DRAWINGS]: index });
-    await chrome.storage.local.remove([drawingKey(key), drawingThumbnailKey(key), ...Object.keys(page.images).map(drawingImageKey)]);
+    await chrome.storage.local.remove([drawingKey(key), drawingThumbnailKey(key), ...Object.keys(page.images).flatMap(imageKeys)]);
     return { url: entry ? entry.url : url, title: entry ? entry.title : '', t: entry ? entry.t : 0, ...(entry && entry.hidden && { hidden: true }), items: page.items, images };
   });
 }

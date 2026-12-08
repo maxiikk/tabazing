@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.57.0] - 2026-12-09
+
+### Added
+
+- **Draw**: lines and arrows turn like everything else. Select one and drag the round handle beside its middle: it turns about its middle, with its angle shown beside the pointer, and **Shift** turns it in 15° steps.
+  - **,** and **.** turn it by 15° (**Shift**: 1°), **Ctrl+Z** undoes it, and the turned line keeps snapping to other objects’ centres and edges.
+  - The panel shows the way it points, and **Straighten** lays it level or upright, whichever is nearer.
+
+### Changed
+
+- **Drawings** (in the menu ☰): a page’s small picture now shows the pictures you inserted as they are, cropped, turned and see-through, instead of grey boxes.
+  - Small copies of them are made once and kept, so the list stays quick; **Settings → Storage** counts them under caches and clears them with it, and backups leave them out.
+  - The small pictures are drawn as you scroll to them, so a long list opens at once.
+
+### Fixed
+
+- **Drawings**: the details under each page (site, objects, when) are separated by dots again, not question marks.
+
 ## [6.56.0] - 2026-12-09
 
 ### Added
@@ -1615,7 +1633,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.56.0]: https://github.com/maxiikk/tabazing/compare/8ccdc0f...HEAD
+[6.57.0]: https://github.com/maxiikk/tabazing/compare/3910e8d...HEAD
+[6.56.0]: https://github.com/maxiikk/tabazing/compare/8ccdc0f...3910e8d
 [6.55.0]: https://github.com/maxiikk/tabazing/compare/ecbc105...8ccdc0f
 [6.54.0]: https://github.com/maxiikk/tabazing/compare/ba4a47f...ecbc105
 [6.53.0]: https://github.com/maxiikk/tabazing/compare/e62d105...ba4a47f

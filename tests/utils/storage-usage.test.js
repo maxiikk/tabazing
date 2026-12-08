@@ -38,8 +38,8 @@ describe('the features', () => {
     expect(STORAGE_FEATURES.map((feature) => feature.id)).toEqual(['notes', 'stickyNotes', 'drawings', 'siteCode', 'requestRules', 'closedTabs', 'downloads', 'photoEditor', 'caches', 'usage', 'other']);
     expect(['notes', 'stars', 'highlights'].map(featureOf)).toEqual(['notes', 'notes', 'notes']);
     expect(['drawings', 'dw:a.example/', 'dwi:abcdef12', 'dwt:a.example/'].map(featureOf)).toEqual(['drawings', 'drawings', 'drawings', 'drawings']);
-    expect(['closedlog', 'snoozed', 'turboJobs', 'pv:https://a/', 'pvhd:https://a/', 'pvidx', 'ud:2026-01-02', 'prefs', 'stickyNotes', 'siteCode', 'requestRules'].map(featureOf))
-      .toEqual(['closedTabs', 'closedTabs', 'downloads', 'caches', 'caches', 'caches', 'usage', 'other', 'stickyNotes', 'siteCode', 'requestRules']);
+    expect(['closedlog', 'snoozed', 'turboJobs', 'pv:https://a/', 'pvhd:https://a/', 'pvidx', 'dwp:abcdef12', 'ud:2026-01-02', 'prefs', 'stickyNotes', 'siteCode', 'requestRules'].map(featureOf))
+      .toEqual(['closedTabs', 'closedTabs', 'downloads', 'caches', 'caches', 'caches', 'caches', 'usage', 'other', 'stickyNotes', 'siteCode', 'requestRules']);
   });
 
   it('measures each one as the browser counts (its key and its JSON, in UTF-8), with the browser’s count or without it', async () => {
@@ -127,14 +127,15 @@ describe('cleaning up', () => {
       drawings: { 'a.example/': { url: 'https://a.example/', count: 1 } },
       'dw:a.example/': { items: [], images: { used1234: 10 } }, 'dwt:a.example/': '<svg/>', 'dwi:used1234': 'data:image/png;base64,AA',
       'dw:gone.example/': { items: [], images: { gone1234: 10 } }, 'dwt:gone.example/': '<svg/>', 'dwi:gone1234': 'data:image/png;base64,AA', 'dwi:lost1234': 'data:image/png;base64,AA',
+      'dwp:used1234': 'data:image/png;base64,A', 'dwp:gone1234': 'data:image/png;base64,A',
     });
-    expect(await cleanStorage('drawings')).toBe(4);
-    expect(Object.keys(await local.get(null)).sort()).toEqual(['drawings', 'dw:a.example/', 'dwi:used1234', 'dwt:a.example/']);
+    expect(await cleanStorage('drawings')).toBe(5);
+    expect(Object.keys(await local.get(null)).sort()).toEqual(['drawings', 'dw:a.example/', 'dwi:used1234', 'dwp:used1234', 'dwt:a.example/']);
     expect(await cleanStorage('drawings')).toBe(0);
   });
 
-  it('caches: the screenshots and lookups (made again when needed), counted by screenshot; nothing else', async () => {
-    await local.set({ 'pv:https://a/': 'x', 'pv:https://b/': 'y', 'pvhd:https://a/': 'z', pvidx: {}, weather: {}, notes: { a: 1 } });
+  it('caches: the screenshots, the drawings’ pictures in small and the lookups (made again when needed), counted by screenshot; nothing else', async () => {
+    await local.set({ 'pv:https://a/': 'x', 'pv:https://b/': 'y', 'pvhd:https://a/': 'z', 'dwp:abcdef12': 'w', pvidx: {}, weather: {}, notes: { a: 1 } });
     expect(await cleanStorage('caches')).toBe(2);
     expect(await local.get(null)).toEqual({ notes: { a: 1 } });
   });

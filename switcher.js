@@ -40,7 +40,7 @@ import { loadMedia, mediaAction } from './utils/media.js';
 import { pictureInPicture } from './utils/picture-in-picture.js';
 import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert, playlistText, csvText, blobOfDataUrl, zipName } from './utils/media-files.js';
 import { RESOURCE_KINDS } from './utils/page-resources.js';
-import { CONVERT_TARGETS, SVG_MODES, TRACE_DETAILS, TRACE_COLORS, ICON_SIZES, SIZE_PRESETS, SIZE_MAX, isLossy, parseSizes, plannedFiles, readPicture, convertPicture, dataUrlOf, PICTURE_SIDES } from './utils/image-convert.js';
+import { CONVERT_TARGETS, SVG_MODES, TRACE_DETAILS, TRACE_COLORS, ICON_SIZES, SIZE_PRESETS, SIZE_MAX, isLossy, parseSizes, plannedFiles, readPicture, convertPicture, previewPicture, dataUrlOf, PICTURE_SIDES } from './utils/image-convert.js';
 import { writableFormats } from './utils/image-batch.js';
 import { zipBlobs } from './utils/zip.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
@@ -52,7 +52,7 @@ import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js
 import { fold } from './utils/page-text.js';
 import { HIGHLIGHT_COLORS, highlightKey, getHighlights, highlightCounts, removeHighlights, restoreHighlights, highlightsMarkdown, orderOnPage, textFragmentLink } from './utils/highlights.js';
 import { STICKY_COLORS, getStickyNotes, stickyCounts, removeStickyNotes, restoreStickyNotes } from './utils/sticky-notes.js';
-import { getDrawingIndex, drawingCounts, getDrawingThumbnails, removeDrawing, mergeDrawings } from './utils/drawings.js';
+import { getDrawingIndex, drawingCounts, getDrawingThumbnails, getPicturePreviews, thumbnailPictures, thumbnailWithPictures, removeDrawing, mergeDrawings } from './utils/drawings.js';
 import { getSiteCode, siteCodeMatcher, hasCss, hasJs } from './utils/site-code.js';
 import { getRequestRules, pageRulesMatcher } from './utils/request-rules.js';
 import { snoozeTimes, whenLabel } from './utils/snooze.js';
@@ -11166,7 +11166,18 @@ async function openDrawings({ page = '' } = {}) {
   body.append(empty, list);
   panel.append(head, tools, body);
   elements.app.append(back);
-  state.drawingsView = { pages, thumbnails, query: '', rows: [], selected: 0, back, body, list, empty, count, find: find.input, flushFind: runFind };
+  state.drawingsView = { pages, thumbnails, query: '', rows: [], selected: 0, back, body, list, empty, count, find: find.input, flushFind: runFind, drawn: new Map(), waiting: new Map() };
+  // (a thumbnail is drawn as its row comes into sight, its pictures with it: drawingsThumbnail)
+  state.drawingsView.observer = new IntersectionObserver((seen) => {
+    const view = state.drawingsView;
+    for (const record of seen) {
+      const entry = view && record.isIntersecting ? view.waiting.get(record.target) : null;
+      if (!entry) continue;
+      view.observer.unobserve(record.target);
+      view.waiting.delete(record.target);
+      drawingsThumbnail(view, entry);
+    }
+  }, { root: body, rootMargin: '160px 0px' });
   updateInert();
   drawDrawings({ page });
   find.input.focus({ preventScroll: true });
@@ -11188,6 +11199,8 @@ function drawDrawings({ select = null, page = '' } = {}) {
   const was = view.rows[view.selected];
   const total = Object.keys(view.pages).length;
   view.rows = [];
+  view.observer.disconnect();
+  view.waiting.clear();
   view.list.replaceChildren(...drawingsShown().map((entry, i) => drawingsRow(view, entry, i)));
   view.count.textContent = String(total);
   view.empty.textContent = translate(total ? 'drawingsNoMatch' : 'drawingsEmpty');
@@ -11198,8 +11211,8 @@ function drawDrawings({ select = null, page = '' } = {}) {
   if (index < 0) index = view.selected;
   drawingsSelect(index, !!page || select !== null);
 }
-// A page: its drawings in small (drawn as kept: utils/drawings.js drawingThumbnail), its icon, title and what they are;
-// its buttons show the page, and delete its drawings.
+// A page: its drawings in small (drawn as kept: utils/drawings.js drawingThumbnail, with its pictures, once in sight), its
+// icon, title and what they are; its buttons show the page, and delete its drawings.
 function drawingsRow(view, entry, i) {
   const { key, page } = entry;
   const row = makeElement('div', 'drawings-item', null, 'drawings-item');
@@ -11211,10 +11224,13 @@ function drawingsRow(view, entry, i) {
   const svg = view.thumbnails[key];
   if (svg) {
     const image = makeElement('img', 'drawings-item-thumbnail', null, 'drawings-item-thumbnail');
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     image.alt = '';
     image.decoding = 'async';
     picture.append(image);
+    entry.thumbnail = { image, svg };
+    const drawn = view.drawn.get(key);
+    if (drawn && drawn.svg === svg && drawn.src) image.src = drawn.src; // (drawn before: at once, as the box is typed in)
+    else { view.waiting.set(picture, entry); view.observer.observe(picture); }
   } else picture.append(svgOf(ICON.draw));
   const text = makeElement('div', 'drawings-item-text', null, 'drawings-item-text');
   const line = makeElement('div', 'drawings-item-line', null, 'drawings-item-line');
@@ -11223,10 +11239,10 @@ function drawingsRow(view, entry, i) {
   icon.alt = '';
   line.append(icon, makeElement('span', 'drawings-item-title', customTitle(page.url) || page.title || hostOf(page.url) || translate('untitled'), 'drawings-item-title'));
   const meta = makeElement('span', 'highlights-page-meta', null, 'drawings-item-meta');
-  meta.append(makeElement('span', '', siteOf(page.url) || hostOf(page.url), 'drawings-item-site'), ' ? ', makeElement('span', '', translate('drawingsCount', { count: page.count }), 'drawings-item-count'));
+  meta.append(makeElement('span', '', siteOf(page.url) || hostOf(page.url), 'drawings-item-site'), ' · ', makeElement('span', '', translate('drawingsCount', { count: page.count }), 'drawings-item-count'));
   const ago = timeAgo(page.t / 1000);
-  if (ago) meta.append(' ? ', makeElement('span', '', ago, 'drawings-item-ago'));
-  if (page.hidden) meta.append(' ? ', makeElement('span', 'drawings-item-hidden', translate('drawingsHiddenThere'), 'drawings-item-hidden'));
+  if (ago) meta.append(' · ', makeElement('span', '', ago, 'drawings-item-ago'));
+  if (page.hidden) meta.append(' · ', makeElement('span', 'drawings-item-hidden', translate('drawingsHiddenThere'), 'drawings-item-hidden'));
   const actions = makeElement('div', 'highlights-item-actions drawings-item-actions', null, 'drawings-item-actions');
   const open = makeElement('button', 'quick-button', null, 'drawings-item-open');
   open.type = 'button';
@@ -11244,6 +11260,45 @@ function drawingsRow(view, entry, i) {
   row.addEventListener('mousemove', () => { const index = view.rows.indexOf(entry); if (index >= 0 && index !== view.selected) drawingsSelect(index, false); });
   view.rows.push(entry);
   return row;
+}
+// The drawings' pictures in small (id → data: URL), for as long as the switcher is open: the newest DRAWING_PICTURES_MAX.
+const DRAWING_PICTURES_MAX = 120;
+const drawingPictures = new Map();
+let drawingPicturesMade = Promise.resolve(); // (made one page at a time: a long list scrolled through stays smooth)
+// A kept picture's small one (utils/drawings.js getPicturePreviews keeps it): the picture itself when that is smaller.
+async function smallDrawingPicture(data) {
+  const blob = blobOfDataUrl(data);
+  if (!blob) return null;
+  const small = await previewPicture(blob);
+  return small.size < blob.size ? dataUrlOf(small) : data;
+}
+// A row's thumbnail drawn, once in sight (openDrawings' observer): its pictures in small in their places, grey boxes when
+// they can't be read.
+async function drawingsThumbnail(view, entry) {
+  const { image, svg } = entry.thumbnail;
+  const drawn = view.drawn.get(entry.key);
+  if (drawn && drawn.svg === svg) { image.src = drawn.src; return; }
+  const ids = thumbnailPictures(svg), pictures = {};
+  for (const id of ids) {
+    if (!drawingPictures.has(id)) continue;
+    pictures[id] = drawingPictures.get(id);
+    drawingPictures.delete(id);
+    drawingPictures.set(id, pictures[id]);
+  }
+  const missing = ids.filter((id) => !(id in pictures));
+  if (missing.length) {
+    const made = drawingPicturesMade.then(() => getPicturePreviews(entry.key, missing, smallDrawingPicture)).catch(() => ({}));
+    drawingPicturesMade = made;
+    for (const [id, data] of Object.entries(await made)) {
+      pictures[id] = data;
+      drawingPictures.set(id, data);
+      if (drawingPictures.size > DRAWING_PICTURES_MAX) drawingPictures.delete(drawingPictures.keys().next().value);
+    }
+  }
+  if (state.drawingsView !== view || view.thumbnails[entry.key] !== svg) return;
+  const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ids.length ? thumbnailWithPictures(svg, pictures) : svg);
+  view.drawn.set(entry.key, { svg, src });
+  image.src = src;
 }
 function drawingsSelect(i, scroll = true) {
   const view = state.drawingsView;
@@ -11293,6 +11348,7 @@ async function refreshSiteCodeMarks() {
 function closeDrawings() {
   closePops();
   document.querySelectorAll('.drawings-view').forEach((element) => element.remove());
+  if (state.drawingsView) state.drawingsView.observer.disconnect();
   state.drawingsView = null;
   updateInert();
   viewBack(byId('drawings-button')).focus({ preventScroll: true });
@@ -21380,7 +21436,7 @@ export {
   highlightCopy, highlightsMarkdownOf, highlightsCopy, highlightsSave, deleteHighlight, refreshHighlights, closeHighlights, highlightsKey,
   stickyCountOf, stickyMark, stickyNotesOpen, openStickyNotes, stickyNotesGroups, drawStickyNotes, stickyNotesGroup, stickyNoteShown, stickyNotesRow, stickyNotesSelect, stickyNotesColor,
   openStickyNoteAt, stickyNoteCopy, deleteStickyNote, refreshStickyNotes, closeStickyNotes, stickyNotesKey,
-  drawingCountOf, drawingMark, drawingsOpen, openDrawings, drawingsShown, drawDrawings, drawingsRow, drawingsSelect, openDrawingAt, deleteDrawing, refreshDrawings, closeDrawings, drawingsKey,
+  drawingCountOf, drawingMark, drawingsOpen, openDrawings, drawingsShown, drawDrawings, drawingsRow, smallDrawingPicture, drawingsThumbnail, drawingsSelect, openDrawingAt, deleteDrawing, refreshDrawings, closeDrawings, drawingsKey,
   readSiteCodeMarks, siteCodeOf, siteCodeSignature, siteCodeMark, openRulesOn, refreshSiteCodeMarks,
   PAGE_TOOLS, PAGE_TOOL_HINT_LABELS, pageToolsAllowed, pageToolAllowed, startPageTool, runPageTool, copyValue, openPageTools, openQrDialog, qrResult, openColorDialog, qrPng, faviconData,
   dialogPage, focusIn, liveReloadEvery, liveReloadHow, sendLiveReload, openLiveReloadDialog, ENVIRONMENT_KIND_LABELS, environmentLabel, openEnvironmentsDialog,

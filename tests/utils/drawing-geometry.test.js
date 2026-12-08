@@ -203,7 +203,7 @@ describe('snapping', () => {
 });
 
 describe('turning', () => {
-  const { rotationOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle } = geometry;
+  const { rotationOf, angleOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle } = geometry;
   const close = (actual, expected) => Object.keys(expected).forEach((key) => expect(actual[key]).toBeCloseTo(expected[key], 1));
 
   it('angles are kept in (-180, 180] to a tenth of a degree; a stroke never has one', () => {
@@ -212,6 +212,19 @@ describe('turning', () => {
     expect(rotationOf(rect())).toBe(0);
     expect(rotationOf(stroke([0, 0, 10, 10], { rotation: 30 }))).toBe(0);
     close(turnPoint(10, 0, 0, 0, 90), { x: 0, y: 10 });
+  });
+
+  it('the angle an object stands at: the way a line or an arrow points (from its start), a box’s turn, none for a free stroke', () => {
+    expect(angleOf({ kind: 'line', points: [0, 0, 10, 0] })).toBe(0);
+    expect(angleOf({ kind: 'arrow', points: [0, 0, 10, 10] })).toBe(45);
+    expect(angleOf({ kind: 'line', points: [10, 0, 0, 0] })).toBe(180);
+    expect(angleOf({ kind: 'line', points: [0, 10, 0, 0] })).toBe(-90);
+    expect(angleOf({ kind: 'line', points: [5, 5, 5, 5] })).toBe(0); // (no length: no way)
+    expect(angleOf(rect({ rotation: 30 }))).toBe(30);
+    expect(angleOf(stroke([0, 0, 10, 10]))).toBe(0);
+    const turned = rotated({ kind: 'line', points: [0, 0, 100, 0] }, { x: 50, y: 0 }, 30); // (about its middle: the way rotate does it)
+    expect(angleOf(turned)).toBe(30);
+    close({ x: (turned.points[0] + turned.points[2]) / 2, y: (turned.points[1] + turned.points[3]) / 2 }, { x: 50, y: 0 });
   });
 
   it('a turned object’s box on the page is around it as shown; its own box is the one it is drawn in', () => {

@@ -25,6 +25,15 @@ export function drawingGeometry(install = false) {
   const radians = (degrees) => (degrees * Math.PI) / 180;
   /** An object's turn, in degrees clockwise (a stroke never has one: its points are turned). */
   const rotationOf = (item) => (!isPointKind(item.kind) && Number.isFinite(item.rotation) ? item.rotation : 0);
+  /**
+   * The angle an object stands at, in degrees clockwise: a line's or an arrow's from its start to its end (0 pointing
+   * right), a box's turn, 0 for a free stroke.
+   */
+  function angleOf(item) {
+    if (item.kind !== 'line' && item.kind !== 'arrow') return rotationOf(item);
+    const [x1, y1, x2, y2] = item.points || [];
+    return x1 === x2 && y1 === y2 ? 0 : normalAngle((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI);
+  }
   /** An angle as kept: in (-180, 180], to a tenth of a degree. */
   function normalAngle(degrees) {
     let angle = Math.round((((degrees % 360) + 360) % 360) * 10) / 10;
@@ -575,7 +584,7 @@ export function drawingGeometry(install = false) {
   const api = {
     POINT_KINDS, BOX_KINDS, SNAP_DISTANCE, MINIMUM_SIZE, isPointKind, boundsOf, union, intersects, anchorPoints, moved, resized, resizeBox,
     distanceToSegment, hit, topAt, inMarquee, polylinePath, smoothPath, outlinePath, simplify, arrowHead, dashArray, snapMove, snapResize,
-    rotationOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle, cropOf, pictureFrame, resizeCrop, panCrop, cropped,
+    rotationOf, angleOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle, cropOf, pictureFrame, resizeCrop, panCrop, cropped,
   };
   if (install) window.__tabazingDrawingGeometry = api;
   return api;

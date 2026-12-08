@@ -36,7 +36,7 @@ export const STORAGE_FEATURES = Object.freeze([
   { id: 'closedTabs', keys: named(KEY.CLOSED_LOG, KEY.CLOSED_HIDDEN, KEY.SNOOZED) },
   { id: 'downloads', keys: named(KEY.DOWNLOADED, KEY.DOWNLOAD_SOURCES, KEY.TURBO_JOBS, KEY.DOWNLOAD_PLAN, KEY.DOWNLOAD_RETRIES, KEY.DOWNLOAD_RULES, KEY.DOWNLOAD_SETTINGS, KEY.DOWNLOADS_AT_ONCE) },
   { id: 'photoEditor', keys: () => false },
-  { id: 'caches', keys: (key) => /^pv(?:hd)?:/.test(key) || [KEY.PREVIEW_INDEX, KEY.SHARP_INDEX, KEY.PREVIEW_CLEANUP, KEY.FAVICONS, KEY.RATES, KEY.WEATHER].includes(key) },
+  { id: 'caches', keys: (key) => /^(?:pv(?:hd)?|dwp):/.test(key) || [KEY.PREVIEW_INDEX, KEY.SHARP_INDEX, KEY.PREVIEW_CLEANUP, KEY.FAVICONS, KEY.RATES, KEY.WEATHER].includes(key) },
   { id: 'usage', keys: (key) => key.startsWith(USAGE_DAY_PREFIX) || key === KEY.USAGE_DAYS || key === KEY.USAGE_LIMIT_DAY },
   { id: 'other', keys: () => true },
 ]);
@@ -193,13 +193,13 @@ const CLEANUPS = {
       for (const id of Object.keys((page && page.images) || {})) used.add(id);
     }
     for (const key of keys) {
-      if (key.startsWith('dwi:') && !used.has(key.slice(4))) removals.push(key);
+      if ((key.startsWith('dwi:') || key.startsWith('dwp:')) && !used.has(key.slice(4))) removals.push(key);
       if (key.startsWith('dwt:') && !Object.hasOwn(index, key.slice(4))) removals.push(key);
     }
     if (removals.length) await chrome.storage.local.remove(removals);
     return removals.length;
   }),
-  // the cards' screenshots and the lookups kept a while (made again as they are needed)
+  // the cards' screenshots, the drawings' pictures in small and the lookups kept a while (made again as they are needed)
   async caches() {
     const keys = typeof chrome.storage.local.getKeys === 'function' ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null));
     const removals = keys.filter((key) => featureOf(key) === 'caches');

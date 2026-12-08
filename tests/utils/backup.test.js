@@ -615,8 +615,10 @@ describe('schema 2: the kinds added, the preview, choosing kinds, replacing', ()
     const zipped = await backup.unzipFiles(backup.zipFiles(files));
     freshProfile();
     await saveDrawing('https://here.example/', 'Here', { put: [{ id: 'rect0001', kind: 'rect', x: 1, y: 2, width: 3, height: 4 }] });
+    await chrome.storage.local.set({ 'dwp:here0001': WEBP }); // (a picture in small, of the drawings replaced)
     const result = await backup.restoreBackup(backup.readBackup(zipped), { kinds: { drawings: 'replace' } });
     expect(result).toMatchObject({ drawings: { added: 1 }, replaced: ['drawings'] });
+    expect(await chrome.storage.local.get('dwp:here0001')).toEqual({});
     expect(Object.values(await getDrawingIndex()).map((entry) => entry.url)).toEqual(['https://read.example/post']);
     const restored = await getDrawing('https://read.example/post');
     expect(restored.items.map((item) => [item.id, item.image])).toEqual([['image001', 'picture01']]);

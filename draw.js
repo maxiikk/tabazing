@@ -27,7 +27,7 @@
   const anchors = window.__tabazingPageAnchors, geometry = window.__tabazingDrawingGeometry, ui = window.__tabazingPageToolUi;
   if (!anchors || !geometry || !ui) return;
   const { boundsOf, union, anchorPoints, moved, resized, resizeBox, hit, topAt, inMarquee, isPointKind, polylinePath, smoothPath, outlinePath, simplify, arrowHead, dashArray, snapMove, snapResize } = geometry;
-  const { rotationOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle, cropOf, pictureFrame, resizeCrop, panCrop, cropped } = geometry;
+  const { rotationOf, angleOf, normalAngle, turnPoint, localBoundsOf, cornersOf, resizeTurned, regrown, rotated, snapAngle, cropOf, pictureFrame, resizeCrop, panCrop, cropped } = geometry;
 
   // Keep in sync with LIMITS.DRAWING_* in utils/constants.js.
   const ITEMS_MAX = 500;
@@ -572,6 +572,11 @@
   const padded = (of, pad) => ({ left: of.left - pad, top: of.top - pad, right: of.right + pad, bottom: of.bottom + pad, width: of.width + 2 * pad, height: of.height + 2 * pad });
   const middleOf = (of) => ({ x: of.left + of.width / 2, y: of.top + of.height / 2 });
   const isEnds = (item) => item.kind === 'line' || item.kind === 'arrow';
+  const middleOfEnds = (item) => ({ x: (item.points[0] + item.points[2]) / 2, y: (item.points[1] + item.points[3]) / 2 });
+  // (an angle of its own: a box's turn, the way a line or an arrow points; a free stroke has none)
+  const hasAngle = (item) => !isPointKind(item.kind) || isEnds(item);
+  // (turned off its own upright: a box; a line or an arrow neither level nor upright)
+  const crooked = (item) => (isEnds(item) ? angleOf(item) % 90 !== 0 : !!rotationOf(item));
   function selectionBox() {
     const chosen = selectedItems().map(shown);
     return chosen.length ? union(chosen.map(boundsOf)) : null;
@@ -591,14 +596,22 @@
     return { box: padded(box, pad), angle: 0, middle: middleOf(box) };
   }
   const inFrame = (around, x, y) => turnPoint(x, y, around.middle.x, around.middle.y, around.angle);
-  // Where the selection's handles are: the two ends of a single line or arrow, else the eight around it and the turning
-  // handle over it ({ name, x, y, angle (of its frame) }).
+  // A line's angle as its turning handle stands from it: on the side above it (so within a quarter turn of upright).
+  const upright = (angle) => (angle > 90 ? angle - 180 : angle <= -90 ? angle + 180 : angle);
+  // Where the selection's handles are: the two ends of a single line or arrow and the turning handle beside its middle,
+  // else the eight around it and the turning handle over it ({ name, x, y, angle (of its frame) }).
   function handlePoints() {
     const chosen = selectedItems().map(shown);
     if (!chosen.length || cropping) return [];
     if (chosen.length === 1 && isEnds(chosen[0])) {
-      const [x1, y1, x2, y2] = chosen[0].points;
-      return [{ name: 'start', x: x1, y: y1, angle: 0 }, { name: 'end', x: x2, y: y2, angle: 0 }];
+      const [x1, y1, x2, y2] = chosen[0].points, middle = middleOfEnds(chosen[0]), pad = padOf(chosen[0]);
+      // (while it turns, the handle stays on the side it was taken from)
+      const angle = gesture && gesture.started && gesture.type === 'rotate' && gesture.frame !== undefined ? gesture.frame + (gesture.turn || 0) : upright(angleOf(chosen[0]));
+      const around = { middle, angle };
+      return [
+        { name: 'start', x: x1, y: y1, angle: 0 }, { name: 'end', x: x2, y: y2, angle: 0 },
+        { name: 'rotate', ...inFrame(around, middle.x, middle.y - pad - TURN_HANDLE_GAP), angle, from: inFrame(around, middle.x, middle.y - pad) },
+      ];
     }
     const around = selectionFrame();
     const points = anchorPoints(around.box).map((point, i) => ({ name: HANDLES[i], ...inFrame(around, point.x, point.y), angle: around.angle })).filter((point) => point.name);
@@ -1012,8 +1025,10 @@
       of.keepAspect = list.some((item) => item.kind === 'image' || item.kind === 'text') || (list.length > 1 && list.some(rotationOf));
       if (of.type === 'resize' && lone && rotationOf(lone)) of.turned = lone;
       if (of.type === 'rotate') {
-        of.pivot = middleOf(of.box);
-        of.base = lone && !isPointKind(lone.kind) ? rotationOf(lone) : 0;
+        // (a line or an arrow: about its middle, from the angle it stands at)
+        of.pivot = lone && isEnds(lone) ? middleOfEnds(lone) : middleOf(of.box);
+        of.base = lone ? angleOf(lone) : 0;
+        if (lone && isEnds(lone)) of.frame = upright(of.base);
         of.from = Math.atan2(of.start.y - of.pivot.y, of.start.x - of.pivot.x);
         of.turn = 0;
       }
@@ -1402,30 +1417,34 @@
   function turnSelection(amount, step = 0) {
     if (!selected.size) return;
     applyCrop();
-    const chosen = selectedItems().map(shown), lone = chosen.length === 1 && !isPointKind(chosen[0].kind) ? chosen[0] : null;
+    const chosen = selectedItems().map(shown), lone = chosen.length === 1 && hasAngle(chosen[0]) ? chosen[0] : null;
     if (lone && step) {
-      const angle = rotationOf(lone), steps = angle / step;
+      const angle = angleOf(lone), steps = angle / step;
       const next = amount > 0 ? (Math.floor(steps + 1e-6) + 1) * step : (Math.ceil(steps - 1e-6) - 1) * step;
       amount = next - angle;
     }
     const ids = [...selected].sort().join(' ');
     if (!lastTurn || Date.now() - lastTurn.at > NUDGE_MILLISECONDS || lastTurn.ids !== ids) {
       remember();
-      lastTurn = { ids, pivot: middleOf(union(chosen.map(boundsOf))) };
+      lastTurn = { ids, pivot: lone && isEnds(lone) ? middleOfEnds(lone) : middleOf(union(chosen.map(boundsOf))) };
     }
     lastTurn.at = Date.now();
     bake(selected);
     items = items.map((item) => (selected.has(item.id) ? settle(rotated(item, lastTurn.pivot, amount)) : item));
     changed();
   }
-  // The selection's boxed objects upright again (each about its own middle).
+  // The selection's boxed objects upright again, its lines and arrows level or upright (whichever is nearer), each about its
+  // own middle.
   function straighten() {
-    const turned = selectedItems().filter(rotationOf);
+    const turned = selectedItems().filter(crooked);
     if (!turned.length) return;
     applyCrop();
     remember();
     bake(new Set(turned.map((item) => item.id)));
-    items = items.map((item) => (selected.has(item.id) && rotationOf(item) ? settle(rotated(item, middleOf(localBoundsOf(item)), -rotationOf(item))) : item));
+    const level = (item) => (isEnds(item)
+      ? rotated(item, middleOfEnds(item), Math.round(angleOf(item) / 90) * 90 - angleOf(item))
+      : rotated(item, middleOf(localBoundsOf(item)), -rotationOf(item)));
+    items = items.map((item) => (selected.has(item.id) && crooked(item) ? settle(level(item)) : item));
     changed();
   }
   function selectAll() {
@@ -1810,11 +1829,10 @@
     if (!rows.pattern.element.hidden) checkRadios(rows.pattern.group, (element) => element.dataset.value === (valueOf(context, 'pattern') || 'solid'));
     show('arrange', context.selection);
     show('hint', tool === 'select');
-    const boxed = context.selection ? context.values.filter((item) => !isPointKind(item.kind)) : [];
     if (show('rotation', context.selection)) {
       const lone = context.values.length === 1 ? context.values[0] : null;
-      rows.rotation.value.textContent = lone && !isPointKind(lone.kind) ? degrees(rotationOf(lone)) : '';
-      rows.rotation.straighten.disabled = !boxed.some(rotationOf);
+      rows.rotation.value.textContent = lone && hasAngle(lone) ? degrees(angleOf(lone)) : '';
+      rows.rotation.straighten.disabled = !context.values.some(crooked);
     }
     const picture = context.values.length === 1 && context.values[0].kind === 'image' ? context.values[0] : null;
     if (show('crop', !!cropping || !!picture)) {

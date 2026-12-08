@@ -474,6 +474,99 @@ describe('turning', () => {
     await settle(400);
     expect(lastSaved().put).toEqual([expect.objectContaining({ x: 80, y: 120, width: 140, height: 60, rotation: 90 })]);
   });
+
+  const line = (more) => ({ id: 'line0001', kind: 'line', points: [100, 200, 200, 200], stroke: '#3b82f6', strokeWidth: 3, dash: 'solid', opacity: 1, z: 0, viewportWidth: 1024, anchor: null, t: 1, ...more });
+  const angleOfPoints = ([x1, y1, x2, y2]) => (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  const handles = () => findAll('draw-handle').map((element) => element.dataset.handle);
+
+  it('a line or an arrow: by the round handle beside its middle, about it (Shift: its own angle to 15 degrees); its ends kept as turned; undone', async () => {
+    state.items = [line()];
+    await load();
+    await open();
+    await keyDown('v');
+    await drag([[150, 200]]);
+    expect(handles()).toEqual(['start', 'end', 'rotate']);
+    expect(find('draw-rotation-value').textContent).toBe('0\u00b0');
+    const [x, y] = handleCentre('rotate');
+    expect(x).toBe(150);
+    expect(y).toBeCloseTo(200 - 5.5 - 24); // (above its middle, past its stroke)
+    pointer('pointerdown', x, y, { shiftKey: true });
+    pointer('pointermove', x + 5, y, { shiftKey: true });
+    await settle();
+    pointer('pointermove', 193, 158, { shiftKey: true }); // (about 44 degrees on, about its middle)
+    await settle();
+    expect(find('draw-angle-value').textContent).toBe('45\u00b0');
+    expect(handles()).toEqual(['rotate']);
+    const [turnedX, turnedY] = handleCentre('rotate'); // (turned with it)
+    expect(turnedX).toBeCloseTo(150 + 29.5 * Math.SQRT1_2);
+    expect(turnedY).toBeCloseTo(200 - 29.5 * Math.SQRT1_2);
+    pointer('pointerup', 193, 158, { shiftKey: true });
+    await settle();
+    expect(find('draw-rotation-value').textContent).toBe('45\u00b0');
+    await settle(400);
+    const saved = lastSaved().put[0];
+    expect(saved.points.map(Math.round)).toEqual([115, 165, 185, 235]);
+    expect(Math.hypot(saved.points[2] - saved.points[0], saved.points[3] - saved.points[1])).toBeCloseTo(100, 1);
+    expect(saved).not.toHaveProperty('rotation'); // (its points turn: kept as lines always were)
+    await keyDown('z', { ctrlKey: true });
+    await settle(400);
+    expect(lastSaved().put[0].points).toEqual([100, 200, 200, 200]);
+  });
+
+  it('a line by the keys: to the next 15 degrees of the way it points, Shift by 1, about its middle; Straighten levels it', async () => {
+    state.items = [line({ kind: 'arrow', points: [100, 200, 200, 210] })];
+    await load();
+    await open();
+    await keyDown('v');
+    await drag([[150, 205]]);
+    expect(find('draw-rotation-value').textContent).toBe('5.7\u00b0');
+    expect(find('draw-straighten').disabled).toBe(false);
+    await keyDown('.', { code: 'Period' });
+    await settle(400);
+    expect(angleOfPoints(lastSaved().put[0].points)).toBeCloseTo(15, 1);
+    await keyDown('.', { code: 'Period' });
+    await keyDown('<', { code: 'Comma', shiftKey: true });
+    await settle(400);
+    const points = lastSaved().put[0].points;
+    expect(angleOfPoints(points)).toBeCloseTo(29, 1);
+    expect((points[0] + points[2]) / 2).toBeCloseTo(150, 1);
+    expect((points[1] + points[3]) / 2).toBeCloseTo(205, 1);
+    expect(find('draw-rotation-value').textContent).toBe('29\u00b0');
+    await settle(1000);
+    await click(find('draw-straighten'));
+    await settle(400);
+    const level = lastSaved().put[0].points;
+    expect(level[1]).toBeCloseTo(205, 1);
+    expect(level[3]).toBeCloseTo(205, 1);
+    expect(level[2] - level[0]).toBeCloseTo(Math.hypot(100, 10), 1);
+    expect(find('draw-straighten').disabled).toBe(true);
+    await keyDown('z', { ctrlKey: true });
+    await settle(400);
+    expect(angleOfPoints(lastSaved().put[0].points)).toBeCloseTo(29, 1);
+  });
+
+  it('a turned line still snaps into line as it moves', async () => {
+    state.items = [rect(), line({ points: [300, 300, 400, 300] })];
+    await load();
+    await open();
+    await keyDown('v');
+    await drag([[350, 300]]);
+    await keyDown('.', { code: 'Period' });
+    await settle(400);
+    const turned = lastSaved().put[0].points, left = Math.min(turned[0], turned[2]);
+    const dx = 204 - left; // (its left end 4 pixels from the rectangle's right side)
+    pointer('pointerdown', 350, 300);
+    pointer('pointermove', 360, 300);
+    await settle();
+    pointer('pointermove', 350 + dx, 300);
+    await settle();
+    expect(findAll('draw-guide').length).toBeGreaterThan(0);
+    pointer('pointerup', 350 + dx, 300);
+    await settle(400);
+    const moved = lastSaved().put[0].points;
+    expect(Math.min(moved[0], moved[2])).toBeCloseTo(200, 1);
+    expect(angleOfPoints(moved)).toBeCloseTo(15, 1);
+  });
 });
 
 describe('cropping a picture', () => {

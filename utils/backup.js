@@ -155,7 +155,7 @@ export function backupPreview(backup) {
 }
 
 // ---------------------------------------------------------------- replacing a kind
-// What each kind that can be replaced is kept in (drawings: their index and every page's, picture's and thumbnail's key).
+// What each kind that can be replaced is kept in (drawings: their index and every page's, picture's, thumbnail's and small picture's key).
 const STORAGE_OF = {
   notes: [KEY.NOTES], titles: [KEY.TITLES], 'bookmark-notes': [KEY.BOOKMARK_NOTES], stars: [KEY.STARS], highlights: [KEY.HIGHLIGHTS], 'sticky-notes': [KEY.STICKY_NOTES],
   snippets: [KEY.SNIPPETS, KEY.SNIPPET_KEYS], 'form-sets': [KEY.FORM_SETS], 'site-code': [KEY.SITE_CODE], 'request-rules': [KEY.REQUEST_RULES],
@@ -165,7 +165,7 @@ async function keysOf(kind) {
   if (kind !== 'drawings') return STORAGE_OF[kind];
   const area = chrome.storage.local;
   const all = area.getKeys ? await area.getKeys() : Object.keys(await area.get(null));
-  return [KEY.DRAWINGS, ...all.filter((key) => /^dw[it]?:/.test(key))];
+  return [KEY.DRAWINGS, ...all.filter((key) => /^dw[itp]?:/.test(key))];
 }
 // Emptying a kind: through its own module where that keeps more than the list (the Form filler's options, request rules'
 // pause) or where others wait their turn for it; else its keys go.

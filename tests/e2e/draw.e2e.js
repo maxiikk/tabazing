@@ -2,8 +2,8 @@
 // layer: a pen stroke and rectangles drawn, one moved until it snaps to the other's edge (guides showing meanwhile). They are
 // kept for the page and come back exactly where they were when it loads again; as the window narrows they stay on the page
 // (never making it scroll sideways), and go back where they were as it widens. A picture is cropped by its handles and turned
-// by the round one, and comes back so, as the screen shows. The drawing is in a closed shadow root, read
-// here through the DevTools protocol.
+// by the round one, and comes back so, as the screen shows, and as the switcher's Drawings show it in small. A line turns by the
+// round handle beside its middle. The drawing is in a closed shadow root, read here through the DevTools protocol.
 import { it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
 import { Scenario } from './helpers/scenario.js';
@@ -25,7 +25,7 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 afterEach(async () => {
   while (pages.length) await pages.pop().close().catch(() => {});
   await sleep(800);
-  await extension.run(() => chrome.storage.local.get(null).then((all) => chrome.storage.local.remove(Object.keys(all).filter((key) => key === 'drawings' || /^dw[it]?:/.test(key)))));
+  await extension.run(() => chrome.storage.local.get(null).then((all) => chrome.storage.local.remove(Object.keys(all).filter((key) => key === 'drawings' || /^dw[itp]?:/.test(key)))));
 });
 
 async function openPage() {
@@ -61,6 +61,24 @@ const boxes = (page) => eachInDrawing(page, 'draw-object', function () {
   return { kind: this.dataset.kind, left: Math.round(box.left), top: Math.round(box.top + scrollY), right: Math.round(box.right), bottom: Math.round(box.bottom + scrollY) };
 });
 const count = () => extension.run(() => chrome.storage.local.get('drawings').then(({ drawings }) => Object.values(drawings || {}).reduce((total, page) => total + page.count, 0)));
+// The test page's drawings: these objects and pictures, as a restore puts them.
+async function seed(items, images = {}) {
+  const given = [{ url: server.main + '/draw', title: 'Drawing page', items, images }];
+  await scenario.control(() => {});
+  // (as a string: the test runner would rewrite a dynamic import written in a function)
+  expect(await scenario.controlPage.evaluate(`import(chrome.runtime.getURL('utils/drawings.js')).then((drawings) => drawings.mergeDrawings(${JSON.stringify(given)}))`))
+    .toMatchObject({ added: 1 });
+}
+// Ctrl+Alt+A on the page: drawing, with the pen.
+async function startDrawing(page) {
+  await page.mouse.click(500, 650); // (the page has the keyboard)
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await poll(() => eachInDrawing(page, 'draw-tool-pen', function () { return this.getAttribute('aria-pressed'); })).toEqual(['true']);
+}
 async function drag(page, from, to, steps = 8) {
   await page.mouse.move(...from);
   await page.mouse.down();
@@ -70,13 +88,7 @@ async function drag(page, from, to, steps = 8) {
 
 it('Ctrl+Alt+A: draws a stroke and rectangles, snaps a moved one to the other’s edge; kept, and exactly there when the page loads again', async () => {
   const page = await openPage();
-  await page.mouse.click(500, 650); // (the page has the keyboard)
-  await page.keyboard.down('Control');
-  await page.keyboard.down('Alt');
-  await page.keyboard.press('KeyA');
-  await page.keyboard.up('Alt');
-  await page.keyboard.up('Control');
-  await poll(() => eachInDrawing(page, 'draw-tool-pen', function () { return this.getAttribute('aria-pressed'); })).toEqual(['true']);
+  await startDrawing(page);
   await drag(page, [350, 300], [510, 360], 12);
   await page.keyboard.press('KeyR');
   await drag(page, [450, 150], [610, 250]);
@@ -104,13 +116,7 @@ it('Ctrl+Alt+A: draws a stroke and rectangles, snaps a moved one to the other’
 it('as the window narrows the drawings stay on the page, which never grows for them; back where they were as it widens', async () => {
   const page = await openPage();
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
-  await page.mouse.click(500, 650);
-  await page.keyboard.down('Control');
-  await page.keyboard.down('Alt');
-  await page.keyboard.press('KeyA');
-  await page.keyboard.up('Alt');
-  await page.keyboard.up('Control');
-  await poll(() => eachInDrawing(page, 'draw-tool-pen', function () { return this.getAttribute('aria-pressed'); })).toEqual(['true']);
+  await startDrawing(page);
   await page.keyboard.press('KeyR');
   await drag(page, [780, 200], [960, 320]);
   await page.keyboard.press('Escape');
@@ -161,20 +167,10 @@ it('a picture cropped by its handle (Enter) and turned by the round one (Shift: 
     return canvas.toDataURL('image/png');
   });
   const item = { id: 'picture01', kind: 'image', image: 'image000001', x: 300, y: 200, width: 200, height: 100, opacity: 1, z: 0, viewportWidth: 1000, anchor: null, t: 1 };
-  const given = [{ url: server.main + '/draw', title: 'Drawing page', items: [item], images: { [item.image]: picture } }];
-  await scenario.control(() => {});
-  // (as a string: the test runner would rewrite a dynamic import written in a function)
-  expect(await scenario.controlPage.evaluate(`import(chrome.runtime.getURL('utils/drawings.js')).then((drawings) => drawings.mergeDrawings(${JSON.stringify(given)}))`))
-    .toMatchObject({ added: 1 });
+  await seed([item], { [item.image]: picture });
   await page.reload();
   await poll(async () => (await boxes(page)).map((box) => box.kind)).toEqual(['image']);
-  await page.mouse.click(500, 650);
-  await page.keyboard.down('Control');
-  await page.keyboard.down('Alt');
-  await page.keyboard.press('KeyA');
-  await page.keyboard.up('Alt');
-  await page.keyboard.up('Control');
-  await poll(() => eachInDrawing(page, 'draw-tool-pen', function () { return this.getAttribute('aria-pressed'); })).toEqual(['true']);
+  await startDrawing(page);
   await page.keyboard.press('KeyV');
   await page.mouse.click(400, 250);
   await poll(async () => (await eachInDrawing(page, 'draw-handle', function () { return this.dataset.handle; })).includes('rotate')).toBe(true);
@@ -208,4 +204,55 @@ it('a picture cropped by its handle (Enter) and turned by the round one (Shift: 
   expect(near(left, [0, 255, 0])).toBe(true);
   expect(near(right, [255, 0, 0])).toBe(true);
   expect(near(beyond, [0, 0, 255])).toBe(false);
+  // The switcher's Drawings: the page's thumbnail shows the picture itself (in small), cropped and turned just so.
+  const frame = await scenario.openSwitcher(page);
+  await frame.evaluate(() => document.querySelector('[data-testid="drawings-button"]').click());
+  const thumbnail = () => frame.evaluate(async () => {
+    const image = document.querySelector('[data-testid="drawings-item-thumbnail"]');
+    if (!image || !image.getAttribute('src')) return null;
+    await image.decode();
+    const svg = decodeURIComponent(image.getAttribute('src').replace('data:image/svg+xml;charset=utf-8,', ''));
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 100;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0, 160, 100);
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    // (the picture, 88 pixels square, in the middle: its red top turned to the right, its green bottom to the left)
+    return { picture: /<image href="data:image\/(?:webp|jpeg|png);base64,/.test(svg), placeholder: svg.includes('data-picture='), left: at(58, 50), right: at(102, 50) };
+  });
+  await poll(async () => (await thumbnail())?.picture).toBe(true);
+  await poll(async () => { const shown = await thumbnail(); return near(shown.left, [0, 255, 0]) && near(shown.right, [255, 0, 0]); }).toBe(true);
+  expect((await thumbnail()).placeholder).toBe(false);
+  expect(await extension.run(() => chrome.storage.local.get(null).then((all) => Object.keys(all).filter((key) => key.startsWith('dwp:'))))).toEqual(['dwp:image000001']);
+});
+
+it('a line turned by the round handle beside its middle (Shift: 15° steps, the angle shown): its ends kept where they turned to', async () => {
+  const page = await openPage();
+  await seed([{ id: 'line0001', kind: 'line', points: [300, 300, 500, 300], stroke: '#ef4444', strokeWidth: 4, opacity: 1, z: 0, viewportWidth: 1000, anchor: null, t: 1 }]);
+  await page.reload();
+  await poll(async () => (await boxes(page)).map((box) => box.kind)).toEqual(['line']);
+  await startDrawing(page);
+  await page.keyboard.press('KeyV');
+  await page.mouse.click(400, 300);
+  await poll(async () => !!(await handleAt(page, 'draw-handle', 'rotate'))).toBe(true);
+  const turn = await handleAt(page, 'draw-handle', 'rotate');
+  expect(Math.round(turn.x)).toBe(400);
+  expect(turn.y).toBeLessThan(280); // (above its middle)
+  await page.keyboard.down('Shift');
+  await page.mouse.move(turn.x, turn.y);
+  await page.mouse.down();
+  await page.mouse.move(400 + 90, 300 + 6, { steps: 10 });
+  expect(await eachInDrawing(page, 'draw-angle-value', function () { return this.textContent; })).toEqual(['90°']);
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  const stored = () => extension.run(() => chrome.storage.local.get(null).then((all) => Object.entries(all).find(([key]) => key.startsWith('dw:'))[1].items[0]));
+  await poll(async () => (await stored()).points.map(Math.round)).toEqual([400, 200, 400, 400]);
+  expect(await stored()).not.toHaveProperty('rotation');
+  await sleep(600);
+  await page.reload();
+  await poll(async () => (await boxes(page)).length).toBe(1);
+  const [line] = await boxes(page);
+  expect(line.right - line.left).toBeLessThan(12);
+  expect(line.bottom - line.top).toBeGreaterThan(195);
 });
