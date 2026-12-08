@@ -211,9 +211,17 @@ export class FirefoxExtension {
   backgroundState() { return this.inBrowserWindow((id) => String(WebExtensionPolicy.getByID(id).extension.backgroundState), GECKO_ID); }
   /**
    * Stops the background, as Firefox does once it has been unused a while (extensions.background.idle.timeout); resolves
-   * once it has stopped (what listens to it may start it again at once).
+   * once it has stopped (what listens to it may start it again at once: a new page). Firefox would put it off while one of
+   * its listeners is still at work, or while its developer tools are open, and say nothing: here it stops all the same, and
+   * this throws if the page that ran before is still the one running.
    */
-  stopBackground() { return this.inBrowserWindow((id) => WebExtensionPolicy.getByID(id).extension.terminateBackground(), GECKO_ID); }
+  async stopBackground() {
+    await this.run(() => browser.runtime.getBackgroundPage().then((background) => { background.runningBeforeStop = true; }));
+    await this.inBrowserWindow((id) => WebExtensionPolicy.getByID(id).extension.terminateBackground({ ignoreDevToolsAttached: true, disableResetIdleForTest: true }), GECKO_ID);
+    const stopped = await waitFor(async () => (await this.backgroundState()) === 'stopped'
+      || ((await this.backgroundState()) === 'running' && !(await this.run(() => browser.runtime.getBackgroundPage().then((background) => !!background.runningBeforeStop)))), { timeout: 5000 });
+    if (!stopped) throw new Error('the background did not stop');
+  }
 
   // ---------------------------------------------------------------- Firefox's own window
   /**

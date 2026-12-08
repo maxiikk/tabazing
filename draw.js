@@ -2175,7 +2175,7 @@
   const onVisibility = () => { if (document.visibilityState === 'visible') relayout(); else if (saveTimer) save(); };
   const onPageHide = () => { closeEditor(); if (saveTimer) save(); };
   function watch() {
-    if (resizes || (!items.length && !drawing)) return;
+    if (resizes || mutations || (!items.length && !drawing)) return;
     if (typeof ResizeObserver === 'function') {
       resizes = new ResizeObserver(relayout);
       resizes.observe(root);

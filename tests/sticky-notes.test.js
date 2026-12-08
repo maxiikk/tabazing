@@ -94,6 +94,15 @@ describe('restored', () => {
     expect(x + parseFloat(element.style.width)).toBeLessThanOrEqual(window.innerWidth);
     expect(y + parseFloat(element.style.height)).toBeLessThanOrEqual(3000);
   });
+
+  it('once taken down (an extension reload), the page changing brings none back', async () => {
+    state.items = [note(), note({ id: 'note0002', x: 500 })]; // (each one watches the page: one watcher for them all)
+    await load();
+    window.__tabazingStickyNotes.stop();
+    document.documentElement.append(document.createElement('div'));
+    await settle();
+    expect(document.querySelectorAll('windowful-sticky-notes')).toHaveLength(0);
+  });
 });
 
 describe('added, written, deleted', () => {

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.57.1] - 2026-12-09
+
+### Fixed
+
+- **Firefox**: the extension’s background now rests when it isn’t needed, as Firefox intends, instead of staying awake for good.
+- **Downloads**: a download cancelled while it was still being prepared (a video’s streams being looked up) no longer goes on downloading.
+- **Draw** and **sticky notes**: drawings and notes taken off a page by an update or a reload of the extension no longer come back when the page changes.
+- **Highlights**: the toolbar now shows for text selected just as a page with highlights finishes loading.
+- **Accessibility**: the notice the switcher shows above the cards (when screenshots fail, say) is now a region of its own that screen readers list, instead of text outside the page’s landmarks.
+
 ## [6.57.0] - 2026-12-09
 
 ### Added
@@ -1633,7 +1643,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.57.0]: https://github.com/maxiikk/tabazing/compare/3910e8d...HEAD
+[6.57.1]: https://github.com/maxiikk/tabazing/compare/0689aae...HEAD
+[6.57.0]: https://github.com/maxiikk/tabazing/compare/3910e8d...0689aae
 [6.56.0]: https://github.com/maxiikk/tabazing/compare/8ccdc0f...3910e8d
 [6.55.0]: https://github.com/maxiikk/tabazing/compare/ecbc105...8ccdc0f
 [6.54.0]: https://github.com/maxiikk/tabazing/compare/ba4a47f...ecbc105

@@ -4,15 +4,18 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { loadPage, waitFor, tick, key, stopSwitcher } from '../helpers/switcher.js';
 import { byTestId, allByTestId, titles, selectedTitle } from '../helpers/switcher-ui.js';
+import { trackPageListeners } from '../helpers/page-listeners.js';
 import { createStandby } from '../../utils/store.js';
 import { MESSAGE, LIMITS } from '../../utils/constants.js';
 
 let switcher = null;
+const ownParent = Object.getOwnPropertyDescriptor(window, 'parent');
 afterEach(() => {
+  vi.useRealTimers();
   if (switcher) { switcher.state.done = true; switcher.state.holding = false; }
   switcher = null;
   stopSwitcher();
-  delete window.parent;
+  Object.defineProperty(window, 'parent', ownParent);
   vi.unstubAllGlobals();
 });
 
@@ -37,6 +40,7 @@ async function loadPrepared({ tabs = ['Alpha', 'Bravo', 'Charlie'], grouped = []
   history.replaceState(null, '', '/switcher.html?standby=1');
   vi.resetModules();
   chrome._clearListeners();
+  trackPageListeners(); // (a copy still waiting for its launch would take the next test's)
   switcher = await import('../../switcher.js');
   if (token === undefined) await waitFor(() => !byTestId('app').hidden && titles().length === tabs.length + others.length).catch(() => {});
   else await tick(60);
@@ -398,9 +402,11 @@ describe('prepared frame: the launch the background tells it straight', () => {
 describe('prepared frame: showing itself', () => {
   it('while the page\'s screenshot is being taken it stays unseen, and says READY only once told it is taken', async () => {
     const { parent, direct, fromWorker } = await loadPrepared();
+    vi.useFakeTimers(); // (the wait for the screenshot is short: on a busy machine a real one could be over before it is looked at)
     const token = direct({ direction: 0, shot: true });
-    await waitFor(() => switcher.CONTEXT.token === token && selectedTitle() === 'Alpha');
-    await tick(20);
+    for (let step = 0; step < 10 && !(switcher.CONTEXT.token === token && selectedTitle() === 'Alpha'); step++) await vi.advanceTimersByTimeAsync(5);
+    expect(selectedTitle()).toBe('Alpha');
+    await vi.advanceTimersByTimeAsync(20);
     expect(revealed()).toBe(false);
     expect(readyPosted(parent)).toBe(false);
     fromWorker({ type: MESSAGE.SHOT, launch: 'another-launch' });
@@ -421,12 +427,14 @@ describe('prepared frame: showing itself', () => {
 
   it('never told: shows anyway once the background has stopped waiting too (it throws a later screenshot away)', async () => {
     const { direct } = await loadPrepared();
+    let revealedAt = 0; // (when it shows, however long the test took to see it drawn)
+    const watch = new MutationObserver(() => { if (!revealedAt && revealed()) revealedAt = Date.now(); });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const token = direct({ direction: 0, shot: true });
     await waitFor(() => switcher.CONTEXT.token === token && selectedTitle() === 'Alpha');
-    await tick(LIMITS.SHOT_WAIT_MILLISECONDS - 60);
-    expect(revealed()).toBe(false);
-    await waitFor(() => revealed(), { timeout: 400 });
-    expect(Date.now() - switcher.CONTEXT.at).toBeGreaterThanOrEqual(LIMITS.SHOT_WAIT_MILLISECONDS);
+    await waitFor(() => revealedAt, { timeout: LIMITS.SHOT_WAIT_MILLISECONDS + 400 });
+    watch.disconnect();
+    expect(revealedAt - switcher.CONTEXT.at).toBeGreaterThanOrEqual(LIMITS.SHOT_WAIT_MILLISECONDS);
   });
 
   it('a launch called off (its page was too busy to show it: the popup window opens instead) ends it unseen and silent', async () => {

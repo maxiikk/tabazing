@@ -9,7 +9,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { startServers, launch, sleep } from './helpers/harness.js';
-import { Scenario, waitFor, chord, still, closeShown, runAction } from './helpers/scenario.js';
+import { Scenario, waitFor, chord, still, closeShown, runAction, clickFor } from './helpers/scenario.js';
 
 const AXE = readFileSync(new URL('../../utils/vendor/axe.min.js', import.meta.url), 'utf8');
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa', 'best-practice'];
@@ -50,19 +50,31 @@ async function violations(frame) {
 }
 
 const click = (frame, testid) => frame.evaluate((testid) => document.querySelector(`[data-testid="${testid}"]`).click(), testid);
-const shows = (frame, testid) => waitFor(() => frame.evaluate((testid) => {
+const isShown = (frame, testid) => frame.evaluate((testid) => {
   const element = document.querySelector(`[data-testid="${testid}"]`);
   return !!element && !element.closest('[hidden]');
-}, testid));
+}, testid);
+const shows = (frame, testid) => waitFor(() => isShown(frame, testid));
+// (clickFor: a click the switcher ignored, as it hadn't seen itself visible long enough yet on a busy machine, is made again)
 async function openView(frame, view, shown) {
-  await click(frame, 'menu-button');
-  expect(await shows(frame, `${view}-button`)).toBe(true);
-  await click(frame, `${view}-button`);
+  expect(await clickFor(() => frame.$('[data-testid="menu-button"]'), () => isShown(frame, `${view}-button`))).toBe(true);
+  await clickFor(() => frame.$(`[data-testid="${view}-button"]`), () => isShown(frame, shown));
   expect(await shows(frame, shown)).toBe(true);
 }
 
 const SURFACES = {
   'the cards': async () => {},
+  // (as showAlert puts it up: a screenshot that failed, say; hidden again after)
+  'a notice over the cards': async (frame) => {
+    await frame.evaluate(() => {
+      const alert = document.querySelector('[data-testid="alert"]'), button = document.querySelector('[data-testid="alert-button"]');
+      document.querySelector('[data-testid="alert-text"]').textContent = 'This page can’t be captured.';
+      button.textContent = 'Allow';
+      button.hidden = false;
+      alert.hidden = false;
+    });
+    return () => frame.evaluate(() => { document.querySelector('[data-testid="alert"]').hidden = true; });
+  },
   'a search': async (frame, page) => {
     await frame.focus('[data-testid="search"]');
     await page.keyboard.type('alpha');
@@ -105,10 +117,12 @@ for (const [look, preferences] of LOOKS) {
     for (const [surface, show] of Object.entries(SURFACES)) {
       it(`${surface}: nothing axe finds`, async () => {
         const frame = await scenario.openSwitcher(page);
+        let undo;
         try {
-          await show(frame, page);
+          undo = await show(frame, page);
           expect(await violations(frame)).toEqual([]);
         } finally {
+          if (undo) await undo().catch(() => {});
           await closeShown(frame);
         }
       }, 60_000);

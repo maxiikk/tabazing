@@ -2,6 +2,22 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.57.1",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "kind": "fixed",
+        "items": [
+          "**Firefox**: the extension’s background now rests when it isn’t needed, as Firefox intends, instead of staying awake for good.",
+          "**Downloads**: a download cancelled while it was still being prepared (a video’s streams being looked up) no longer goes on downloading.",
+          "**Draw** and **sticky notes**: drawings and notes taken off a page by an update or a reload of the extension no longer come back when the page changes.",
+          "**Highlights**: the toolbar now shows for text selected just as a page with highlights finishes loading.",
+          "**Accessibility**: the notice the switcher shows above the cards (when screenshots fail, say) is now a region of its own that screen readers list, instead of text outside the page’s landmarks."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.57.0",
     "date": "2026-12-09",
     "sections": [
@@ -664,36 +680,6 @@ export const RELEASES = [
         "kind": "changed",
         "items": [
           "In a window too short for every **Page tools** tile with two lines, each says what it does in one (pointing at it shows all of it), so every tool still shows at once."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.38.0",
-    "date": "2026-12-04",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Sticky notes in Windowful tabs**: **Sticky notes** in the menu (☰), the command palette’s **Open sticky notes**, or the note mark on a card (the cards of pages with notes show how many) opens all your notes, grouped by page, each on paper of its colour.",
-            "items": [
-              "**Search** them by their text and pages, and show only some **colours**.",
-              "Click a page to open it (its tab if it is open), or a note to go to it on its page: it is scrolled into view and flashes. **↑ ↓** move between them, **Enter** opens one.",
-              "**Copy** a note’s text, or delete it with its bin (**Undo** brings it back)."
-            ]
-          },
-          "**Checkboxes and links in notes**: a line starting with `- [ ] ` or `- [x] ` shows as a checkbox you can tick, and web addresses are links you can click. The note stays plain text: click it to edit it as written.",
-          "**Duplicate** a note (its button, or **Ctrl+D** on its top bar) and **Copy** its text (its button, or **Ctrl+C**).",
-          "**Hide or show sticky notes** (**Ctrl+Alt+Shift+P**, or right-click ▸ **Page tools ▸ Hide or show sticky notes**) puts a page’s notes away, remembered for that page until you show them again."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "**Sticky notes look new**: softer paper colours that read well on light and dark pages, a strip of tape, a gently curled corner, a shadow that lifts while you drag, and a top bar that shows when the note was last changed (**Today 12:30**, **Yesterday** or the date). They pop in and out gently (still, if your system asks for less motion).",
-          "A note now grows with its text until you resize it by hand, and the one you click comes to the front of the others and stays there.",
-          "A folded note’s bubble shows the note’s first words when you point at it."
         ]
       }
     ]

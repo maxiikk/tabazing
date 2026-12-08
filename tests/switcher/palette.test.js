@@ -236,8 +236,7 @@ describe('the keyboard and the mouse', () => {
     expect(options().map(titleIn).slice(0, 2)).toEqual(['Xalphax', 'Yalphay']);
     key('ArrowDown', { target: input() });
     expect(titleIn(highlightedRow())).toBe('Yalphay');
-    await tick(300);
-    expect(options().map(titleIn)[0]).toBe('Alpha old page'); // came in late, first
+    await waitFor(() => options().map(titleIn)[0] === 'Alpha old page'); // came in late, first
     expect(titleIn(highlightedRow())).toBe('Yalphay');
     await type('alph');
     expect(switcher.state.palette.highlighted).toBe(0);
@@ -246,6 +245,8 @@ describe('the keyboard and the mouse', () => {
 
   it('in an overlay that is not visible, clicks do nothing (pointerAllowed)', async () => {
     const switcher = await boot({ tabs: defaultTabs, overlay: true });
+    // Just shown: not yet long enough unseen for the popup window to take over (stuckFallback), however long booting took.
+    vi.spyOn(performance, 'now').mockReturnValue(switcher.bootedAt + 100);
     key('k', { code: 'KeyK', ctrlKey: true });
     await type('downloads');
     rowOf('downloads').dispatchEvent(new MouseEvent('click', { bubbles: true }));

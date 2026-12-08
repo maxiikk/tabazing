@@ -1,7 +1,7 @@
 // Boot: the launch token, the opening selection, resume notes, and the overlay's clickjacking guard.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { loadPage, tick, waitFor, key } from '../helpers/switcher.js';
-import { boot, bootOverlay, restoreParent, ABC, selectedTitle, openCards, cards, byTestId } from '../helpers/switcher-ui.js';
+import { boot, bootOverlay, ABC, selectedTitle, openCards, cards, byTestId } from '../helpers/switcher-ui.js';
 import { MESSAGE } from '../../utils/constants.js';
 
 // Load the page with a launch that is wrong somehow, and let the module run.
@@ -127,8 +127,6 @@ describe('opening selection', () => {
 });
 
 describe('clickjacking guard', () => {
-  afterEach(restoreParent);
-
   it('window mode: pointer and keys always allowed', async () => {
     const switcher = await boot();
     expect(switcher.pointerAllowed()).toBe(true);

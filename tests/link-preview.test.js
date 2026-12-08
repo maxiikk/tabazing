@@ -367,8 +367,22 @@ describe('talking to the preview’s page', () => {
     expect(post).toHaveBeenCalledTimes(1);
     const [data, origin, [port]] = post.mock.calls[0];
     const heard = [];
-    port.onmessage = (event) => heard.push(event.data);
-    return { data, origin, port, heard, box: find('link-preview-box'), say: async (message) => { port.postMessage(message); await new Promise((done) => setTimeout(done, 20)); } };
+    const MARK = 'test: all said';
+    let marked = null;
+    port.onmessage = (event) => { if (event.data === MARK) marked(); else heard.push(event.data); };
+    // A message from the page, once the panel has acted on it and its answers (if any) are in `heard`. (No fixed pause: a
+    // busy machine delivers messages late.) The mark goes out from the panel's end after its answers, so it comes after them.
+    const say = async (message) => {
+      const panelPort = handle().test.current().port;
+      const onMessage = panelPort.onmessage;
+      await new Promise((done) => {
+        panelPort.onmessage = (event) => { panelPort.onmessage = onMessage; onMessage.call(panelPort, event); done(); };
+        port.postMessage(message);
+      });
+      if (!handle().test.current()) return; // (closed: the panel's end is closed too)
+      await new Promise((done) => { marked = done; panelPort.postMessage(MARK); });
+    };
+    return { data, origin, port, heard, box: find('link-preview-box'), say };
   }
   afterEach(() => { if (handle() && handle().test.current()) handle().test.close('test', true); });
 

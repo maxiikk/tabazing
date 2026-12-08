@@ -146,9 +146,12 @@ async function measureOpens({ load = false, coldWorker = false, search = false }
       if (frame) times = await measures(frame).catch(() => ({}));
       onScreen = popup ? times.visibleAt : await revealedAt(page);
     }
-    await sleep(150); // (the picture of it may come a moment after the page shows it)
     const blank = Math.min(...frames.map((frame) => frame.size));
-    const drawn = frames.find((frame) => frame.at > pressed && frame.size > blank * 3);
+    const drawnFrame = () => frames.find((frame) => frame.at > pressed && frame.size > blank * 3);
+    // The picture comes a moment after the page shows it; the first time in a fresh browser, a while: Chrome rasters
+    // the prepared frame only once it is shown (at no opacity it doesn't), with its caches still cold (a few hundred ms).
+    for (let wait = 0; wait < 60 && onScreen && !drawnFrame(); wait++) await sleep(50);
+    const drawn = drawnFrame();
     times.onScreen = drawn ? Math.round(drawn.at - pressed) : Infinity;
     if (stop) { await stop(); await speedUp(); }
     if (search && frame) { for (const character of 'page4') { await page.keyboard.type(character); await sleep(120); } times = { ...times, ...(await measures(frame)) }; }

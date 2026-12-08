@@ -105,7 +105,7 @@ describe('Firefox’s right-click menus', () => {
     expect(await waitFor(async () => !(await extension.tabNamed('Delta')))).toBe(true);
     expect(await extension.run((address) => chrome.bookmarks.search({ url: address }).then((found) => found.length), url('Delta'))).toBe(1);
     expect(await extension.toast(translate('archivedCount', { count: 1 }), said)).toMatchObject({ tabId: (await extension.tabNamed('Bravo')).id });
-    expect(extra.isClosed()).toBe(true);
+    expect(await waitFor(() => extra.isClosed())).toBe(true); // (puppeteer hears of it a moment after Firefox)
     const workspaces = await extension.workspaces();
     await extension.setWorkspaces({ ...workspaces, list: workspaces.list.filter((workspace) => workspace.id === 'shop') });
   });
@@ -135,7 +135,7 @@ describe('Firefox’s right-click menus', () => {
     const before = Date.now();
     await extension.chooseMenuItem(PAGE_MENU, 'snooze:hour');
     expect(await waitFor(async () => !(await extension.tabNamed('Later')))).toBe(true);
-    const kept = ((await extension.local('snoozed')) || []).find((item) => item.url === url('Later'));
+    const kept = await waitFor(async () => ((await extension.local('snoozed')) || []).find((item) => item.url === url('Later')));
     expect(kept).toBeTruthy();
     expect(kept.at - before).toBeGreaterThan(55 * 60 * 1000);
     expect(kept.at - before).toBeLessThan(65 * 60 * 1000);

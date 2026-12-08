@@ -23,7 +23,29 @@ async function open(path) {
   const page = await browser.newPage();
   pages.push(page);
   await page.goto(server.main + path);
+  await hooked(page);
   return page;
+}
+// Until the highlight hook listens on the page: a content script run at document_idle, which Chrome may put in only after
+// the load puppeteer waits for (text selected before then asks for nothing). It lives in the extension's own world, which
+// only the DevTools protocol reaches.
+async function hooked(page) {
+  const session = await page.createCDPSession();
+  try {
+    const worlds = [];
+    session.on('Runtime.executionContextCreated', ({ context }) => { if (context.auxData && context.auxData.type === 'isolated' && context.origin.startsWith('chrome-extension://')) worlds.push(context.id); });
+    await session.send('Runtime.enable');
+    const listening = async () => {
+      for (const contextId of worlds) {
+        const { result } = await session.send('Runtime.evaluate', { expression: '!!window.__tabazingHighlightHook', contextId, returnByValue: true }).catch(() => ({ result: {} }));
+        if (result.value) return true;
+      }
+      return false;
+    };
+    await poll(listening).toBe(true);
+  } finally {
+    await session.detach();
+  }
 }
 // Selects `text` on the page, as a person would end it: Shift let go (the hook listens for real input only).
 async function select(page, text) {

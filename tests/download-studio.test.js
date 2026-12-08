@@ -125,7 +125,9 @@ describe('the Media studio’s exports', () => {
 
   it('the studio’s Cancel stops it', async () => {
     fakes.editMedia = vi.fn((blob, edit, { signal }) => new Promise((done, fail) => {
-      signal.addEventListener('abort', () => fail(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      const stop = () => fail(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      if (signal.aborted) stop(); // (as the real one: the Cancel may come while the converter is still loading)
+      signal.addEventListener('abort', stop);
     }));
     await open(exportJob());
     await waitFor(() => rowState() === 'converting');

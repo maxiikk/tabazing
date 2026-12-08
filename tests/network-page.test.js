@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { KEY } from '../utils/constants.js';
 import { createRecord, harLog } from '../utils/network.js';
+import { trackPageListeners } from './helpers/page-listeners.js';
 
 // The network inspector page: network.js runs at import (top-level await) against markup/network.html, for the tab its
 // address names (?tab=), and listens to the fake chrome.webRequest events. Elements are found by data-testid only.
@@ -29,6 +30,7 @@ async function open() {
   history.replaceState(null, '', `?tab=${tab.id}`);
   document.body.innerHTML = BODY;
   vi.resetModules();
+  trackPageListeners(); // (an old copy would take an Escape first, to close what it had open)
   page = await import('../network.js');
   await wait();
 }

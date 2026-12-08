@@ -1646,7 +1646,8 @@ chrome.tabs.onUpdated.addListener((tabId, changes, tab) => {
 chrome.tabs.onRemoved.addListener(() => usageSoon());
 chrome.windows.onFocusChanged.addListener(() => usageSoon());
 if (chrome.idle) chrome.idle.onStateChanged.addListener(() => usageSoon());
-if (chrome.runtime.onSuspend) chrome.runtime.onSuspend.addListener(() => usageSoon());
+// (not runtime.onSuspend: the alarm counts every minute already, and in Firefox the storage.onChanged a write there sends
+// the background calls the suspension off, so it would never sleep)
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === USAGE_ALARM) usageInTurn(usageTick);
   else if (alarm.name === USAGE_LIMIT_ALARM) usageSoon();

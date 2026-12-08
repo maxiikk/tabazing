@@ -557,6 +557,16 @@ describe('highlight-hook.js', () => {
     expect(sent()).toEqual([]);
   });
 
+  it('a selection made just before the highlighter came in (a page with highlights, just loaded) gets its toolbar from it', async () => {
+    select('quick');
+    hook().onSelect(trusted(new MouseEvent('mouseup', { button: 0 })));
+    const run = vi.fn();
+    window.__tabazingHighlighter = { alive: () => true, run, stop: () => { delete window.__tabazingHighlighter; } }; // (in while the hook read the settings)
+    await settle();
+    expect(run).toHaveBeenCalledWith('toolbar');
+    expect(sent()).toEqual([]);
+  });
+
   it('Alt+Shift+H highlights what is selected, Alt+Shift+L the panel; not while typing, nor with the page keys off', async () => {
     const press = (code, target) => {
       const event = new KeyboardEvent('keydown', { code, altKey: true, shiftKey: true, cancelable: true });

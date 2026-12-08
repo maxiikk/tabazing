@@ -342,7 +342,7 @@ describe('download manager: the queue and the plan', () => {
     await chrome.storage.local.set({
       [KEY.TURBO_JOBS]: [{ id: 't1', url: 'https://files.test/big.iso', name: 'big.iso', state: 'running', size: 1000, done: 500, speed: 100, connections: 4,
         segments: [{ start: 0, end: 500, position: 250 }, { start: 500, end: 1000, position: 750 }] }],
-      [KEY.DOWNLOAD_PLAN]: { entries: [{ id: 'p1', url: 'https://files.test/nightly.zip', repeat: 'daily', time: '03:00', nextRun: Date.now() + 90 * MINUTE, enabled: true }] },
+      [KEY.DOWNLOAD_PLAN]: { entries: [{ id: 'p1', url: 'https://files.test/nightly.zip', repeat: 'daily', time: '03:00', nextRun: Date.now() + 105 * MINUTE, enabled: true }] }, // (not 90: half way, any time passing would round it down)
     });
   }
 

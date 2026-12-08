@@ -125,6 +125,16 @@ describe('on the page', () => {
     const dx = Number(items()[0].getAttribute('transform').match(/translate\((-?[\d.]+)/)[1]);
     expect(1400 + dx + 100).toBeLessThanOrEqual(1024);
   });
+
+  it('once taken down (an extension reload), the page changing brings none back', async () => {
+    state.items = [rect()];
+    await load();
+    await open(); // (drawing watches the page too: one watcher for both)
+    window.__tabazingDraw.stop();
+    document.documentElement.append(document.createElement('div'));
+    await settle();
+    expect(document.querySelectorAll('windowful-drawing')).toHaveLength(0);
+  });
 });
 
 describe('drawing', () => {

@@ -6,9 +6,12 @@ import { vi, afterEach } from 'vitest';
 import { bootSwitcher, waitFor, tick } from './switcher.js';
 
 const booted = [];
+// The page's own `parent` (jsdom's), put back after a test that framed the switcher in a fake page.
+const ownParent = Object.getOwnPropertyDescriptor(window, 'parent');
 afterEach(() => {
   for (const switcherModule of booted.splice(0)) { switcherModule.state.done = true; switcherModule.state.holding = false; }
   vi.unstubAllGlobals();
+  Object.defineProperty(window, 'parent', ownParent);
 });
 
 export async function boot(options = {}) {
@@ -70,4 +73,3 @@ export async function bootOverlay(options = {}) {
   });
   return { switcher, parent, observer };
 }
-export function restoreParent() { delete window.parent; }

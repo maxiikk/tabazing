@@ -1,13 +1,11 @@
 // utils/form-fields.js (the Form filler's work on a page's fields), a classic script run here after utils/form-data.js.
-import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-let fields, data;
-beforeAll(() => {
-  for (const file of ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js']) new Function(readFileSync(resolve(process.cwd(), file), 'utf8'))();
-  ({ __tabazingFormFields: fields, __tabazingFormData: data } = globalThis);
-});
+// Loaded as the file is read: a test is made for each locale the data knows.
+for (const file of ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js']) new Function(readFileSync(resolve(process.cwd(), file), 'utf8'))();
+const { __tabazingFormFields: fields, __tabazingFormData: data } = globalThis;
 // jsdom lays nothing out: a field is 100×20 at the top left, or where its data-box ("x,y,width,height") puts it.
 const boxOf = function () {
   const [x, y, width, height] = (this.getAttribute?.('data-box') || '0,0,100,20').split(',').map(Number);
@@ -296,28 +294,27 @@ describe('a test page with a field of every kind (RoboForm’s), laid out in a g
     for (const [name, label, kind] of TEXT_FIELDS) expect(fields.classify(byTest(name)), `${name} (${label})`).toBe(kind);
     for (const [name, kind] of Object.entries(SELECTS)) expect(fields.classify(byTest(name)), name).toBe(kind);
   });
-  it('fills every field, the selects too, for one person whose card, birthday and age agree', () => {
-    for (const locale of data.LOCALE_IDS) {
-      for (const seed of ['roboform', 'again', 3]) {
-        page(FORM);
-        const made = generator(seed, locale);
-        fields.fill(fillable(), made);
-        for (const [name] of TEXT_FIELDS) expect(value(name), `${locale} ${name}`).not.toBe('');
-        for (const name of Object.keys(SELECTS)) expect(value(name), `${locale} ${name}`).not.toBe('0');
-        expect(value('03middle_i')).toMatch(/^\p{Lu}\.?$/u);
-        expect(value('04fullname')).toContain(value('04lastname'));
-        expect(value('15_country')).toBe(made.person().countryName);
-        expect(data.luhnValid(value('41ccnumber'))).toBe(true);
-        const cardType = byTest('40cc__type').selectedOptions[0].textContent;
-        const PREFIXES = { 'Visa (Preferred)': /^4/, 'Master Card': /^(5[1-5]|2[2-7])/, 'American Express': /^3[47]/, Discover: /^6/, 'Diners Club': /^3[68]/ };
-        expect(value('41ccnumber'), `${locale} ${cardType}`).toMatch(PREFIXES[cardType]);
-        expect(value('43cvc')).toHaveLength(cardType === 'American Express' ? 4 : 3);
-        expect(Number(value('43ccexp_yy')) * 12 + Number(value('42ccexp_mm'))).toBeGreaterThan(2026 * 12 + 6);
-        const birthday = Date.UTC(Number(value('68yy')), Number(value('66mm')) - 1, Number(value('67dd')));
-        expect(Number(value('66pers_age'))).toBe(Math.floor((Date.UTC(2026, 5, 15) - birthday) / (365.25 * 24 * 3600 * 1000)));
-        expect(new Set([value('20homephon'), value('21workphon'), value('22faxphone')]).size).toBe(3);
-        expect(value('31password').length).toBeGreaterThanOrEqual(8);
-      }
+  // One test per locale: each fills the page three times (every one ~100 ms of jsdom's style work alone).
+  it.each(data.LOCALE_IDS)('fills every field, the selects too, for one person whose card, birthday and age agree (%s)', (locale) => {
+    for (const seed of ['roboform', 'again', 3]) {
+      page(FORM);
+      const made = generator(seed, locale);
+      fields.fill(fillable(), made);
+      for (const [name] of TEXT_FIELDS) expect(value(name), `${locale} ${name}`).not.toBe('');
+      for (const name of Object.keys(SELECTS)) expect(value(name), `${locale} ${name}`).not.toBe('0');
+      expect(value('03middle_i')).toMatch(/^\p{Lu}\.?$/u);
+      expect(value('04fullname')).toContain(value('04lastname'));
+      expect(value('15_country')).toBe(made.person().countryName);
+      expect(data.luhnValid(value('41ccnumber'))).toBe(true);
+      const cardType = byTest('40cc__type').selectedOptions[0].textContent;
+      const PREFIXES = { 'Visa (Preferred)': /^4/, 'Master Card': /^(5[1-5]|2[2-7])/, 'American Express': /^3[47]/, Discover: /^6/, 'Diners Club': /^3[68]/ };
+      expect(value('41ccnumber'), `${locale} ${cardType}`).toMatch(PREFIXES[cardType]);
+      expect(value('43cvc')).toHaveLength(cardType === 'American Express' ? 4 : 3);
+      expect(Number(value('43ccexp_yy')) * 12 + Number(value('42ccexp_mm'))).toBeGreaterThan(2026 * 12 + 6);
+      const birthday = Date.UTC(Number(value('68yy')), Number(value('66mm')) - 1, Number(value('67dd')));
+      expect(Number(value('66pers_age'))).toBe(Math.floor((Date.UTC(2026, 5, 15) - birthday) / (365.25 * 24 * 3600 * 1000)));
+      expect(new Set([value('20homephon'), value('21workphon'), value('22faxphone')]).size).toBe(3);
+      expect(value('31password').length).toBeGreaterThanOrEqual(8);
     }
   });
 });

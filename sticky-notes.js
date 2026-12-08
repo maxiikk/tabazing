@@ -875,7 +875,7 @@
   };
   // Watching the page (only while it has notes).
   function watch() {
-    if (resizes || !views.size) return;
+    if (resizes || mutations || !views.size) return;
     if (typeof ResizeObserver === 'function') {
       resizes = new ResizeObserver(schedule);
       resizes.observe(root);

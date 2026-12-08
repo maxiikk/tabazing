@@ -247,6 +247,7 @@ async function run(job) {
   Object.assign(job, { state: 'running', error: '', note: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], live: false, startedAt: Date.now(), held: null });
   job.limiter = createLimiter(currentLimit(job));
   job.controller = new AbortController();
+  const { signal } = job.controller; // (this run's: Cancel aborts it, even once Retry has started another)
   if (job.zip && zipped.has(job.zip.id)) job.zip = null; // (its ZIP was made without it: it is saved alone)
   if (job.images && gathered.has(job.images.id)) job.images = null; // (and its pictures were opened without it)
   render();
@@ -256,6 +257,7 @@ async function run(job) {
     if (job.studioExport) files = await studioExport(job);
     else {
       const tracks = await tracksOf(job);
+      if (signal.aborted) return; // (cancelled while its address or its stream's parts were being found: nothing is fetched)
       job.live = tracks.some((track) => track.type === 'live');
       const results = await Promise.all(tracks.map((track) => {
         const transfer = new Transfer({

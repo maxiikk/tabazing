@@ -119,7 +119,7 @@ describe('each workspace’s card', () => {
     await switcher.editWorkspace('wrike');
     type(inEditor('wrike', 'workspace-name-input'), 'Tasks');
     type(inEditor('wrike', 'workspace-icon-input'), '✅');
-    await tick(500);
+    await waitFor(async () => (await stored('wrike')).icon === '✅');
     expect(await stored('wrike')).toMatchObject({ name: 'Tasks', icon: '✅' });
     await waitFor(() => allByTestId('workspace-chip-name').some((x) => x.textContent === 'Tasks')); // (its button too)
     inEditor('wrike', 'select-workspace-color').click();
@@ -137,20 +137,17 @@ describe('each workspace’s card', () => {
     const name = inEditor('wrike', 'workspace-name-input');
     type(name, 'Tasks');
     key('Enter');
-    await tick(30);
-    expect((await stored('wrike')).name).toBe('Tasks');
+    const soon = { timeout: 300 }; // (before the 400 ms after the last key it would save at anyway)
+    await waitFor(async () => (await stored('wrike')).name === 'Tasks', soon);
     type(name, 'Tasks 2');
     name.dispatchEvent(new Event('change', { bubbles: true })); // (the focus left it)
-    await tick(30);
-    expect((await stored('wrike')).name).toBe('Tasks 2');
+    await waitFor(async () => (await stored('wrike')).name === 'Tasks 2', soon);
     type(inEditor('wrike', 'workspace-sites'), 'tasks.example');
     inEditor('wrike', 'workspace-sites').dispatchEvent(new Event('change', { bubbles: true }));
-    await tick(30);
-    expect((await stored('wrike')).sites).toEqual(['tasks.example']);
+    await waitFor(async () => (await stored('wrike')).sites?.join() === 'tasks.example', soon);
     type(inEditor('wrike', 'workspace-icon-input'), '✅');
     switcher.closeSettings();
-    await tick(30);
-    expect((await stored('wrike')).icon).toBe('✅');
+    await waitFor(async () => (await stored('wrike')).icon === '✅', soon);
     await switcher.editWorkspace('wrike');
     type(inEditor('wrike', 'workspace-name-input'), 'Reading');
     await tick(100); // (a moment after the last key: Windowful tabs closes, the frame taken away as it says so)
@@ -211,7 +208,7 @@ describe('each workspace’s card', () => {
     expect(inEditor('shop', 'workspace-rules-note').textContent).toBe(translate('workspaceRulesNote'));
     type(inEditor('shop', 'workspace-sites'), 'shop.example\napp.shop.example');
     inEditor('shop', 'workspace-pinned').click();
-    await tick(500);
+    await waitFor(async () => (await stored('shop')).sites?.length === 2);
     expect(await stored('shop')).toMatchObject({ sites: ['shop.example', 'app.shop.example'], pinned: true });
     await switcher.editWorkspace('wrike');
     expect(inEditor('wrike', 'workspace-rules').hidden).toBe(false); // (it has some)

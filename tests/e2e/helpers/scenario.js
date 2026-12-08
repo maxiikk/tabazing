@@ -43,27 +43,35 @@ export function shownSwitcher(page, test, { timeout = 8000, argument } = {}) {
   }, { timeout });
 }
 
+// How many keydowns of `code` the window it runs in has seen since the first call (a frame's and its page's are counted apart).
+const keysSeen = (code) => {
+  const seen = window.keysSeen || (window.keysSeen = {});
+  if (seen[code] === undefined) { seen[code] = 0; window.addEventListener('keydown', (event) => { if (event.code === code) seen[code]++; }, true); }
+  return seen[code];
+};
+// [the page's count, the switcher frame's] of `code` (null for a switcher in a window of its own: it has the keyboard).
+const keyCounts = (frame, code) => (frame !== frame.page().mainFrame() ? Promise.all([frame.page().evaluate(keysSeen, code), frame.evaluate(keysSeen, code)]).catch(() => null) : null);
 /**
- * Esc (a few times: one per thing open in it) until the switcher in `frame` has closed; resolves to whether it has.
- * Headless Chrome can lose track of which frame has the keyboard (seen after an Undo opened a tab behind the page): an Esc
+ * Headless Chrome can lose track of which frame has the keyboard (seen after an Undo opened a tab behind the page): a key
  * then reaches the page's own document though both documents say the switcher's frame has the focus, and a click in the
- * frame doesn't change that. Only then does the page put the focus back in the frame (as its overlay host does when it shows
- * the switcher) before the next Esc.
+ * frame doesn't change that. When the last key went to the page alone (counts `before` and `after` it), the page puts the
+ * focus back in the frame (as its overlay host does when it shows the switcher); resolves to whether it had to.
  */
+async function keyboardBack(frame, before, after) {
+  if (!(before && after && after[0] > before[0] && after[1] === before[1])) return false;
+  await frame.page().evaluate(() => { const overlay = document.querySelector('[data-testid="overlay-frame"]'); overlay.blur(); overlay.focus(); }).catch(() => {});
+  return true;
+}
+
+/** Esc (a few times: one per thing open in it) until the switcher in `frame` has closed; resolves to whether it has (keyboardBack). */
 export async function closeShown(frame) {
   const host = frame.page();
   const closed = () => host.isClosed() || frame.evaluate(() => !document.documentElement.classList.contains('revealed')).catch(() => true);
-  const framed = frame !== host.mainFrame(); // (over a page; else in a window of its own)
-  const countEscapes = () => { if (window.escapesSeen === undefined) { window.escapesSeen = 0; window.addEventListener('keydown', (event) => { if (event.key === 'Escape') window.escapesSeen++; }, true); } return window.escapesSeen; };
-  const escapes = async () => (framed ? Promise.all([host.evaluate(countEscapes), frame.evaluate(countEscapes)]).catch(() => null) : null);
   for (let tries = 0; tries < 4 && !(await closed()); tries++) {
-    const before = await escapes();
+    const before = await keyCounts(frame, 'Escape');
     await host.keyboard.press('Escape').catch(() => {});
     if (await waitFor(closed, { timeout: 1000 })) break;
-    const after = await escapes();
-    if (before && after && after[0] > before[0] && after[1] === before[1]) {
-      await host.evaluate(() => { const overlay = document.querySelector('[data-testid="overlay-frame"]'); overlay.blur(); overlay.focus(); }).catch(() => {});
-    }
+    await keyboardBack(frame, before, await keyCounts(frame, 'Escape'));
   }
   return closed();
 }
@@ -332,8 +340,13 @@ export const switcherToast = (frame) => frame.evaluate(() => { const toast = doc
 
 /** Runs the command palette's action `id` (Ctrl+K, `words` typed, its row clicked); resolves once the palette has closed. */
 export async function runAction(frame, page, words, id) {
-  await chord(page, 'Control', 'KeyK');
-  if (!(await waitFor(() => frame.evaluate(() => !document.querySelector('[data-testid="palette"]').hidden)))) throw new Error('the palette did not open');
+  const opened = () => frame.evaluate(() => !document.querySelector('[data-testid="palette"]').hidden);
+  for (let tries = 0; tries < 2; tries++) { // (again only when the page had the keyboard: Ctrl+K in the palette closes it)
+    const before = await keyCounts(frame, 'KeyK');
+    await chord(page, 'Control', 'KeyK');
+    if (await waitFor(opened) || !(await keyboardBack(frame, before, await keyCounts(frame, 'KeyK')))) break;
+  }
+  if (!(await opened())) throw new Error('the palette did not open');
   await page.keyboard.type(words);
   const row = () => frame.$(`[data-testid="palette-row-action"][data-action="${id}"]`);
   if (!(await waitFor(row))) throw new Error(`no action ${id} for "${words}"`);

@@ -36,7 +36,10 @@
     setTimeout(async () => {
       if (!selected()) return;
       const read = await readPreferences();
-      if (read.highlightToolbar !== false && selected() && !highlighter()) load('toolbar');
+      if (read.highlightToolbar === false || !selected()) return;
+      // (the highlighter put in meanwhile, as on a page with highlights that has just loaded, came after this selection)
+      const loaded = highlighter();
+      if (loaded) loaded.run('toolbar'); else load('toolbar');
     }, 0);
   }
   function onKey(event) {

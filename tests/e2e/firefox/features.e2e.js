@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startServers } from '../helpers/harness.js';
 import { launchFirefox, sleep } from '../helpers/firefox.js';
+import { waitFor } from '../helpers/scenario.js';
 
 // A 16 px red square, as a page's favicon.
 const FAVICON = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGP4z8BAEmIY1TCqYfhqAAAz9n8B5FvG8gAAAABJRU5ErkJggg==', 'base64');
@@ -38,7 +39,7 @@ async function openOver(page) {
   }
   throw new Error('the overlay did not show');
 }
-async function close(page) { await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await sleep(600); }
+async function close(page) { if (!(await extension.closeOver(page))) throw new Error('the overlay did not close'); }
 const cardOf = (frame, title) => frame.evaluate((wanted) => {
   const card = [...document.querySelectorAll('[data-testid="scroller"] [data-testid^="card-"]')].find((element) => element.querySelector('[data-testid="card-title"]')?.textContent === wanted);
   return card ? { favicon: card.querySelector('[data-testid="card-favicon"]')?.src || '', picture: card.querySelector('[data-testid="card-thumb"] img')?.src || '', kind: card.dataset.testid } : null;
@@ -47,10 +48,12 @@ const cardOf = (frame, title) => frame.evaluate((wanted) => {
 describe('Windowful tabs in Firefox, feature by feature', () => {
   it('a site’s icon is kept and shown on its card (a data: picture, as the page may show no other)', async () => {
     await front('Iconic');
-    await sleep(1500);
-    expect(Object.keys(await extension.run(() => chrome.storage.local.get('favicons').then((stored) => stored.favicons || {})))).toContain(new URL(servers.main).host);
+    const host = new URL(servers.main).host;
+    await waitFor(async () => Object.keys(await extension.run(() => chrome.storage.local.get('favicons').then((stored) => stored.favicons || {}))).includes(host));
+    expect(Object.keys(await extension.run(() => chrome.storage.local.get('favicons').then((stored) => stored.favicons || {})))).toContain(host);
     const page = await front('Plain');
     const frame = await openOver(page);
+    await waitFor(async () => (await cardOf(frame, 'Iconic'))?.favicon.startsWith('data:') && (await cardOf(frame, 'Work1'))?.favicon.startsWith('data:'));
     expect((await cardOf(frame, 'Iconic')).favicon).toMatch(/^data:image\/png;base64,/);
     expect((await cardOf(frame, 'Work1')).favicon).toMatch(/^data:image\//); // (the same site: one icon per site)
     await close(page);
@@ -61,6 +64,7 @@ describe('Windowful tabs in Firefox, feature by feature', () => {
     await sleep(2500); // (the screenshot is taken once the page has been looked at a moment)
     const page = await front('Plain');
     const frame = await openOver(page);
+    await waitFor(async () => (await cardOf(frame, 'Iconic'))?.picture.startsWith('data:'));
     expect((await cardOf(frame, 'Iconic')).picture).toMatch(/^data:image\/(webp|jpeg|png)/);
     await close(page);
   });
@@ -69,7 +73,7 @@ describe('Windowful tabs in Firefox, feature by feature', () => {
     const page = await front('Iconic');
     const frame = await openOver(page);
     await page.keyboard.down('Control'); await page.keyboard.press('KeyK'); await page.keyboard.up('Control');
-    await sleep(500);
+    await waitFor(() => frame.$('[data-testid="palette-row-action"][data-action="capture-all"]'));
     await frame.evaluate(() => document.querySelector('[data-testid="palette-row-action"][data-action="capture-all"]').click());
     const missing = async () => extension.run(async () => {
       const tabs = (await chrome.tabs.query({})).filter((tab) => /^https?:/.test(tab.url));
@@ -94,8 +98,9 @@ describe('Windowful tabs in Firefox, feature by feature', () => {
     const frame = await openOver(page);
     expect(await frame.evaluate(() => document.querySelector('[data-testid="card-group"] [data-testid="card-title"]')?.textContent)).toBe('Work');
     await frame.evaluate(() => document.querySelector('[data-testid="card-group"]').click());
-    await sleep(800);
-    expect(await frame.evaluate(() => [...document.querySelectorAll('[data-testid="open-grid"] [data-testid="card-tab"] [data-testid="card-title"]')].map((title) => title.textContent).sort())).toEqual(['Work1', 'Work2']);
+    const grouped = () => frame.evaluate(() => [...document.querySelectorAll('[data-testid="open-grid"] [data-testid="card-tab"] [data-testid="card-title"]')].map((title) => title.textContent).sort());
+    await waitFor(async () => (await grouped()).join() === 'Work1,Work2');
+    expect(await grouped()).toEqual(['Work1', 'Work2']);
     await close(page);
   });
 
@@ -104,14 +109,13 @@ describe('Windowful tabs in Firefox, feature by feature', () => {
     const page = await front('Plain');
     const frame = await openOver(page);
     await page.keyboard.down('Control'); await page.keyboard.press('KeyH'); await page.keyboard.up('Control');
-    await sleep(1200);
-    const visited = await frame.evaluate(() => [...document.querySelectorAll('[data-testid="card-history"] [data-testid="card-title"], [data-testid="history-row"] [data-testid="card-title"]')].map((title) => title.textContent));
-    expect(visited).toEqual(expect.arrayContaining(['Plain']));
+    const visited = () => frame.evaluate(() => [...document.querySelectorAll('[data-testid="card-history"] [data-testid="card-title"], [data-testid="history-row"] [data-testid="card-title"]')].map((title) => title.textContent));
+    await waitFor(async () => (await visited()).includes('Plain'));
+    expect(await visited()).toEqual(expect.arrayContaining(['Plain']));
     await page.keyboard.press('Escape');
     await sleep(400);
     await page.keyboard.down('Control'); await page.keyboard.down('Shift'); await page.keyboard.press('KeyO'); await page.keyboard.up('Shift'); await page.keyboard.up('Control');
-    await sleep(1200);
-    expect(await frame.evaluate(() => document.body.textContent.includes('Mozilla bookmark'))).toBe(true);
+    expect(await waitFor(() => frame.evaluate(() => document.body.textContent.includes('Mozilla bookmark')))).toBe(true);
     await close(page);
   });
 
@@ -122,14 +126,15 @@ describe('Windowful tabs in Firefox, feature by feature', () => {
       const card = [...document.querySelectorAll('[data-testid="card-tab"]')].find((element) => element.querySelector('[data-testid="card-title"]').textContent === 'Plain');
       card.querySelector('[data-testid="quick-archive"]').click();
     });
-    await sleep(1500);
-    const archive = await extension.run(async () => {
+    const archive = () => extension.run(async () => {
       const [unfiled] = await chrome.bookmarks.getSubTree('unfiled_____');
       const folder = (unfiled.children || []).find((node) => node.title === 'Tabs Archive');
       return folder ? folder.children.map((node) => node.url) : null;
     });
-    expect(archive).toEqual([expect.stringContaining('/p/Plain')]);
-    expect(await extension.run(() => chrome.tabs.query({}).then((tabs) => tabs.some((tab) => tab.title === 'Plain')))).toBe(false);
+    const plainOpen = () => extension.run(() => chrome.tabs.query({}).then((tabs) => tabs.some((tab) => tab.title === 'Plain')));
+    await waitFor(async () => (await archive())?.length && !(await plainOpen()));
+    expect(await archive()).toEqual([expect.stringContaining('/p/Plain')]);
+    expect(await plainOpen()).toBe(false);
     await close(page);
   });
 
@@ -137,7 +142,7 @@ describe('Windowful tabs in Firefox, feature by feature', () => {
     const page = await front('Iconic');
     const frame = await openOver(page);
     await page.keyboard.down('Control'); await page.keyboard.press('KeyK'); await page.keyboard.up('Control');
-    await sleep(500);
+    await waitFor(() => frame.$('[data-testid="palette-row-action"][data-action="history"]'));
     const offered = await frame.evaluate(() => [...document.querySelectorAll('[data-testid="palette-row-action"]')].map((row) => row.dataset.action));
     expect(offered).toContain('chrome-shortcuts');
     expect(offered).toContain('history');
@@ -145,8 +150,7 @@ describe('Windowful tabs in Firefox, feature by feature', () => {
     await page.keyboard.type('history');
     await sleep(400);
     await frame.evaluate(() => document.querySelector('[data-testid="palette-row-action"][data-action="history"]').click());
-    await sleep(1200);
-    expect(await frame.evaluate(() => !!document.querySelector('[data-testid="history-overlay"]'))).toBe(true);
+    expect(await waitFor(() => frame.evaluate(() => !!document.querySelector('[data-testid="history-overlay"]')))).toBe(true);
     await close(page);
   });
 

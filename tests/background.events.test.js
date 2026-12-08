@@ -419,6 +419,26 @@ describe('tabs.onCreated / onUpdated / onRemoved / onReplaced', () => {
     }
   });
 
+  it('with nothing waiting, a suspend writes nothing (in Firefox a change heard then would keep the background awake)', async () => {
+    const onSuspend = { listeners: new Set(), addListener(listener) { this.listeners.add(listener); } };
+    chrome.runtime.onSuspend = onSuspend;
+    try {
+      chrome._clearListeners();
+      vi.resetModules();
+      environment.background = await import('../background.js');
+      seed('https://a.com/');
+      await vi.advanceTimersByTimeAsync(5000);
+      chrome.storage.local.set.mockClear();
+      chrome.storage.session.set.mockClear();
+      onSuspend.listeners.forEach((listener) => listener());
+      await flush();
+      expect(chrome.storage.local.set).not.toHaveBeenCalled();
+      expect(chrome.storage.session.set).not.toHaveBeenCalled();
+    } finally {
+      delete chrome.runtime.onSuspend;
+    }
+  });
+
   it('a tab that ends on a blank page logs nothing when it closes, not the page it showed before', async () => {
     const { tab } = seed('https://a.com/');
     chrome.tabs.onUpdated._emit(tab.id, { title: 'A' }, { ...tab, title: 'A' });

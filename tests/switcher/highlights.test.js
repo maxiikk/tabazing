@@ -2,7 +2,7 @@
 // page with the page's note, found by text or note, filtered by colour, opened at the highlight, deleted with Undo, copied
 // as Markdown. Tab cards of pages with highlights show how many.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { waitFor, tick } from '../helpers/switcher.js';
+import { waitFor } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, cardOf, toastText, toastButton } from '../helpers/quiet-boot.js';
 import { translate } from '../../utils/translations.js';
 import { KEY, MESSAGE } from '../../utils/constants.js';
@@ -23,11 +23,11 @@ async function open(switcher) {
   byTestId('highlights-button').click();
   await waitFor(() => switcher.highlightsOpen() && byTestId('highlights-list'));
 }
-async function find(text) {
+async function find(switcher, text) {
   const box = byTestId('highlights-search');
   box.value = text;
   box.dispatchEvent(new Event('input', { bubbles: true }));
-  await tick(130);
+  await waitFor(() => switcher.state.highlightsView.query === text); // (a moment after typing stops)
 }
 
 let clipboard;
@@ -55,15 +55,15 @@ it('the menu’s Highlights, after Bookmarks: the pages, newest first, with thei
 it('the box finds by the text, a highlight’s note or the page’s note; the chips by colour', async () => {
   const switcher = await seeded();
   await open(switcher);
-  await find('check');
+  await find(switcher, 'check');
   expect(quotes()).toEqual(['second point']);
-  await find('sunday');
+  await find(switcher, 'sunday');
   expect(quotes()).toEqual(['two eggs']);
-  await find('nothing like it');
+  await find(switcher, 'nothing like it');
   expect(quotes()).toEqual([]);
   expect(byTestId('highlights-empty').hidden).toBe(false);
   expect(byTestId('highlights-empty').textContent).toBe(translate('highlightsNoMatch'));
-  await find('');
+  await find(switcher, '');
   const chip = allByTestId('highlights-color').find((button) => button.dataset.color === 'green');
   chip.click();
   expect(chip.getAttribute('aria-pressed')).toBe('true');
@@ -89,7 +89,7 @@ it('a click on a highlight opens its page there (the background goes to it)', as
   const switcher = await seeded();
   await open(switcher);
   allByTestId('highlights-item')[2].click();
-  await tick(5);
+  await waitFor(() => chrome.runtime.sendMessage.mock.calls.length);
   expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.HIGHLIGHT, action: 'open', url: RECIPE, id: 'recipe001' });
 });
 

@@ -450,7 +450,7 @@ describe('picture in picture', () => {
     expect(pageCalls().at(-1)).toEqual(pageCall('toggle'));
   });
 
-  it('the palette: for the video that plays, and to leave the one in picture in picture from another tab', async () => {
+  it('the palette: for the video that plays', async () => {
     const switcher = await bootWith(VIDEO, { context: { palette: true, direction: 0 } });
     const ids = () => switcher.state.palette.items.filter((item) => item.kind === 'action').map((item) => item.action.id);
     expect(ids()).toContain('picture-in-picture');
@@ -461,7 +461,9 @@ describe('picture in picture', () => {
     answer('entered');
     key('Enter');
     expect(pageCalls()).toEqual([pageCall('toggle')]);
+  });
 
+  it('the palette: to leave the one in picture in picture from another tab', async () => {
     const other = await bootWith(FLOATING, { context: { palette: true, direction: 0 } });
     const otherIds = other.state.palette.items.filter((item) => item.kind === 'action').map((item) => item.action.id);
     expect(otherIds).toEqual(expect.arrayContaining(['picture-in-picture', 'picture-in-picture-leave']));

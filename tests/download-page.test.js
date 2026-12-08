@@ -134,4 +134,16 @@ describe('download page', () => {
     byTestId('download-job-remove').click();
     expect(byTestId('download-job')).toBeNull();
   });
+
+  it('a stream cancelled while its parts are still being found fetches none of them', async () => {
+    let playlist;
+    fetch.mockImplementation((url) => (url.endsWith('.m3u8') ? new Promise((done) => { playlist = done; }) : Promise.resolve(answer())));
+    await open(job({ url: 'https://cdn.example.com/cats.m3u8', format: 'hls' }));
+    await waitFor(() => playlist && rowState() === 'running');
+    byTestId('download-job-cancel').click();
+    await waitFor(() => rowState() === 'cancelled');
+    playlist(new Response('#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\none.ts\n#EXTINF:4,\ntwo.ts\n#EXT-X-ENDLIST\n', { status: 200 }));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://cdn.example.com/cats.m3u8']);
+  });
 });

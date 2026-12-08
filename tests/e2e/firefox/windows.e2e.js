@@ -51,7 +51,7 @@ describe('windows in Firefox', () => {
     const split = await waitFor(async () => { const bravo = await extension.tabNamed('Bravo'); return bravo && bravo.windowId !== windowId && bravo.windowId; });
     expect(split).toBeTruthy();
     await expectStrip(split, 'Bravo,Charlie');
-    expect(await stripOf(windowId)).toBe('Home,Alpha');
+    await expectStrip(windowId, 'Home,Alpha');
     // Its row in the window list: ⋯ -> Rename window…
     const row = () => frame.$(`[data-window-id="${split}"]`);
     expect(await waitFor(row)).toBeTruthy();
@@ -69,7 +69,7 @@ describe('windows in Firefox', () => {
     await cardMenu(frame, 'Charlie');
     await choose(frame, EN.tabMoveTo, EN.paletteNewWindow);
     const alone = await waitFor(async () => { const charlie = await extension.tabNamed('Charlie'); return charlie && charlie.windowId !== split && charlie.windowId; });
-    expect(await stripOf(alone)).toBe('Charlie');
+    await expectStrip(alone, 'Charlie');
     expect(await extension.closeOver(page)).toBe(true);
   });
 

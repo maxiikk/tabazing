@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServers, launch, sleep } from './helpers/harness.js';
+import { waitFor, clickFor } from './helpers/scenario.js';
 
 // The zip's files (Windowful tabs' zip stores them: no compression), read here (utils/backup.js needs the extension's chrome).
 async function unzipFiles(buffer) {
@@ -52,11 +53,8 @@ async function openSwitcher(name) {
 }
 const by = (frame, id) => frame.$(`[data-testid="${id}"]`);
 async function openBackup(frame) {
-  await (await by(frame, 'menu-button')).click();
-  await sleep(500);
-  await (await by(frame, 'backup-button')).click();
-  await sleep(600);
-  expect(await frame.evaluate(() => !!document.querySelector('[data-testid="backup-overlay"]'))).toBe(true);
+  expect(await clickFor(() => by(frame, 'menu-button'), () => frame.evaluate(() => { const shown = document.querySelector('[data-testid="backup-button"]'); return !!shown && !shown.closest('[hidden]'); }))).toBe(true);
+  expect(await clickFor(() => by(frame, 'backup-button'), () => frame.$('[data-testid="backup-overlay"]'))).toBeTruthy();
 }
 // What Windowful tabs keeps and the bookmarks, as text to compare.
 const snapshot = () => extension.run(async () => {
@@ -67,6 +65,15 @@ const snapshot = () => extension.run(async () => {
   return { marks: marks.sort(), notes: Object.values(notes).map((x) => x.u + ' ' + x.n).sort(), stars: Object.keys(stars).sort(), bmNotes: Object.values(bookmarkNotes).map((x) => x.u + ' ' + x.n).sort() };
 });
 const waitDone = async (frame) => { for (let i = 0; i < 40; i++) { if (await frame.evaluate(() => !!document.querySelector('[data-testid="backup-done"], [data-testid="backup-error"], [data-testid="backup-bad"]'))) break; await sleep(250); } };
+// A backup chosen shows what it holds first: Restore restores it (all of it ticked, merged with what is here).
+async function restoreFrom(frame, input, file) {
+  await input.evaluate((element) => { element.value = ''; }); // (as its button does: the same file chosen again is a change)
+  await input.uploadFile(file);
+  expect(await waitFor(() => frame.$('[data-testid="backup-restore-button"]'))).toBeTruthy();
+  await clickFor(() => frame.$('[data-testid="backup-restore-button"]'), () => frame.$('[data-testid="backup-done"], [data-testid="backup-error"]'));
+  await waitDone(frame);
+  expect(await frame.evaluate(() => !!document.querySelector('[data-testid="backup-done"]'))).toBe(true);
+}
 
 describe('Backup & Restore in Chrome', () => {
   let zipPath, before;
@@ -107,13 +114,9 @@ describe('Backup & Restore in Chrome', () => {
     const { page, f: frame } = await openSwitcher('Home');
     await openBackup(frame);
     const input = await by(frame, 'backup-zip-input');
-    await input.uploadFile(zipPath);
-    await waitDone(frame);
-    expect(await frame.evaluate(() => !!document.querySelector('[data-testid="backup-done"]'))).toBe(true);
+    await restoreFrom(frame, input, zipPath);
     expect(await snapshot()).toEqual(before);
-    await input.uploadFile(zipPath);
-    await sleep(300);
-    await waitDone(frame);
+    await restoreFrom(frame, input, zipPath);
     expect(await snapshot()).toEqual(before);
     await page.close();
   });
@@ -132,9 +135,7 @@ describe('Backup & Restore in Chrome', () => {
     const { page, f: frame } = await openSwitcher('Home');
     await openBackup(frame);
     // (Chrome gives a folder input the folder: its files, each with its path in it)
-    await (await by(frame, 'backup-folder-input')).uploadFile(out);
-    await waitDone(frame);
-    expect(await frame.evaluate(() => !!document.querySelector('[data-testid="backup-done"]'))).toBe(true);
+    await restoreFrom(frame, await by(frame, 'backup-folder-input'), out);
     const now = await snapshot();
     expect(now.marks).toEqual([...before.marks, ` > Bookmarks bar > Since ${server.main}/p/Since`].sort());
     expect(now.notes).toEqual(before.notes); // the backup's note over the one changed since
