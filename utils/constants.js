@@ -202,6 +202,7 @@ export const KEY = Object.freeze({
   LAYOUT_GRID: 'layoutGrid', // storage.local: { columns, gutter, width } the layout debugger's grid (page-tools.js)
   PAGE_ERRORS_ON: 'pageErrorsOn', // storage.local: true while Page errors collects what goes wrong on the pages (utils/page-errors.js)
   PAGE_ERRORS: 'pageErrors', // storage.session: { [tabId]: { url, items: [{ kind, message, source, line, column, stack, status, type, count, first, last }] } } (utils/page-errors.js)
+  ACCESSIBILITY_TARGET: 'accessibilityTarget', // storage.local: '2.2-AA' the WCAG version and level the Accessibility check holds a page to (utils/wcag.js TARGETS; accessibility.js writes it)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time

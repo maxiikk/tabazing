@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.52.0] - 2026-12-08
+
+### Added
+
+- **The Accessibility check (Ctrl+Alt+Y) says which guideline each finding comes from**, so you can look up the source, verify it and read how to fix it:
+  - The WCAG success criterion with its number, official name, level and the WCAG versions that have it, for example **SC 2.4.11 Focus Not Obscured (Minimum) · AA · WCAG 2.2**. WCAG 2.0, 2.1 and 2.2 are all covered, at levels A, AA and AAA.
+  - The other standards it maps to: **Section 508** (US), **EN 301 549** (EU), the US **Trusted Tester**, France’s **RGAA**, W3C’s **ACT rules**, **WAI-ARIA**, or **Best practice** and **Experimental** when no standard requires it.
+  - Links to the W3C’s **Understanding** page, **How to meet** it, its **Techniques**, the **ACT rule**, the **APG pattern** (for widgets such as dialogs and carousels) and axe-core’s page about the rule.
+- **A conformance target**: choose WCAG 2.0, 2.1 or 2.2 at A, AA or AAA (WCAG 2.2 AA by default). What it asks for is an error or a warning; what lies outside it (an AAA criterion, a best practice) is a notice marked **Outside the target**.
+- **Needs review**: what the check can’t decide by itself (text over an image, a carousel, closing a dialog with Esc) is listed apart, with what to look at by hand.
+- **More ways to read the results**: a line per WCAG principle (Perceivable, Operable, Understandable, Robust) with what failed, needs review and passed; filters by **standard** and **level**; **Group by** rule, success criterion or element; and a **Success criteria** list of the target’s criteria (failed, needs review, passed, or to test by hand).
+- **Reports to copy or download** as Markdown, JSON or CSV, each finding with its criteria, standards and source links.
+- **Checks of its own for what axe-core can’t test**, each a few seconds at most, leaving the page as it was:
+  - **Keyboard**: what looks clickable but the Tab key can’t reach, and keyboard traps.
+  - **Focus**: no visible focus indicator, one too faint (3:1) or too thin, and a focused element hidden behind a sticky header or footer.
+  - **Dialogs**: an open modal dialog must have a name, take the focus, keep Tab inside it and make the page behind it inert.
+  - **Moving content**: carousels, marquees, autoplaying video and endless animations without a pause button, carousels to skip, and animation that ignores reduced motion.
+  - **Skip links**: missing, leading nowhere, or not showing when focused.
+  - **Colours**: field and control borders too close to their background.
+  - **Target size**: buttons and links smaller than 44 × 44 pixels (AAA).
+  - **Text spacing**: text cut off when lines, words and letters are spaced wider.
+  - **Autocomplete**: fields asking for personal data without saying so for the browser to fill them in.
+- **Colour vision preview**: see the page as people with protanopia, deuteranopia, tritanopia or achromatopsia do, to spot what only colour tells apart.
+
+### Changed
+
+- **The Accessibility check runs all of axe-core’s rules**, AAA and experimental ones included, not only WCAG 2.2 A and AA. **Stop** ends a check under way, and **Limits of this check** says what was left out (frames, a very large page).
+
+
 ## [6.51.0] - 2026-12-08
 
 ### Added
@@ -1510,7 +1539,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.51.0]: https://github.com/maxiikk/tabazing/compare/d3af0ab...HEAD
+[6.52.0]: https://github.com/maxiikk/tabazing/compare/aa0bd94...HEAD
+[6.51.0]: https://github.com/maxiikk/tabazing/compare/d3af0ab...aa0bd94
 [6.50.3]: https://github.com/maxiikk/tabazing/compare/56b6c74...d3af0ab
 [6.50.2]: https://github.com/maxiikk/tabazing/compare/be9d478...56b6c74
 [6.50.1]: https://github.com/maxiikk/tabazing/compare/0777ac7...be9d478

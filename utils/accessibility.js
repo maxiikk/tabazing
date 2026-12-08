@@ -1,35 +1,23 @@
 // The Accessibility check's rules, without a page: which of axe-core's rules run and in which batches, how bad a finding is
-// (error, warning, notice), the WCAG success criteria a rule is about and their Understanding pages, the score, the findings
-// filtered, grouped and counted, the report (Markdown, JSON), a CSS selector for an element, the tab order and where it jumps
-// around the page, and whether focusing an element changed how it looks.
+// (error, warning, notice, or one to check by hand), the score, the findings filtered (by severity, rule, standard, level,
+// principle, words), grouped (by rule, by success criterion, by element) and counted, the report (Markdown, JSON, CSV, each
+// with every finding's guidelines and the pages about them), a CSS selector for an element, the tab order and where it
+// jumps around the page. The guidelines themselves (WCAG's success criteria, the other standards) are utils/wcag.js's.
 // A classic script: accessibility.js (in pages) reads it from globalThis.__tabazingAccessibilityRules, tests import it for that.
 (() => {
-  const SEVERITIES = Object.freeze(['error', 'warning', 'notice']);
-  // axe-core's rules left out: still being tried, on their way out, ones that only ask a person to look, and AAA.
-  const SKIPPED_TAGS = Object.freeze(['experimental', 'deprecated', 'review-item', 'wcag2aaa']);
+  const SEVERITIES = Object.freeze(['error', 'warning', 'notice', 'review']);
+  // axe-core's rules left out: only those on their way out (experimental and AAA ones run, and are rated as such).
+  const SKIPPED_TAGS = Object.freeze(['deprecated']);
   // Rules that look at every piece of text or every target: each runs alone, so the page never waits long between two looks.
-  const ALONE_RULES = Object.freeze(['color-contrast', 'link-in-text-block', 'target-size']);
+  const ALONE_RULES = Object.freeze(['color-contrast', 'color-contrast-enhanced', 'link-in-text-block', 'target-size']);
   const BATCH_SIZE = 16;
   const IMPACT_WEIGHTS = Object.freeze({ critical: 10, serious: 7, moderate: 3, minor: 1 });
   // How a page is laid out rather than broken: worth knowing, never more than a notice.
   const NOTICE_RULES = new Set(['region', 'bypass', 'skip-link', 'page-has-heading-one']);
   const isNoticeRule = (rule) => NOTICE_RULES.has(rule) || /^landmark-/.test(rule);
-  // The WCAG 2.2 Understanding page of each success criterion axe-core's rules name.
-  const UNDERSTANDING = Object.freeze({
-    '1.1.1': 'non-text-content', '1.2.1': 'audio-only-and-video-only-prerecorded', '1.2.2': 'captions-prerecorded',
-    '1.3.1': 'info-and-relationships', '1.3.4': 'orientation', '1.3.5': 'identify-input-purpose',
-    '1.4.1': 'use-of-color', '1.4.2': 'audio-control', '1.4.3': 'contrast-minimum', '1.4.4': 'resize-text', '1.4.6': 'contrast-enhanced', '1.4.12': 'text-spacing',
-    '2.1.1': 'keyboard', '2.1.3': 'keyboard-no-exception', '2.2.1': 'timing-adjustable', '2.2.2': 'pause-stop-hide', '2.2.4': 'interruptions',
-    '2.4.1': 'bypass-blocks', '2.4.2': 'page-titled', '2.4.3': 'focus-order', '2.4.4': 'link-purpose-in-context', '2.4.7': 'focus-visible', '2.4.9': 'link-purpose-link-only',
-    '2.5.3': 'label-in-name', '2.5.8': 'target-size-minimum',
-    '3.1.1': 'language-of-page', '3.1.2': 'language-of-parts', '3.2.5': 'change-on-request', '3.3.2': 'labels-or-instructions',
-    '4.1.1': 'parsing', '4.1.2': 'name-role-value',
-  });
-  const understandingUrl = (number) => (UNDERSTANDING[number] ? `https://www.w3.org/WAI/WCAG22/Understanding/${UNDERSTANDING[number]}.html` : '');
-  // The checks Windowful tabs adds to axe-core's (the tab order view finds them).
+  // The checks the tab order view makes (the others are utils/accessibility-checks/*.js's).
   const OWN_RULES = Object.freeze({
-    'tab-order': { impact: 'moderate', tags: ['wcag2a', 'wcag243'] },
-    'focus-visible': { impact: 'moderate', tags: ['wcag2aa', 'wcag247'] },
+    'tab-order': { impact: 'moderate', criteria: ['2.4.3'], techniques: ['G59', 'C27', 'F44', 'F85'] },
   });
 
   /** axe-core's rule ids to run ({ ruleId, tags } as axe.getRules() gives them), in batches: the slow ones alone, the rest BATCH_SIZE at a time. */
@@ -40,23 +28,16 @@
     for (let i = 0; i < rest.length; i += size) batches.push(rest.slice(i, i + size));
     return [...batches, ...alone.map((id) => [id])];
   }
-
-  /** The success criteria a rule's tags name ('wcag143' -> '1.4.3'), in order, each with its level ('A', 'AA') and Understanding page. */
-  function criteriaOf(tags) {
-    const level = tags.some((tag) => /^wcag2\d?aa$/.test(tag)) ? 'AA' : tags.some((tag) => /^wcag2\d?a$/.test(tag)) ? 'A' : '';
-    const numbers = tags.filter((tag) => /^wcag\d{3,4}$/.test(tag)).map((tag) => {
-      const digits = tag.slice(4);
-      return digits.length === 3 ? digits.split('').join('.') : `${digits[0]}.${digits[1]}.${digits.slice(2)}`;
-    });
-    const order = (number) => number.split('.').map(Number);
-    numbers.sort((a, b) => { const x = order(a), y = order(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
-    return [...new Set(numbers)].map((number) => ({ number, level, url: understandingUrl(number) }));
-  }
   const isBestPractice = (tags) => tags.includes('best-practice') || !tags.some((tag) => /^wcag\d{3,4}$/.test(tag));
 
-  /** How bad a finding is: critical and serious are errors, moderate warnings, minor notices; best practices are never errors, the page's layout ones only notices. */
-  function severityOf(rule, impact, tags = []) {
-    if (isNoticeRule(rule)) return 'notice';
+  /**
+   * How bad a finding is: one to check by hand ('review': axe-core's "incomplete", the checks' own) is just that; critical and
+   * serious are errors, moderate warnings, minor notices; best practices are never errors; a rule still being tried
+   * (experimental), the page's layout ones and those about criteria beyond the target (`inTarget` false: advisory) only notices.
+   */
+  function severityOf(rule, impact, tags = [], { outcome = 'fail', inTarget = true } = {}) {
+    if (outcome === 'review') return 'review';
+    if (isNoticeRule(rule) || tags.includes('experimental') || !inTarget) return 'notice';
     const severity = impact === 'critical' || impact === 'serious' ? 'error' : impact === 'moderate' ? 'warning' : 'notice';
     return severity === 'error' && isBestPractice(tags) ? 'warning' : severity;
   }
@@ -73,39 +54,69 @@
     return total ? Math.round((100 * passed) / total) : 100;
   }
 
-  /** How many findings of each severity: { error, warning, notice }. */
+  /** How many findings of each severity: { error, warning, notice, review }. */
   function countBySeverity(findings) {
-    const counts = { error: 0, warning: 0, notice: 0 };
+    const counts = Object.fromEntries(SEVERITIES.map((severity) => [severity, 0]));
     for (const finding of findings) counts[finding.severity]++;
     return counts;
   }
 
   /**
-   * The findings the filters let through: `severities` (a Set; all when empty or missing), `rule` ('' for all) and `query`
-   * (words all found in the rule's title, the element's selector or its HTML, any case). `rules`: rule id -> { title }.
+   * The findings the filters let through: `severities` and `levels` (Sets; all when empty or missing), `rule`, `standard`
+   * (a utils/wcag.js STANDARDS name) and `principle` ('' for all), and `query` (words all found in the rule's title, the
+   * element's selector or its HTML, any case). `rules`: rule id -> { title, standards, criteria: [{ level, principle }] }.
    */
-  function filterFindings(findings, { severities, rule = '', query = '' } = {}, rules = {}) {
+  function filterFindings(findings, { severities, rule = '', query = '', standard = '', levels, principle = '' } = {}, rules = {}) {
     const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
     return findings.filter((finding) => {
       if (severities && severities.size && !severities.has(finding.severity)) return false;
       if (rule && finding.rule !== rule) return false;
+      const info = rules[finding.rule] || {};
+      const criteria = info.criteria || [];
+      if (standard && !(info.standards || []).includes(standard)) return false;
+      if (levels && levels.size && !criteria.some((criterion) => levels.has(criterion.level))) return false;
+      if (principle && !criteria.some((criterion) => criterion.principle === principle)) return false;
       if (!words.length) return true;
-      const text = [finding.rule, rules[finding.rule] ? rules[finding.rule].title : '', finding.selector, finding.html].join(' ').toLowerCase();
+      const text = [finding.rule, info.title || '', finding.selector, finding.html].join(' ').toLowerCase();
       return words.every((word) => text.includes(word));
     });
   }
 
-  /** The findings by rule, the worst first (then the most found, then by name): [{ rule, severity, findings }]. */
-  function groupFindings(findings, rules = {}) {
+  const GROUPINGS = Object.freeze(['rule', 'criterion', 'element']);
+  /**
+   * Which group a finding goes in: its rule ('rule:image-alt'), the first success criterion its rule is about ('sc:1.1.1',
+   * 'sc:' for best practices: `rules[id].primary` names it) or its element ('element:12' from `finding.elementKey`, 'page'
+   * for what is about the whole page).
+   */
+  function groupKeyOf(finding, by = 'rule', rules = {}) {
+    if (by === 'criterion') return 'sc:' + ((rules[finding.rule] && rules[finding.rule].primary) || '');
+    if (by === 'element') return finding.pageWide || !finding.elementKey ? 'page' : 'element:' + finding.elementKey;
+    return 'rule:' + finding.rule;
+  }
+  const numberParts = (number) => String(number).split('.').map(Number);
+  const compareNumbers = (a, b) => { if (!a || !b) return a ? -1 : b ? 1 : 0; const x = numberParts(a), y = numberParts(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+  /**
+   * The findings in groups (`by`: 'rule', 'criterion' or 'element'), the worst first, then the most found (by criterion: in
+   * the criteria's order), then by name: [{ key, by, rule, criterion, element, severity, findings }].
+   */
+  function groupFindings(findings, rules = {}, by = 'rule') {
     const groups = new Map();
     for (const finding of findings) {
-      if (!groups.has(finding.rule)) groups.set(finding.rule, { rule: finding.rule, severity: finding.severity, findings: [] });
-      const group = groups.get(finding.rule);
+      const key = groupKeyOf(finding, by, rules);
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key, by, severity: finding.severity, findings: [],
+          rule: by === 'rule' ? finding.rule : '', criterion: by === 'criterion' ? key.slice(3) : '', element: by === 'element' && key !== 'page' ? finding.element : null,
+        });
+      }
+      const group = groups.get(key);
       group.findings.push(finding);
       group.severity = worse(group.severity, finding.severity);
     }
-    const title = (group) => (rules[group.rule] && rules[group.rule].title) || group.rule;
-    return [...groups.values()].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || b.findings.length - a.findings.length || title(a).localeCompare(title(b)));
+    const title = (group) => (group.rule && rules[group.rule] && rules[group.rule].title) || group.rule || (group.findings[0] && group.findings[0].selector) || '';
+    return [...groups.values()].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)
+      || (by === 'criterion' ? compareNumbers(a.criterion, b.criterion) : 0)
+      || b.findings.length - a.findings.length || title(a).localeCompare(title(b)));
   }
 
   /** One element per mark: the findings on each element, the worst severity first. `findings` have `element`; those without are left out. */
@@ -113,7 +124,7 @@
     const marks = new Map();
     for (const finding of findings) {
       if (!finding.element) continue;
-      const mark = marks.get(finding.element) || { element: finding.element, severity: 'notice', findings: [] };
+      const mark = marks.get(finding.element) || { element: finding.element, severity: SEVERITIES[SEVERITIES.length - 1], findings: [] };
       mark.findings.push(finding);
       mark.severity = worse(mark.severity, finding.severity);
       marks.set(finding.element, mark);
@@ -125,22 +136,60 @@
   const inlineCode = (text) => { const value = String(text).replace(/\s+/g, ' '); const ticks = value.includes('`') ? '``' : '`'; return `${ticks}${ticks.length > 1 ? ' ' : ''}${value}${ticks.length > 1 ? ' ' : ''}${ticks}`; };
   const SNIPPET_MAX = 300;
   const snippet = (html) => { const value = String(html || '').replace(/\s+/g, ' ').trim(); return value.length > SNIPPET_MAX ? value.slice(0, SNIPPET_MAX - 1) + '…' : value; };
-  const criteriaText = (rule, labels) => (rule.criteria.length
-    ? rule.criteria.map((criterion) => `[${labels.criterion.replace('{number}', criterion.number).replace('{level}', criterion.level || 'A')}](${criterion.url})`).join(', ')
-    : `${labels.bestPractice}${rule.learnMore ? ` ([${labels.learnMore}](${rule.learnMore}))` : ''}`);
+  const markdownLink = (text, url) => (url ? `[${String(text).replace(/[[\]]/g, '\\$&')}](${url})` : text);
+  const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+  /**
+   * What a rule is about, as report lines: its success criteria (the line, Understanding and How to Meet), the other
+   * standards, the pages to read. `rule`: { criteria: [{ line, understanding, howToMeet, inTarget }], others: [{ text, url }],
+   * links: [{ text, url }], bestPractice, experimental }.
+   */
+  function aboutLines(rule, labels) {
+    const lines = [];
+    for (const criterion of rule.criteria || []) {
+      lines.push(`- ${markdownLink(criterion.line, criterion.understanding)} · ${markdownLink(labels.howToMeet, criterion.howToMeet)}${criterion.inTarget ? '' : ` · ${labels.outsideTarget}`}`);
+    }
+    if (rule.bestPractice) lines.push(`- ${labels.bestPractice}`);
+    if (rule.experimental) lines.push(`- ${labels.experimental}`);
+    if ((rule.others || []).length) lines.push(`- ${labels.alsoIn}: ${rule.others.map((other) => markdownLink(other.text, other.url)).join(' · ')}`);
+    if ((rule.links || []).length) lines.push(`- ${labels.references}: ${rule.links.map((item) => markdownLink(item.text, item.url)).join(' · ')}`);
+    return lines;
+  }
 
   /**
-   * The report as Markdown: the page, when and how it was checked, the score and counts, then each rule (the worst first)
-   * with its criteria, why it matters and how to fix it, and each element (its selector and HTML).
-   * `report`: { title, url, date, score, counts (text), engine, groups: [{ rule: { id, title, help, criteria, learnMore }, severity, findings }] };
-   * `labels`: { heading, score, severities: { error, warning, notice }, criterion ('WCAG {number} ({level})'), bestPractice, learnMore, none }.
+   * The report as Markdown: the page, when and how it was checked, the target, the score and counts, the principles and the
+   * success criteria (failed, to check by hand, passed, and those of the target nothing could check automatically), what
+   * the check couldn't do, then each rule (the worst first) with its guidelines, why it matters and how to fix it, and each
+   * element (its selector, HTML and details).
+   * `report`: { title, url, date, score, counts (text), engine, target (text), principles: [{ name, fail, review, pass }],
+   * criteria: [{ line, understanding, status (text), fail, review, pass }], notChecked: [{ line, understanding }], notes: [text],
+   * groups: [{ rule: { id, title, help, review, criteria, others, links, bestPractice, experimental }, severity, findings }] };
+   * `labels`: { heading, score, target, severities, principles, criteria, notChecked, notes, howToMeet, outsideTarget,
+   * bestPractice, experimental, alsoIn, references, reviewHint, failed, review, passed, none }.
    */
   function markdownReport(report, labels) {
-    const lines = [`# ${labels.heading}`, '', `**${report.title || report.url}**  `, `<${report.url}>`, '', `${report.date} · ${report.engine}`, '', `**${labels.score}: ${report.score}/100** · ${report.counts}`, ''];
+    const lines = [`# ${labels.heading}`, '', `**${report.title || report.url}**  `, `<${report.url}>`, '', `${report.date} · ${report.engine}`, '',
+      `**${labels.target}: ${report.target}** · **${labels.score}: ${report.score === null || report.score === undefined ? '–' : report.score}/100** · ${report.counts}`, ''];
+    if ((report.principles || []).length) {
+      lines.push(`## ${labels.principles}`, '', `| | ${labels.failed} | ${labels.review} | ${labels.passed} |`, '|---|---:|---:|---:|');
+      for (const principle of report.principles) lines.push(`| ${cell(principle.name)} | ${principle.fail} | ${principle.review} | ${principle.pass} |`);
+      lines.push('');
+    }
+    if ((report.criteria || []).length) {
+      lines.push(`## ${labels.criteria}`, '');
+      for (const criterion of report.criteria) lines.push(`- ${criterion.status}: ${markdownLink(criterion.line, criterion.understanding)}`);
+      lines.push('');
+    }
+    if ((report.notChecked || []).length) {
+      lines.push(`## ${labels.notChecked}`, '');
+      for (const criterion of report.notChecked) lines.push(`- ${markdownLink(criterion.line, criterion.understanding)}`);
+      lines.push('');
+    }
+    if ((report.notes || []).length) lines.push(`## ${labels.notes}`, '', ...report.notes.map((note) => `- ${note}`), '');
     if (!report.groups.length) lines.push(labels.none, '');
     for (const group of report.groups) {
-      lines.push(`## ${labels.severities[group.severity]}: ${group.rule.title} (${group.findings.length})`, '', criteriaText(group.rule, labels), '');
+      lines.push(`## ${labels.severities[group.severity]}: ${group.rule.title} (${group.findings.length})`, '', ...aboutLines(group.rule, labels), '');
       if (group.rule.help) lines.push(group.rule.help, '');
+      if (group.rule.review) lines.push(`_${labels.reviewHint}_`, '');
       for (const finding of group.findings) {
         lines.push(`- ${inlineCode(finding.selector || finding.rule)}${finding.html ? ` ${inlineCode(snippet(finding.html))}` : ''}`);
         for (const detail of finding.details || []) lines.push(`  - ${detail}`);
@@ -150,16 +199,45 @@
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
   }
 
-  /** The report as JSON (the same as markdownReport's, every finding with its selector, HTML, details and contrast). */
+  /** A rule's guidelines as data: its criteria, other standards, pages. */
+  const ruleData = (rule) => ({
+    id: rule.id, title: rule.title, help: rule.help || undefined, review: rule.review || undefined, bestPractice: rule.bestPractice || undefined, experimental: rule.experimental || undefined,
+    criteria: (rule.criteria || []).map(({ number, name, level, versions, understanding, howToMeet, inTarget }) => ({ number, name, level, versions, inTarget, understanding, howToMeet })),
+    standards: rule.standards || [], others: (rule.others || []).map(({ text, url }) => ({ text, url: url || undefined })), links: (rule.links || []).map(({ text, url }) => ({ text, url })),
+  });
+  /** The report as JSON (the same as markdownReport's, every finding with its selector, HTML, details and contrast, every rule with its guidelines and pages). */
   function jsonReport(report) {
     return JSON.stringify({
-      url: report.url, title: report.title, date: report.isoDate, engine: report.engine, score: report.score, counts: report.severityCounts,
+      url: report.url, title: report.title, date: report.isoDate, engine: report.engine, target: report.targetId, score: report.score, counts: report.severityCounts,
+      criteria: (report.criteria || []).map(({ number, name, level, versions, outcome, fail, review, pass, understanding }) => ({ number, name, level, versions, outcome, fail, review, pass, understanding })),
+      notChecked: (report.notChecked || []).map(({ number, name, level, understanding }) => ({ number, name, level, understanding })),
+      notes: report.notes && report.notes.length ? report.notes : undefined,
       rules: report.groups.map((group) => ({
-        id: group.rule.id, severity: group.severity, title: group.rule.title, help: group.rule.help,
-        criteria: group.rule.criteria.map(({ number, level, url }) => ({ number, level, url })), learnMore: group.rule.learnMore || undefined,
+        ...ruleData(group.rule), severity: group.severity,
         findings: group.findings.map((finding) => ({ severity: finding.severity, selector: finding.selector, html: snippet(finding.html), details: finding.details && finding.details.length ? finding.details : undefined, contrast: finding.contrast || undefined })),
       })),
     }, null, 2);
+  }
+
+  const CSV_COLUMNS = Object.freeze(['severity', 'rule', 'title', 'criteria', 'levels', 'versions', 'standards', 'selector', 'html', 'details', 'understanding', 'references']);
+  // (a value a spreadsheet would take for a formula starts with ' instead)
+  const csvField = (value) => { const raw = String(value === undefined || value === null ? '' : value); const text = /^[=+@\t]/.test(raw) ? `'${raw}` : raw; return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
+  /** The report as CSV: one row per finding, with its rule's criteria, levels, WCAG versions, standards and pages (spreadsheets read it). */
+  function csvReport(report) {
+    const rows = [CSV_COLUMNS];
+    for (const group of report.groups) {
+      const rule = group.rule, criteria = rule.criteria || [];
+      const shared = {
+        criteria: criteria.map((criterion) => `${criterion.number} ${criterion.name}`).join('; '), levels: [...new Set(criteria.map((criterion) => criterion.level))].join('; '),
+        versions: [...new Set(criteria.flatMap((criterion) => criterion.versions))].join('; '), standards: (rule.standards || []).join('; '),
+        understanding: criteria.map((criterion) => criterion.understanding).join(' '), references: (rule.links || []).map((item) => item.url).join(' '),
+      };
+      for (const finding of group.findings) {
+        rows.push([finding.severity, rule.id, rule.title, shared.criteria, shared.levels, shared.versions, shared.standards, finding.selector, snippet(finding.html), (finding.details || []).join(' | '), shared.understanding, shared.references]);
+      }
+    }
+    // (a mark at the start tells spreadsheets it is UTF-8)
+    return '\uFEFF' + rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
   }
 
   // ---------------------------------------------------------------- the page's elements
@@ -233,21 +311,9 @@
       return sameLine && (rtl ? box.left >= before.right - OVERLAP : box.right <= before.left + OVERLAP);
     });
   }
-  // What focus can change about how an element looks (getComputedStyle's names).
-  const FOCUS_PROPERTIES = Object.freeze(['outlineStyle', 'outlineWidth', 'outlineColor', 'outlineOffset', 'boxShadow', 'borderTopColor', 'borderBottomColor', 'borderTopWidth', 'borderBottomWidth',
-    'backgroundColor', 'backgroundImage', 'color', 'textDecorationLine', 'transform', 'opacity', 'filter']);
-  /** How an element looks, as far as focus is concerned: { property: value }. */
-  const focusStyle = (style) => Object.fromEntries(FOCUS_PROPERTIES.map((property) => [property, String(style[property] || '')]));
-  /** Whether focusing changed how it looks: an outline that shows, or any other of those values different. */
-  function focusShows(before, after) {
-    const outline = after.outlineStyle && after.outlineStyle !== 'none' && parseFloat(after.outlineWidth) > 0;
-    if (outline && (before.outlineStyle !== after.outlineStyle || before.outlineWidth !== after.outlineWidth || before.outlineColor !== after.outlineColor)) return true;
-    return FOCUS_PROPERTIES.some((property) => !property.startsWith('outline') && before[property] !== after[property]);
-  }
-
   globalThis.__tabazingAccessibilityRules = Object.freeze({
-    SEVERITIES, UNDERSTANDING, OWN_RULES,
-    ruleBatches, criteriaOf, isBestPractice, severityOf, scoreOf, countBySeverity, filterFindings, groupFindings, marksOf,
-    markdownReport, jsonReport, snippet, cssSelector, isTabbable, tabbableElements, tabOrder, orderJumps, focusStyle, focusShows,
+    SEVERITIES, OWN_RULES, GROUPINGS, CSV_COLUMNS,
+    ruleBatches, isBestPractice, severityOf, scoreOf, countBySeverity, filterFindings, groupKeyOf, groupFindings, marksOf,
+    markdownReport, jsonReport, csvReport, snippet, cssSelector, isTabbable, tabbableElements, tabOrder, orderJumps,
   });
 })();

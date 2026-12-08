@@ -1,13 +1,17 @@
 // background.js, the Accessibility check: axe-core, the rules and accessibility.js go into a page's top frame only when the
 // tool runs, told to open with the texts in the extension's language; a page it can't run in says so.
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { MESSAGE } from '../utils/constants.js';
+import { MESSAGE, KEY } from '../utils/constants.js';
+import '../utils/wcag.js';
+import '../utils/accessibility.js';
+import './helpers/accessibility-checks.js';
 import { environment, flush, freshWorker, seed, send, fromSwitcherPage } from './helpers/background.js';
 
 freshWorker();
-const FILES = ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'utils/arrow-keys.js', 'utils/page-tool-ui.js', 'accessibility.js'];
+const CHECKS = ['common', 'keyboard', 'focus', 'dialogs', 'bypass', 'motion', 'colors', 'target-size', 'text-spacing', 'forms'];
+const FILES = ['utils/vendor/axe.min.js', 'utils/wcag.js', 'utils/accessibility.js', ...CHECKS.map((name) => `utils/accessibility-checks/${name}.js`), 'utils/arrow-keys.js', 'utils/page-tool-ui.js', 'accessibility.js'];
 const calls = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details);
 const toggles = () => calls().filter((details) => details.func === environment.background.toggleAccessibility);
 const injections = () => calls().filter((details) => details.files);
@@ -19,6 +23,12 @@ async function ask(message) {
 }
 
 describe('the page tool', () => {
+  it('puts every check in, the common one first, and every file there is', () => {
+    expect(environment.background.ACCESSIBILITY_FILES).toEqual(FILES);
+    for (const file of FILES) expect(existsSync(resolve(process.cwd(), file)), file).toBe(true);
+    expect(readdirSync(resolve(process.cwd(), 'utils/accessibility-checks')).map((name) => name.replace(/\.js$/, '')).sort()).toEqual([...CHECKS].sort());
+  });
+
   it('puts axe-core, the rules and the panel in the top frame when they aren’t there, then opens it', async () => {
     const { tab } = seed('https://shop.example/');
     const say = vi.fn();
@@ -89,12 +99,13 @@ describe('the texts', () => {
     const source = readFileSync(resolve(process.cwd(), 'accessibility.js'), 'utf8');
     const read = [...new Set([...source.matchAll(/\btexts\.(\w+)/g)].map(([, name]) => name))];
     for (const name of read) expect(setup.texts[name], name).toEqual(expect.any(String));
-    const plurals = [...new Set([...source.matchAll(/plural\('(\w+)'/g), ...source.matchAll(/plural\(severity \+ 's'/g)].map(([, name]) => name).filter(Boolean)), 'errors', 'warnings', 'notices'];
+    const plurals = [...new Set([...source.matchAll(/plural\('(\w+)'/g), ...source.matchAll(/plural\(severity \+ 's'/g)].map(([, name]) => name).filter(Boolean)), 'errors', 'warnings', 'notices', 'reviews'];
     for (const name of plurals) expect(setup.plurals[name], name).toMatchObject({ one: expect.any(String), other: expect.any(String) });
     expect(setup.texts.checking).toBe('Checking… {percent}%');
-    expect(setup.texts.criterion).toContain('{number}');
     expect(setup.plurals.errors).toMatchObject({ one: '{count} error', other: '{count} errors' });
     expect(setup.dir).toBe('ltr');
+    expect(setup.target).toBe('');
+
   });
 
   it('gives the most found rules a title and an explanation, its own checks too', async () => {
@@ -104,8 +115,14 @@ describe('the texts', () => {
       expect(rule.title, id).toMatch(/\S/);
       expect(rule.help.length, id).toBeGreaterThan(rule.title.length);
     }
-    expect(rules).toHaveProperty('tab-order');
-    expect(rules).toHaveProperty('focus-visible');
+    const own = [...Object.keys(globalThis.__tabazingAccessibilityRules.OWN_RULES), ...Object.values(globalThis.__tabazingAccessibilityChecks.modules).flatMap((module) => Object.keys(module.rules))];
+    expect(own.length).toBeGreaterThan(20);
+    for (const id of own) expect(rules, id).toHaveProperty(id);
     expect(rules['image-alt'].title).toBe('Image without alternative text');
+  });
+
+  it('tells the page the target it was last set to', async () => {
+    await chrome.storage.local.set({ [KEY.ACCESSIBILITY_TARGET]: '2.1-AAA' });
+    expect((await environment.background.accessibilityTexts()).target).toBe('2.1-AAA');
   });
 });

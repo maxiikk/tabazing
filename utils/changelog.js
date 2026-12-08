@@ -2,6 +2,50 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.52.0",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**The Accessibility check (Ctrl+Alt+Y) says which guideline each finding comes from**, so you can look up the source, verify it and read how to fix it:",
+            "items": [
+              "The WCAG success criterion with its number, official name, level and the WCAG versions that have it, for example **SC 2.4.11 Focus Not Obscured (Minimum) · AA · WCAG 2.2**. WCAG 2.0, 2.1 and 2.2 are all covered, at levels A, AA and AAA.",
+              "The other standards it maps to: **Section 508** (US), **EN 301 549** (EU), the US **Trusted Tester**, France’s **RGAA**, W3C’s **ACT rules**, **WAI-ARIA**, or **Best practice** and **Experimental** when no standard requires it.",
+              "Links to the W3C’s **Understanding** page, **How to meet** it, its **Techniques**, the **ACT rule**, the **APG pattern** (for widgets such as dialogs and carousels) and axe-core’s page about the rule."
+            ]
+          },
+          "**A conformance target**: choose WCAG 2.0, 2.1 or 2.2 at A, AA or AAA (WCAG 2.2 AA by default). What it asks for is an error or a warning; what lies outside it (an AAA criterion, a best practice) is a notice marked **Outside the target**.",
+          "**Needs review**: what the check can’t decide by itself (text over an image, a carousel, closing a dialog with Esc) is listed apart, with what to look at by hand.",
+          "**More ways to read the results**: a line per WCAG principle (Perceivable, Operable, Understandable, Robust) with what failed, needs review and passed; filters by **standard** and **level**; **Group by** rule, success criterion or element; and a **Success criteria** list of the target’s criteria (failed, needs review, passed, or to test by hand).",
+          "**Reports to copy or download** as Markdown, JSON or CSV, each finding with its criteria, standards and source links.",
+          {
+            "text": "**Checks of its own for what axe-core can’t test**, each a few seconds at most, leaving the page as it was:",
+            "items": [
+              "**Keyboard**: what looks clickable but the Tab key can’t reach, and keyboard traps.",
+              "**Focus**: no visible focus indicator, one too faint (3:1) or too thin, and a focused element hidden behind a sticky header or footer.",
+              "**Dialogs**: an open modal dialog must have a name, take the focus, keep Tab inside it and make the page behind it inert.",
+              "**Moving content**: carousels, marquees, autoplaying video and endless animations without a pause button, carousels to skip, and animation that ignores reduced motion.",
+              "**Skip links**: missing, leading nowhere, or not showing when focused.",
+              "**Colours**: field and control borders too close to their background.",
+              "**Target size**: buttons and links smaller than 44 × 44 pixels (AAA).",
+              "**Text spacing**: text cut off when lines, words and letters are spaced wider.",
+              "**Autocomplete**: fields asking for personal data without saying so for the browser to fill them in."
+            ]
+          },
+          "**Colour vision preview**: see the page as people with protanopia, deuteranopia, tritanopia or achromatopsia do, to spot what only colour tells apart."
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "**The Accessibility check runs all of axe-core’s rules**, AAA and experimental ones included, not only WCAG 2.2 A and AA. **Stop** ends a check under way, and **Limits of this check** says what was left out (frames, a very large page)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.51.0",
     "date": "2026-12-08",
     "sections": [
@@ -608,25 +652,6 @@ export const RELEASES = [
         "kind": "fixed",
         "items": [
           "**Choose a colour…** for a highlight now works: instead of the browser’s colour picker (which lost the selected text when it closed), it opens a picker in the toolbar itself. Drag in its shades and along its hues, or type a colour’s code and press **Enter**; your **recent colours** wait under it, to use again with a click."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.33.0",
-    "date": "2026-12-03",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          "**More highlight colours**: orange, red, cyan and grey join yellow, pink, purple, blue and green in the toolbar that shows as you select text, and in a highlight’s own menu.",
-          "**A colour of your own** for highlights: the rainbow button (**Choose a colour…**) opens the browser’s colour picker. The colour you used last then waits beside the others, on every page, and the **Highlights** dialog has a rainbow chip that shows every highlight in a colour of your own."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "**Switch environment**: a long address (a preview’s host, a deep path) no longer stretches the list sideways. It ends in … inside its row, and its + stays in view."
         ]
       }
     ]

@@ -1,19 +1,28 @@
-// The Accessibility check page tool (Ctrl+Alt+Y; classic script, no imports): axe-core's rules run over the page in short
-// batches while the page stays responsive, and what they find is listed in a panel (a score, counts by severity, filters by
-// severity and by rule, a search, each rule with why it matters, how to fix it and the WCAG success criterion it is about)
-// and marked on the page (each element outlined and badged in its severity's colour). Expanding a finding shows its HTML and
-// a CSS selector to copy; Show on the page scrolls to the element and flashes it. The report copies as Markdown or JSON.
+// The Accessibility check page tool (Ctrl+Alt+Y; classic script, no imports): all of axe-core's rules run over the page in
+// short batches while the page stays responsive, then the checks axe-core can't make (utils/accessibility-checks/*.js: the
+// keyboard, focus, modal dialogs, colours of controls, what moves, skip links, target sizes, text spacing, form fields), and
+// what they find is listed in a panel: a score, counts by severity (and what needs checking by hand), the WCAG principles and
+// success criteria held to the chosen target (WCAG 2.0, 2.1 or 2.2, A, AA or AAA), filters by severity, rule, standard and
+// level, a search, the findings grouped by rule, success criterion or element, each rule with why it matters, how to fix it,
+// every guideline it relates to (utils/wcag.js) and the pages about them. The findings are marked on the page (each element
+// outlined and badged in its severity's colour). Expanding a finding shows its HTML and a CSS selector to copy; Show on the
+// page scrolls to the element and flashes it. The report copies or downloads as Markdown, JSON or CSV. A colour vision
+// preview shows the page as people with colour blindness see it.
 // The tab order view numbers what the keyboard reaches, in the order Tab goes, joined by lines, and flags where the order
-// jumps around the page and (as far as can be told) what shows no focus indicator.
+// jumps around the page and what showed no focus indicator.
 // Never declared in the manifest: the background injects it into a page's top frame only when the tool is asked for, right
-// after axe-core (utils/vendor/axe.min.js) and the tool's rules (utils/accessibility.js). The shortcut again closes it.
+// after axe-core (utils/vendor/axe.min.js), the guidelines (utils/wcag.js), the tool's rules (utils/accessibility.js) and
+// checks (utils/accessibility-checks/). The shortcut again closes it.
 //
 // The page is untrusted: everything is in a closed shadow root (the page can't reach in or restyle it), what the page says
 // (its HTML, its texts) is shown as text, and keys pressed in the panel go no further than the panel.
 //
-// Cheap on any page: nothing runs while the tool is closed; the check stops as it closes; the marks are placed in one frame
-// after a scroll or a resize, only those near the screen (IntersectionObserver), and only when something could have moved
-// them (scrolling, the window or a marked element changing size).
+// Cheap on any page: nothing runs while the tool is closed; the check stops as it closes (or with Stop, keeping what it found);
+// each of the own checks has a few seconds and a cap on what it looks at (and says so in the panel's notes); the marks are
+// placed in one frame after a scroll or a resize, only those near the screen (IntersectionObserver), and only when something
+// could have moved them (scrolling, the window or a marked element changing size).
+// The own checks focus the page's elements and press Tab on them as the keyboard would; each puts back focus, scrolling and
+// any style it added before it returns.
 //
 // Idempotent: a live copy makes later copies no-ops; one orphaned by an extension reload is taken down and replaced.
 (() => {
@@ -22,16 +31,21 @@
   if (existing && existing.alive()) return;
   if (existing) existing.stop();
   const rules = globalThis.__tabazingAccessibilityRules, axe = globalThis.axe, ui = globalThis.__tabazingPageToolUi, arrowKeys = globalThis.__tabazingArrowKeys;
-  if (!rules || !axe) return;
+  const wcag = globalThis.__tabazingWcag, checks = globalThis.__tabazingAccessibilityChecks;
+  if (!rules || !axe || !wcag) return;
 
-  const GROUP_STEP = 50; // findings a rule lists before a "Show more" row, and how many each adds
+  const GROUP_STEP = 50; // findings a group lists before a "Show more" row, and how many each adds
   const MARKS_MAX = 1500; // elements marked on the page at most
   const ORDER_MAX = 1000; // elements numbered in the tab order view at most
-  const FOCUS_CHECK_MAX = 400; // elements whose focus indicator is checked at most
-  const FOCUS_CHUNK = 25; // ...this many between two pauses
+  const CHECKS = ['keyboard', 'focus', 'dialogs', 'bypass', 'motion', 'colors', 'target-size', 'text-spacing', 'forms']; // the own checks, in the order they run
+  const CHECK_MILLISECONDS = 6000; // each own check's time at most
+  const TABBABLES_MAX = 400; // elements in the tab order the own checks look at at most
+  const VISIONS = ['none', 'protanopia', 'deuteranopia', 'tritanopia', 'achromatopsia'];
+  const FORMATS = ['markdown', 'json', 'csv'];
+  const TARGET_KEY = 'accessibilityTarget'; // (KEY.ACCESSIBILITY_TARGET)
   const TOAST_MILLISECONDS = 2200;
   const FLASH_MILLISECONDS = 1600;
-  const COLORS = { error: '#e5484d', warning: '#f59e0b', notice: '#3b82f6', order: '#7c3aed' };
+  const COLORS = { error: '#e5484d', warning: '#f59e0b', notice: '#3b82f6', review: '#0d9488', order: '#7c3aed' };
   const ICONS = {
     logo: '<circle cx="8" cy="8" r="6.6"/><circle cx="8" cy="4.7" r="1.1" fill="currentColor" stroke="none"/><path d="M4.7 6.7 8 7.4l3.3-.7M8 7.4v2.3l-1.6 2.8M8 9.7l1.6 2.8"/>',
     order: '<path d="M2.5 4h2v8M2.5 12h4M9 4.5h4.5M9 8h4.5M9 11.5h4.5"/>',
@@ -41,24 +55,25 @@
     search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2l3.3 3.3"/>',
     chevron: '<path d="M6 3.5 10.5 8 6 12.5"/>',
     copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.8A1.3 1.3 0 0 0 9.2 2.5H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/>',
-    markdown: '<rect x="1.5" y="3.5" width="13" height="9" rx="1.6"/><path d="M4 10.5v-5l2 2.4 2-2.4v5M11.5 5.5v5M10 9l1.5 1.5L13 9"/>',
-    json: '<path d="M5.5 2.5c-1.7 0-1.7 1-1.7 2.5S3.3 7.6 2 8c1.3.4 1.8 1.5 1.8 3s0 2.5 1.7 2.5M10.5 2.5c1.7 0 1.7 1 1.7 2.5s.5 2.6 1.8 3c-1.3.4-1.8 1.5-1.8 3s0 2.5-1.7 2.5"/>',
+    download: '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>',
+    stop: '<rect x="4" y="4" width="8" height="8" rx="1.5"/>',
     target: '<circle cx="8" cy="8" r="5"/><circle cx="8" cy="8" r="1.6"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/>',
     external: '<path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/>',
     check: '<circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2 2 4-4.2"/>',
   };
 
   const STYLE = `
-    .root { --error: ${COLORS.error}; --warning: ${COLORS.warning}; --notice: ${COLORS.notice}; --order: ${COLORS.order};
-      --error-soft: rgba(229, 72, 77, .12); --warning-soft: rgba(245, 158, 11, .14); --notice-soft: rgba(59, 130, 246, .12);
+    .root { --error: ${COLORS.error}; --warning: ${COLORS.warning}; --notice: ${COLORS.notice}; --review: ${COLORS.review}; --order: ${COLORS.order};
+      --error-soft: rgba(229, 72, 77, .12); --warning-soft: rgba(245, 158, 11, .14); --notice-soft: rgba(59, 130, 246, .12); --review-soft: rgba(13, 148, 136, .12);
       font: 13px/1.45 var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
-    @media (prefers-color-scheme: dark) { :host(:not([data-scheme="light"])) .root { --error-soft: rgba(229, 72, 77, .2); --warning-soft: rgba(245, 158, 11, .2); --notice-soft: rgba(59, 130, 246, .2); } }
-    :host([data-scheme="dark"]) .root { --error-soft: rgba(229, 72, 77, .2); --warning-soft: rgba(245, 158, 11, .2); --notice-soft: rgba(59, 130, 246, .2); }
+    @media (prefers-color-scheme: dark) { :host(:not([data-scheme="light"])) .root { --error-soft: rgba(229, 72, 77, .2); --warning-soft: rgba(245, 158, 11, .2); --notice-soft: rgba(59, 130, 246, .2); --review-soft: rgba(13, 148, 136, .24); } }
+    :host([data-scheme="dark"]) .root { --error-soft: rgba(229, 72, 77, .2); --warning-soft: rgba(245, 158, 11, .2); --notice-soft: rgba(59, 130, 246, .2); --review-soft: rgba(13, 148, 136, .24); }
     .layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
     .mark { position: fixed; top: 0; left: 0; border: 2px solid var(--color); border-radius: 3px; background: color-mix(in srgb, var(--color) 7%, transparent); will-change: transform; }
     .mark[data-severity="error"] { --color: var(--error); }
     .mark[data-severity="warning"] { --color: var(--warning); }
     .mark[data-severity="notice"] { --color: var(--notice); }
+    .mark[data-severity="review"] { --color: var(--review); border-style: dashed; }
     .mark.dim { opacity: .35; }
     .badge { all: unset; position: absolute; top: -10px; inset-inline-start: -10px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--color); color: #fff;
       font: 700 11px/20px system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .3); pointer-events: auto; cursor: pointer; }
@@ -80,6 +95,7 @@
       pointer-events: auto; overflow: hidden; z-index: 3; }
     .panel.start { inset-inline-end: auto; inset-inline-start: 16px; }
     .root.busy .panel, .root.busy .badge { pointer-events: none; }
+    .root.busy .stop { pointer-events: auto; }
     .root.ordering .marks { opacity: .3; }
     .root.ordering .marks .badge { visibility: hidden; }
     svg.icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -88,6 +104,8 @@
     .toggle:hover { background: var(--hover); }
     .toggle[aria-pressed="true"] { background: var(--order); border-color: var(--order); color: #fff; }
     .progress { padding: 0 14px 10px; display: flex; flex-direction: column; gap: 6px; }
+    .progress-line { display: flex; align-items: center; gap: 8px; }
+    .progress-line .bar { flex: 1; }
     .bar { height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
     .fill { height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
     .status { color: var(--muted); font-size: 12px; }
@@ -103,12 +121,28 @@
     .chip[data-severity="error"] { --soft: var(--error-soft); --color: var(--error); }
     .chip[data-severity="warning"] { --soft: var(--warning-soft); --color: var(--warning); }
     .chip[data-severity="notice"] { --soft: var(--notice-soft); --color: var(--notice); }
+    .chip[data-severity="review"] { --soft: var(--review-soft); --color: var(--review); }
     .chip:hover { border-color: var(--color); }
     .chip[aria-pressed="true"] { border-color: var(--color); box-shadow: inset 0 0 0 1px var(--color); }
     .chips.filtering .chip[aria-pressed="false"] { opacity: .5; }
     .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color); flex: none; }
-    .dot.error { --color: var(--error); } .dot.warning { --color: var(--warning); } .dot.notice { --color: var(--notice); }
+    .dot.error { --color: var(--error); } .dot.warning { --color: var(--warning); } .dot.notice { --color: var(--notice); } .dot.review { --color: var(--review); }
     .chip-count { font-variant-numeric: tabular-nums; font-weight: 700; }
+    .guidelines { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 12px; }
+    .principles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .principle { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 8px; border-radius: 10px; background: var(--raised); border: 1px solid transparent; cursor: pointer; }
+    .principle:hover { border-color: var(--outline); }
+    .principle[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .principle-name { font-size: 11.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .principle-counts { display: flex; gap: 6px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .principle-counts .fail { color: var(--error); } .principle-counts .review { color: var(--review); } .principle-counts .pass { color: var(--success); }
+    .options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .options select { flex: 1 1 30%; min-width: 0; }
+    .segmented { display: inline-flex; border: 1px solid var(--outline); border-radius: var(--radius-control); overflow: hidden; flex: none; }
+    .segment { all: unset; padding: 4px 9px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--text); }
+    .segment + .segment { border-inline-start: 1px solid var(--outline); }
+    .segment:hover { background: var(--hover); }
+    .segment[aria-pressed="true"] { background: var(--accent); color: var(--on-accent-base, #fff); }
     .filters { display: flex; gap: 8px; padding: 0 14px 12px; }
     select { flex: 0 1 46%; }
     .search { flex: 1; position: relative; display: flex; align-items: center; }
@@ -126,6 +160,8 @@
     .group-row[data-severity="error"] { --soft: var(--error-soft); --color: var(--error); }
     .group-row[data-severity="warning"] { --soft: var(--warning-soft); --color: var(--warning); }
     .group-row[data-severity="notice"] { --soft: var(--notice-soft); --color: var(--notice); }
+    .group-row[data-severity="review"] { --soft: var(--review-soft); --color: var(--review); }
+    .group-criteria { color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; flex: none; }
     .group-body { padding: 0 0 6px; padding-inline-start: 22px; }
     .about { margin: 2px 8px 8px; padding: 9px 10px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: 12.5px; line-height: 1.5; }
     .about p { margin: 0 0 6px; }
@@ -134,9 +170,22 @@
     .link:hover { text-decoration: underline; }
     .link svg.icon { width: 12px; height: 12px; }
     .tag { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .criteria { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
+    .criterion { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+    .criterion-line { font-weight: 650; font-size: 12px; }
+    .standards { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+    .standard { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+    a.standard:hover { border-color: var(--accent); color: var(--accent); }
+    .standard.flag { border-style: dashed; color: var(--muted); }
+    .about-label { margin: 6px 0 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .review-hint { color: var(--review); font-weight: 600; }
+    .passed { margin: 6px 8px 4px; color: var(--muted); font-size: 12px; }
+    .notes { margin: 0; padding: 8px 14px 0; padding-inline-start: 30px; color: var(--muted); font-size: 11.5px; }
+    .notes li { margin: 1px 0; }
     .finding-row { font-size: 12.5px; padding-block: 5px; }
     .finding-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .finding-selector { font: 12px/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .finding-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-note { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .finding-details { margin: 2px 8px 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
     .label { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
@@ -155,6 +204,7 @@
     .more:hover { background: var(--accent-soft); }
     .empty svg.icon { width: 36px; height: 36px; color: var(--success); }
     .foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px; flex-wrap: wrap; }
+    .foot select { flex: 0 1 auto; max-width: 9.5em; }
     .engine { margin-inline-start: auto; color: var(--muted); font-size: 11px; text-align: end; max-width: 46%; line-height: 1.35; }
     .toast { position: absolute; inset-block-end: 58px; opacity: 0; transition: opacity .15s; pointer-events: none; white-space: nowrap; animation: none; }
     .toast.shown { opacity: 1; }
@@ -208,25 +258,33 @@
   };
 
   // ---------------------------------------------------------------- the state
-  let setup = null; // what the background gave: { texts, plurals, rules, dir, lang }
+  let setup = null; // what the background gave: { texts, plurals, rules, target, dir, lang }
   let texts = {};
   let opened = false;
   let generation = 0; // a new check (or closing) makes the one running stop
   let scanning = false;
+  let stopped = false; // Stop was pressed: what was found so far stays
   let progress = 0;
-  let findings = []; // { id, rule, severity, element, html, selector, details, contrast, pageWide }
-  let ruleInfo = new Map(); // rule id -> { id, title, help, criteria, learnMore, impact, tags }
+  let findings = []; // { id, rule, outcome, impact, severity, element, elementKey, html, selector, details, contrast, pageWide }
+  let ruleInfo = new Map(); // rule id -> { id, title, help, impact, tags, criteria, primary, standards, sources, techniques, axeUrl, review, bestPractice, experimental }
+  let outcomes = new Map(); // rule id -> { fail, review, pass } what each rule that had something to look at came to
+  let notes = []; // what the check couldn't do: { key, values }
+  let axeRules = new Map(); // rule id -> axe-core's { ruleId, tags, help, description, helpUrl }
+  let elementKeys = new Map(); // element -> its number (the findings by element)
   let score = null;
   let checkedAt = null;
   let failed = false;
-  const severityFilter = new Set();
-  let ruleFilter = '', query = '';
+  let target = wcag.DEFAULT_TARGET;
+  const severityFilter = new Set(), levelFilter = new Set();
+  let ruleFilter = '', query = '', standardFilter = '', principleFilter = '';
+  let groupBy = 'rule', vision = 'none', format = 'markdown';
+  let focusAtStart = null; // what had focus on the page as the tool opened
   const expandedGroups = new Set(), expandedFindings = new Set();
-  const groupLimits = new Map(); // rule id -> findings it lists
+  const groupLimits = new Map(); // group key -> findings it lists
   let current = ''; // the row the list's arrow keys are on (its key)
   let orderOn = false;
   let orderItems = []; // { element, number, jump, positive, unseen }
-  let unseenFocus = new Set(); // elements that showed no focus indicator
+  let unseenFocus = new Set(); // elements that showed no focus indicator (the focus check)
   let hovered = null; // { element, severity } the spotlight is on
   let flashTimer = 0, toastTimer = 0;
   let nextId = 1;
@@ -279,12 +337,15 @@
   head.append(logo, title, orderToggle, rerunButton, dockButton, closeButton);
 
   const progressBox = make('div', 'progress', 'accessibility-progress');
+  const progressLine = make('div', 'progress-line', 'accessibility-progress-line');
   const bar = make('div', 'bar', 'accessibility-progress-bar');
   const barFill = make('div', 'fill', 'accessibility-progress-fill');
   bar.append(barFill);
+  const stopButton = smallButton('accessibility-stop', 'stop', '', () => { stopped = true; render(); }, 'stop small ui-button ui-small');
+  progressLine.append(bar, stopButton);
   const status = make('div', 'status', 'accessibility-status');
   status.setAttribute('role', 'status');
-  progressBox.append(bar, status);
+  progressBox.append(progressLine, status);
 
   const summary = make('div', 'summary', 'accessibility-summary');
   const scoreBox = make('div', 'score', 'accessibility-score');
@@ -326,6 +387,69 @@
   arrowKeys.rovingFocus(chips, { items: 'button', keyOf: (chip) => chip.dataset.severity });
   summary.append(scoreBox, chips);
 
+  // The guidelines: the principles (what fails, needs a look, passes; a click filters), the target, the standard, the levels, the grouping.
+  const guidelines = make('div', 'guidelines', 'accessibility-guidelines');
+  const principles = make('div', 'principles', 'accessibility-principles');
+  principles.setAttribute('role', 'group');
+  const principleButtons = {};
+  for (const principle of wcag.PRINCIPLES) {
+    const button = make('button', 'principle', 'accessibility-principle-' + principle);
+    button.type = 'button';
+    button.dataset.principle = principle;
+    button.setAttribute('aria-pressed', 'false');
+    const name = make('span', 'principle-name', 'accessibility-principle-name');
+    const counts = make('span', 'principle-counts', 'accessibility-principle-counts');
+    counts.setAttribute('aria-hidden', 'true');
+    const fail = make('span', 'fail', 'accessibility-principle-fail', '0'), review = make('span', 'review', 'accessibility-principle-review', '0'), pass = make('span', 'pass', 'accessibility-principle-pass', '0');
+    counts.append(fail, review, pass);
+    button.append(name, counts);
+    button.addEventListener('click', () => { principleFilter = principleFilter === principle ? '' : principle; render(); });
+    principleButtons[principle] = { button, name, fail, review, pass };
+    principles.append(button);
+  }
+  arrowKeys.rovingFocus(principles, { items: 'button', keyOf: (button) => button.dataset.principle });
+  const optionsRow = make('div', 'options', 'accessibility-options');
+  const targetSelect = make('select', 'ui-select', 'accessibility-target');
+  for (const id of wcag.TARGETS) {
+    const { version, level } = wcag.parseTarget(id);
+    const option = make('option', null, 'accessibility-target-option', `WCAG ${version} · ${level}`);
+    option.value = id;
+    targetSelect.append(option);
+  }
+  targetSelect.addEventListener('change', () => setTarget(targetSelect.value, true));
+  const standardSelect = make('select', 'ui-select', 'accessibility-standard');
+  standardSelect.addEventListener('change', () => { standardFilter = standardSelect.value; render(); });
+  optionsRow.append(targetSelect, standardSelect);
+  const viewRow = make('div', 'options', 'accessibility-view-options');
+  const levels = make('div', 'segmented', 'accessibility-levels');
+  levels.setAttribute('role', 'group');
+  const levelButtons = {};
+  for (const level of wcag.LEVELS) {
+    const button = make('button', 'segment', 'accessibility-level-' + level, level);
+    button.type = 'button';
+    button.dataset.level = level;
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => { if (levelFilter.has(level)) levelFilter.delete(level); else levelFilter.add(level); render(); });
+    levelButtons[level] = button;
+    levels.append(button);
+  }
+  arrowKeys.rovingFocus(levels, { items: 'button', keyOf: (button) => button.dataset.level });
+  const grouping = make('div', 'segmented', 'accessibility-group-by');
+  grouping.setAttribute('role', 'group');
+  const groupButtons = {};
+  for (const by of rules.GROUPINGS) {
+    const button = make('button', 'segment', 'accessibility-group-by-' + by);
+    button.type = 'button';
+    button.dataset.by = by;
+    button.setAttribute('aria-pressed', String(by === groupBy));
+    button.addEventListener('click', () => setGrouping(by));
+    groupButtons[by] = button;
+    grouping.append(button);
+  }
+  arrowKeys.rovingFocus(grouping, { items: 'button', keyOf: (button) => button.dataset.by, current: (items) => items.find((item) => item.dataset.by === groupBy) });
+  viewRow.append(levels, grouping);
+  guidelines.append(principles, optionsRow, viewRow);
+
   const filters = make('div', 'filters', 'accessibility-filters');
   const ruleSelect = make('select', 'ui-select', 'accessibility-rule-filter');
   ruleSelect.addEventListener('change', () => { ruleFilter = ruleSelect.value; render(); });
@@ -336,139 +460,325 @@
   searchBox.append(icon('search'), searchInput);
   filters.append(ruleSelect, searchBox);
 
+  const notesList = make('ul', 'notes', 'accessibility-notes');
+  notesList.hidden = true;
   const list = make('div', 'list', 'accessibility-list');
   list.setAttribute('role', 'region');
   const foot = make('div', 'foot', 'accessibility-foot');
-  const copyReportButton = smallButton('accessibility-copy-report', 'markdown', '', () => copyReport('markdown'), 'action ui-button ui-small');
-  const copyJsonButton = smallButton('accessibility-copy-json', 'json', '', () => copyReport('json'), 'action ui-button ui-small');
+  const formatSelect = make('select', 'ui-select', 'accessibility-format');
+  for (const [kind, label] of [['markdown', 'Markdown'], ['json', 'JSON'], ['csv', 'CSV']]) { const option = make('option', null, 'accessibility-format-option', label); option.value = kind; formatSelect.append(option); }
+  formatSelect.addEventListener('change', () => { format = FORMATS.includes(formatSelect.value) ? formatSelect.value : 'markdown'; });
+  const copyReportButton = smallButton('accessibility-copy-report', 'copy', '', () => copyReport(), 'action ui-button ui-small');
+  const downloadButton = smallButton('accessibility-download', 'download', '', () => downloadReport(), 'action ui-button ui-small');
+  const visionSelect = make('select', 'ui-select', 'accessibility-vision');
+  for (const kind of VISIONS) { const option = make('option', null, 'accessibility-vision-option'); option.value = kind; visionSelect.append(option); }
+  visionSelect.addEventListener('change', () => setVision(visionSelect.value));
   const engine = make('div', 'engine', 'accessibility-engine');
-  foot.append(copyReportButton, copyJsonButton, engine);
+  foot.append(formatSelect, copyReportButton, downloadButton, visionSelect, engine);
   const toast = make('div', 'toast ui-toast', 'accessibility-toast');
   toast.setAttribute('role', 'status');
-  panel.append(head, progressBox, summary, filters, list, foot, toast);
+  panel.append(head, progressBox, summary, guidelines, filters, notesList, list, foot, toast);
   panel.setAttribute('role', 'dialog');
   root.append(marksLayer, orderLayer, spotlight, panel);
   shadow.append(root);
 
+  const VISION_TEXTS = { none: 'visionNone', protanopia: 'protanopia', deuteranopia: 'deuteranopia', tritanopia: 'tritanopia', achromatopsia: 'achromatopsia' };
   function applyTexts() {
     title.textContent = texts.title;
     panel.setAttribute('aria-label', texts.title);
     orderLabel.textContent = texts.tabOrder;
     orderToggle.title = texts.tabOrderHint;
     for (const [button, label] of [[rerunButton, texts.rerun], [dockButton, texts.dock], [closeButton, texts.close]]) { button.setAttribute('aria-label', label); button.title = label; }
+    stopButton.lastChild.textContent = texts.stop;
     chips.setAttribute('aria-label', texts.severityFilter);
     for (const severity of rules.SEVERITIES) chipButtons[severity].label.textContent = texts[severity];
+    principles.setAttribute('aria-label', texts.principles);
+    for (const principle of wcag.PRINCIPLES) principleButtons[principle].name.textContent = texts[principle];
+    targetSelect.setAttribute('aria-label', texts.target);
+    targetSelect.title = texts.target;
+    standardSelect.setAttribute('aria-label', texts.standardFilter);
+    levels.setAttribute('aria-label', texts.levelFilter);
+    for (const level of wcag.LEVELS) levelButtons[level].title = fill(texts.level, { level });
+    grouping.setAttribute('aria-label', texts.groupBy);
+    for (const by of rules.GROUPINGS) groupButtons[by].textContent = texts[{ rule: 'groupByRule', criterion: 'groupByCriterion', element: 'groupByElement' }[by]];
     ruleSelect.setAttribute('aria-label', texts.ruleFilter);
     searchInput.placeholder = texts.search;
     searchInput.setAttribute('aria-label', texts.search);
+    notesList.setAttribute('aria-label', texts.notesHeading);
     list.setAttribute('aria-label', texts.findings);
+    formatSelect.setAttribute('aria-label', texts.format);
+    formatSelect.title = texts.format;
     copyReportButton.lastChild.textContent = texts.copyReport;
-    copyJsonButton.lastChild.textContent = texts.copyJson;
+    downloadButton.lastChild.textContent = texts.download;
+    visionSelect.setAttribute('aria-label', texts.vision);
+    visionSelect.title = texts.vision;
+    for (const option of visionSelect.options) option.textContent = texts[VISION_TEXTS[option.value]];
     engine.textContent = fill(texts.engine, { version: axe.version });
     root.dir = setup.dir === 'rtl' ? 'rtl' : 'ltr';
     root.lang = lang();
   }
-  // (the button's text: a text node after its icon)
-  copyReportButton.append(''); copyJsonButton.append('');
+  // (a button's text: a text node after its icon)
+  stopButton.append(''); copyReportButton.append(''); downloadButton.append('');
 
-  // ---------------------------------------------------------------- checking the page
+  // ---------------------------------------------------------------- what each rule is about
   const idle = () => new Promise((resolve) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => resolve(), { timeout: 120 }) : setTimeout(resolve, 0)));
-  const impactOf = (rule, fallback) => safely(() => { const found = axe._audit.rules.find((item) => item.id === rule); return (found && found.impact) || fallback || 'moderate'; }, () => fallback || 'moderate');
-  // Windowful tabs' own things on the page (this panel, drawings, notes...) aren't the page's.
-  const ownElements = () => [...document.querySelectorAll('html > *, body > *')].filter((element) => element.localName.startsWith('windowful-') || element === host);
-  const isPageWide = (element) => !element || element === document.documentElement || element === document.body || !!element.closest('head');
-  function describeRule(id, violation) {
-    const own = setup.rules && setup.rules[id];
-    const tags = violation ? violation.tags : (rules.OWN_RULES[id] || {}).tags || [];
-    const best = rules.isBestPractice(tags);
+  const axeRuleOf = (id) => safely(() => axe._audit.rules.find((item) => item.id === id) || null, () => null);
+  const impactOf = (id, fallback) => { const found = axeRuleOf(id); return (found && found.impact) || fallback || 'moderate'; };
+  const ownRuleOf = (id) => {
+    if (rules.OWN_RULES[id]) return rules.OWN_RULES[id];
+    for (const name of CHECKS) { const module = checks && checks.modules[name]; if (module && module.rules[id]) return module.rules[id]; }
+    return null;
+  };
+  const WCAG_URLS = { wcag20: 'https://www.w3.org/TR/WCAG20/', wcag21: 'https://www.w3.org/TR/WCAG21/', wcag22: 'https://www.w3.org/TR/WCAG22/' };
+  function describeRule(id) {
+    const given = setup.rules && setup.rules[id];
+    const axeRule = axeRules.get(id), own = axeRule ? null : ownRuleOf(id);
+    // (a check's own rule is tagged as axe-core would tag it, by its criteria)
+    const tags = axeRule ? axeRule.tags : own ? own.criteria.map((number) => 'wcag' + number.replace(/\./g, '')) : [];
+    const found = axeRule ? axeRuleOf(id) : null;
+    const sources = wcag.standardsOf({ id, tags, criteria: own ? own.criteria : null, actIds: own ? own.act || [] : (found && found.actIds) || [], apg: own ? own.apg || '' : '' });
     return {
-      id, tags, impact: violation ? impactOf(id, violation.impact) : (rules.OWN_RULES[id] || {}).impact || 'moderate',
-      title: (own && own.title) || (violation && violation.help) || id,
-      help: (own && own.help) || (violation && violation.description) || '',
-      criteria: rules.criteriaOf(tags),
-      learnMore: best && violation && /^https:\/\//.test(violation.helpUrl || '') ? violation.helpUrl.replace(/\?.*$/, '') : '',
+      id, tags, impact: own ? own.impact : impactOf(id, 'moderate'),
+      title: (given && given.title) || (axeRule && axeRule.help) || id,
+      help: (given && given.help) || (axeRule && axeRule.description) || '',
+      sources, criteria: sources.criteria, standards: sources.standards, bestPractice: sources.bestPractice, experimental: sources.experimental,
+      techniques: ((own && own.techniques) || []).map((technique) => ({ id: technique, url: wcag.techniqueUrl(technique) })).filter((technique) => technique.url),
+      axeUrl: axeRule ? wcag.AXE_RULE_URL(id, axe.version) : '',
+      primary: '', inTarget: true,
     };
   }
+  const infoOf = (id) => { if (!ruleInfo.has(id)) ruleInfo.set(id, describeRule(id)); return ruleInfo.get(id); };
+  // The other standards a rule is in, as badges ({ text, url }); `flags`: best practice, experimental too.
+  function othersOf(info, flags = false) {
+    const sources = info.sources, others = [];
+    for (const standard of ['wcag20', 'wcag21', 'wcag22']) if (info.standards.includes(standard)) others.push({ text: wcag.STANDARD_NAMES[standard], url: WCAG_URLS[standard] });
+    if (sources.section508) others.push({ text: wcag.STANDARD_NAMES.section508, url: wcag.STANDARD_URLS.section508 });
+    if (sources.en301549.length) others.push({ text: `${wcag.STANDARD_NAMES.en301549} ${sources.en301549.join(', ')}`, url: wcag.STANDARD_URLS.en301549 });
+    else if (sources.draftEn) others.push({ text: fill(texts.draftStandard, { name: wcag.STANDARD_NAMES.en301549 + ' V4' }), url: wcag.STANDARD_URLS.en301549 });
+    if (sources.trustedTester.length) others.push({ text: `${wcag.STANDARD_NAMES.trustedTester} ${sources.trustedTester.join(', ')}`, url: wcag.STANDARD_URLS.trustedTester });
+    if (sources.rgaa.length) others.push({ text: `${wcag.STANDARD_NAMES.rgaa} ${sources.rgaa.join(', ')}`, url: wcag.STANDARD_URLS.rgaa });
+    if (sources.aria) others.push({ text: wcag.STANDARD_NAMES.aria, url: wcag.STANDARD_URLS.aria });
+    if (flags && info.bestPractice) others.push({ text: texts.bestPractice, url: '', flag: true });
+    if (flags && info.experimental) others.push({ text: texts.experimental, url: '', flag: true });
+    return others;
+  }
+  // The pages to read about a rule beyond its criteria: the techniques, axe-core's page, the ACT rules, the APG pattern.
+  function referencesOf(info) {
+    const links = info.techniques.map((technique) => ({ text: fill(texts.technique, { id: technique.id }), url: technique.url, testid: 'accessibility-technique' }));
+    if (info.axeUrl) links.push({ text: texts.axeRule, url: info.axeUrl, testid: 'accessibility-axe-rule' });
+    for (const act of info.sources.act) links.push({ text: fill(texts.actRule, { id: act.id }), url: act.url, testid: 'accessibility-act-rule' });
+    if (info.sources.apg) links.push({ text: fill(texts.apgPattern, { name: info.sources.apg.name }), url: info.sources.apg.url, testid: 'accessibility-apg' });
+    return links;
+  }
+
+  // ---------------------------------------------------------------- rating against the target
+  let ruleTable = {}; // rule id -> its info (what the rules' filters and groups read)
+  let criteriaEntries = []; // [{ criterion, fail, review, pass }] the target's criteria the check had something to say about
+  const ruleInTarget = (info) => !info.criteria.length || info.criteria.some((item) => wcag.inTarget(item, target));
+  // Each finding's severity, the score and the criteria, for the target (again when it changes).
+  function rate() {
+    for (const info of ruleInfo.values()) {
+      const inside = info.criteria.filter((item) => wcag.inTarget(item, target));
+      info.inTarget = ruleInTarget(info);
+      info.primary = (inside[0] || info.criteria[0] || {}).number || '';
+    }
+    for (const finding of findings) {
+      const info = ruleInfo.get(finding.rule);
+      finding.severity = rules.severityOf(finding.rule, finding.impact, info.tags, { outcome: finding.outcome, inTarget: info.inTarget });
+    }
+    ruleTable = Object.fromEntries(ruleInfo);
+    const counted = [], results = [];
+    for (const [id, entry] of outcomes) {
+      const info = ruleInfo.get(id);
+      if (!info || info.experimental) continue;
+      const outcome = entry.fail ? 'fail' : entry.review ? 'review' : 'pass';
+      if (info.inTarget && outcome !== 'review') counted.push({ impact: info.impact, passed: outcome === 'pass' });
+      const criteria = info.criteria.filter((item) => wcag.inTarget(item, target));
+      if (criteria.length) results.push({ criteria, outcome });
+    }
+    score = scanning || failed ? null : rules.scoreOf(counted);
+    criteriaEntries = wcag.criteriaSummary(results);
+  }
+  function setTarget(value, save) {
+    target = wcag.parseTarget(value).id;
+    targetSelect.value = target;
+    if (save) { try { chrome.storage.local.set({ [TARGET_KEY]: target }).catch(() => {}); } catch { /* (the extension was reloaded) */ } }
+    rate();
+    render();
+  }
+  function setGrouping(by) {
+    if (!rules.GROUPINGS.includes(by) || by === groupBy) return;
+    groupBy = by;
+    expandedGroups.clear(); groupLimits.clear();
+    current = '';
+    if (findings.length <= 30) for (const finding of findings) expandedGroups.add(groupKeyOf(finding));
+    render();
+  }
+
+  // ---------------------------------------------------------------- checking the page
+  // Windowful tabs' own things on the page (this panel, drawings, notes...) aren't the page's.
+  const ownElements = () => [...document.querySelectorAll('html > *, body > *')].filter((element) => element.localName.startsWith('windowful-') || element === host);
+  const isOwn = (element) => {
+    for (let node = element; node && node !== document.body && node !== document.documentElement; node = node.parentElement) if (node === host || node.localName.startsWith('windowful-')) return true;
+    return false;
+  };
+  const isPageWide = (element) => !element || element === document.documentElement || element === document.body || !!element.closest('head');
+  const htmlOf = (element) => (!element ? '' : isPageWide(element) ? element.cloneNode(false).outerHTML : element.outerHTML.slice(0, 600));
   function contrastOf(rule, node) {
-    if (rule !== 'color-contrast') return null;
-    const check = [...(node.any || []), ...(node.all || [])].find((item) => item.data && item.data.fgColor);
+    if (rule !== 'color-contrast' && rule !== 'color-contrast-enhanced') return null;
+    const check = [...(node.any || []), ...(node.all || [])].find((item) => item.data && item.data.fgColor && item.data.bgColor);
     if (!check) return null;
     const { fgColor, bgColor, contrastRatio, expectedContrastRatio, fontSize, fontWeight } = check.data;
     return { foreground: fgColor, background: bgColor, ratio: Number(contrastRatio) || 0, expected: parseFloat(expectedContrastRatio) || 0, fontSize: fontSize || '', fontWeight: fontWeight || '' };
   }
-  const detailsOf = (node) => String(node.failureSummary || '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const detailsOf = (node) => {
+    const lines = String(node.failureSummary || '').split('\n').map((line) => line.trim()).filter(Boolean);
+    return lines.length ? lines : [...(node.any || []), ...(node.all || []), ...(node.none || [])].map((item) => item.message).filter(Boolean);
+  };
+  const formatValues = (values) => Object.fromEntries(Object.entries(values || {}).map(([name, value]) => [name, typeof value === 'number' ? formatNumber(value) : String(value)]));
+  const textOfDetail = (item) => fill(texts[item.key] || item.key, formatValues(item.values));
+  function record(id, outcome, count = 1) {
+    infoOf(id);
+    const entry = outcomes.get(id) || { fail: 0, review: 0, pass: 0 };
+    entry[outcome] += count;
+    outcomes.set(id, entry);
+  }
+  function addFinding(rule, { element = null, outcome = 'fail', impact = '', html, details = [], summary = '', contrast = null }) {
+    const info = infoOf(rule);
+    const pageWide = isPageWide(element);
+    if (element && !pageWide && !elementKeys.has(element)) elementKeys.set(element, elementKeys.size + 1);
+    findings.push({
+      id: nextId++, rule, outcome, impact: impact || info.impact, severity: 'notice', element, elementKey: element && !pageWide ? elementKeys.get(element) : 0,
+      html: html === undefined ? htmlOf(element) : String(html || ''), selector: element ? rules.cssSelector(element) : '', details, summary, contrast, pageWide,
+    });
+  }
+  // Waits, but no longer than the check runs.
+  const waitFor = (milliseconds, cancelled) => new Promise((resolve) => {
+    const end = Date.now() + milliseconds;
+    const tick = () => (cancelled() || Date.now() >= end ? resolve() : setTimeout(tick, Math.min(100, Math.max(0, end - Date.now()))));
+    tick();
+  });
 
   async function check() {
     const token = ++generation;
-    scanning = true; failed = false; progress = 0; score = null;
-    findings = []; ruleInfo = new Map(); nextId = 1;
+    scanning = true; stopped = false; failed = false; progress = 0; score = null;
+    findings = []; ruleInfo = new Map(); outcomes = new Map(); notes = []; elementKeys = new Map(); nextId = 1; ruleTable = {}; criteriaEntries = [];
     expandedGroups.clear(); expandedFindings.clear(); groupLimits.clear();
     unseenFocus = new Set();
     hover(null);
     render();
-    let batches = [];
-    try { batches = rules.ruleBatches(axe.getRules()); } catch { batches = []; }
-    const steps = batches.length + 1;
-    const violated = new Map(), passed = new Map();
+    const closed = () => token !== generation;
+    const cancelled = () => closed() || stopped;
+    let axeList = [];
+    try { axeList = axe.getRules(); } catch { axeList = []; }
+    axeRules = new Map(axeList.map((rule) => [rule.ruleId, rule]));
+    const batches = rules.ruleBatches(axeList);
+    const modules = checks ? CHECKS.map((name) => checks.modules[name]).filter(Boolean) : [];
+    const steps = batches.length + modules.length + 1;
+    let done = 0;
+    const advance = () => { done++; progress = done / steps; rate(); render(); };
+    let context = null;
     try {
-      for (let i = 0; i < batches.length; i++) {
+      if (modules.length) {
+        context = checks.common.makeContext({ own: isOwn, shown: drawn, cap: TABBABLES_MAX, budget: CHECK_MILLISECONDS, cancelled, pause: idle, wait: (milliseconds) => waitFor(milliseconds, cancelled) });
+        context.focusAtStart = focusAtStart;
+        for (const module of modules) if (module.prepare) { try { module.prepare(context); } catch { /* (it runs without) */ } }
+      }
+      // axe-core's rules
+      for (let i = 0; i < batches.length && !cancelled(); i++) {
         await idle();
-        if (token !== generation) return;
+        if (cancelled()) break;
         const exclude = ownElements();
         root.classList.add('busy'); // (the panel isn't the page: the colours behind text are read through it)
         let result;
         try {
           result = await axe.run(exclude.length ? { exclude } : document, {
-            runOnly: { type: 'rule', values: batches[i] }, resultTypes: ['violations'], elementRef: true, selectors: false, iframes: false, preload: false, performanceTimer: false,
+            runOnly: { type: 'rule', values: batches[i] }, resultTypes: ['violations', 'incomplete'], elementRef: true, selectors: false, iframes: false, preload: false, performanceTimer: false,
           });
         } finally { root.classList.remove('busy'); }
-        if (token !== generation) return;
-        for (const violation of result.violations) {
-          violated.set(violation.id, impactOf(violation.id, violation.impact));
-          if (!ruleInfo.has(violation.id)) ruleInfo.set(violation.id, describeRule(violation.id, violation));
-          for (const node of violation.nodes) {
-            const element = node.element && node.element.nodeType === 1 ? node.element : null;
-            findings.push({
-              id: nextId++, rule: violation.id, severity: rules.severityOf(violation.id, node.impact || violation.impact, violation.tags), element,
-              html: String(node.html || ''), selector: element ? rules.cssSelector(element) : '', details: detailsOf(node), contrast: contrastOf(violation.id, node), pageWide: isPageWide(element),
-            });
+        if (closed()) return;
+        for (const [list, outcome] of [[result.violations, 'fail'], [result.incomplete, 'review']]) {
+          for (const item of list) {
+            record(item.id, outcome, item.nodes.length);
+            for (const node of item.nodes) {
+              const element = node.element && node.element.nodeType === 1 ? node.element : null;
+              addFinding(item.id, { element, outcome, impact: node.impact || item.impact || impactOf(item.id), html: String(node.html || ''), details: detailsOf(node), contrast: contrastOf(item.id, node) });
+            }
           }
         }
-        for (const pass of result.passes) if (!violated.has(pass.id)) passed.set(pass.id, impactOf(pass.id, pass.impact));
-        progress = (i + 1) / steps;
-        render();
+        for (const pass of result.passes) record(pass.id, 'pass');
+        advance();
       }
-      await idle();
-      if (token !== generation) return;
-      const order = readOrder();
-      if (order.length) {
-        const jumps = order.filter((item) => item.jump);
-        if (jumps.length) {
-          ruleInfo.set('tab-order', describeRule('tab-order', null));
-          for (const item of jumps) findings.push({ id: nextId++, rule: 'tab-order', severity: rules.severityOf('tab-order', rules.OWN_RULES['tab-order'].impact, rules.OWN_RULES['tab-order'].tags), element: item.element, html: item.element.outerHTML.slice(0, 600), selector: rules.cssSelector(item.element), details: [], contrast: null, pageWide: false });
-          violated.set('tab-order', rules.OWN_RULES['tab-order'].impact);
-        } else passed.set('tab-order', rules.OWN_RULES['tab-order'].impact);
+      // the tab order
+      if (!cancelled()) {
+        await idle();
+        const order = readOrder();
+        if (order.length) {
+          const jumps = order.filter((item) => item.jump);
+          for (const item of jumps) addFinding('tab-order', { element: item.element });
+          record('tab-order', jumps.length ? 'fail' : 'pass', Math.max(1, jumps.length));
+        }
+        advance();
+      }
+      // the checks axe-core can't make, each with its few seconds
+      for (const module of modules) {
+        if (cancelled()) break;
+        await idle();
+        if (cancelled()) break;
+        const focused = shadow.activeElement;
+        root.classList.add('busy');
+        let result = null;
+        try {
+          context.startClock();
+          result = await Promise.race([Promise.resolve().then(() => module.run(context)), waitFor(CHECK_MILLISECONDS * 2, closed).then(() => null)]);
+        } catch { result = null; } finally {
+          root.classList.remove('busy');
+          if (!closed() && focused && focused.isConnected) focused.focus({ preventScroll: true });
+        }
+        if (closed()) return;
+        if (result) {
+          for (const item of result.findings) {
+            const details = (item.details || []).map(textOfDetail);
+            record(item.rule, item.outcome === 'review' ? 'review' : 'fail');
+            addFinding(item.rule, { element: item.element || null, outcome: item.outcome === 'review' ? 'review' : 'fail', details, summary: details[0] || '' });
+          }
+          for (const id of result.checked || []) if (!outcomes.has(id)) record(id, 'pass');
+          if (result.unseen) unseenFocus = new Set(result.unseen);
+        }
+        advance();
       }
     } catch {
-      if (token !== generation) return;
+      if (closed()) return;
       failed = true;
     }
-    for (const id of violated.keys()) passed.delete(id);
-    score = failed ? null : rules.scoreOf([...[...violated.values()].map((impact) => ({ impact, passed: false })), ...[...passed.values()].map((impact) => ({ impact, passed: true }))]);
+    if (closed()) return;
+    const frames = document.querySelectorAll('iframe, frame').length;
+    const said = new Set();
+    notes = [...(context ? context.notes : []),
+      ...(frames ? [{ key: 'noteFrames', values: { count: frames } }] : []),
+      ...(context && context.capped ? [{ key: 'noteTabsCapped', values: { count: context.cap } }] : []),
+      ...(stopped ? [{ key: 'noteStopped', values: {} }] : []),
+    ].filter((note) => { const key = note.key + JSON.stringify(note.values || {}); if (said.has(key)) return false; said.add(key); return true; });
     scanning = false; progress = 1;
     checkedAt = new Date();
-    if (findings.length <= 30) for (const finding of findings) expandedGroups.add(finding.rule);
+    rate();
+    if (findings.length <= 30) for (const finding of findings) expandedGroups.add(groupKeyOf(finding));
+    // (the arrows start from the top of the final list, unless they are already in it)
+    if (!list.contains(shadow.activeElement)) current = '';
     render();
     say(null);
     if (orderOn) showOrder();
   }
 
   // ---------------------------------------------------------------- the list
-  const visibleFindings = () => rules.filterFindings(findings, { severities: severityFilter, rule: ruleFilter, query }, Object.fromEntries(ruleInfo));
+  const visibleFindings = () => rules.filterFindings(findings, { severities: severityFilter, rule: ruleFilter, query, standard: standardFilter, levels: levelFilter, principle: principleFilter }, ruleTable);
+  const OUTCOME_TEXTS = { fail: 'outcomeFail', review: 'outcomeReview', pass: 'outcomePass' };
   function render() {
     progressBox.hidden = !scanning && !failed;
     barFill.style.width = Math.round(progress * 100) + '%';
     bar.hidden = failed;
+    stopButton.hidden = !scanning;
+    stopButton.disabled = stopped;
     status.textContent = failed ? texts.failed : scanning ? fill(texts.checking, { percent: formatNumber(Math.round(progress * 100)) }) : '';
     // the score
     scoreValue.textContent = score === null ? '–' : formatNumber(score);
@@ -484,25 +794,62 @@
       chipButtons[severity].chip.title = plural(severity + 's', counts[severity]);
     }
     chips.classList.toggle('filtering', severityFilter.size > 0);
+    const byPrinciple = wcag.principlesSummary(criteriaEntries);
+    for (const principle of wcag.PRINCIPLES) {
+      const item = principleButtons[principle], tally = byPrinciple[principle];
+      item.fail.textContent = formatNumber(tally.fail); item.review.textContent = formatNumber(tally.review); item.pass.textContent = formatNumber(tally.pass);
+      const label = fill(texts.principleCounts, { name: texts[principle], fail: formatNumber(tally.fail), review: formatNumber(tally.review), pass: formatNumber(tally.pass) });
+      item.button.setAttribute('aria-label', label);
+      item.button.title = label;
+      item.button.setAttribute('aria-pressed', String(principleFilter === principle));
+    }
+    targetSelect.value = target;
+    for (const level of wcag.LEVELS) levelButtons[level].setAttribute('aria-pressed', String(levelFilter.has(level)));
+    for (const by of rules.GROUPINGS) groupButtons[by].setAttribute('aria-pressed', String(by === groupBy));
+    renderStandardOptions();
     renderRuleOptions();
+    notesList.replaceChildren(...notes.map((note) => make('li', null, 'accessibility-note', textOfDetail(note))));
+    notesList.hidden = scanning || !notes.length;
     const shown = visibleFindings();
     renderList(shown);
     renderMarks(shown);
-    copyReportButton.disabled = copyJsonButton.disabled = scanning || failed;
+    copyReportButton.disabled = downloadButton.disabled = scanning || failed;
+  }
+  function renderOptions(select, options) {
+    const signature = JSON.stringify(options);
+    if (select.dataset.signature !== signature) {
+      select.replaceChildren(...options.map(([value, label]) => { const option = make('option', null, select.dataset.testid + '-option', label); option.value = value; return option; }));
+      select.dataset.signature = signature;
+    }
   }
   function renderRuleOptions() {
     const counts = new Map();
     for (const finding of findings) counts.set(finding.rule, (counts.get(finding.rule) || 0) + 1);
     if (ruleFilter && !counts.has(ruleFilter)) ruleFilter = '';
-    const options = [['', `${texts.allRules} (${formatNumber(findings.length)})`], ...[...counts].sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0]), lang())).map(([rule, count]) => [rule, `${titleOf(rule)} (${formatNumber(count)})`])];
-    const signature = JSON.stringify(options);
-    if (ruleSelect.dataset.signature !== signature) {
-      ruleSelect.replaceChildren(...options.map(([value, label]) => { const option = make('option', null, 'accessibility-rule-option', label); option.value = value; return option; }));
-      ruleSelect.dataset.signature = signature;
-    }
+    renderOptions(ruleSelect, [['', `${texts.allRules} (${formatNumber(findings.length)})`], ...[...counts].sort((a, b) => titleOf(a[0]).localeCompare(titleOf(b[0]), lang())).map(([rule, count]) => [rule, `${titleOf(rule)} (${formatNumber(count)})`])]);
     ruleSelect.value = ruleFilter;
   }
+  const standardName = (standard) => wcag.STANDARD_NAMES[standard] || texts[standard] || standard;
+  function renderStandardOptions() {
+    const counts = new Map();
+    for (const finding of findings) for (const standard of (ruleTable[finding.rule] || {}).standards || []) counts.set(standard, (counts.get(standard) || 0) + 1);
+    if (standardFilter && !counts.has(standardFilter)) standardFilter = '';
+    renderOptions(standardSelect, [['', texts.allStandards], ...wcag.STANDARDS.filter((standard) => counts.has(standard)).map((standard) => [standard, `${standardName(standard)} (${formatNumber(counts.get(standard))})`])]);
+    standardSelect.value = standardFilter;
+  }
   const rowKey = (kind, id) => kind + ':' + id;
+  const groupKeyOf = (finding) => rowKey('group', rules.groupKeyOf(finding, groupBy, ruleTable));
+  // A group's row: its title and what it is about (a criterion's level, a rule's first criterion).
+  function groupHeading(group) {
+    if (group.by === 'criterion') {
+      const criterion = wcag.criterion(group.criterion);
+      return criterion ? { label: `${criterion.number} ${criterion.name}`, tag: criterion.level } : { label: texts.bestPractice, tag: '' };
+    }
+    if (group.by === 'element') return { label: group.element ? group.findings[0].selector : texts.pageWide, tag: '' };
+    const info = ruleTable[group.rule] || infoOf(group.rule);
+    const primary = info.primary ? wcag.criterion(info.primary) : null;
+    return { label: info.title, tag: primary ? `${primary.number} · ${primary.level}` : info.experimental ? texts.experimental : texts.bestPractice };
+  }
   function renderList(shown) {
     const focusedKey = shadow.activeElement && shadow.activeElement.dataset ? shadow.activeElement.dataset.key : '';
     const keep = list.scrollTop;
@@ -516,42 +863,43 @@
       list.append(empty);
       return;
     }
-    for (const group of rules.groupFindings(shown, Object.fromEntries(ruleInfo))) {
-      const info = ruleInfo.get(group.rule) || describeRule(group.rule, null);
-      const open = expandedGroups.has(group.rule);
+    for (const group of rules.groupFindings(shown, ruleTable, groupBy)) {
+      const key = rowKey('group', group.key);
+      const open = expandedGroups.has(key);
       const groupRow = make('button', 'row group-row', 'accessibility-group');
       groupRow.type = 'button';
-      groupRow.dataset.key = rowKey('group', group.rule);
-      groupRow.dataset.rule = group.rule;
+      groupRow.dataset.key = key;
+      if (group.rule) groupRow.dataset.rule = group.rule;
+      if (group.criterion) groupRow.dataset.criterion = group.criterion;
       groupRow.dataset.severity = group.severity;
       groupRow.setAttribute('aria-expanded', String(open));
-      groupRow.append(icon('chevron'), make('span', 'dot ' + group.severity, 'accessibility-dot'), make('span', 'group-title', 'accessibility-group-title', info.title), make('span', 'count', 'accessibility-group-count', formatNumber(group.findings.length)));
-      groupRow.querySelector('.dot').setAttribute('aria-label', texts[group.severity]);
-      groupRow.addEventListener('click', () => toggleGroup(group.rule));
+      const heading = groupHeading(group);
+      const dot = make('span', 'dot ' + group.severity, 'accessibility-dot');
+      dot.setAttribute('aria-label', texts[group.severity]);
+      groupRow.append(icon('chevron'), dot, make('span', 'group-title', 'accessibility-group-title', heading.label));
+      if (heading.tag) groupRow.append(make('span', 'group-criteria', 'accessibility-group-criteria', heading.tag));
+      groupRow.append(make('span', 'count', 'accessibility-group-count', formatNumber(group.findings.length)));
+      groupRow.addEventListener('click', () => toggleGroup(key));
       groupRow.addEventListener('mouseenter', () => hoverGroup(group));
       groupRow.addEventListener('mouseleave', () => hover(null));
       list.append(groupRow);
       if (!open) continue;
       const body = make('div', 'group-body', 'accessibility-group-body');
-      const about = make('div', 'about', 'accessibility-about');
-      if (info.help) about.append(make('p', null, 'accessibility-help', info.help));
-      const links = make('div', 'links', 'accessibility-links');
-      for (const criterion of info.criteria) links.append(link(fill(texts.criterion, { number: criterion.number, level: criterion.level || 'A' }), criterion.url, 'accessibility-criterion'));
-      if (!info.criteria.length) {
-        links.append(make('span', 'tag', 'accessibility-best-practice', texts.bestPractice));
-        if (info.learnMore) links.append(link(texts.learnMore, info.learnMore, 'accessibility-learn-more'));
-      }
-      about.append(links);
-      body.append(about);
-      const limit = groupLimits.get(group.rule) || GROUP_STEP;
+      if (group.by === 'rule') body.append(aboutBox(ruleTable[group.rule] || infoOf(group.rule), group.findings.some((finding) => finding.outcome === 'review')));
+      else if (group.by === 'criterion' && wcag.criterion(group.criterion)) body.append(criterionBox(wcag.criterion(group.criterion)));
+      const limit = groupLimits.get(group.key) || GROUP_STEP;
       for (const finding of group.findings.slice(0, limit)) body.append(...findingRows(finding));
       if (group.findings.length > limit) {
         const more = make('button', 'more', 'accessibility-more', plural('more', Math.min(GROUP_STEP, group.findings.length - limit)));
         more.type = 'button';
-        more.addEventListener('click', () => { groupLimits.set(group.rule, limit + GROUP_STEP); render(); });
+        more.addEventListener('click', () => { groupLimits.set(group.key, limit + GROUP_STEP); render(); });
         body.append(more);
       }
       list.append(body);
+    }
+    if (groupBy === 'criterion' && !scanning) {
+      const passed = criteriaEntries.filter((entry) => wcag.statusOf(entry) === 'pass').length;
+      if (passed) list.append(make('p', 'passed', 'accessibility-passed-criteria', plural('passedCriteria', passed)));
     }
     const rows = listRows();
     if (!rows.some((row) => row.dataset.key === current)) current = rows.length ? rows[0].dataset.key : '';
@@ -559,26 +907,70 @@
     list.scrollTop = keep;
     if (focusedKey) { const again = rows.find((row) => row.dataset.key === focusedKey); if (again) again.focus({ preventScroll: true }); }
   }
-  function link(text, url, testid) {
-    const anchor = make('a', 'link', testid, text);
+  function link(text, url, testid, className = 'link') {
+    const anchor = make('a', className, testid, text);
     anchor.href = url;
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
-    anchor.append(icon('external'));
+    if (className === 'link') anchor.append(icon('external'));
     return anchor;
   }
+  // A criterion's line ("SC 2.4.7 Focus Visible · AA · WCAG 2.0, 2.1, 2.2") with its Understanding and How to Meet pages.
+  function criterionLine(criterion) {
+    const line = make('div', 'criterion', 'accessibility-criterion');
+    line.dataset.criterion = criterion.number;
+    line.append(make('span', 'criterion-line', 'accessibility-criterion-line', wcag.criterionLine(criterion)));
+    if (!wcag.inTarget(criterion, target)) line.append(make('span', 'tag', 'accessibility-outside-target', texts.outsideTarget));
+    line.append(link(fill(texts.understanding, { number: criterion.number }), criterion.understanding, 'accessibility-understanding'), link(texts.howToMeet, criterion.howToMeet, 'accessibility-how-to-meet'));
+    return line;
+  }
+  function criterionBox(criterion) {
+    const about = make('div', 'about', 'accessibility-about');
+    const criteria = make('div', 'criteria', 'accessibility-criteria');
+    criteria.append(criterionLine(criterion));
+    about.append(criteria);
+    return about;
+  }
+  // What a rule is about: its criteria, the other standards, why it matters and how to fix it, the pages to read.
+  function aboutBox(info, review) {
+    const about = make('div', 'about', 'accessibility-about');
+    if (info.criteria.length) {
+      const criteria = make('div', 'criteria', 'accessibility-criteria');
+      for (const criterion of info.criteria) criteria.append(criterionLine(criterion));
+      about.append(criteria);
+    }
+    const others = othersOf(info, true);
+    if (others.length) {
+      const badges = make('div', 'standards', 'accessibility-standards');
+      for (const other of others) badges.append(other.url ? link(other.text, other.url, 'accessibility-standard-badge', 'standard') : make('span', 'standard flag', 'accessibility-standard-flag', other.text));
+      about.append(badges);
+    }
+    if (info.help) about.append(make('p', null, 'accessibility-help', info.help));
+    if (review) about.append(make('p', 'review-hint', 'accessibility-review-hint', texts.reviewHint));
+    const references = referencesOf(info);
+    if (references.length) {
+      const links = make('div', 'links', 'accessibility-links');
+      for (const item of references) links.append(link(item.text, item.url, item.testid));
+      about.append(links);
+    }
+    return about;
+  }
+  // A finding's row says, by the grouping: its element (by rule), its rule (by criterion, by element), and a note.
   function findingRows(finding) {
     const open = expandedFindings.has(finding.id);
     const row = make('button', 'row finding-row', 'accessibility-finding');
     row.type = 'button';
     row.dataset.key = rowKey('finding', finding.id);
+    row.dataset.rule = finding.rule;
     row.dataset.severity = finding.severity;
     row.setAttribute('aria-expanded', String(open));
     const label = make('span', 'finding-label', 'accessibility-finding-label');
-    label.append(make('span', 'finding-selector', 'accessibility-finding-selector', finding.selector || (finding.pageWide ? texts.pageWide : finding.rule)));
+    const where = finding.selector || (finding.pageWide ? texts.pageWide : finding.rule);
     const note = finding.contrast ? fill(texts.contrast, { ratio: formatNumber(finding.contrast.ratio), expected: formatNumber(finding.contrast.expected) })
-      : finding.pageWide ? texts.pageWide : rules.snippet(finding.html);
-    label.append(make('span', 'finding-note', 'accessibility-finding-note', note));
+      : finding.summary || (finding.pageWide ? texts.pageWide : rules.snippet(finding.html));
+    if (groupBy === 'rule') label.append(make('span', 'finding-selector', 'accessibility-finding-selector', where));
+    else label.append(make('span', 'finding-title', 'accessibility-finding-title', titleOf(finding.rule)));
+    label.append(make('span', 'finding-note', 'accessibility-finding-note', groupBy === 'criterion' ? where : note));
     const dot = make('span', 'dot ' + finding.severity, 'accessibility-dot');
     dot.setAttribute('aria-label', texts[finding.severity]);
     row.append(icon('chevron'), dot, label);
@@ -589,6 +981,7 @@
     row.addEventListener('blur', () => hover(null));
     if (!open) return [row];
     const details = make('div', 'finding-details', 'accessibility-finding-details');
+    if (groupBy !== 'rule') details.append(aboutBox(ruleTable[finding.rule] || infoOf(finding.rule), finding.outcome === 'review'));
     if (finding.contrast) details.append(contrastSample(finding.contrast));
     if (finding.details.length) {
       details.append(make('div', 'label', 'accessibility-details-label', texts.details));
@@ -623,9 +1016,9 @@
     box.append(sample, make('strong', null, 'accessibility-contrast-ratio', fill(texts.contrast, { ratio: formatNumber(contrast.ratio), expected: formatNumber(contrast.expected) })), swatch(texts.textColor, contrast.foreground), swatch(texts.backgroundColor, contrast.background));
     return box;
   }
-  function toggleGroup(rule) {
-    if (expandedGroups.has(rule)) expandedGroups.delete(rule); else expandedGroups.add(rule);
-    current = rowKey('group', rule);
+  function toggleGroup(key) {
+    if (expandedGroups.has(key)) expandedGroups.delete(key); else expandedGroups.add(key);
+    current = key;
     render();
     focusRow(current);
   }
@@ -645,7 +1038,6 @@
     row.scrollIntoView({ block: 'nearest' });
   }
   const findingOf = (key) => findings.find((finding) => rowKey('finding', finding.id) === key);
-  const groupKeyOf = (finding) => rowKey('group', finding.rule);
 
   // The list's keys: up and down through its rows, right opens (or goes in), left closes (or goes up), Enter shows a finding on the page.
   function onListKey(event) {
@@ -662,8 +1054,8 @@
       case 'End': focusRow(rows[rows.length - 1].dataset.key); break;
       case 'ArrowRight': case 'ArrowLeft': {
         const forward = (event.key === 'ArrowRight') !== (root.dir === 'rtl');
-        if (forward) { if (!open) (finding ? toggleFinding(finding.id) : toggleGroup(key.slice(6))); else if (!finding && rows[at + 1]) focusRow(rows[at + 1].dataset.key); }
-        else if (open) (finding ? toggleFinding(finding.id) : toggleGroup(key.slice(6)));
+        if (forward) { if (!open) (finding ? toggleFinding(finding.id) : toggleGroup(key)); else if (!finding && rows[at + 1]) focusRow(rows[at + 1].dataset.key); }
+        else if (open) (finding ? toggleFinding(finding.id) : toggleGroup(key));
         else if (finding) focusRow(groupKeyOf(finding));
         break;
       }
@@ -749,15 +1141,16 @@
     }
     schedulePlace();
   }
-  // Opens the finding in the list (its rule too), shows it there and on the page.
+  // Opens the finding in the list (its group too), shows it there and on the page.
   function selectFinding(finding) {
     if (!finding) return;
-    severityFilter.clear(); ruleFilter = ''; query = ''; searchInput.value = '';
-    expandedGroups.add(finding.rule);
+    severityFilter.clear(); levelFilter.clear(); ruleFilter = ''; query = ''; standardFilter = ''; principleFilter = ''; searchInput.value = '';
+    const key = groupKeyOf(finding);
+    expandedGroups.add(key);
     expandedFindings.add(finding.id);
-    const group = rules.groupFindings(findings.filter((item) => item.rule === finding.rule)).find(Boolean);
+    const group = rules.groupFindings(findings.filter((item) => groupKeyOf(item) === key), ruleTable, groupBy).find(Boolean);
     const index = group ? group.findings.indexOf(finding) : 0;
-    if (index >= (groupLimits.get(finding.rule) || GROUP_STEP)) groupLimits.set(finding.rule, Math.ceil((index + 1) / GROUP_STEP) * GROUP_STEP);
+    if (group && index >= (groupLimits.get(group.key) || GROUP_STEP)) groupLimits.set(group.key, Math.ceil((index + 1) / GROUP_STEP) * GROUP_STEP);
     render();
     focusRow(rowKey('finding', finding.id));
     flash(finding);
@@ -858,7 +1251,6 @@
     orderLayer.hidden = false;
     say(plural('order', orderItems.length));
     schedulePlace();
-    checkFocus(generation);
   }
   function hideOrder() {
     for (const item of orderItems) item.badge.remove();
@@ -890,39 +1282,46 @@
     orderPath.setAttribute('d', lines);
     jumpPath.setAttribute('d', jumps);
   }
-  const activeElement = () => { let element = document.activeElement; while (element && element.shadowRoot && element.shadowRoot.activeElement) element = element.shadowRoot.activeElement; return element; };
-  // Focuses each element in turn to see whether anything about it changes (best effort: only where the browser would show focus).
-  async function checkFocus(token) {
-    if (scanning) return;
-    const items = orderItems.slice(0, FOCUS_CHECK_MAX);
-    const before = shadow.activeElement;
-    const unseen = new Set();
-    say(texts.checkingFocus);
-    for (let i = 0; i < items.length; i++) {
-      if (token !== generation || !orderOn) break;
-      const element = items[i].element;
-      if (!element.isConnected) continue;
-      const style = getComputedStyle(element);
-      const resting = rules.focusStyle(style);
-      try { element.focus({ preventScroll: true, focusVisible: true }); } catch { continue; }
-      if (activeElement() !== element || !safely(() => element.matches(':focus-visible'), () => false)) continue;
-      if (!rules.focusShows(resting, rules.focusStyle(getComputedStyle(element)))) unseen.add(element);
-      if (i % FOCUS_CHUNK === FOCUS_CHUNK - 1) { element.blur(); await idle(); }
+  // ---------------------------------------------------------------- the colour vision preview
+  // The page as people with protanopia, deuteranopia, tritanopia or achromatopsia see it: an SVG colour matrix filter over the
+  // whole page while one is chosen (the page's own filter put back after).
+  let visionBox = null, savedFilter = null;
+  function setVision(value) {
+    vision = VISIONS.includes(value) ? value : 'none';
+    visionSelect.value = vision;
+    const style = document.documentElement.style;
+    const colors = checks && checks.modules.colors;
+    if (vision === 'none' || !colors) {
+      if (savedFilter) {
+        if (savedFilter.value) style.setProperty('filter', savedFilter.value, savedFilter.priority); else style.removeProperty('filter');
+        if (!savedFilter.hadStyle && !document.documentElement.getAttribute('style')) document.documentElement.removeAttribute('style');
+        savedFilter = null;
+      }
+      if (visionBox) { visionBox.remove(); visionBox = null; }
+      return;
     }
-    const focused = activeElement();
-    if (focused && focused !== document.body && items.some((item) => item.element === focused)) focused.blur();
-    if (before && before.isConnected) before.focus({ preventScroll: true });
-    if (token !== generation || !orderOn) return;
-    unseenFocus = unseen;
-    for (const item of orderItems) if (unseen.has(item.element)) { item.badge.classList.add('unseen'); item.badge.title = [item.badge.title, texts.noFocus].filter(Boolean).join(' · '); }
-    findings = findings.filter((finding) => finding.rule !== 'focus-visible');
-    if (unseen.size) {
-      ruleInfo.set('focus-visible', describeRule('focus-visible', null));
-      const own = rules.OWN_RULES['focus-visible'];
-      for (const element of unseen) findings.push({ id: nextId++, rule: 'focus-visible', severity: rules.severityOf('focus-visible', own.impact, own.tags), element, html: element.outerHTML.slice(0, 600), selector: rules.cssSelector(element), details: [], contrast: null, pageWide: false });
-    } else ruleInfo.delete('focus-visible');
-    render();
-    say(plural('order', orderItems.length));
+    if (!visionBox) {
+      visionBox = document.createElement('windowful-accessibility-vision');
+      visionBox.dataset.testid = 'accessibility-vision-filters';
+      visionBox.setAttribute('style', 'position:absolute!important;width:0!important;height:0!important;overflow:hidden!important;');
+      const svg = document.createElementNS(SVG, 'svg');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
+      for (const [kind, matrix] of Object.entries(colors.VISION)) {
+        const filter = document.createElementNS(SVG, 'filter');
+        filter.id = 'windowful-vision-' + kind;
+        filter.setAttribute('color-interpolation-filters', 'linearRGB');
+        const values = document.createElementNS(SVG, 'feColorMatrix');
+        values.setAttribute('type', 'matrix');
+        values.setAttribute('values', colors.matrixValues(matrix));
+        filter.append(values);
+        svg.append(filter);
+      }
+      visionBox.append(svg);
+      document.documentElement.append(visionBox);
+    }
+    if (!savedFilter) savedFilter = { value: style.getPropertyValue('filter'), priority: style.getPropertyPriority('filter'), hadStyle: document.documentElement.hasAttribute('style') };
+    style.setProperty('filter', `url(#windowful-vision-${vision})`, 'important');
   }
 
   // ---------------------------------------------------------------- copying
@@ -951,31 +1350,64 @@
     say(copied ? texts.copied : texts.copyFailed);
     return copied;
   }
+  // A rule as the report has it: its criteria (each with its line and pages, whether the target has it), the other standards, the pages to read.
+  const reportRule = (info, review) => ({
+    id: info.id, title: info.title, help: info.help, review, bestPractice: info.bestPractice, experimental: info.experimental, standards: info.standards,
+    criteria: info.criteria.map((criterion) => ({ ...criterion, line: wcag.criterionLine(criterion), inTarget: wcag.inTarget(criterion, target) })),
+    others: othersOf(info), links: referencesOf(info).map(({ text, url }) => ({ text, url })),
+  });
   function report() {
     const shown = visibleFindings();
     const counts = rules.countBySeverity(shown);
     const date = checkedAt || new Date();
+    const { version, level } = wcag.parseTarget(target);
+    const byPrinciple = wcag.principlesSummary(criteriaEntries);
+    const seen = new Set(criteriaEntries.map((entry) => entry.criterion.number));
     return {
       title: document.title, url: location.href, isoDate: date.toISOString(),
       date: safely(() => new Intl.DateTimeFormat(lang(), { dateStyle: 'medium', timeStyle: 'short' }).format(date), () => date.toISOString()),
-      engine: fill(texts.engine, { version: axe.version }), score, severityCounts: counts,
+      engine: fill(texts.engine, { version: axe.version }), score, severityCounts: counts, target: `WCAG ${version} ${level}`, targetId: target,
       counts: rules.SEVERITIES.map((severity) => plural(severity + 's', counts[severity])).join(' · '),
-      groups: rules.groupFindings(shown, Object.fromEntries(ruleInfo)).map((group) => ({ ...group, rule: ruleInfo.get(group.rule) || describeRule(group.rule, null) })),
+      principles: wcag.PRINCIPLES.map((principle) => ({ name: texts[principle], ...byPrinciple[principle] })),
+      criteria: criteriaEntries.map((entry) => {
+        const outcome = wcag.statusOf(entry);
+        return { ...entry.criterion, line: wcag.criterionLine(entry.criterion), outcome, status: texts[OUTCOME_TEXTS[outcome]], fail: entry.fail, review: entry.review, pass: entry.pass };
+      }),
+      notChecked: wcag.CRITERIA.filter((criterion) => wcag.inTarget(criterion, target) && !seen.has(criterion.number)).map((criterion) => ({ ...criterion, line: wcag.criterionLine(criterion) })),
+      notes: notes.map(textOfDetail),
+      groups: rules.groupFindings(shown, ruleTable, 'rule').map((group) => ({ ...group, rule: reportRule(ruleTable[group.rule] || infoOf(group.rule), group.findings.some((finding) => finding.outcome === 'review')) })),
     };
   }
-  function copyReport(kind) {
-    const value = kind === 'json' ? rules.jsonReport(report()) : rules.markdownReport(report(), {
-      heading: texts.reportHeading, score: texts.score, severities: { error: texts.error, warning: texts.warning, notice: texts.notice },
-      criterion: texts.criterion, bestPractice: texts.bestPractice, learnMore: texts.learnMore, none: texts.noFindings,
+  function reportText(kind) {
+    if (kind === 'json') return rules.jsonReport(report());
+    if (kind === 'csv') return rules.csvReport(report());
+    return rules.markdownReport(report(), {
+      heading: texts.reportHeading, score: texts.score, target: texts.target, severities: { error: texts.error, warning: texts.warning, notice: texts.notice, review: texts.review },
+      principles: texts.principles, criteria: texts.criteriaHeading, notChecked: texts.notChecked, notes: texts.notesHeading, howToMeet: texts.howToMeet, outsideTarget: texts.outsideTarget,
+      bestPractice: texts.bestPractice, experimental: texts.experimental, alsoIn: texts.alsoIn, references: texts.references, reviewHint: texts.reviewHint,
+      failed: texts.outcomeFail, review: texts.outcomeReview, passed: texts.outcomePass, none: texts.noFindings,
     });
-    return copy(value);
+  }
+  const copyReport = () => copy(reportText(format));
+  const FILE_TYPES = { markdown: ['md', 'text/markdown;charset=utf-8'], json: ['json', 'application/json;charset=utf-8'], csv: ['csv', 'text/csv;charset=utf-8'] };
+  function downloadReport() {
+    const [extension, type] = FILE_TYPES[format];
+    const url = URL.createObjectURL(new Blob([reportText(format)], { type }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    const site = (location.hostname || 'page').replace(/[^\w.-]+/g, '-');
+    anchor.download = `accessibility-${site}-${(checkedAt || new Date()).toISOString().slice(0, 10)}.${extension}`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
   // ---------------------------------------------------------------- opening and closing
   function open(given) {
     setup = given && typeof given === 'object' ? given : { texts: {} };
     texts = setup.texts || {};
+    target = wcag.parseTarget(setup.target).id;
     applyTexts();
+    focusAtStart = checks ? checks.common.activeElement() : document.activeElement;
     if (!host.isConnected) document.documentElement.append(host);
     opened = true;
     startObserving();
@@ -990,10 +1422,12 @@
     for (const mark of marks.values()) mark.box.remove();
     marks.clear();
     if (orderOn) setOrder(false);
+    setVision('none');
     clearTimeout(flashTimer); clearTimeout(toastTimer);
     flashTimer = 0;
     hovered = null;
     findings = [];
+    focusAtStart = null;
     host.remove();
   }
   function toggle(given) { if (opened) close(); else open(given); }

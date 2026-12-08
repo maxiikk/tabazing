@@ -3026,6 +3026,13 @@ async function drawFromPage(tab, message) {
 // ---------------------------------------------------------- the Accessibility check page tool (accessibility.js)
 // axe-core, the rules (utils/accessibility.js) and the panel are put in the page's top frame only when the tool runs.
 const canCheckAccessibility = (tab) => !!tab && Number.isInteger(tab.id) && INJECTABLE.test(tab.url || '') && !ownPage(tab.url);
+// What the page gets, in order: axe-core, the criteria and standards (utils/wcag.js), the rules, the checks axe-core has none for
+// (utils/accessibility-checks/, each registering itself with common.js), then the panel.
+const ACCESSIBILITY_FILES = Object.freeze([
+  'utils/vendor/axe.min.js', 'utils/wcag.js', 'utils/accessibility.js',
+  ...['common', 'keyboard', 'focus', 'dialogs', 'bypass', 'motion', 'colors', 'target-size', 'text-spacing', 'forms'].map((name) => `utils/accessibility-checks/${name}.js`),
+  'utils/arrow-keys.js', 'utils/page-tool-ui.js', 'accessibility.js',
+]);
 // (runs in the page) The check there opens or closes: false when the page has none yet.
 function toggleAccessibility(setup) {
   const api = window.__tabazingAccessibility;
@@ -3042,7 +3049,7 @@ async function accessibilityInPage(tab, say) {
     const setup = await accessibilityTexts();
     const toggled = async () => ((await chrome.scripting.executeScript({ target, func: toggleAccessibility, args: [setup] })) || [])[0]?.result === true;
     if (await toggled()) return null;
-    await chrome.scripting.executeScript({ target, files: ['utils/vendor/axe.min.js', 'utils/accessibility.js', 'utils/arrow-keys.js', 'utils/page-tool-ui.js', 'accessibility.js'] });
+    await chrome.scripting.executeScript({ target, files: ACCESSIBILITY_FILES });
     if (await toggled()) return null;
   } catch { /* (a page that takes no scripts) */ }
   say(translate('pageToolsCantRun'));
@@ -3052,11 +3059,15 @@ async function accessibilityInPage(tab, say) {
 // titles and explanations of the rules found most (the others keep axe-core's English ones).
 async function accessibilityTexts() {
   await loadLang();
+  let target = '';
+  try { target = (await chrome.storage.local.get(KEY.ACCESSIBILITY_TARGET))[KEY.ACCESSIBILITY_TARGET] || ''; } catch { /* (the default target) */ }
   return {
+    target,
     texts: {
       title: translate('pageToolAccessibility'), tabOrder: translate('accessibilityTabOrder'), tabOrderHint: translate('accessibilityTabOrderHint'),
-      rerun: translate('accessibilityRerun'), dock: translate('accessibilityDock'), close: translate('actionClose'),
+      rerun: translate('accessibilityRerun'), stop: translate('accessibilityStop'), dock: translate('accessibilityDock'), close: translate('actionClose'),
       severityFilter: translate('accessibilitySeverityFilter'), error: translate('accessibilityError'), warning: translate('accessibilityWarning'), notice: translate('accessibilityNotice'),
+      review: translate('accessibilityReview'),
       ruleFilter: translate('accessibilityRuleFilter'), allRules: translate('accessibilityAllRules'), search: translate('accessibilitySearch'), findings: translate('accessibilityFindings'),
       checking: translate('accessibilityChecking', { percent: '{percent}' }), failed: translate('accessibilityFailed'),
       score: translate('accessibilityScore'), scoreLabel: translate('accessibilityScoreLabel', { score: '{score}' }), engine: translate('accessibilityEngine', { version: '{version}' }),
@@ -3064,18 +3075,53 @@ async function accessibilityTexts() {
       pageWide: translate('accessibilityPageWide'), notShown: translate('accessibilityNotShown'),
       contrast: translate('accessibilityContrast', { ratio: '{ratio}', expected: '{expected}' }), textColor: translate('accessibilityTextColor'), backgroundColor: translate('accessibilityBackgroundColor'),
       details: translate('accessibilityDetails'), html: translate('accessibilityHtml'), selector: translate('accessibilitySelector'), copySelector: translate('accessibilityCopySelector'),
-      showOnPage: translate('accessibilityShowOnPage'), criterion: translate('accessibilityCriterion', { number: '{number}', level: '{level}' }),
-      bestPractice: translate('accessibilityBestPractice'), learnMore: translate('accessibilityLearnMore'),
-      copyReport: translate('accessibilityCopyReport'), copyJson: translate('accessibilityCopyJson'), copied: translate('jsonViewerCopied'), copyFailed: translate('jsonViewerCopyFailed'),
+      showOnPage: translate('accessibilityShowOnPage'), bestPractice: translate('accessibilityBestPractice'), experimental: translate('accessibilityExperimental'),
+      copyReport: translate('accessibilityCopyReport'), download: translate('accessibilityDownload'), format: translate('accessibilityFormat'),
+      copied: translate('jsonViewerCopied'), copyFailed: translate('jsonViewerCopyFailed'),
       reportHeading: translate('accessibilityReportHeading'), jump: translate('accessibilityJump'), positiveTabindex: translate('accessibilityPositiveTabindex'),
-      noFocus: translate('accessibilityNoFocus'), checkingFocus: translate('accessibilityCheckingFocus'),
+      noFocus: translate('accessibilityNoFocus'),
+      principles: translate('accessibilityPrinciples'), perceivable: translate('accessibilityPerceivable'), operable: translate('accessibilityOperable'),
+      understandable: translate('accessibilityUnderstandable'), robust: translate('accessibilityRobust'),
+      principleCounts: translate('accessibilityPrincipleCounts', { name: '{name}', fail: '{fail}', review: '{review}', pass: '{pass}' }),
+      target: translate('accessibilityTarget'), standardFilter: translate('accessibilityStandardFilter'), allStandards: translate('accessibilityAllStandards'),
+      levelFilter: translate('accessibilityLevelFilter'), level: translate('accessibilityLevel', { level: '{level}' }),
+      groupBy: translate('accessibilityGroupBy'), groupByRule: translate('accessibilityGroupByRule'), groupByCriterion: translate('accessibilityGroupByCriterion'),
+      groupByElement: translate('accessibilityGroupByElement'), notesHeading: translate('accessibilityNotesHeading'),
+      vision: translate('accessibilityVision'), visionNone: translate('accessibilityVisionNone'), protanopia: translate('accessibilityProtanopia'),
+      deuteranopia: translate('accessibilityDeuteranopia'), tritanopia: translate('accessibilityTritanopia'), achromatopsia: translate('accessibilityAchromatopsia'),
+      draftStandard: translate('accessibilityDraftStandard', { name: '{name}' }), technique: translate('accessibilityTechnique', { id: '{id}' }),
+      axeRule: translate('accessibilityAxeRule'), actRule: translate('accessibilityActRule', { id: '{id}' }), apgPattern: translate('accessibilityApgPattern', { name: '{name}' }),
+      understanding: translate('accessibilityUnderstanding', { number: '{number}' }), howToMeet: translate('accessibilityHowToMeet'),
+      outsideTarget: translate('accessibilityOutsideTarget'), reviewHint: translate('accessibilityReviewHint'),
+      outcomeFail: translate('accessibilityOutcomeFail'), outcomeReview: translate('accessibilityOutcomeReview'), outcomePass: translate('accessibilityOutcomePass'),
+      criteriaHeading: translate('accessibilityCriteriaHeading'), notChecked: translate('accessibilityNotChecked'), alsoIn: translate('accessibilityAlsoIn'),
+      references: translate('accessibilityReferences'),
+      // What the checks of utils/accessibility-checks/ found, and the limits of a check.
+      detailLooksClickable: translate('accessibilityDetailLooksClickable', { why: '{why}' }), detailTabCancelled: translate('accessibilityDetailTabCancelled'),
+      detailFocusPulledBack: translate('accessibilityDetailFocusPulledBack'),
+      detailIndicatorContrast: translate('accessibilityDetailIndicatorContrast', { ratio: '{ratio}', expected: '{expected}', color: '{color}', against: '{against}' }),
+      detailIndicatorThin: translate('accessibilityDetailIndicatorThin', { expected: '{expected}' }), detailHiddenBy: translate('accessibilityDetailHiddenBy', { selector: '{selector}' }),
+      detailTabLeaves: translate('accessibilityDetailTabLeaves'), detailNotAriaModal: translate('accessibilityDetailNotAriaModal'),
+      detailEdgeContrast: translate('accessibilityDetailEdgeContrast', { ratio: '{ratio}', expected: '{expected}', color: '{color}', against: '{against}' }),
+      detailTurnsByItself: translate('accessibilityDetailTurnsByItself'), detailPlaysByItself: translate('accessibilityDetailPlaysByItself'),
+      detailMovesByItself: translate('accessibilityDetailMovesByItself'), detailTabStops: translate('accessibilityDetailTabStops', { count: '{count}' }),
+      detailLiveWhileMoving: translate('accessibilityDetailLiveWhileMoving', { value: '{value}' }), detailSheetsUnreadable: translate('accessibilityDetailSheetsUnreadable'),
+      detailNoReducedMotion: translate('accessibilityDetailNoReducedMotion'), detailTargetMissing: translate('accessibilityDetailTargetMissing', { target: '{target}' }),
+      detailTargetHidden: translate('accessibilityDetailTargetHidden', { target: '{target}' }), detailStopsBeforeMain: translate('accessibilityDetailStopsBeforeMain', { count: '{count}' }),
+      detailTargetSize: translate('accessibilityDetailTargetSize', { width: '{width}', height: '{height}', expected: '{expected}' }),
+      detailScrollsSideways: translate('accessibilityDetailScrollsSideways', { width: '{width}' }), detailAutocomplete: translate('accessibilityDetailAutocomplete', { token: '{token}' }),
+      noteScanCapped: translate('accessibilityNoteScanCapped', { count: '{count}' }), noteFindingsCapped: translate('accessibilityNoteFindingsCapped', { count: '{count}' }),
+      noteFieldsCapped: translate('accessibilityNoteFieldsCapped', { count: '{count}' }), noteTabsCapped: translate('accessibilityNoteTabsCapped', { count: '{count}' }),
+      noteFrames: translate('accessibilityNoteFrames', { count: '{count}' }), noteTimeUp: translate('accessibilityNoteTimeUp'), noteStopped: translate('accessibilityNoteStopped'),
     },
     plurals: {
       errors: pluralForms((count) => translate('accessibilityErrors', { count })),
       warnings: pluralForms((count) => translate('accessibilityWarnings', { count })),
       notices: pluralForms((count) => translate('accessibilityNotices', { count })),
+      reviews: pluralForms((count) => translate('accessibilityReviews', { count })),
       more: pluralForms((count) => translate('accessibilityShowMore', { count })),
       order: pluralForms((count) => translate('accessibilityOrderCount', { count })),
+      passedCriteria: pluralForms((count) => translate('accessibilityPassedCriteria', { count })),
     },
     rules: {
       'image-alt': { title: translate('accessibilityRuleImageAlt'), help: translate('accessibilityRuleImageAltHelp') },
@@ -3115,6 +3161,28 @@ async function accessibilityTexts() {
       'target-size': { title: translate('accessibilityRuleTargetSize'), help: translate('accessibilityRuleTargetSizeHelp') },
       'tab-order': { title: translate('accessibilityRuleTabOrder'), help: translate('accessibilityRuleTabOrderHelp') },
       'focus-visible': { title: translate('accessibilityRuleFocusVisible'), help: translate('accessibilityRuleFocusVisibleHelp') },
+      'keyboard-unreachable': { title: translate('accessibilityRuleKeyboardUnreachable'), help: translate('accessibilityRuleKeyboardUnreachableHelp') },
+      'keyboard-trap': { title: translate('accessibilityRuleKeyboardTrap'), help: translate('accessibilityRuleKeyboardTrapHelp') },
+      'focus-indicator-contrast': { title: translate('accessibilityRuleFocusIndicatorContrast'), help: translate('accessibilityRuleFocusIndicatorContrastHelp') },
+      'focus-appearance': { title: translate('accessibilityRuleFocusAppearance'), help: translate('accessibilityRuleFocusAppearanceHelp') },
+      'focus-obscured': { title: translate('accessibilityRuleFocusObscured'), help: translate('accessibilityRuleFocusObscuredHelp') },
+      'focus-obscured-partly': { title: translate('accessibilityRuleFocusObscuredPartly'), help: translate('accessibilityRuleFocusObscuredPartlyHelp') },
+      'modal-focus-inside': { title: translate('accessibilityRuleModalFocusInside'), help: translate('accessibilityRuleModalFocusInsideHelp') },
+      'modal-focus-trap': { title: translate('accessibilityRuleModalFocusTrap'), help: translate('accessibilityRuleModalFocusTrapHelp') },
+      'modal-background': { title: translate('accessibilityRuleModalBackground'), help: translate('accessibilityRuleModalBackgroundHelp') },
+      'modal-name': { title: translate('accessibilityRuleModalName'), help: translate('accessibilityRuleModalNameHelp') },
+      'modal-review': { title: translate('accessibilityRuleModalReview'), help: translate('accessibilityRuleModalReviewHelp') },
+      'non-text-contrast': { title: translate('accessibilityRuleNonTextContrast'), help: translate('accessibilityRuleNonTextContrastHelp') },
+      'motion-no-pause': { title: translate('accessibilityRuleMotionNoPause'), help: translate('accessibilityRuleMotionNoPauseHelp') },
+      'carousel-review': { title: translate('accessibilityRuleCarouselReview'), help: translate('accessibilityRuleCarouselReviewHelp') },
+      'reduced-motion': { title: translate('accessibilityRuleReducedMotion'), help: translate('accessibilityRuleReducedMotionHelp') },
+      'skip-link-broken': { title: translate('accessibilityRuleSkipLinkBroken'), help: translate('accessibilityRuleSkipLinkBrokenHelp') },
+      'skip-link-hidden': { title: translate('accessibilityRuleSkipLinkHidden'), help: translate('accessibilityRuleSkipLinkHiddenHelp') },
+      'skip-link-missing': { title: translate('accessibilityRuleSkipLinkMissing'), help: translate('accessibilityRuleSkipLinkMissingHelp') },
+      'target-size-enhanced': { title: translate('accessibilityRuleTargetSizeEnhanced'), help: translate('accessibilityRuleTargetSizeEnhancedHelp') },
+      'text-spacing': { title: translate('accessibilityRuleTextSpacing'), help: translate('accessibilityRuleTextSpacingHelp') },
+      reflow: { title: translate('accessibilityRuleReflow'), help: translate('accessibilityRuleReflowHelp') },
+      'autocomplete-missing': { title: translate('accessibilityRuleAutocompleteMissing'), help: translate('accessibilityRuleAutocompleteMissingHelp') },
     },
     ...pageDirection(),
   };
@@ -4127,7 +4195,7 @@ export {
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
   pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, openDrawing, drawTexts, drawFromPage,
-  canCheckAccessibility, toggleAccessibility, accessibilityInPage, accessibilityTexts,
+  canCheckAccessibility, ACCESSIBILITY_FILES, toggleAccessibility, accessibilityInPage, accessibilityTexts,
   canFillForms, formFillerCommand, runFormFiller, formFillerInPage, formFillerSetup, formFillerFromPage,
   canHaveSiteCode, runSiteCode, siteCodeInPage, siteCodeState, siteCodeSetup, siteCodeFromPage, openSiteCodeManager, editSiteCodeRule, siteCodeFromManager,
   syncRequestRulesSoon, listenToDebugger, openRequestRules, requestRulesMessage,
