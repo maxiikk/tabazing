@@ -1,6 +1,7 @@
 // What the download manager says, shared by its page (download-list.js) and the switcher (utils/download-indicator.js):
 // a download's status line, and the names of its settings and their choices.
 import { translate } from './translations.js';
+import { uiLang } from './i18n.js';
 import { formatBytes, formatDuration } from './media-files.js';
 import { secondsLeft, reasonOf } from './download-manager.js';
 
@@ -35,11 +36,21 @@ export const SETTING_LABELS = {
   downloadSortDirection: 'downloadSettingDirection', downloadGroup: 'downloadSettingGroup', downloadPreviews: 'downloadSettingPreviews', downloadBadge: 'downloadSettingBadge',
   downloadRing: 'downloadSettingRing', downloadIndicator: 'downloadSettingIndicator', downloadSound: 'downloadSettingSound', downloadToast: 'downloadSettingToast',
   downloadAutoOpen: 'downloadSettingAutoOpen', downloadForgetDays: 'downloadSettingForget', downloadConfirmDelete: 'downloadSettingConfirmDelete', downloadHideBrowserBar: 'downloadSettingHideBar',
+  downloadToastEvents: 'downloadSettingToastEvents', downloadToastScope: 'downloadSettingToastScope', downloadAutoResume: 'downloadSettingAutoResume',
+  downloadRetryLimit: 'downloadSettingRetryLimit', downloadQueueLimit: 'downloadSettingQueueLimit', downloadWindow: 'downloadSettingWindow',
+  downloadWindowFrom: 'downloadSettingWindowFrom', downloadWindowTo: 'downloadSettingWindowTo', downloadTurbo: 'downloadSettingTurbo',
+  downloadTurboConnections: 'downloadSettingTurboConnections', downloadTurboMinSize: 'downloadSettingTurboMinSize', downloadSpeedLimit: 'downloadSettingSpeedLimit',
+  downloadFolders: 'downloadSettingFolders', downloadAfter: 'downloadSettingAfter', downloadQueueDone: 'downloadSettingQueueDone',
 };
 export const SETTING_NOTE_LABELS = {
   downloadPreviews: 'downloadSettingPreviewsNote', downloadAutoOpen: 'downloadSettingAutoOpenNote', downloadForgetDays: 'downloadSettingForgetNote', downloadHideBrowserBar: 'downloadSettingHideBarNote',
+  downloadAutoResume: 'downloadSettingAutoResumeNote', downloadQueueLimit: 'downloadSettingQueueNote', downloadTurbo: 'downloadSettingTurboNote',
+  downloadFolders: 'downloadSettingFoldersNote', downloadAfter: 'downloadSettingAfterNote',
 };
-export const SECTION_LABELS = { display: 'downloadSettingsDisplay', toolbar: 'downloadSettingsToolbar', finished: 'downloadSettingsFinished', list: 'downloadSettingsList' };
+export const SECTION_LABELS = {
+  display: 'downloadSettingsDisplay', toolbar: 'downloadSettingsToolbar', notes: 'downloadSettingsNotes', finished: 'downloadSettingsFinished',
+  resume: 'downloadSettingsResume', queue: 'downloadSettingsQueue', turbo: 'downloadSettingsTurbo', folders: 'downloadSettingsFolders', list: 'downloadSettingsList',
+};
 
 /** One choice of a setting, in words. */
 export function choiceText(key, value) {
@@ -47,5 +58,15 @@ export function choiceText(key, value) {
   if (key === 'downloadGroup') return value === 'none' ? translate('managerChoice', { choice: 'none' }) : translate('managerField', { field: value });
   if (key === 'downloadAutoOpen') return translate('managerType', { type: value });
   if (key === 'downloadForgetDays') return translate('downloadForgetChoice', { count: value });
+  if (key === 'downloadToastEvents') return translate('downloadToastEventChoice', { event: value });
+  if (key === 'downloadToastScope') return translate('downloadToastScopeChoice', { scope: value });
+  if (key === 'downloadRetryLimit') return translate('downloadRetryChoice', { count: value });
+  if (key === 'downloadQueueLimit') return value ? translate('downloadQueueChoice', { count: value }) : translate('downloadNoLimit');
+  if (key === 'downloadTurboConnections') return translate('downloadConnectionsChoice', { count: value });
+  if (key === 'downloadTurboMinSize') return value ? formatSize(value * 1000 * 1000, uiLang()) : translate('downloadAnySize');
+  if (key === 'downloadSpeedLimit') return value ? formatSize(value * 1000, uiLang(), true) : translate('downloadNoLimit');
+  if (key === 'downloadFolders') return translate('downloadFoldersChoice', { mode: value });
+  if (key === 'downloadAfter') return translate('downloadAfterChoice', { action: value });
+  if (key === 'downloadQueueDone') return translate('downloadQueueDoneChoice', { action: value });
   return translate('managerChoice', { choice: value }); // the view, the density, the direction
 }

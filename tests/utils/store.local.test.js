@@ -406,6 +406,9 @@ describe('prefs', () => {
     downloadView: 'list', downloadDensity: 'comfortable', downloadColumns: ['site', 'size', 'date'], downloadSort: 'date', downloadSortDirection: 'descending', downloadGroup: 'date',
     downloadPreviews: true, downloadBadge: true, downloadRing: true, downloadIndicator: true, downloadSound: false, downloadToast: false, downloadAutoOpen: [],
     downloadForgetDays: 0, downloadConfirmDelete: true, downloadHideBrowserBar: false,
+    downloadToastEvents: ['finished', 'failed', 'interrupted'], downloadToastScope: 'all', downloadAutoResume: true, downloadRetryLimit: 5, downloadQueueLimit: 3,
+    downloadWindow: false, downloadWindowFrom: '22:00', downloadWindowTo: '07:00', downloadTurbo: false, downloadTurboConnections: 8, downloadTurboMinSize: 5,
+    downloadSpeedLimit: 0, downloadFolders: 'off', downloadAfter: [], downloadQueueDone: 'nothing',
     linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center',
     linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
   };

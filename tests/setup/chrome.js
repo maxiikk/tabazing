@@ -428,7 +428,9 @@ const chrome = {
     download: vi.fn(async (options) => { const id = data.nextDownload++; data.downloads.set(id, clone(options)); return id; }),
     show: vi.fn(), search: vi.fn(async (query = {}) => findDownloadItems(query)), cancel: vi.fn(async () => {}),
     erase: vi.fn(async (query = {}) => findDownloadItems(query).map((item) => { data.downloadItems.delete(item.id); return item.id; })),
-    pause: vi.fn(async () => {}), resume: vi.fn(async () => {}), open: vi.fn(async () => {}), removeFile: vi.fn(async () => {}), acceptDanger: vi.fn(async () => {}),
+    pause: vi.fn(async () => {}), open: vi.fn(async () => {}), removeFile: vi.fn(async () => {}), acceptDanger: vi.fn(async () => {}),
+    // (going on: a paused or interrupted one is in progress again)
+    resume: vi.fn(async (id) => { const item = data.downloadItems.get(id); if (item) Object.assign(item, { state: 'in_progress', paused: false, error: undefined }); }),
     getFileIcon: vi.fn(async () => 'data:image/png;base64,AAAA'), drag: vi.fn(), setUiOptions: vi.fn(async () => {}),
     onChanged: event(), onCreated: event(), onErased: event(), onDeterminingFilename: event(),
   },

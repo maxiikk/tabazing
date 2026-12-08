@@ -27,7 +27,7 @@
   --on-surface: #f2f4f8; --on-surface-variant: #a2acbd; --error: #ffb4ab; --done: #86efac; --warning: #fcd34d;
   --selected: color-mix(in srgb, var(--accent) 16%, transparent); --hover: color-mix(in srgb, var(--on-surface) 5%, transparent);
   --shadow: 0 4px 10px rgba(0,0,0,.35), 0 14px 36px rgba(0,0,0,.55);
-  --type-video: #f472b6; --type-audio: #c084fc; --type-image: #34d399; --type-document: #60a5fa; --type-archive: #fbbf24; --type-program: #f87171; --type-other: #94a3b8;
+  --type-video: #f472b6; --type-audio: #c084fc; --type-image: #34d399; --type-document: #60a5fa; --type-archive: #fbbf24; --type-program: #f87171; --type-code: #2dd4bf; --type-other: #94a3b8;
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -37,7 +37,7 @@
   --on-surface: #0b0e14; --on-surface-variant: #4d5768; --error: #b3261e; --done: #166534; --warning: #a16207;
   --selected: color-mix(in srgb, var(--accent) 22%, transparent); --hover: color-mix(in srgb, var(--on-surface) 4%, transparent);
   --shadow: 0 4px 10px rgba(15,20,30,.06), 0 14px 32px rgba(15,20,30,.12);
-  --type-video: #db2777; --type-audio: #9333ea; --type-image: #059669; --type-document: #2563eb; --type-archive: #d97706; --type-program: #dc2626; --type-other: #64748b;
+  --type-video: #db2777; --type-audio: #9333ea; --type-image: #059669; --type-document: #2563eb; --type-archive: #d97706; --type-program: #dc2626; --type-code: #0d9488; --type-other: #64748b;
 }
 body {
   margin: 0; min-height: 100vh; background: var(--surface); color: var(--on-surface);
@@ -91,6 +91,15 @@ h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
 .job .buttons { grid-area: buttons; display: flex; gap: 6px; align-items: center; }
 .job .bar { grid-area: bar; }
 .job[data-state='done'] .bar, .job[data-state='cancelled'] .bar, .job[data-state='failed'] .bar { display: none; }
+/* Planned, turbo and resuming (download-list.js): the media downloader's look; a turbo download's bar shows each of its parts. */
+.queue .title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.queue .job[data-state='paused'] .status { color: var(--warning); }
+.queue .job:first-child { border-top: 0; }
+.bar.segments i { position: absolute; top: 0; bottom: 0; width: 0; border-radius: 0; }
+.plan-form { display: grid; gap: 12px; }
+.plan-form .rule-field .input, .plan-form .rule-field .select { width: 100%; max-width: none; }
+.plan-problem { margin: 0; min-height: 18px; font-size: 12px; color: var(--error); }
+
 .empty { margin: 8px 0 12px; padding: 24px 0; text-align: center; color: var(--on-surface-variant); border-top: 1px solid var(--line); }
 
 /* The progress bars (a job's, a download's, all of them together). */
@@ -224,6 +233,7 @@ input[aria-invalid='true'] { border-color: var(--error); }
 .file-icon[data-type='document'] { --type-colour: var(--type-document); }
 .file-icon[data-type='archive'] { --type-colour: var(--type-archive); }
 .file-icon[data-type='program'] { --type-colour: var(--type-program); }
+.file-icon[data-type='code'] { --type-colour: var(--type-code); }
 
 /* The grid: cards with big pictures. */
 .cards { display: grid; grid-template-columns: repeat(var(--grid-columns, 3), minmax(0, 1fr)); gap: 12px; padding-bottom: 12px; }

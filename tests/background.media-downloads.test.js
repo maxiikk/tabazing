@@ -138,7 +138,7 @@ describe('download', () => {
   it('a plain file goes to the browser\'s downloads, in the folder asked, by its name', async () => {
     const { tab } = seed('https://site.test/');
     const answer = await ask({ action: 'download', tabId: tab.id, items: [{ url: 'https://cdn.test/a.mp4', name: 'My: clip', extension: 'mp4', format: 'mp4' }], options: { folder: 'Videos/../Clips', conflict: 'overwrite', showWhenDone: true } }, tab);
-    expect(answer).toEqual({ ok: true, direct: 1, managed: 0, failed: 0 });
+    expect(answer).toEqual({ ok: true, direct: 1, managed: 0, failed: 0, planned: 0 });
     expect([...chrome._data.downloads.values()]).toEqual([{ url: 'https://cdn.test/a.mp4', filename: 'Videos/Clips/My clip.mp4', conflictAction: 'overwrite', saveAs: false }]);
     expect(chrome.storage.session._data.get(KEY.DOWNLOAD_SHOW)).toEqual([1]);
     chrome.downloads.onChanged._emit({ id: 1, state: { current: 'complete', previous: 'in_progress' } });

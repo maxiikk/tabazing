@@ -1,7 +1,7 @@
 // The e2e suite's harness: a local http server for the test pages, and Chrome for Testing (puppeteer) with
 // the unpacked extension loaded. Content scripts need http(s) pages; file:// would need extra permission.
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
@@ -51,11 +51,19 @@ export async function startServers() {
 // Headless (the new headless, which loads extensions) Chrome for Testing: branded Chrome 137+ no longer
 // loads unpacked extensions from the command line. --mute-audio only silences the output: element.muted, the
 // volume and the decoded-audio counters the hook reads are unchanged by it. `folder`: the extension's (a copy of it).
-export async function launch({ folder = REPO } = {}) {
+// `downloads`: a folder downloads are saved in, set as the profile's own (`${downloads}-profile`, which the caller
+// deletes) rather than over CDP (Browser.setDownloadBehavior), which skips the extension's downloads.onDeterminingFilename.
+export async function launch({ folder = REPO, downloads = '' } = {}) {
+  const userDataDir = downloads ? `${downloads}-profile` : '';
+  if (userDataDir) {
+    mkdirSync(resolve(userDataDir, 'Default'), { recursive: true });
+    writeFileSync(resolve(userDataDir, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true }, savefile: { default_directory: downloads } }));
+  }
   const browser = await puppeteer.launch({
     headless: true,
     enableExtensions: true,
     pipe: true,
+    ...(userDataDir ? { userDataDir } : {}),
     args: [
       `--disable-extensions-except=${folder}`,
       `--load-extension=${folder}`,

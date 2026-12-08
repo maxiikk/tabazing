@@ -1,11 +1,11 @@
 // The download manager's side of the background (background.js wires it in): what the toolbar icon shows while downloads run
 // (their count on the badge, a progress ring round the icon), what happens as one finishes (a chime, the file opened in a
-// tab), the rules that choose where a download is saved (downloads.onDeterminingFilename: Chrome only), finished downloads
+// tab), the rules and Settings' folders that choose where a download is saved (downloads.onDeterminingFilename: Chrome only), finished downloads
 // leaving the list after a while (the files stay), hiding Chrome's own downloads bubble, and the download page's retry and
 // download-again. Settings -> Downloads says which (utils/download-manager.js: downloadPreferences).
 import { KEY, MESSAGE, DOWNLOADS_ALARM } from './constants.js';
 import { IS_FIREFOX } from './browser.js';
-import { stateOf, ACTIVE_STATES, cleanRules, routeDownload, drawProgressRing, fileUrlOf, opensInBrowser, typeOf, fileNameOf } from './download-manager.js';
+import { stateOf, ACTIVE_STATES, cleanRules, placeDownload, drawProgressRing, fileUrlOf, opensInBrowser, typeOf, fileNameOf } from './download-manager.js';
 import { playChime } from './chime.js';
 import { withOffscreen } from './offscreen.js';
 import { useReferer } from './media-downloads.js';
@@ -21,6 +21,7 @@ let hooks = { preferences: async () => ({}), badgeChanged() {}, finished() {} };
 let active = []; // the downloads in progress (running, paused or held back), as last read
 let pollTimer = 0, refreshing = null, ringShown = '', iconBitmaps = null;
 let rules = null; // the rules (KEY.DOWNLOAD_RULES), once read
+let folderMode = null; // Settings -> Downloads -> Folders, as last read (null: not yet)
 const routedUrls = new Set(); // this extension's own downloads that the rules may still route (retried ones)
 
 /** How many downloads are in progress and how far they are together (fraction -1: no size known), as last read. */
@@ -77,7 +78,7 @@ function refreshDownloads() {
 }
 
 // A finished download: the chime, the file opened in a tab, and what background.js says (a note on the page).
-async function chime() {
+export async function chime() {
   if (IS_FIREFOX || !chrome.offscreen) { await playChime().catch(() => {}); return; } // (Firefox's background is a page: it can)
   await withOffscreen(() => chrome.runtime.sendMessage({ type: MESSAGE.OFFSCREEN_CHIME })).catch(() => {});
 }
@@ -112,18 +113,24 @@ async function readRules() {
 // The browser waits for an answer for every download: one is always given (none: as the browser chose). Not this
 // extension's own, unless retried here: those get back the name they asked for (utils/download-names.js).
 function determineFilename(item, suggest) {
+  const mode = () => (folderMode !== null ? Promise.resolve(folderMode) : hooks.preferences().then((preferences) => (folderMode = preferences.downloadFolders || 'off'), () => 'off'));
   if (item.byExtensionId === chrome.runtime.id && !routedUrls.delete(item.url)) {
-    askedName(item.url).then((asked) => {
-      try { if (asked) suggest({ filename: asked.filename, conflictAction: asked.conflictAction }); else suggest(); } catch {}
+    Promise.all([askedName(item.url), mode()]).then(([asked, currentMode]) => {
+      // (a name without a folder goes into Settings' folder for it; one with a folder of its own keeps it)
+      const placed = (!asked || !/[\\/]/.test(asked.filename)) && /^(https?|ftp):/i.test(item.url || '') ? placeDownload([], currentMode, asked ? { ...item, filename: asked.filename } : item) : null;
+      try {
+        if (placed) suggest({ filename: placed.filename, conflictAction: asked ? asked.conflictAction : placed.conflictAction });
+        else if (asked) suggest({ filename: asked.filename, conflictAction: asked.conflictAction }); else suggest();
+      } catch {}
     });
     return true;
   }
-  const answer = (list) => {
-    const route = routeDownload(list, item);
+  const answer = (list, currentMode) => {
+    const route = placeDownload(list, currentMode, item);
     try { if (route) suggest({ filename: route.filename, conflictAction: route.conflictAction }); else suggest(); } catch {}
   };
-  if (rules) { answer(rules); return undefined; }
-  readRules().then(answer, () => answer([]));
+  if (rules && folderMode !== null) { answer(rules, folderMode); return undefined; }
+  Promise.all([rules || readRules(), mode()]).then(([list, currentMode]) => answer(list, currentMode), () => answer([], 'off'));
   return true;
 }
 
@@ -153,6 +160,7 @@ async function syncBrowserBar(preferences) {
 /** KEY.PREFERENCES changed: what the toolbar icon shows, the alarm, the browser's bubble. */
 export async function downloadPreferencesChanged() {
   const preferences = await hooks.preferences();
+  folderMode = preferences.downloadFolders || 'off';
   hooks.badgeChanged();
   await refreshDownloads();
   await syncForgetAlarm(preferences);
@@ -160,16 +168,31 @@ export async function downloadPreferencesChanged() {
 }
 
 // ------------------------------------------------------------------------------------------------ retry, download again
+// Chrome lets an extension resume a download without a click only until Chrome has tried 5 times itself (it does, at once,
+// as soon as the network breaks): past that the call answers but does nothing. So a resume is watched for a moment.
+const RESUME_CHECK_MILLISECONDS = 3000;
+async function resumeTook(id) {
+  for (let waited = 0; ; waited += 250) {
+    const [item] = await chrome.downloads.search({ id }).catch(() => []);
+    if (!item || item.state !== 'interrupted') return true;
+    if (waited >= RESUME_CHECK_MILLISECONDS) return false;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
 /**
- * The download page's MESSAGE.DOWNLOADS: 'retry' (a failed one: resumed where it can be, else downloaded again from its
- * address with the page it came from as Referer, the old one leaving the list) or 'again' (a new copy). { ok, id }.
+ * The download page's MESSAGE.DOWNLOADS: 'retry' (a failed one: resumed where it can be, else, or when the browser won't
+ * resume it, downloaded again from its address with the page it came from as Referer, the old one leaving the list) or
+ * 'again' (a new copy). { ok, id (the same one: resumed) }.
  */
 export async function downloadsAction(message) {
   if (!['retry', 'again'].includes(message.action) || !Number.isInteger(message.id)) return { ok: false };
   const [item] = await chrome.downloads.search({ id: message.id }).catch(() => []);
   if (!item) return { ok: false };
   if (message.action === 'retry' && item.state === 'interrupted' && item.canResume) {
-    try { await chrome.downloads.resume(item.id); return { ok: true, id: item.id }; } catch {}
+    try {
+      await chrome.downloads.resume(item.id);
+      if (await resumeTook(item.id)) return { ok: true, id: item.id };
+    } catch {}
   }
   const url = item.url;
   if (!RETRYABLE.test(url || '')) return { ok: false };
@@ -199,5 +222,5 @@ export function watchDownloads(options) {
   chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === DOWNLOADS_ALARM) forgetOldDownloads(); });
   readRules();
   refreshDownloads();
-  hooks.preferences().then((preferences) => Promise.all([syncForgetAlarm(preferences), syncBrowserBar(preferences)])).catch(() => {});
+  hooks.preferences().then((preferences) => { folderMode = preferences.downloadFolders || 'off'; return Promise.all([syncForgetAlarm(preferences), syncBrowserBar(preferences)]); }).catch(() => {});
 }

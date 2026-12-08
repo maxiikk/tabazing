@@ -1,13 +1,20 @@
 // Chrome's offscreen document (markup/offscreen.html, opened by utils/offscreen.js): the background's service worker has no
 // DOMParser and can't play sound, so it asks this page, unseen, to read the HTML of the watched pages it fetched (what the
-// whole page, or the part a selector finds, says: pageText, the same reading as in an open tab) and to play the chime of a
-// finished download. Firefox's background does both itself. An offscreen document has only chrome.runtime, so this imports
-// nothing that touches more: the MESSAGE types are repeated as literals.
+// whole page, or the part a selector finds, says: pageText, the same reading as in an open tab), to play the chime of a
+// finished download, and to run turbo downloads (a worker, blob: addresses). Firefox's background does all of it itself. An
+// offscreen document has only chrome.runtime, so this imports nothing that touches more: the MESSAGE types are repeated as
+// literals.
 import { pageText } from './utils/page-watch.js';
 import { playChime } from './utils/chime.js';
+import { createTurboHost } from './utils/turbo-host.js';
 
 const WATCH_PARSE = 'tabazing:watch-parse'; // MESSAGE.WATCH_PARSE (utils/constants.js)
 const OFFSCREEN_CHIME = 'tabazing:offscreen-chime'; // MESSAGE.OFFSCREEN_CHIME (utils/constants.js)
+const TURBO_HOST = 'tabazing:turbo-host'; // MESSAGE.TURBO_HOST (utils/constants.js)
+const TURBO_REPORT = 'tabazing:turbo-report'; // MESSAGE.TURBO_REPORT (utils/constants.js)
+
+// Turbo downloads run here (utils/turbo-host.js): the service worker may be stopped while they do; what they tell wakes it.
+const turbo = createTurboHost({ report: (report) => chrome.runtime.sendMessage({ type: TURBO_REPORT, report }).catch(() => {}) });
 
 /** The text of `html` (`selector`: of the part it finds, '' for the whole page; null when there is no such part) and its title. */
 export function parsePage(html, selector) {
@@ -25,5 +32,19 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     playChime().catch(() => {}).then(() => respond({ ok: true }));
     return true;
   }
+  if (message.type === TURBO_HOST) {
+    respond(turboCommand(turbo, message));
+    return false;
+  }
   return false;
 });
+
+/** One of the background's commands to the turbo downloads (MESSAGE.TURBO_HOST); what it answers. */
+export function turboCommand(host, message) {
+  if (message.command === 'start' && message.job) { host.start(message.job, message.settings); return { ok: true }; }
+  if (message.command === 'stop') return { ok: host.stop(message.id, message.reason) };
+  if (message.command === 'release') { host.release(message.id); return { ok: true }; }
+  if (message.command === 'limit') { host.limit(message.bytesPerSecond); return { ok: true }; }
+  if (message.command === 'list') return { ok: true, ...host.list() };
+  return { ok: false };
+}

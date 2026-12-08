@@ -335,3 +335,81 @@ describe('download manager: settings and rules', () => {
     }
   });
 });
+
+describe('download manager: the queue and the plan', () => {
+  const MINUTE = 60 * 1000;
+  async function seedQueue() {
+    await chrome.storage.local.set({
+      [KEY.TURBO_JOBS]: [{ id: 't1', url: 'https://files.test/big.iso', name: 'big.iso', state: 'running', size: 1000, done: 500, speed: 100, connections: 4,
+        segments: [{ start: 0, end: 500, position: 250 }, { start: 500, end: 1000, position: 750 }] }],
+      [KEY.DOWNLOAD_PLAN]: { entries: [{ id: 'p1', url: 'https://files.test/nightly.zip', repeat: 'daily', time: '03:00', nextRun: Date.now() + 90 * MINUTE, enabled: true }] },
+    });
+  }
+
+  it('shows the turbo downloads with their parts, and the planned ones with when they start', async () => {
+    await seedQueue();
+    await open();
+    await waitFor(() => !byTestId('manager-queue').hidden);
+    const turbo = byTestId('manager-queue-turbo');
+    expect(byTestId('manager-queue-name', turbo).textContent).toBe('big.iso');
+    expect(byTestId('manager-queue-turbo-badge', turbo).hidden).toBe(false);
+    expect(byTestId('manager-queue-status', turbo).textContent).toContain('4 connections');
+    expect(allByTestId('manager-queue-segment', turbo)).toHaveLength(2);
+    expect(byTestId('manager-queue-progress', turbo).getAttribute('aria-valuenow')).toBe('50');
+    const plan = byTestId('manager-queue-plan');
+    expect(byTestId('manager-queue-name', plan).textContent).toBe('nightly.zip');
+    expect(byTestId('manager-queue-status', plan).textContent).toBe('Every day at 03:00 · in 2 hours');
+    expect(byTestId('manager-queue-summary').textContent).toBe('Up to 3 downloads at once');
+  });
+
+  it('a line’s buttons ask the background', async () => {
+    await seedQueue();
+    chrome.runtime.sendMessage.mockResolvedValue({ ok: true });
+    await open();
+    await waitFor(() => byTestId('manager-queue-plan-remove'));
+    byTestId('manager-queue-plan-remove').click();
+    byTestId('manager-queue-turbo-pause').click();
+    await waitFor(() => chrome.runtime.sendMessage.mock.calls.length >= 2);
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.DOWNLOADS, action: 'plan-remove', id: 'p1' });
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.DOWNLOADS, action: 'turbo-pause', id: 't1' });
+  });
+
+  it('Add download: checks the address and the time, then plans it', async () => {
+    chrome.runtime.sendMessage.mockResolvedValue({ ok: true });
+    await open();
+    byTestId('manager-add-button').click();
+    await waitFor(() => byTestId('manager-plan-form'));
+    type(byTestId('manager-plan-url'), 'files.test/a.zip');
+    byTestId('manager-plan-save').click();
+    await waitFor(() => byTestId('manager-plan-problem').textContent);
+    expect(byTestId('manager-plan-problem').textContent).toBe('Enter a web address that starts with https://, http:// or ftp://');
+    expect(byTestId('manager-plan-url').getAttribute('aria-invalid')).toBe('true');
+    type(byTestId('manager-plan-url'), 'https://files.test/a.zip');
+    choose(byTestId('manager-plan-start'), 'at');
+    expect(byTestId('manager-plan-at-label').hidden).toBe(false);
+    type(byTestId('manager-plan-at'), '2000-01-01T10:00');
+    byTestId('manager-plan-save').click();
+    await waitFor(() => byTestId('manager-plan-problem').textContent === 'Choose a time in the future');
+    choose(byTestId('manager-plan-start'), 'daily');
+    expect(byTestId('manager-plan-at-label').hidden).toBe(true);
+    type(byTestId('manager-plan-time'), '04:30');
+    byTestId('manager-plan-turbo').click();
+    byTestId('manager-plan-save').click();
+    await waitFor(() => !byTestId('manager-plan-form'));
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.DOWNLOADS, action: 'plan-add',
+      entry: expect.objectContaining({ url: 'https://files.test/a.zip', repeat: 'daily', time: '04:30', turbo: true, days: [] }) });
+  });
+
+  it('Resume all resumes, right from the click, every paused or broken one that can go on, and says how many', async () => {
+    const paused = chrome._addDownloadItem({ state: 'in_progress', paused: true, canResume: true });
+    const broken = chrome._addDownloadItem({ state: 'interrupted', error: 'NETWORK_FAILED', canResume: true });
+    chrome._addDownloadItem({ state: 'interrupted', error: 'USER_CANCELED', canResume: true });
+    chrome._addDownloadItem({ state: 'interrupted', error: 'SERVER_FAILED', canResume: false });
+    await open();
+    byTestId('manager-resume-all').click();
+    await waitFor(() => byTestId('manager-toast-text') && byTestId('manager-toast-text').textContent);
+    expect(chrome.downloads.resume.mock.calls.map(([id]) => id).sort()).toEqual([paused.id, broken.id].sort());
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'resume-all' }));
+    expect(byTestId('manager-toast-text').textContent).toBe('Resuming 2 downloads');
+  });
+});

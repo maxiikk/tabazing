@@ -15,7 +15,7 @@ describe('withOffscreen', () => {
     finishFirst('played');
     expect(await first).toBe('played');
     expect(chrome.offscreen.createDocument).toHaveBeenCalledTimes(1);
-    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html', reasons: ['DOM_PARSER', 'AUDIO_PLAYBACK'] }));
+    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html', reasons: ['DOM_PARSER', 'AUDIO_PLAYBACK', 'WORKERS', 'BLOBS'] }));
     await vi.advanceTimersByTimeAsync(OFFSCREEN_LINGER_MILLISECONDS);
     expect(chrome.offscreen.closeDocument).toHaveBeenCalledTimes(1);
   });

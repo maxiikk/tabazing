@@ -20,6 +20,8 @@ import {
 } from './utils/download-manager.js';
 import { keptFile, openInStudio, openStudioPage } from './utils/studio-handoff.js';
 import { formatSize, statusLine, SETTING_LABELS, SETTING_NOTE_LABELS, SECTION_LABELS, choiceText } from './utils/download-texts.js';
+import { cleanPlan, timeOfDay, localMinute } from './utils/download-schedule.js';
+import { formatDuration } from './utils/media-files.js';
 import './utils/arrow-keys.js';
 
 const arrowKeys = globalThis.__tabazingArrowKeys;
@@ -1156,11 +1158,17 @@ elements.settings.addEventListener('click', () => openDialog({
     }
   },
 }));
-function settingControl({ key, kind, choices }) {
+function settingControl({ key, kind, choices, permissions }) {
   const label = translate(SETTING_LABELS[key]);
   const testid = `manager-setting-${key}`;
   const row = makeElement('div', 'setting ' + kind, '', `${testid}-row`);
   const current = state.preferences[key];
+  // A choice that needs an optional permission (a system notification) asks for it as it is chosen; refused, it isn't.
+  const allowed = async (chosen) => {
+    const needed = [...new Set(chosen.map((choice) => permissions && permissions[choice]).filter(Boolean))];
+    if (!needed.length) return true;
+    return chrome.permissions.request({ permissions: needed }).catch(() => false);
+  };
   if (kind === 'switch') {
     const box = makeElement('input', '', '', testid);
     box.type = 'checkbox';
@@ -1170,12 +1178,25 @@ function settingControl({ key, kind, choices }) {
     const text = makeElement('label', 'switch', '', `${testid}-label`);
     text.append(box, makeElement('span', '', label, `${testid}-text`));
     row.append(text);
+  } else if (kind === 'time') {
+    const field = makeElement('input', 'input', '', testid);
+    field.type = 'time';
+    field.id = testid;
+    field.value = String(current);
+    field.addEventListener('change', () => { if (/^\d\d:\d\d$/.test(field.value)) savePreferences({ [key]: field.value }); });
+    const text = makeElement('label', '', label, `${testid}-label`);
+    text.htmlFor = field.id;
+    row.append(text, field);
   } else if (kind === 'one') {
     const select = makeElement('select', 'select', '', testid);
     select.id = testid;
     fillSelect(select, choices, (value) => choiceText(key, value));
     select.value = String(current);
-    select.addEventListener('change', () => savePreferences({ [key]: typeof choices[0] === 'number' ? Number(select.value) : select.value }));
+    select.addEventListener('change', async () => {
+      const value = typeof choices[0] === 'number' ? Number(select.value) : select.value;
+      if (!(await allowed([value]))) { select.value = String(state.preferences[key]); return; }
+      savePreferences({ [key]: value });
+    });
     const text = makeElement('label', '', label, `${testid}-label`);
     text.htmlFor = select.id;
     row.append(text, select);
@@ -1186,7 +1207,8 @@ function settingControl({ key, kind, choices }) {
       const box = makeElement('input', '', '', `${testid}-${choice}`);
       box.type = 'checkbox';
       box.checked = current.includes(choice);
-      box.addEventListener('change', () => {
+      box.addEventListener('change', async () => {
+        if (box.checked && !(await allowed([choice]))) { box.checked = false; return; }
         const chosen = [...group.querySelectorAll('input')].map((input, index) => (input.checked ? choices[index] : null)).filter(Boolean);
         savePreferences({ [key]: chosen });
       });
@@ -1348,6 +1370,300 @@ function ruleTester() {
   return { box, run };
 }
 
+// ----------------------------------------------------------------------------- planned, in turbo, resuming by themselves
+// The plan (KEY.DOWNLOAD_PLAN: utils/download-planner.js), the turbo downloads (KEY.TURBO_JOBS: utils/turbo.js) and the
+// downloads auto-resume will take up again (KEY.DOWNLOAD_RETRIES: utils/download-resume.js), drawn as they change, their
+// times counting down; their buttons ask the background (MESSAGE.DOWNLOADS). ↑ ↓ go through them, ← → through a row's buttons.
+const queue = { plan: [], turbo: [], retries: {}, nodes: new Map(), timer: 0 };
+const queueElements = { section: byId('queue'), list: byId('queue-list'), summary: byId('queue-summary'), add: byId('add-download'), resumeAll: byId('resume-all'), retryFailed: byId('retry-failed') };
+const askBackground = (message) => chrome.runtime.sendMessage({ type: MESSAGE.DOWNLOADS, ...message }).catch(() => null);
+const WEB_ADDRESS = /^(https?|ftp):\/\/\S+$/i;
+const TURBO_LOOK = { running: 'running', saving: 'running', paused: 'paused', waiting: 'paused', failed: 'failed' };
+
+async function readQueue() {
+  const stored = await chrome.storage.local.get([KEY.DOWNLOAD_PLAN, KEY.TURBO_JOBS, KEY.DOWNLOAD_RETRIES]).catch(() => ({}));
+  queue.plan = cleanPlan(stored[KEY.DOWNLOAD_PLAN]);
+  queue.turbo = Array.isArray(stored[KEY.TURBO_JOBS]) ? stored[KEY.TURBO_JOBS].filter((job) => job && typeof job.id === 'string') : [];
+  const retries = stored[KEY.DOWNLOAD_RETRIES];
+  queue.retries = retries && typeof retries === 'object' ? retries : {};
+  drawQueue();
+}
+let queueReading = 0;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[KEY.PREFERENCES]) setTimeout(drawQueue, 0); // (the summary says the limit and the quiet hours: after readPreferences)
+  if (area !== 'local' || !(changes[KEY.DOWNLOAD_PLAN] || changes[KEY.TURBO_JOBS] || changes[KEY.DOWNLOAD_RETRIES])) return;
+  clearTimeout(queueReading);
+  queueReading = setTimeout(readQueue, 100);
+});
+
+// "in 5 minutes", "tomorrow at 08:30"...: as the page's language says them.
+function whenText(time) {
+  const seconds = Math.round((time - Date.now()) / 1000);
+  const format = new Intl.RelativeTimeFormat(uiLang(), { numeric: 'auto' });
+  const distance = Math.abs(seconds);
+  if (distance < 60) return format.format(Math.max(seconds, 1), 'second');
+  if (distance < 3600) return format.format(Math.round(seconds / 60), 'minute');
+  if (distance < 86400) return format.format(Math.round(seconds / 3600), 'hour');
+  return format.format(Math.round(seconds / 86400), 'day');
+}
+const momentText = (time) => new Intl.DateTimeFormat(uiLang(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(time));
+const dayName = (day) => new Intl.DateTimeFormat(uiLang(), { weekday: 'short' }).format(new Date(2024, 0, 7 + day)); // (7 January 2024: a Sunday)
+const listText = (items) => (typeof Intl.ListFormat === 'function' ? new Intl.ListFormat(uiLang(), { type: 'conjunction', style: 'short' }).format(items) : items.join(', '));
+const nameOfUrl = (url) => { try { return decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || new URL(url).host); } catch { return url; } };
+
+// Each line: what it is (its key), its name, a badge, the words under it, the bar, and its buttons (drawn again only as
+// what they can do changes, so the focus stays on one while the time counts down).
+function queueLines() {
+  const lines = [];
+  for (const job of queue.turbo) {
+    const progress = job.size ? translate('downloadProgress', { loaded: size(job.done || 0), total: size(job.size) }) : size(job.done || 0);
+    let status;
+    if (job.state === 'running') {
+      const parts = [progress];
+      if (job.speed > 0) parts.push(size(job.speed, true));
+      if (job.speed > 0 && job.size) parts.push(translate('downloadTimeLeft', { time: formatDuration(Math.max(0, (job.size - (job.done || 0)) / job.speed)) }));
+      if (job.connections) parts.push(translate('managerTurboConnections', { count: job.connections }));
+      status = parts.join(' · ');
+    } else if (job.state === 'waiting') status = translate('managerTurboWaiting', { when: whenText(job.retryAt || Date.now()) });
+    else if (job.state === 'paused') status = `${translate('downloadPaused')} · ${progress}`;
+    else if (job.state === 'saving') status = translate('managerTurboSaving');
+    else status = translate('managerTurboFailed');
+    const actions = job.state === 'running' || job.state === 'waiting' ? ['turbo-pause', 'turbo-cancel'] : job.state === 'saving' ? [] : ['turbo-resume', 'turbo-cancel'];
+    lines.push({ key: `turbo:${job.id}`, kind: 'turbo', id: job.id, look: TURBO_LOOK[job.state] || 'running', name: job.name || nameOfUrl(job.url), turbo: true, status, actions, job });
+  }
+  const limit = state.preferences.downloadRetryLimit || 5;
+  for (const [id, entry] of Object.entries(queue.retries)) {
+    const item = state.items.get(Number(id));
+    if (!item || item.state !== 'interrupted' || !entry.at) continue;
+    lines.push({
+      key: `retry:${id}`, kind: 'retry', id: Number(id), look: 'paused', name: recordOf(Number(id))?.name || nameOfUrl(item.url),
+      status: translate('managerRetryStatus', { when: whenText(entry.at), attempt: entry.attempts || 1, limit }), actions: ['retry-now'],
+    });
+  }
+  for (const entry of [...queue.plan].sort((first, second) => (first.queued === second.queued ? first.nextRun - second.nextRun : first.queued ? -1 : 1))) {
+    const status = !entry.enabled ? 'paused' : entry.queued ? 'queued' : entry.repeat;
+    const days = listText(entry.days.map(dayName));
+    let text = translate('managerPlanStatus', { status, time: entry.nextRun ? momentText(entry.nextRun) : '', clock: entry.time, days });
+    if (entry.enabled && !entry.queued && entry.nextRun) text += ` · ${whenText(entry.nextRun)}`;
+    if (entry.lastError) text += ` · ${translate('managerPlanFailed')}`;
+    lines.push({
+      key: `plan:${entry.id}`, kind: 'plan', id: entry.id, look: entry.lastError ? 'failed' : entry.enabled ? 'planned' : 'paused', name: entry.filename || nameOfUrl(entry.url),
+      turbo: entry.turbo, status: text, actions: ['plan-start', entry.enabled ? 'plan-pause' : 'plan-resume', 'plan-edit', 'plan-remove'], entry,
+    });
+  }
+  return lines;
+}
+const QUEUE_ACTION_LABELS = {
+  'turbo-pause': 'downloadPause', 'turbo-resume': 'downloadResume', 'turbo-cancel': 'cancel', 'retry-now': 'managerResumeNow', 'plan-start': 'managerStartNow',
+  'plan-pause': 'downloadPause', 'plan-resume': 'downloadResume', 'plan-edit': 'managerPlanEdit', 'plan-remove': 'managerPlanRemove',
+};
+const QUEUE_ACTION_ICONS = {
+  'turbo-pause': 'pause', 'turbo-resume': 'resume', 'turbo-cancel': 'cancel', 'retry-now': 'resume', 'plan-start': 'again', 'plan-pause': 'pause', 'plan-resume': 'resume',
+  'plan-edit': 'source', 'plan-remove': 'delete',
+};
+async function queueAction(line, action) {
+  let answer;
+  if (action === 'plan-edit') { openPlanDialog(line.entry); return; }
+  if (action === 'retry-now') answer = await askBackground({ action: 'retry', id: line.id });
+  else if (action === 'plan-pause' || action === 'plan-resume') answer = await askBackground({ action: 'plan-pause', id: line.id, paused: action === 'plan-pause' });
+  else answer = await askBackground({ action, id: line.id });
+  if (!answer || !answer.ok) toast(translate('actionFailed'));
+  else if (action === 'plan-remove' || action === 'turbo-cancel') announce(translate('managerRemovedFromPlan', { name: line.name }));
+}
+function queueNode(line) {
+  const node = makeElement('li', 'job', '', `manager-queue-${line.kind}`);
+  node.dataset.key = line.key;
+  const text = makeElement('div', 'text', '', 'manager-queue-text');
+  const title = makeElement('span', 'title', '', 'manager-queue-title');
+  const name = makeElement('span', 'name', '', 'manager-queue-name');
+  const badge = makeElement('span', 'badge', translate('managerTurboBadge'), 'manager-queue-turbo-badge');
+  title.append(name, badge);
+  const status = makeElement('span', 'status', '', 'manager-queue-status');
+  text.append(title, status);
+  const buttons = makeElement('div', 'buttons', '', 'manager-queue-buttons');
+  const bar = makeElement('div', 'bar segments', '', 'manager-queue-progress');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  node.append(text, buttons, bar);
+  return { node, name, badge, status, buttons, bar, actions: '' };
+}
+// A turbo download's bar: each of its parts where it lies in the file, filled as far as it has come.
+function drawSegments(bar, job) {
+  const total = job && job.size;
+  bar.hidden = !total;
+  if (!total) return;
+  const segments = Array.isArray(job.segments) ? job.segments : [];
+  const fills = segments.map((segment) => {
+    const fill = bar.ownerDocument.createElement('i');
+    fill.dataset.testid = 'manager-queue-segment';
+    fill.style.insetInlineStart = `${(segment.start / total) * 100}%`;
+    fill.style.width = `${(Math.max(0, segment.position - segment.start) / total) * 100}%`;
+    return fill;
+  });
+  if (!fills.length) {
+    const fill = bar.ownerDocument.createElement('i');
+    fill.dataset.testid = 'manager-queue-segment';
+    fill.style.width = `${((job.done || 0) / total) * 100}%`;
+    fills.push(fill);
+  }
+  bar.replaceChildren(...fills);
+  const percent = Math.round(((job.done || 0) / total) * 100);
+  bar.setAttribute('aria-valuenow', String(percent));
+  bar.setAttribute('aria-label', translate('managerTurboParts', { count: segments.length || 1, percent }));
+}
+function drawQueue() {
+  const lines = queueLines();
+  queueElements.section.hidden = !lines.length;
+  const limit = state.preferences.downloadQueueLimit || 0;
+  const summary = [translate('managerQueueLimit', { count: limit })];
+  if (state.preferences.downloadWindow) summary.push(translate('managerQueueWindow', { from: state.preferences.downloadWindowFrom, to: state.preferences.downloadWindowTo }));
+  setText(queueElements.summary, summary.join(' · '));
+  const kept = new Set(lines.map((line) => line.key));
+  for (const [key, parts] of queue.nodes) if (!kept.has(key)) { parts.node.remove(); queue.nodes.delete(key); }
+  lines.forEach((line, index) => {
+    let parts = queue.nodes.get(line.key);
+    if (!parts) { parts = queueNode(line); queue.nodes.set(line.key, parts); }
+    parts.node.dataset.state = line.look;
+    setText(parts.name, line.name);
+    parts.name.title = line.name;
+    parts.badge.hidden = !line.turbo;
+    setText(parts.status, line.status);
+    if (line.kind === 'turbo') drawSegments(parts.bar, line.job); else parts.bar.hidden = true;
+    const signature = line.actions.join(' ');
+    if (parts.actions !== signature) {
+      const focused = parts.buttons.contains(document.activeElement) ? document.activeElement.dataset.testid : '';
+      parts.buttons.replaceChildren(...line.actions.map((action) => makeButton(`manager-queue-${action}`, translate(QUEUE_ACTION_LABELS[action]), {
+        icon: QUEUE_ACTION_ICONS[action], className: 'button ghost' + (action.endsWith('remove') || action.endsWith('cancel') ? ' danger' : ''), iconOnly: true,
+        run: () => queueAction(queue.lines.find((each) => each.key === line.key) || line, action),
+      })));
+      parts.actions = signature;
+      if (focused) (parts.buttons.querySelector(`[data-testid="${focused}"]`) || parts.buttons.querySelector('button') || queueElements.list).focus();
+    }
+    if (queueElements.list.children[index] !== parts.node) queueElements.list.insertBefore(parts.node, queueElements.list.children[index] || null);
+  });
+  queue.lines = lines;
+  clearInterval(queue.timer);
+  queue.timer = lines.length ? setInterval(drawQueue, 1000) : 0; // (the countdowns)
+}
+arrowKeys.arrowRows(queueElements.list, { rows: ':scope > li', keyOf: (row) => row.dataset.key });
+
+// "Add download" and a planned one's "Change": the address, the name, turbo, and when it starts (now, when the queue has
+// room, at a date and time, every day or on some days of the week at a time, only while the computer is idle).
+const PLAN_STARTS = ['now', 'queue', 'at', 'daily', 'weekly'];
+function openPlanDialog(entry = null) {
+  const editing = !!entry;
+  openDialog({
+    title: translate(editing ? 'managerPlanEditTitle' : 'managerAddTitle'), testid: 'manager-plan',
+    build: (body, close) => {
+      const form = makeElement('form', 'plan-form', '', 'manager-plan-form');
+      form.noValidate = true;
+      const field = (labelText, control, testid) => {
+        const label = makeElement('label', 'rule-field', '', `${testid}-label`);
+        label.append(makeElement('span', '', labelText, `${testid}-text`), control);
+        return label;
+      };
+      const input = (testid, type, value = '') => {
+        const element = makeElement('input', 'input', '', testid);
+        element.type = type;
+        element.value = value;
+        element.spellcheck = false;
+        return element;
+      };
+      const url = input('manager-plan-url', 'url', entry ? entry.url : '');
+      url.placeholder = 'https://example.com/file.zip';
+      url.autofocus = true;
+      const filename = input('manager-plan-name', 'text', entry ? entry.filename : '');
+      filename.placeholder = translate('managerAddNameHint');
+      const check = (testid, text, checked) => {
+        const box = makeElement('input', '', '', testid);
+        box.type = 'checkbox';
+        box.checked = checked;
+        const label = makeElement('label', 'check', '', `${testid}-label`);
+        label.append(box, makeElement('span', '', text, `${testid}-text`));
+        return { box, label };
+      };
+      const turbo = check('manager-plan-turbo', translate('managerAddTurbo'), entry ? entry.turbo : state.preferences.downloadTurbo === true);
+      const idle = check('manager-plan-idle', translate('managerAddIdle'), entry ? entry.idle : false);
+      const starts = makeElement('select', 'select', '', 'manager-plan-start');
+      const choices = editing ? PLAN_STARTS.filter((choice) => choice !== 'now') : PLAN_STARTS;
+      fillSelect(starts, choices, (choice) => translate('managerAddStart', { start: choice }));
+      starts.value = !entry ? 'now' : entry.repeat !== 'once' ? entry.repeat : entry.at ? 'at' : 'queue';
+      const soon = new Date(Date.now() + 60 * 60 * 1000);
+      const at = input('manager-plan-at', 'datetime-local', localMinute(entry && entry.at ? entry.at : soon.setMinutes(0, 0, 0)));
+      const time = input('manager-plan-time', 'time', entry && entry.time ? entry.time : timeOfDay(soon.getTime()));
+      const days = makeElement('fieldset', 'choices', '', 'manager-plan-days');
+      days.append(makeElement('legend', '', translate('managerAddDays'), 'manager-plan-days-label'));
+      const chosenDays = entry && entry.days.length ? entry.days : [new Date().getDay()];
+      const dayBoxes = [1, 2, 3, 4, 5, 6, 0].map((day) => {
+        const { box, label } = check(`manager-plan-day-${day}`, dayName(day), chosenDays.includes(day));
+        box.value = String(day);
+        days.append(label);
+        return box;
+      });
+      const atField = field(translate('managerAddAt'), at, 'manager-plan-at');
+      const timeField = field(translate('managerAddTime'), time, 'manager-plan-time');
+      const sync = () => {
+        atField.hidden = starts.value !== 'at';
+        timeField.hidden = !['daily', 'weekly'].includes(starts.value);
+        days.hidden = starts.value !== 'weekly';
+        idle.label.hidden = starts.value === 'now';
+      };
+      starts.addEventListener('change', sync);
+      sync();
+      const problem = makeElement('p', 'plan-problem', '', 'manager-plan-problem');
+      problem.setAttribute('role', 'alert');
+      const buttons = makeElement('div', 'dialog-buttons', '', 'manager-plan-buttons');
+      const save = makeButton('manager-plan-save', translate(editing ? 'managerPlanSave' : 'managerAddSave'), { className: 'button text' });
+      save.type = 'submit';
+      buttons.append(makeButton('manager-plan-cancel', translate('cancel'), { className: 'button', run: close }), save);
+      const lines = makeElement('div', 'rule-line', '', 'manager-plan-when');
+      lines.append(field(translate('managerAddWhen'), starts, 'manager-plan-start'), atField, timeField);
+      form.append(field(translate('managerAddUrl'), url, 'manager-plan-url'), field(translate('managerAddName'), filename, 'manager-plan-name'), turbo.label, lines, days, idle.label,
+        makeElement('p', 'setting-note', translate('managerAddNote'), 'manager-plan-note'), problem, buttons);
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const address = url.value.trim();
+        const fail = (text, element) => { problem.textContent = text; if (element) { element.setAttribute('aria-invalid', 'true'); element.focus(); } };
+        url.setAttribute('aria-invalid', 'false');
+        if (!WEB_ADDRESS.test(address)) return fail(translate('managerAddBadUrl'), url);
+        const start = starts.value;
+        const download = { url: address, filename: filename.value.trim(), turbo: turbo.box.checked };
+        let answer;
+        if (start === 'now') answer = await askBackground({ action: 'add', download });
+        else {
+          const moment = start === 'at' ? new Date(at.value).getTime() : 0;
+          if (start === 'at' && !(moment > Date.now())) return fail(translate('managerAddPast'), at);
+          const weekDays = dayBoxes.filter((box) => box.checked).map((box) => Number(box.value));
+          if (start === 'weekly' && !weekDays.length) return fail(translate('managerAddNoDays'), dayBoxes[0]);
+          const planned = { ...download, idle: idle.box.checked, repeat: ['daily', 'weekly'].includes(start) ? start : 'once', at: moment, time: time.value, days: start === 'weekly' ? weekDays : [] };
+          answer = await askBackground(editing ? { action: 'plan-update', id: entry.id, entry: planned } : { action: 'plan-add', entry: planned });
+        }
+        if (!answer || !answer.ok) return fail(translate('actionFailed'));
+        close();
+        const name = download.filename || nameOfUrl(address);
+        announce(start === 'now' ? translate('managerAddStarted', { name }) : translate('managerAddPlanned', { name }));
+      });
+      body.append(form);
+    },
+  });
+}
+queueElements.add.addEventListener('click', () => openPlanDialog());
+// "Resume all" runs here, not in the background: Chrome resumes a download it has given up retrying only from a click.
+queueElements.resumeAll.addEventListener('click', async () => {
+  let count = 0;
+  for (const item of await chrome.downloads.search({}).catch(() => [])) {
+    const stopped = (item.state === 'in_progress' && item.paused) || (item.state === 'interrupted' && item.error !== 'USER_CANCELED');
+    if (!stopped || !item.canResume) continue;
+    try { await chrome.downloads.resume(item.id); count++; } catch {}
+  }
+  toast(translate('managerResumedCount', { count }));
+});
+queueElements.retryFailed.addEventListener('click', async () => {
+  const answer = await askBackground({ action: 'retry-failed' });
+  toast(answer && answer.ok ? translate('managerRetriedCount', { count: answer.count }) : translate('actionFailed'));
+});
+
 // ----------------------------------------------------------------------------------------- the media downloader's part
 // download.js says how many jobs it has and how far the running ones are: its part shows while it has any.
 const showMedia = (count) => { elements.media.hidden = !count; };
@@ -1363,3 +1679,4 @@ if (IS_FIREFOX) favicons = await getFavicons().catch(() => ({}));
 await readPreferences();
 await loadDownloads();
 render();
+await readQueue();

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.54.0] - 2026-12-08
+
+### Added
+
+- **Turbo downloads: several connections at once** for the files the extension downloads (the media downloader, the download manager’s **Add download**, planned downloads), on by default in Settings → Downloads → **Turbo** or for one download:
+  - The file is asked for in parts side by side, starting with a few connections and adding more while that is faster, up to 16; a connection that has finished takes half of what the slowest one has left, so none waits at the end.
+  - A part that breaks is asked again from where it stopped; every part is checked against the same copy of the file, so one changed on the server starts over instead of mixing two versions.
+  - The file is made at its full size up front in the extension’s own storage, each part written at its place, then saved to Downloads under its name and in its folder. Room is checked first.
+  - The download page shows its speed, the time left, the connections and how far each part is, with **Pause**, **Resume** and **Cancel**; a speed limit is in Settings. It runs in the background and goes on after the browser restarts.
+  - It helps only when the server sends files in parts and limits each connection’s speed; other files, small ones and those that need you signed in download as usual.
+- **Plan downloads**: **Add download** on the download page (and **Start** in the media downloader’s **Options**) starts one now, **when the queue has room**, **at a set time**, **every day** or **every week** on the days you tick (the same file fetched again each time), optionally only while the computer isn’t in use:
+  - The plan shows above the list with a countdown, **Start now**, **Pause**, **Edit** and **Remove**.
+  - Settings → Downloads → **Queue and hours**: how many run at once, and the hours planned ones may start in (such as overnight).
+  - Plans run while the browser is open; one missed while it was closed starts as it opens.
+- **Downloads resume by themselves** after a network error, the computer sleeping or the browser closing: after a wait that grows with each try, at once when the connection is back, and after the browser restarts, up to the tries Settings allow. **Resume all** and **Retry failed** on the download page do it for all of them at once. Once Chrome has retried a download itself, it lets an extension resume it only from your click: auto-resume then starts it again from the beginning, while **Resume** on the page goes on from where it stopped.
+- **Notes on the page about downloads**: a small note on the page you are on says when a download starts, finishes, fails, is interrupted, resumes or is planned (you choose which, for all downloads or only the extension’s own), a burst of them in one note (“5 downloads finished”), with **Open**, **Show in folder**, **Try again**, **Resume**, **Cancel** and **Start now**. It never takes the focus and is read out by screen readers.
+- **Folders by type**: Settings → Downloads → **Folders** puts downloads into **Videos**, **Audio**, **Images**, **Documents**, **Archives**, **Programs** or **Code** inside Downloads, or by site, both, or by day; your rules come first. In Firefox, only for the downloads the extension starts itself.
+- **When a download finishes**, also: show it in its folder, a system notification, copy its path, or close the tab it came from; **when all have finished**: a note on the page, a notification or a sound.
+- The media downloader’s **Options** have **Turbo** and **Start** (now, when the queue has room, at a set time).
 ## [6.53.0] - 2026-12-08
 
 ### Added
@@ -1555,7 +1574,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.53.0]: https://github.com/maxiikk/tabazing/compare/e62d105...HEAD
+[6.54.0]: https://github.com/maxiikk/tabazing/compare/ba4a47f...HEAD
+[6.53.0]: https://github.com/maxiikk/tabazing/compare/e62d105...ba4a47f
 [6.52.0]: https://github.com/maxiikk/tabazing/compare/aa0bd94...e62d105
 [6.51.0]: https://github.com/maxiikk/tabazing/compare/d3af0ab...aa0bd94
 [6.50.3]: https://github.com/maxiikk/tabazing/compare/56b6c74...d3af0ab

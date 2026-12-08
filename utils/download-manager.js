@@ -5,18 +5,20 @@
 // the manager's settings. Pure: no chrome.*, no DOM (the ring is drawn on the canvas context it is given).
 
 // ------------------------------------------------------------------------------------------------------- file types
-export const FILE_TYPES = Object.freeze(['video', 'audio', 'image', 'document', 'archive', 'program', 'other']);
+export const FILE_TYPES = Object.freeze(['video', 'audio', 'image', 'document', 'archive', 'program', 'code', 'other']);
 const TYPE_EXTENSIONS = {
   video: 'mp4 m4v mkv webm mov avi wmv flv mpg mpeg 3gp m2ts ogv',
   audio: 'mp3 m4a aac wav flac ogg oga opus wma weba aiff mid midi',
   image: 'jpg jpeg png gif webp avif bmp svg ico tif tiff heic heif jxl psd',
-  document: 'pdf doc docx odt rtf txt md csv tsv xls xlsx ods ppt pptx odp epub mobi json xml html htm log srt vtt',
+  document: 'pdf doc docx odt rtf txt md csv tsv xls xlsx ods ppt pptx odp epub mobi html htm log srt vtt',
   archive: 'zip rar 7z tar gz tgz bz2 xz zst iso cab',
   program: 'exe msi msix appx apk deb rpm pkg dmg jar bat cmd sh ps1 appimage crx xpi',
+  code: 'js mjs cjs ts tsx jsx json xml yaml yml toml ini css scss less py rb go rs java kt swift c h cpp hpp cs php sql lua pl r ipynb wasm',
 };
 const BY_EXTENSION = new Map(Object.entries(TYPE_EXTENSIONS).flatMap(([type, list]) => list.split(' ').map((extension) => [extension, type])));
 const MIME_TYPES = [
   [/^video\//, 'video'], [/^audio\//, 'audio'], [/^image\//, 'image'],
+  [/javascript|ecmascript|json|xml|yaml|toml|x-python|text\/css|text\/x-|wasm/, 'code'],
   [/^text\/|pdf|msword|officedocument|opendocument|rtf|epub/, 'document'],
   [/zip|rar|7z|x-tar|gzip|bzip|xz|compressed/, 'archive'],
   [/msdownload|x-msi|android\.package|apple-diskimage|x-executable|x-sh\b|java-archive/, 'program'],
@@ -330,6 +332,30 @@ export function routeDownload(rules, download, now = new Date()) {
   return { filename: folder ? `${folder}/${file}` : file, conflictAction: rule.conflict, rule };
 }
 
+// Settings -> Downloads -> Folders: without a rule of their own, downloads go into a folder of Downloads named for their type
+// (Videos, Images...; those of no known type stay in Downloads itself), their site, both, or the day.
+export const FOLDER_MODES = Object.freeze(['off', 'type', 'site', 'typeSite', 'siteType', 'date']);
+export const TYPE_FOLDERS = Object.freeze({ video: 'Videos', audio: 'Audio', image: 'Images', document: 'Documents', archive: 'Archives', program: 'Programs', code: 'Code', other: '' });
+/** The folder (inside Downloads) `mode` puts this download in ('' for none). */
+export function folderFor(mode, download, now = new Date()) {
+  const type = TYPE_FOLDERS[typeOf(download)] || '';
+  const site = siteOf(download) || '';
+  const parts = { type: [type], site: [site], typeSite: [type, site], siteType: [site, type], date: [fillPattern('{date}', download, now)] }[mode] || [];
+  return sanitizePath(parts.filter(Boolean).join('/'));
+}
+/**
+ * Where this download goes: the first rule that takes it, else the folder `mode` chooses ({ filename, conflictAction,
+ * rule: null }), else null (the browser chooses).
+ */
+export function placeDownload(rules, mode, download, now = new Date()) {
+  const routed = routeDownload(rules, download, now);
+  if (routed) return routed;
+  const folder = mode && mode !== 'off' ? folderFor(mode, download, now) : '';
+  if (!folder) return null;
+  const name = sanitizePath((fileNameOf(download.filename) || downloadName(download) || 'download').replace(/[\\/]/g, '_')) || 'download';
+  return { filename: `${folder}/${name}`, conflictAction: 'uniquify', rule: null };
+}
+
 // --------------------------------------------------------------------------------------------------- the toolbar icon
 /** A local path as a file: address ("C:\a b\c.pdf" -> "file:///C:/a%20b/c.pdf", "\\server\share\x" -> "file://server/share/x"). */
 export function fileUrlOf(path) {
@@ -374,10 +400,20 @@ export const DOWNLOAD_DENSITIES = Object.freeze(['comfortable', 'compact']);
 export const DOWNLOAD_COLUMNS = Object.freeze(['site', 'size', 'date', 'type']);
 export const DOWNLOAD_FORGET_DAYS = Object.freeze([0, 1, 7, 30, 90]);
 export const AUTO_OPEN_TYPES = Object.freeze(['image', 'video', 'audio', 'document']);
+export const TOAST_EVENT_CHOICES = Object.freeze(['started', 'finished', 'failed', 'interrupted', 'resumed', 'scheduled']);
+export const TOAST_SCOPES = Object.freeze(['all', 'own']);
+export const RETRY_LIMITS = Object.freeze([3, 5, 10, 20]);
+export const QUEUE_LIMITS = Object.freeze([0, 1, 2, 3, 4, 6, 8]);
+export const TURBO_CONNECTIONS = Object.freeze([2, 4, 8, 16]);
+export const TURBO_MIN_SIZES = Object.freeze([0, 1, 5, 20, 100]); // MB
+export const SPEED_LIMITS = Object.freeze([0, 256, 512, 1024, 2048, 5120, 10240]); // KB/s
+export const AFTER_ACTIONS = Object.freeze(['show', 'notify', 'copy', 'close']);
+export const QUEUE_DONE_ACTIONS = Object.freeze(['nothing', 'toast', 'notify', 'sound']);
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** The manager's settings (KEY.PREFERENCES, store.js keeps them with the rest), each valid, a default for each missing. */
 export function downloadPreferences(raw = {}) {
   const on = (value) => value !== false;
-  const one = (value, choices) => (choices.includes(value) ? value : choices[0]);
+  const one = (value, choices, fallback = choices[0]) => (choices.includes(value) ? value : fallback);
   const some = (value, choices, fallback) => (Array.isArray(value) ? choices.filter((choice) => value.includes(choice)) : fallback);
   return {
     downloadView: one(raw.downloadView, DOWNLOAD_VIEWS), // the list, or a grid of big pictures
@@ -395,11 +431,27 @@ export function downloadPreferences(raw = {}) {
     downloadForgetDays: DOWNLOAD_FORGET_DAYS.includes(raw.downloadForgetDays) ? raw.downloadForgetDays : 0, // finished downloads leave the list after this many days (0: never; the files stay)
     downloadConfirmDelete: on(raw.downloadConfirmDelete), // ask before a file is deleted from the disk
     downloadHideBrowserBar: raw.downloadHideBrowserBar === true, // hide Chrome's own downloads bubble
+    downloadToastEvents: some(raw.downloadToastEvents, TOAST_EVENT_CHOICES, ['finished', 'failed', 'interrupted']), // which moments of a download the note tells
+    downloadToastScope: one(raw.downloadToastScope, TOAST_SCOPES), // ...of every download, or only of those the extension starts
+    downloadAutoResume: on(raw.downloadAutoResume), // a download a network error broke resumes on its own (and when the connection is back)
+    downloadRetryLimit: one(raw.downloadRetryLimit, RETRY_LIMITS, 5), // ...trying this many times
+    downloadQueueLimit: one(raw.downloadQueueLimit, QUEUE_LIMITS, 3), // planned and queued downloads run this many at once (0: all)
+    downloadWindow: raw.downloadWindow === true, // ...and start only between these times
+    downloadWindowFrom: TIME.test(raw.downloadWindowFrom) ? raw.downloadWindowFrom : '22:00',
+    downloadWindowTo: TIME.test(raw.downloadWindowTo) ? raw.downloadWindowTo : '07:00',
+    downloadTurbo: raw.downloadTurbo === true, // the extension's own downloads go in turbo (several connections at once) where the server allows
+    downloadTurboConnections: one(raw.downloadTurboConnections, TURBO_CONNECTIONS, 8), // ...at most this many
+    downloadTurboMinSize: one(raw.downloadTurboMinSize, TURBO_MIN_SIZES, 5), // ...for files of at least this many MB
+    downloadSpeedLimit: one(raw.downloadSpeedLimit, SPEED_LIMITS), // turbo's speed at most (KB/s, 0: no limit)
+    downloadFolders: one(raw.downloadFolders, FOLDER_MODES), // downloads no rule takes go into a folder by type, site or day
+    downloadAfter: some(raw.downloadAfter, AFTER_ACTIONS, []), // what happens when one finishes
+    downloadQueueDone: one(raw.downloadQueueDone, QUEUE_DONE_ACTIONS), // ...and when the last one running finishes
   };
 }
 /**
  * The settings as Settings -> Downloads and the download page's Settings show them, in their sections: `kind` 'one' (a
- * list to choose from), 'some' (boxes to tick) or 'switch'; `chromeOnly`: Firefox can't (download-list.js, switcher.js).
+ * list to choose from), 'some' (boxes to tick), 'switch' or 'time' (HH:MM); `chromeOnly`: Firefox can't (download-list.js,
+ * switcher.js); `permissions`: a choice that needs an optional permission, asked for as it is ticked.
  */
 export const DOWNLOAD_SETTINGS = Object.freeze([
   { section: 'display', settings: [
@@ -409,9 +461,24 @@ export const DOWNLOAD_SETTINGS = Object.freeze([
     { key: 'downloadPreviews', kind: 'switch' },
   ] },
   { section: 'toolbar', settings: [{ key: 'downloadBadge', kind: 'switch' }, { key: 'downloadRing', kind: 'switch' }, { key: 'downloadIndicator', kind: 'switch' }] },
-  { section: 'finished', settings: [
-    { key: 'downloadSound', kind: 'switch' }, { key: 'downloadToast', kind: 'switch' }, { key: 'downloadAutoOpen', kind: 'some', choices: AUTO_OPEN_TYPES, chromeOnly: true },
+  { section: 'notes', settings: [
+    { key: 'downloadToast', kind: 'switch' }, { key: 'downloadToastEvents', kind: 'some', choices: TOAST_EVENT_CHOICES }, { key: 'downloadToastScope', kind: 'one', choices: TOAST_SCOPES },
   ] },
+  { section: 'finished', settings: [
+    { key: 'downloadSound', kind: 'switch' }, { key: 'downloadAutoOpen', kind: 'some', choices: AUTO_OPEN_TYPES, chromeOnly: true },
+    { key: 'downloadAfter', kind: 'some', choices: AFTER_ACTIONS, permissions: { notify: 'notifications' } },
+    { key: 'downloadQueueDone', kind: 'one', choices: QUEUE_DONE_ACTIONS, permissions: { notify: 'notifications' } },
+  ] },
+  { section: 'resume', settings: [{ key: 'downloadAutoResume', kind: 'switch' }, { key: 'downloadRetryLimit', kind: 'one', choices: RETRY_LIMITS }] },
+  { section: 'queue', settings: [
+    { key: 'downloadQueueLimit', kind: 'one', choices: QUEUE_LIMITS }, { key: 'downloadWindow', kind: 'switch' },
+    { key: 'downloadWindowFrom', kind: 'time' }, { key: 'downloadWindowTo', kind: 'time' },
+  ] },
+  { section: 'turbo', settings: [
+    { key: 'downloadTurbo', kind: 'switch' }, { key: 'downloadTurboConnections', kind: 'one', choices: TURBO_CONNECTIONS },
+    { key: 'downloadTurboMinSize', kind: 'one', choices: TURBO_MIN_SIZES }, { key: 'downloadSpeedLimit', kind: 'one', choices: SPEED_LIMITS },
+  ] },
+  { section: 'folders', settings: [{ key: 'downloadFolders', kind: 'one', choices: FOLDER_MODES }] },
   { section: 'list', settings: [
     { key: 'downloadForgetDays', kind: 'one', choices: DOWNLOAD_FORGET_DAYS }, { key: 'downloadConfirmDelete', kind: 'switch' },
     { key: 'downloadHideBrowserBar', kind: 'switch', chromeOnly: true },

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   fileNameOf, extensionOf, downloadName, typeOf, hostOf, siteOf, stateOf, reasonOf, describeDownload, fractionOf, filterDownloads, sortDownloads,
   groupDownloads, dateGroupOf, createSpeedTracker, secondsLeft, summarize, cleanRules, ruleMatches, routeDownload, fillPattern, sanitizePath,
-  fileUrlOf, opensInBrowser, drawProgressRing, downloadPreferences, DOWNLOAD_SETTINGS,
+  fileUrlOf, opensInBrowser, drawProgressRing, downloadPreferences, DOWNLOAD_SETTINGS, folderFor, placeDownload,
 } from '../../utils/download-manager.js';
 
 const NOW = new Date(2025, 5, 18, 15, 0, 0).getTime(); // a Wednesday, 15:00 local time
@@ -229,11 +229,34 @@ describe('the toolbar icon and files', () => {
 });
 
 describe('settings', () => {
+  it('folders by type, site, both or day put a download in a folder of Downloads; one of no known type by site only', () => {
+    const now = new Date(2025, 5, 18);
+    const video = { url: 'https://www.clips.test/v/1', filename: 'film.mp4' };
+    expect(folderFor('type', video)).toBe('Videos');
+    expect(folderFor('site', video)).toBe('clips.test');
+    expect(folderFor('typeSite', video)).toBe('Videos/clips.test');
+    expect(folderFor('siteType', { url: 'https://code.test/x', filename: 'main.py' })).toBe('code.test/Code');
+    expect(folderFor('date', video, now)).toBe('2025-06-18');
+    expect(folderFor('type', { url: 'https://a.test/', filename: 'thing.xyz' })).toBe('');
+    expect(folderFor('typeSite', { url: 'https://a.test/', filename: 'thing.xyz' })).toBe('a.test');
+  });
+
+  it('a rule of its own comes first; else the folder mode; off: the browser chooses', () => {
+    const rules = cleanRules({ rules: [{ id: 'a', when: 'site', value: 'photos.test', folder: 'Photos/{year}', rename: '', conflict: 'overwrite' }] });
+    const now = new Date(2025, 5, 18);
+    expect(placeDownload(rules, 'type', { url: 'https://photos.test/a.png', filename: 'a.png' }, now)).toMatchObject({ filename: 'Photos/2025/a.png', conflictAction: 'overwrite' });
+    expect(placeDownload(rules, 'type', { url: 'https://other.test/b.png', filename: 'C:\\Downloads\\b.png' }, now)).toEqual({ filename: 'Images/b.png', conflictAction: 'uniquify', rule: null });
+    expect(placeDownload(rules, 'off', { url: 'https://other.test/b.png', filename: 'b.png' }, now)).toBeNull();
+  });
+
   it('has a default for each and refuses what isn’t one of its values', () => {
     expect(downloadPreferences({})).toEqual({
       downloadView: 'list', downloadDensity: 'comfortable', downloadColumns: ['site', 'size', 'date'], downloadSort: 'date', downloadSortDirection: 'descending',
       downloadGroup: 'date', downloadPreviews: true, downloadBadge: true, downloadRing: true, downloadIndicator: true, downloadSound: false, downloadToast: false,
       downloadAutoOpen: [], downloadForgetDays: 0, downloadConfirmDelete: true, downloadHideBrowserBar: false,
+      downloadToastEvents: ['finished', 'failed', 'interrupted'], downloadToastScope: 'all', downloadAutoResume: true, downloadRetryLimit: 5,
+      downloadQueueLimit: 3, downloadWindow: false, downloadWindowFrom: '22:00', downloadWindowTo: '07:00', downloadTurbo: false,
+      downloadTurboConnections: 8, downloadTurboMinSize: 5, downloadSpeedLimit: 0, downloadFolders: 'off', downloadAfter: [], downloadQueueDone: 'nothing',
     });
     expect(downloadPreferences({ downloadView: 'grid', downloadColumns: ['type', 'nope', 'site'], downloadForgetDays: 7, downloadAutoOpen: ['image', 'program'], downloadGroup: 'none' }))
       .toMatchObject({ downloadView: 'grid', downloadColumns: ['site', 'type'], downloadForgetDays: 7, downloadAutoOpen: ['image'], downloadGroup: 'none' });

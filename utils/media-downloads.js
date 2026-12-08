@@ -27,6 +27,8 @@ import { SITES, MUSIC_PAGE, siteTargets, resolveSite, pickSiteItem } from './med
 import { resolveMatch } from './music.js';
 import { EXTENSION_ORIGIN, IS_FIREFOX, opensOutsidePrivate } from './browser.js';
 import { downloadNamed } from './download-names.js';
+import { startDownload } from './download-center.js';
+import { planAction } from './download-planner.js';
 
 const found = new Map();     // tabId -> { page, items: Map(key -> item) }
 const loading = new Map();   // tabId -> the promise of its found media read from storage.session
@@ -565,6 +567,7 @@ async function useHeaders(urls, headers, referer = '') {
 // ---------------------------------------------------------------------------------------------------------- downloads
 const QUALITIES = ['best', 'audio', '2160', '1440', '1080', '720', '480', '360'];
 const CONVERT_FORMAT = /^[a-z0-9]{2,5}$/;
+const START_CHOICES = ['now', 'queue', 'at'];
 
 /** The advanced options, checked (anything wrong is its default). */
 export function downloadOptions(options = {}) {
@@ -587,6 +590,9 @@ export function downloadOptions(options = {}) {
     zip: options.zip === true,
     studio: options.studio === true, // (opened in the Media studio once downloaded, not saved)
     images: options.images === true, // (opened together in the batch image tools once all are downloaded, not saved)
+    turbo: options.turbo === true, // (a plain file: in turbo, several connections at once: utils/turbo.js)
+    start: START_CHOICES.includes(options.start) ? options.start : 'now', // (a plain file: now, when the download queue has room, or at `startAt`)
+    startAt: number(options.startAt, 0, 8.64e15, 0),
   };
 }
 
@@ -614,7 +620,9 @@ const matchOf = (match) => (match && typeof match === 'object' && typeof match.t
  * Downloads files: [{ key, url, name, extension, format, kind, size, variant?, audio?, headers?, tags?, resolve?, match? }] with
  * the advanced options. Plain ones go to the browser's downloads at once; the rest (several connections, a speed limit,
  * streams, separate picture and sound, rows resolved when downloaded, converted, cut, tagged or zipped, YouTube's files,
- * which it slows down when read whole) to the download manager page. Answers { ok, direct, managed, failed }.
+ * which it slows down when read whole) to the download manager page. A plain one in turbo, or to start later (when the
+ * download queue has room, at a time), goes to the download manager's own (utils/download-center.js, the plan). Answers
+ * { ok, direct, managed, failed, planned }.
  */
 export async function downloadMedia(tabId, files, rawOptions) {
   const tab = await chrome.tabs.get(tabId);
@@ -628,7 +636,9 @@ export async function downloadMedia(tabId, files, rawOptions) {
   const plain = (file) => !zip && !images && !options.studio && !isStream(file.format) && options.connections <= 1 && !options.speedLimit && !convertOf(file) && !options.trim && !(options.tags && file.tags)
     && !soundOf(file.audio) && !resolveOf(file.resolve) && !matchOf(file.match) && !googleVideo(file.url) && !headersOf(file.headers);
   for (const file of list) await useHeaders([file.url, soundOf(file.audio) && file.audio.url].filter(Boolean), headersOf(file.headers), referer);
-  let direct = 0, managed = 0, failed = 0;
+  let direct = 0, managed = 0, failed = 0, planned = 0;
+  // (turbo and the plan: web addresses only, not from a private window, not with "Ask where to save")
+  const own = (file) => (options.turbo || options.start !== 'now') && /^https?:/i.test(file.url) && !tab.incognito && !options.saveAs;
   const shown = [];
   const started = {};
   const jobs = {};
@@ -638,7 +648,17 @@ export async function downloadMedia(tabId, files, rawOptions) {
     const extension = String(file.extension || '').replace(/[^a-z0-9]/gi, '').slice(0, 5).toLowerCase();
     const fileName = extension ? `${name}.${extension}` : name;
     if (typeof file.key === 'string') keys.push(file.key);
-    if (plain(file)) {
+    if (plain(file) && own(file)) {
+      const filename = options.folder ? `${options.folder}/${fileName}` : fileName;
+      try {
+        if (options.start === 'now') {
+          if ((await startDownload({ url: file.url, filename, conflictAction: options.conflict, referrer: referer, turbo: true, tabId })).ok) direct++; else failed++;
+        } else {
+          const entry = { url: file.url, filename, referrer: referer, turbo: options.turbo, repeat: 'once', at: options.start === 'at' ? options.startAt : 0 };
+          if ((await planAction({ action: 'plan-add', entry })).ok) planned++; else failed++;
+        }
+      } catch { failed++; }
+    } else if (plain(file)) {
       try {
         const id = await downloadNamed({ url: file.url, filename: options.folder ? `${options.folder}/${fileName}` : fileName, conflictAction: options.conflict, saveAs: options.saveAs, ...privateDownload(tab) });
         direct++;
@@ -653,7 +673,7 @@ export async function downloadMedia(tabId, files, rawOptions) {
       managed++;
     }
   }
-  if (keys.length && (direct || managed)) await noteDownloaded(keys);
+  if (keys.length && (direct || managed || planned)) await noteDownloaded(keys);
   if (shown.length) {
     const stored = await chrome.storage.session.get(KEY.DOWNLOAD_SHOW).catch(() => ({}));
     await chrome.storage.session.set({ [KEY.DOWNLOAD_SHOW]: [...(stored[KEY.DOWNLOAD_SHOW] || []), ...shown].slice(-200) }).catch(() => {});
@@ -667,7 +687,7 @@ export async function downloadMedia(tabId, files, rawOptions) {
     await chrome.storage.session.set(jobs);
     await openDownloadPage(tab);
   }
-  return { ok: !failed, direct, managed, failed };
+  return { ok: !failed, direct, managed, failed, planned };
 }
 
 const newJobId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;

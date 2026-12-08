@@ -63,6 +63,7 @@ import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, wo
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { createDownloadIndicator } from './utils/download-indicator.js';
 import { DOWNLOAD_SETTINGS } from './utils/download-manager.js';
+import { localMinute } from './utils/download-schedule.js';
 import { SETTING_LABELS as DOWNLOAD_SETTING_LABELS, SETTING_NOTE_LABELS as DOWNLOAD_SETTING_NOTES, SECTION_LABELS as DOWNLOAD_SECTION_LABELS, choiceText as downloadChoiceText } from './utils/download-texts.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
@@ -6608,7 +6609,7 @@ const SITE_NAMES = {
 };
 // What a download is without Options (a row's own button), and what Options starts from until changed there.
 const DOWNLOAD_DEFAULTS = Object.freeze({
-  folder: '', pattern: '{name}', conflict: 'uniquify', saveAs: false, connections: 1, speedLimit: 0, retries: 3, showWhenDone: false, audio: true, convert: '', tags: true, subtitles: '', zip: false,
+  folder: '', pattern: '{name}', conflict: 'uniquify', saveAs: false, connections: 1, speedLimit: 0, retries: 3, showWhenDone: false, audio: true, convert: '', tags: true, subtitles: '', zip: false, turbo: false,
 });
 const emptyDownloadFilters = () => ({ format: '', minSize: 0, minHeight: 0, minDuration: 0, source: '', site: '', best: false, notDownloaded: false, type: '', place: '' });
 // The filters a kind has (the others, left set from another kind, don't narrow it).
@@ -7897,9 +7898,10 @@ async function sendDownloads(items, options, names, quality = 'best') {
   });
   const { pattern, subtitles, ...sent } = options;
   const answer = await mediaFiles({ action: 'download', items: files, options: { ...sent, quality: String(quality) } }).catch(() => null);
-  if (!answer || !(answer.direct + answer.managed)) return toast(translate('downloadsFailed'));
+  const planned = (answer && answer.planned) || 0;
+  if (!answer || !(answer.direct + answer.managed + planned)) return toast(translate('downloadsFailed'));
   const count = answer.direct + answer.managed;
-  toast(answer.failed ? translate('downloadsSomeFailed', { count: answer.failed }) : options.studio ? translate('studioDownloading') : options.images ? translate('imagesDownloading', { count })
+  toast(answer.failed ? translate('downloadsSomeFailed', { count: answer.failed }) : planned && !count ? translate('downloadsPlanned', { count: planned }) : options.studio ? translate('studioDownloading') : options.images ? translate('imagesDownloading', { count })
     : translate(answer.managed ? 'downloadsManaged' : 'downloadsStarted', { count }));
   for (const item of items) item.downloaded = true;
   renderDownloads();
@@ -8107,6 +8109,25 @@ function openDownloadOptions(items, from = document.activeElement) {
   const speed = downloadsSelect(translate('downloadsSpeed'), 'downloads-option-speed', DOWNLOAD_SPEEDS.map((value) => [value, value ? formatBytes(value, uiLang(), true) : translate('downloadNoLimit')]), settings.speedLimit, () => {});
   const retries = downloadsSelect(translate('downloadsRetries'), 'downloads-option-retries', DOWNLOAD_RETRIES.map((count) => [count, String(count)]), settings.retries, () => {});
   const referer = input(translate('downloadsReferer'), 'downloads-option-referer', answer.url || '', 'https://');
+  // Turbo (several connections at once to a server that sends parts) and when it starts: the download manager's own, for
+  // files saved as they come (utils/download-center.js); the others ignore them.
+  const turbo = checkbox(translate('downloadsTurbo'), 'downloads-option-turbo', settings.turbo);
+  const startAt = makeElement('input', 'downloads-start-at', null, 'downloads-option-start-at');
+  startAt.type = 'datetime-local';
+  startAt.setAttribute('aria-label', translate('downloadsStartAt'));
+  startAt.hidden = true;
+  const when = downloadsSelect(translate('downloadsStart'), 'downloads-option-start', [
+    ['now', translate('downloadsStartNow')], ['queue', translate('downloadsStartQueue')], ['at', translate('downloadsStartAt')],
+  ], 'now', (value) => {
+    startAt.hidden = value !== 'at';
+    if (!startAt.hidden && !startAt.value) startAt.value = localMinute(Date.now() + 3600000);
+  });
+  when.field.append(startAt);
+  const startError = makeElement('p', 'downloads-option-error', null, 'downloads-option-start-error');
+  startError.id = 'downloads-option-start-error';
+  startError.setAttribute('role', 'alert');
+  startError.hidden = true;
+  startAt.addEventListener('input', () => { startAt.removeAttribute('aria-invalid'); startAt.removeAttribute('aria-describedby'); startError.hidden = true; });
 
   // The name a file is saved as: its own extension, or the one it is converted to.
   const extensionOfItem = (item) => {
@@ -8140,11 +8161,11 @@ function openDownloadOptions(items, from = document.activeElement) {
       grid('downloads-option-format-grid', [quality, convert, subtitles]), trimRow, trimRow ? trimError : null, toggleRow('downloads-option-format-toggles', [audio, tags]),
     ]),
     section(translate('downloadsSectionTransfer'), 'downloads-section-transfer', [
-      grid('downloads-option-grid', [connections, speed, retries]), referer.field,
+      grid('downloads-option-grid', [connections, speed, retries, when]), startError, referer.field, toggleRow('downloads-option-transfer-toggles', [turbo]),
     ]),
     makeElement('p', 'popover-fine-print', translate('downloadsOptionsNote'), 'downloads-options-note'),
   );
-  const selects = [quality, convert, subtitles, conflict, connections, speed, retries].filter(Boolean);
+  const selects = [quality, convert, subtitles, conflict, connections, speed, retries, when].filter(Boolean);
   const foot = makeElement('div', 'downloads-foot', null, 'downloads-options-foot');
   const reset = makeElement('button', 'button quiet small', translate('downloadsReset'), 'downloads-option-reset');
   reset.type = 'button';
@@ -8154,14 +8175,16 @@ function openDownloadOptions(items, from = document.activeElement) {
     if (!single) name.box.value = DOWNLOAD_DEFAULTS.pattern;
     const values = [
       [quality, 'best'], [convert, DOWNLOAD_DEFAULTS.convert], [subtitles, DOWNLOAD_DEFAULTS.subtitles], [conflict, DOWNLOAD_DEFAULTS.conflict],
-      [connections, DOWNLOAD_DEFAULTS.connections], [speed, DOWNLOAD_DEFAULTS.speedLimit], [retries, DOWNLOAD_DEFAULTS.retries],
+      [connections, DOWNLOAD_DEFAULTS.connections], [speed, DOWNLOAD_DEFAULTS.speedLimit], [retries, DOWNLOAD_DEFAULTS.retries], [when, 'now'],
     ];
     for (const [entry, value] of values) {
       if (!entry) continue;
       entry.select.value = String(value);
       entry.select._fancy.sync();
     }
-    for (const [entry, value] of [[saveAs, 'saveAs'], [show, 'showWhenDone'], [audio, 'audio'], [tags, 'tags'], [zip, 'zip']]) if (entry) entry.box.checked = DOWNLOAD_DEFAULTS[value];
+    for (const [entry, value] of [[saveAs, 'saveAs'], [show, 'showWhenDone'], [audio, 'audio'], [tags, 'tags'], [zip, 'zip'], [turbo, 'turbo']]) if (entry) entry.box.checked = DOWNLOAD_DEFAULTS[value];
+    startAt.hidden = true;
+    startError.hidden = true;
     for (const entry of [trimFrom, trimTo]) if (entry) { entry.box.value = ''; entry.box.removeAttribute('aria-invalid'); entry.box.removeAttribute('aria-describedby'); }
     trimError.hidden = true;
     referer.box.value = answer.url || '';
@@ -8198,15 +8221,26 @@ function openDownloadOptions(items, from = document.activeElement) {
       wrong.box.focus();
       return;
     }
+    const start = when.select.value;
+    const at = start === 'at' ? new Date(startAt.value).getTime() : 0;
+    if (start === 'at' && !(at > Date.now())) {
+      startError.textContent = translate('downloadsStartPast');
+      startError.hidden = false;
+      startAt.setAttribute('aria-invalid', 'true');
+      startAt.setAttribute('aria-describedby', startError.id);
+      startAt.focus();
+      return;
+    }
     const chosen = {
       folder: safeFolder(folder.box.value), ...(single ? {} : { pattern: name.box.value.trim() || DOWNLOAD_DEFAULTS.pattern }), conflict: conflict.select.value,
       saveAs: saveAs.box.checked, connections: Number(connections.select.value), speedLimit: Number(speed.select.value), retries: Number(retries.select.value),
       showWhenDone: show.box.checked, audio: audio ? audio.box.checked : settings.audio, convert: convert ? convert.select.value : settings.convert,
       subtitles: subtitles ? subtitles.select.value : settings.subtitles, tags: tags ? tags.box.checked : settings.tags, zip: zip ? zip.box.checked : settings.zip,
+      turbo: turbo.box.checked,
     };
     saveDownloadSettings(chosen);
     const sent = { ...chosen, convert: convert ? chosen.convert : '', subtitles: subtitles ? chosen.subtitles : '', zip: zip ? chosen.zip : false };
-    sendDownloads(items, { ...sent, referer: referer.box.value.trim(), ...(trim ? { trim } : {}) }, namesFor(), quality ? quality.select.value : 'best');
+    sendDownloads(items, { ...sent, referer: referer.box.value.trim(), start, startAt: at, ...(trim ? { trim } : {}) }, namesFor(), quality ? quality.select.value : 'best');
     downloader.selected.clear();
     closeDownloadOptions();
   });
@@ -18235,6 +18269,8 @@ const SETTINGS_KEYWORD_LABELS = {
   'settings-animations-label': 'settingsKeywordsMotion', 'settings-weather': 'settingsKeywordsWeather', 'settings-lite-label': 'settingsKeywordsLite',
   'settings-all-windows-label': 'settingsKeywordsWindows', 'settings-browser-menus-label': 'settingsKeywordsMenus', 'settings-cards-size': 'settingsKeywordsSize',
   'settings-startup-label': 'settingsKeywordsStartup', 'settings-private-windows': 'settingsKeywordsPrivate', 'settings-panel-keys': 'settingsKeywordsShortcuts',
+  'settings-download-turbo-label': 'settingsKeywordsTurbo', 'settings-downloads-folders': 'settingsKeywordsDownloadFolders', 'settings-downloads-resume': 'settingsKeywordsResume',
+  'settings-downloads-queue': 'settingsKeywordsSchedule', 'settings-downloads-notes': 'settingsKeywordsDownloadNotes',
 };
 const settingsFold = (text) => fold(String(text || '')).replace(/ς/g, 'σ'); // (Greek's last sigma is a sigma)
 const settingsWords = (query) => settingsFold(query).split(/\s+/).filter(Boolean);
@@ -19090,13 +19126,29 @@ function downloadSettings(preferences, { select, field, check, fine, section }) 
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: value };
     return updatePreferences({ [key]: value }).catch(() => {});
   };
-  const control = ({ key, kind, choices }) => {
+  // A choice that needs an optional permission (a system notification) asks for it as it is chosen; refused, it isn't.
+  const allowed = async (permissions, chosen) => {
+    const needed = [...new Set(chosen.map((choice) => permissions && permissions[choice]).filter(Boolean))];
+    if (!needed.length) return true;
+    try { return await chrome.permissions.request({ permissions: needed }); } catch { return false; }
+  };
+  const control = ({ key, kind, choices, permissions }) => {
     const label = translate(DOWNLOAD_SETTING_LABELS[key]);
     const testid = key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()); // downloadConfirmDelete -> download-confirm-delete
     if (kind === 'switch') return check(key, label, testid, key === 'downloadIndicator' ? () => downloadIndicator.refresh() : undefined);
+    if (kind === 'time') {
+      const time = makeElement('input', 'settings-time', null, 'settings-' + testid);
+      time.type = 'time';
+      time.value = String(preferences[key]);
+      time.addEventListener('change', () => { if (/^\d\d:\d\d$/.test(time.value)) save(key, time.value); });
+      return field(label, 'settings-' + testid + '-label', time);
+    }
     if (kind === 'one') {
       const list = select(testid, label, choices.map((value) => [String(value), downloadChoiceText(key, value)]), String(preferences[key]));
-      list.addEventListener('change', () => save(key, typeof choices[0] === 'number' ? Number(list.value) : list.value));
+      list.addEventListener('change', async () => {
+        const value = typeof choices[0] === 'number' ? Number(list.value) : list.value;
+        if (await allowed(permissions, [value])) save(key, value);
+      });
       return field(label, 'settings-' + testid + '-label', list);
     }
     const boxes = makeElement('div', 'settings-checks', null, 'settings-' + testid);
@@ -19106,7 +19158,10 @@ function downloadSettings(preferences, { select, field, check, fine, section }) 
       box.type = 'checkbox';
       box.value = choice;
       box.checked = preferences[key].includes(choice);
-      box.addEventListener('change', () => save(key, [...boxes.querySelectorAll('input:checked')].map((checked) => checked.value)));
+      box.addEventListener('change', async () => {
+        if (box.checked && !(await allowed(permissions, [choice]))) { box.checked = false; return; }
+        save(key, [...boxes.querySelectorAll('input:checked')].map((checked) => checked.value));
+      });
       const labelElement = makeElement('label', 'check', downloadChoiceText(key, choice), 'settings-' + testid + '-' + choice + '-label');
       labelElement.prepend(box);
       boxes.append(labelElement);

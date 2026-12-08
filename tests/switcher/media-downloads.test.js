@@ -327,6 +327,38 @@ describe('downloading', () => {
     await waitFor(() => sentOf('download').length);
     expect(sentOf('download')[0].items[0]).toMatchObject({ name: 'My clip', extension: 'webm' }); // what Windows forbids in a name goes
   });
+
+  it('Options: turbo, and a start later (a time already past is refused); planned ones are said so', async () => {
+    await openWith();
+    chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (!message || message.type !== MESSAGE.MEDIA_FILES) return undefined;
+      sent.push(message);
+      return { ok: true, direct: 0, managed: 0, failed: 0, planned: message.items.length };
+    });
+    byTestId('downloads-row-more', row('big')).click();
+    allByTestId('menu-item').find((entry) => entry.textContent.includes(translate('downloadsWithOptions'))).click();
+    const view = await waitFor(() => byTestId('downloads-options-view'));
+    const startAt = byTestId('downloads-option-start-at');
+    expect(startAt.hidden).toBe(true);
+    byTestId('downloads-option-turbo').click();
+    change(byTestId('downloads-option-start'), 'at');
+    expect(startAt.hidden).toBe(false);
+    typeIn(startAt, '2000-01-01T10:00');
+    view.requestSubmit(byTestId('downloads-option-download'));
+    expect(byTestId('downloads-option-start-error').hidden).toBe(false);
+    expect(byTestId('downloads-option-start-error').textContent).toBe(translate('downloadsStartPast'));
+    expect(startAt.getAttribute('aria-invalid')).toBe('true');
+    expect(sentOf('download')).toEqual([]);
+    const later = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    later.setSeconds(0, 0);
+    const pad = (number) => String(number).padStart(2, '0');
+    typeIn(startAt, `${later.getFullYear()}-${pad(later.getMonth() + 1)}-${pad(later.getDate())}T${pad(later.getHours())}:${pad(later.getMinutes())}`);
+    view.requestSubmit(byTestId('downloads-option-download'));
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].options).toMatchObject({ turbo: true, start: 'at', startAt: later.getTime() });
+    await waitFor(() => toastText() === translate('downloadsPlanned', { count: 1 }));
+    expect((await chrome.storage.local.get(KEY.DOWNLOAD_SETTINGS))[KEY.DOWNLOAD_SETTINGS]).toMatchObject({ turbo: true });
+  });
 });
 
 describe('a site’s rows, the preview, commands and links', () => {

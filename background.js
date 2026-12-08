@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, SITE_CODE_PAGE, REQUEST_RULES_PAGE, NETWORK_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, SITE_CODE_PAGE, REQUEST_RULES_PAGE, NETWORK_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, TURBO_ALARM, DOWNLOAD_RETRY_ALARM, DOWNLOAD_PLAN_ALARM, OFFSCREEN_PAGE, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -61,7 +61,7 @@ import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWind
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
-import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage } from './utils/media-downloads.js';
+import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage, useReferer } from './utils/media-downloads.js';
 import { selectionInsights } from './utils/selection-insights.js';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_PAGE_CSS, customHighlightCss, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 import { STICKY_COLORS, stickyPlacement, stickyKey, getStickyNotes, addStickyNote, editStickyNote, removeStickyNotes, restoreStickyNotes, setStickyHidden } from './utils/sticky-notes.js';
@@ -79,9 +79,14 @@ import { watchPicker } from './utils/watch-picker.js';
 import { getWatches, markWatchesSeen, unseenCount, watchName } from './utils/watch-store.js';
 import { normalizeText, changeSummary, samePage as samePageWatched } from './utils/page-watch.js';
 import { readWatched, readTab, checkWatches, checkDueWatches, scheduleWatches } from './utils/watch-checks.js';
-import { watchDownloads, activeDownloads, downloadWatchChanged, downloadPreferencesChanged, downloadsAction } from './utils/download-watch.js';
+import { watchDownloads, activeDownloads, downloadWatchChanged, downloadPreferencesChanged, downloadsAction, chime } from './utils/download-watch.js';
 import { downloadNamed } from './utils/download-names.js';
 import { downloadName } from './utils/download-manager.js';
+import { watchTurbo, turboReport, turboDownloadChanged, turboWatch, turboAction, turboPreferencesChanged, turboRunning } from './utils/turbo.js';
+import { watchResume, resumeChanged, resumeDue, resumeOnStartup } from './utils/download-resume.js';
+import { watchPlan, planTick, planAction, readPlan } from './utils/download-planner.js';
+import { watchCenter, startDownload, downloadCenterAction } from './utils/download-center.js';
+import { wantsToast, groupToastEvents, TOAST_BURST_MILLISECONDS } from './utils/download-notify.js';
 import { isSnippetId, getSnippets, updateSnippets, syncSnippetKeys, recordSnippetUse, topSnippets, expandSnippet, isSiteOff, newSnippetId, SNIPPET_LIMITS } from './utils/snippets.js';
 import { DEFAULT_ACCENT, isAccent, isLightAccent } from './utils/accent.js';
 import { PEEK_PORT, linkPreviewMessage, linkPreviewPort, linkPreviewTabRemoved, clearLinkPreviews, showInTab } from './utils/link-preview-tabs.js';
@@ -128,6 +133,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
     syncTidyAlarm(changes[KEY.PREFERENCES].newValue || {});
     updateActionTitle(); // (its language)
     downloadPreferencesChanged().catch(() => {}); // (the toolbar icon while downloads run, the browser's bubble...)
+    turboPreferencesChanged().catch(() => {}); // (the turbo downloads' speed limit)
+    planTick().catch(() => {}); // (the queue's size, the quiet hours)
   }
   if (area === 'local' && changes[KEY.WORKSPACES]) { workspacesChanged(); updateActionTitle(); updateBadgeColor(); }
   if (area === 'session' && changes[KEY.MRU]) mruKnown = Array.isArray(changes[KEY.MRU].newValue) ? changes[KEY.MRU].newValue : null;
@@ -348,16 +355,223 @@ chrome.webRequest.onResponseStarted.addListener(noteMediaResponse, { urls: ['<al
 // Page errors (while it collects): a tab's requests answered with an error, or that failed.
 chrome.webRequest.onResponseStarted.addListener((details) => { notePageResponse(details).catch(() => {}); }, { urls: ['<all_urls>'] });
 chrome.webRequest.onErrorOccurred.addListener((details) => { notePageRequestError(details).catch(() => {}); }, { urls: ['<all_urls>'] });
-chrome.downloads.onChanged.addListener((delta) => { downloadChanged(delta).catch(() => {}); downloadWatchChanged(delta).catch(() => {}); });
+chrome.downloads.onChanged.addListener((delta) => {
+  downloadChanged(delta).catch(() => {});
+  downloadWatchChanged(delta).catch(() => {});
+  resumeChanged(delta).catch(() => {});
+  turboDownloadChanged(delta).catch(() => {});
+  if (delta && delta.state && delta.state.current !== 'in_progress') { planTick().catch(() => {}); downloadEnded().catch(() => {}); }
+});
+chrome.downloads.onCreated.addListener((item) => { downloadCreated(item).catch(() => {}); });
 // The download manager (utils/download-watch.js): the toolbar icon while downloads run, the rules, what a finished one does.
 watchDownloads({ preferences: currentPreferences, badgeChanged: () => { updateBadge(); updateBadgeColor(); }, finished: downloadFinished });
-// A download finished (or failed): said on the page on screen, when Settings -> Downloads says so.
+// ...its own downloads (utils/download-center.js), in turbo (utils/turbo.js), auto-resumed (utils/download-resume.js) and
+// planned (utils/download-planner.js); each moment of them may be said on the page (downloadEvent).
+const runningDownloads = async () => activeDownloads().count + (await turboRunning());
+watchCenter({ preferences: currentPreferences, referer: useReferer, tab: (url, tabId) => rememberDownloadTab('url:' + url, tabId) });
+watchTurbo({
+  preferences: currentPreferences, referer: useReferer, event: downloadEvent,
+  fallback: (options, job) => startDownload({ ...options, referrer: job.referrer, tabId: job.tabId >= 0 ? job.tabId : undefined, turbo: false }),
+});
+watchResume({ preferences: currentPreferences, event: (kind, item) => downloadEvent(kind, browserDownloadEvent(item)) });
+watchPlan({
+  preferences: currentPreferences, running: runningDownloads, event: downloadEvent,
+  start: (entry) => startDownload({ url: entry.url, filename: entry.filename, referrer: entry.referrer, turbo: entry.turbo, planId: entry.id }),
+});
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === TURBO_ALARM) turboWatch().catch(() => {});
+  else if (alarm.name === DOWNLOAD_RETRY_ALARM) resumeDue().catch(() => {});
+  else if (alarm.name === DOWNLOAD_PLAN_ALARM) planTick().catch(() => {});
+});
+chrome.runtime.onStartup.addListener(() => { resumeOnStartup().catch(() => {}); turboWatch().catch(() => {}); planTick().catch(() => {}); });
+// The connection back: whatever waits for it goes on at once (the worker hears it while it runs; else the alarms do it).
+if (typeof self !== 'undefined' && self.addEventListener) self.addEventListener('online', () => { resumeDue({ all: true }).catch(() => {}); turboWatch({ now: true }).catch(() => {}); });
+if (chrome.idle) chrome.idle.onStateChanged.addListener(() => { planTick().catch(() => {}); });
+turboWatch().catch(() => {}); // (the worker started again: the turbo downloads that stopped with it go on, what is due starts)
+planTick().catch(() => {});
+const DOWNLOAD_NOTIFICATION = 'tabazing-download:';
+
+// The tab each of the extension's own downloads was started from (its notes go there): by address as it starts, by its
+// download's id once the browser has one.
+const DOWNLOAD_TABS_MAX = 200;
+let downloadTabsWriting = Promise.resolve();
+const readDownloadTabs = async () => (await chrome.storage.session.get(KEY.DOWNLOAD_TABS).catch(() => ({})))[KEY.DOWNLOAD_TABS] || {};
+function rememberDownloadTab(key, tabId, forget = '') {
+  if (!Number.isInteger(tabId) || tabId < 0) return downloadTabsWriting;
+  downloadTabsWriting = downloadTabsWriting.then(async () => {
+    const tabs = await readDownloadTabs();
+    if (forget) delete tabs[forget];
+    tabs[key] = tabId;
+    await chrome.storage.session.set({ [KEY.DOWNLOAD_TABS]: Object.fromEntries(Object.entries(tabs).slice(-DOWNLOAD_TABS_MAX)) }).catch(() => {});
+  }).catch(() => {});
+  return downloadTabsWriting;
+}
+async function downloadCreated(item) {
+  if (item.byExtensionId === chrome.runtime.id) {
+    const tabs = await readDownloadTabs();
+    const tabId = tabs['url:' + item.url];
+    if (Number.isInteger(tabId)) await rememberDownloadTab(String(item.id), tabId, 'url:' + item.url);
+  }
+  if (!/^(blob|data):/i.test(item.url || '')) downloadEvent('started', browserDownloadEvent(item)); // (not a turbo download's file, nor one the download page put together)
+}
+const browserDownloadEvent = (item) => ({
+  id: String(item.id), downloadId: item.id, name: downloadName(item), own: item.byExtensionId === chrome.runtime.id, incognito: !!item.incognito,
+  canResume: !!item.canResume, path: item.filename || '', retryAt: item.retryAt || 0,
+});
+// A download finished: what Settings -> Downloads -> "When a download finishes" asks for, and its note. (One that failed is
+// said by auto-resume, which knows whether it will be tried again.)
 async function downloadFinished(item, ok) {
-  if (!(await currentPreferences()).downloadToast) return;
+  if (!ok) return;
+  const event = browserDownloadEvent(item);
+  downloadEvent('finished', event);
+  const preferences = await currentPreferences();
+  const after = preferences.downloadAfter || [];
+  if (after.includes('show')) chrome.downloads.show(item.id);
+  if (after.includes('notify')) await downloadNotification('finished:' + item.id, translate('downloadToastFinished', { count: 1, name: event.name }), item.filename || '');
+  const tabId = (await readDownloadTabs())[String(item.id)];
+  if (after.includes('copy') && item.filename) {
+    const tab = await noteTab(tabId, item.incognito);
+    if (tab) await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: copyInPage, args: [item.filename] }).catch(() => {});
+  }
+  if (after.includes('close') && Number.isInteger(tabId)) {
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab && !ownPage(tab.url)) await chrome.tabs.remove(tabId).catch(() => {});
+  }
+}
+// The last one running finished: what Settings -> Downloads -> "When all downloads have finished" asks for.
+let downloadsWereRunning = false;
+async function downloadEnded() {
+  const running = await runningDownloads();
+  if (running) { downloadsWereRunning = true; return; }
+  const preferences = await currentPreferences();
+  const plan = await readPlan();
+  if (plan.some((entry) => entry.queued)) return;
+  downloadsWereRunning = false;
   await loadLang();
-  const tab = await menuTab();
-  const name = downloadName(item);
-  if (tab && !!tab.incognito === !!item.incognito && INJECTABLE.test(tab.url || '')) pageToast(tab.id, ok ? translate('pageToastDownloaded', { name }) : translate('pageToastDownloadFailed', { name }));
+  if (preferences.downloadQueueDone === 'sound') await chime();
+  else if (preferences.downloadQueueDone === 'notify') await downloadNotification('queue-done', translate('downloadToastQueueDone'), '');
+  else if (preferences.downloadQueueDone === 'toast') {
+    const tab = await noteTab(null, false);
+    if (tab) await showDownloadNotes(tab, [{ key: 'queue-done', kind: 'queue', tone: 'success', text: translate('downloadToastQueueDone'), actions: [{ action: 'manager', label: translate('downloadToastManager'), ids: [] }] }]);
+  }
+}
+async function downloadNotification(id, title, message) {
+  if (!chrome.notifications || !(await chrome.permissions.contains({ permissions: ['notifications'] }).catch(() => false))) return;
+  await loadLang();
+  await Promise.resolve(chrome.notifications.create(DOWNLOAD_NOTIFICATION + id, {
+    type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon128.png'), title, message: message || translate('downloadsManager'), priority: 0,
+  })).catch(() => {});
+}
+// A download's notification clicked: its file shown in its folder (the download page for "all have finished").
+async function downloadNotificationClicked(notificationId) {
+  if (typeof notificationId !== 'string' || !notificationId.startsWith(DOWNLOAD_NOTIFICATION)) return;
+  Promise.resolve(chrome.notifications.clear(notificationId)).catch(() => {});
+  const id = Number(notificationId.slice(DOWNLOAD_NOTIFICATION.length).replace(/^finished:/, ''));
+  if (Number.isInteger(id)) chrome.downloads.show(id);
+  else await openDownloadPage(await menuTab(), true);
+}
+
+// ------------------------------------------------------------- the notes on the page about downloads (download-toast.js)
+// Each moment of a download (started, finished, failed, interrupted and to resume, resumed, planned) Settings ask to be said
+// is collected for a moment, then said together on the page it was started from (else the one on screen) as one note per
+// kind ("5 downloads finished"), with its buttons. Nothing on the browser's own pages, nor a private window's download
+// on a page outside it.
+let downloadEvents = [];
+let downloadEventsTimer = 0;
+const toastedDownloads = new Set(); // the ids the notes on screen may ask about (their buttons)
+function downloadEvent(kind, details) {
+  if (kind === 'saving') { // (a turbo download's file handed to the browser: its notes go where the turbo one's went)
+    if (Number.isInteger(details.tabId) && details.tabId >= 0 && Number.isInteger(details.downloadId)) rememberDownloadTab(String(details.downloadId), details.tabId);
+    return;
+  }
+  downloadEvents.push({ ...details, kind });
+  clearTimeout(downloadEventsTimer);
+  downloadEventsTimer = setTimeout(() => { sayDownloadEvents().catch(() => {}); }, TOAST_BURST_MILLISECONDS);
+}
+async function noteTab(tabId, incognito) {
+  let tab = Number.isInteger(tabId) ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  if (!tab || !tab.active) tab = await menuTab();
+  if (!tab || !INJECTABLE.test(tab.url || '') || ownPage(tab.url) || !!tab.incognito !== !!incognito) return null;
+  return tab;
+}
+async function sayDownloadEvents() {
+  const events = downloadEvents;
+  downloadEvents = [];
+  const preferences = await currentPreferences();
+  const wanted = events.filter((event) => wantsToast(preferences, event));
+  if (!wanted.length) return;
+  await loadLang();
+  const tabs = await readDownloadTabs();
+  const byTab = new Map();
+  for (const event of wanted) {
+    const tab = await noteTab(Number.isInteger(event.tabId) && event.tabId >= 0 ? event.tabId : tabs[event.id], event.incognito);
+    if (!tab) continue;
+    if (!byTab.has(tab.id)) byTab.set(tab.id, { tab, events: [] });
+    byTab.get(tab.id).events.push(event);
+  }
+  for (const { tab, events: list } of byTab.values()) await showDownloadNotes(tab, groupToastEvents(list).map(downloadNote));
+}
+const timeFormat = (time) => { try { return new Intl.DateTimeFormat(uiLang(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(time)); } catch { return new Date(time).toLocaleString(); } };
+// One kind's note: its words and its buttons.
+function downloadNote(group) {
+  const { kind, count, ids, last } = group;
+  const name = last.name || '';
+  const one = count === 1;
+  const only = ids[0];
+  const browser = one && /^\d+$/.test(only);
+  const button = (action, label, list = ids) => ({ action, label, ids: list });
+  ids.forEach((id) => toastedDownloads.add(id));
+  while (toastedDownloads.size > 500) toastedDownloads.delete(toastedDownloads.values().next().value);
+  const manager = button('manager', translate('downloadToastManager'), []);
+  switch (kind) {
+    case 'started':
+      return { key: 'started', kind, tone: 'info', text: translate('downloadToastStarted', { count, name }), actions: one ? [button('cancel', translate('downloadToastCancel'))] : [manager] };
+    case 'finished': {
+      const actions = browser ? [button('open', translate('downloadToastOpen')), button('show', translate('downloadToastShow'))] : [manager];
+      if (browser && last.path) actions.push({ action: 'copy', label: translate('downloadToastCopyPath'), text: last.path });
+      return { key: 'finished', kind, tone: 'success', text: translate('downloadToastFinished', { count, name }), actions };
+    }
+    case 'failed':
+      return { key: 'failed', kind, tone: 'error', text: translate('downloadToastFailed', { count, name }), actions: one && !only.startsWith('plan:') ? [button('retry', translate('downloadToastRetry')), manager] : [manager] };
+    case 'interrupted':
+      return { key: 'interrupted', kind, tone: 'error', text: translate('downloadToastInterrupted', { count, name }), actions: [button('resume', translate('downloadToastResume')), button('cancel', translate('downloadToastCancel'))] };
+    case 'resumed':
+      return { key: 'resumed', kind, tone: 'info', text: translate('downloadToastResumed', { count, name }), actions: [] };
+    default:
+      return { key: 'scheduled', kind, tone: 'info', text: translate('downloadToastScheduled', { count, name, time: timeFormat(last.at || Date.now()) }), actions: one ? [button('start', translate('downloadToastStartNow')), button('cancel', translate('downloadToastCancel'))] : [manager] };
+  }
+}
+async function showDownloadNotes(tab, notes) {
+  if (!notes.length) return;
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'download-toast.js'] });
+    await chrome.scripting.executeScript({
+      target, args: [{ notes, ...pageDirection(), labels: { dismiss: translate('dismiss'), region: translate('downloadToastRegion') } }],
+      func: (message) => (globalThis.__tabazingDownloadToast ? globalThis.__tabazingDownloadToast.show(message) : false),
+    });
+  } catch {} // (a page the browser lets no extension into)
+}
+// A note's button (MESSAGE.DOWNLOAD_TOAST_ACTION): only about the downloads a note was shown for.
+async function downloadNoteAction(message, tab) {
+  const ids = (Array.isArray(message.ids) ? message.ids : []).map(String).filter((id) => toastedDownloads.has(id)).slice(0, 50);
+  if (message.action === 'manager') return openDownloadPage(tab, true);
+  for (const id of ids) {
+    const number = /^\d+$/.test(id) ? Number(id) : null;
+    const turbo = id.startsWith('turbo:') ? id.slice(6) : '';
+    const plan = id.startsWith('plan:') ? id.slice(5) : '';
+    if (message.action === 'open' && number !== null) await Promise.resolve(chrome.downloads.open(number)).catch(() => chrome.downloads.show(number)); // (it may want a click of the browser's own)
+    else if (message.action === 'show' && number !== null) chrome.downloads.show(number);
+    else if (message.action === 'retry' || message.action === 'resume') {
+      if (number !== null) await downloadsAction({ action: 'retry', id: number });
+      else if (turbo) await turboAction({ action: 'turbo-resume', id: turbo });
+    } else if (message.action === 'cancel') {
+      if (number !== null) await chrome.downloads.cancel(number).catch(() => {});
+      else if (turbo) await turboAction({ action: 'turbo-cancel', id: turbo });
+      else if (plan) await planAction({ action: 'plan-remove', id: plan });
+    } else if (message.action === 'start' && plan) await planAction({ action: 'plan-start', id: plan });
+  }
+  return null;
 }
 // A group renamed or recoloured: its tabs' entries follow.
 if (chrome.tabGroups) chrome.tabGroups.onUpdated.addListener((group) => {
@@ -3843,10 +4057,20 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       mediaFilesAction(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
       return true;
     case MESSAGE.DOWNLOADS:
-      // The download manager (its page, the switcher's list of downloads): a failed one tried again, one downloaded again.
+      // The download manager (its page, the switcher's list of downloads): a failed one tried again, one downloaded again;
+      // its own downloads (one added, in turbo, planned) and auto-resume's "Resume all", "Retry failed" (utils/download-center.js).
       if (!isOwnUrl(sender.url, DOWNLOAD_PAGE) && !fromSwitcher(sender)) return;
-      downloadsAction(message).then(respond, () => respond({ ok: false }));
+      (async () => (await downloadCenterAction(message)) || downloadsAction(message))().then(respond, () => respond({ ok: false }));
       return true;
+    case MESSAGE.TURBO_REPORT:
+      // How the turbo downloads go, from the offscreen page running them (utils/turbo.js).
+      if (isOwnUrl(sender.url, OFFSCREEN_PAGE) && message.report && typeof message.report === 'object') turboReport(message.report).catch(() => {});
+      return;
+    case MESSAGE.DOWNLOAD_TOAST_ACTION:
+      // A button of a note about downloads on a page (download-toast.js).
+      if (!fromContentScript(sender) || typeof message.action !== 'string') return;
+      downloadNoteAction(message, sender.tab).catch(() => {});
+      return;
     case MESSAGE.MEDIA_FOUND:
       // What a page's deep search found (media-relay.js): only about its own tab, and only while that tab's search is on.
       if (fromContentScript(sender) && Number.isInteger(sender.frameId)) noteFoundReport(sender.tab.id, sender.frameId, message.report).catch(() => {});
@@ -4066,7 +4290,7 @@ async function showWatchedPage(url) {
 function listenToNotifications() {
   if (notificationsHeard || !chrome.notifications || !chrome.notifications.onClicked) return;
   notificationsHeard = true;
-  chrome.notifications.onClicked.addListener((id) => { watchNotificationClicked(id).catch(() => {}); });
+  chrome.notifications.onClicked.addListener((id) => { watchNotificationClicked(id).catch(() => {}); downloadNotificationClicked(id).catch(() => {}); });
 }
 listenToNotifications();
 chrome.permissions.onAdded.addListener((permissions) => { if (permissions.permissions && permissions.permissions.includes('notifications')) listenToNotifications(); });
@@ -4191,6 +4415,8 @@ export {
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
   PAGE_TOOLS_DELAY_MILLISECONDS, pageToolTexts, startPageTools, runPageTools, captureTab, pageTool, scanForCodes, pageToolsMessage, screenshotName, saveScreenshot,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS, BADGE_DOWNLOAD_COLORS, downloadsOnBadge, downloadFinished, previewFromMenu,
+  runningDownloads, rememberDownloadTab, readDownloadTabs, downloadCreated, browserDownloadEvent, downloadEnded, downloadNotification, downloadNotificationClicked, DOWNLOAD_NOTIFICATION,
+  downloadEvent, sayDownloadEvents, noteTab, downloadNote, showDownloadNotes, downloadNoteAction, toastedDownloads,
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,

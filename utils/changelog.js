@@ -2,6 +2,40 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.54.0",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Turbo downloads: several connections at once** for the files the extension downloads (the media downloader, the download manager’s **Add download**, planned downloads), on by default in Settings → Downloads → **Turbo** or for one download:",
+            "items": [
+              "The file is asked for in parts side by side, starting with a few connections and adding more while that is faster, up to 16; a connection that has finished takes half of what the slowest one has left, so none waits at the end.",
+              "A part that breaks is asked again from where it stopped; every part is checked against the same copy of the file, so one changed on the server starts over instead of mixing two versions.",
+              "The file is made at its full size up front in the extension’s own storage, each part written at its place, then saved to Downloads under its name and in its folder. Room is checked first.",
+              "The download page shows its speed, the time left, the connections and how far each part is, with **Pause**, **Resume** and **Cancel**; a speed limit is in Settings. It runs in the background and goes on after the browser restarts.",
+              "It helps only when the server sends files in parts and limits each connection’s speed; other files, small ones and those that need you signed in download as usual."
+            ]
+          },
+          {
+            "text": "**Plan downloads**: **Add download** on the download page (and **Start** in the media downloader’s **Options**) starts one now, **when the queue has room**, **at a set time**, **every day** or **every week** on the days you tick (the same file fetched again each time), optionally only while the computer isn’t in use:",
+            "items": [
+              "The plan shows above the list with a countdown, **Start now**, **Pause**, **Edit** and **Remove**.",
+              "Settings → Downloads → **Queue and hours**: how many run at once, and the hours planned ones may start in (such as overnight).",
+              "Plans run while the browser is open; one missed while it was closed starts as it opens."
+            ]
+          },
+          "**Downloads resume by themselves** after a network error, the computer sleeping or the browser closing: after a wait that grows with each try, at once when the connection is back, and after the browser restarts, up to the tries Settings allow. **Resume all** and **Retry failed** on the download page do it for all of them at once. Once Chrome has retried a download itself, it lets an extension resume it only from your click: auto-resume then starts it again from the beginning, while **Resume** on the page goes on from where it stopped.",
+          "**Notes on the page about downloads**: a small note on the page you are on says when a download starts, finishes, fails, is interrupted, resumes or is planned (you choose which, for all downloads or only the extension’s own), a burst of them in one note (“5 downloads finished”), with **Open**, **Show in folder**, **Try again**, **Resume**, **Cancel** and **Start now**. It never takes the focus and is read out by screen readers.",
+          "**Folders by type**: Settings → Downloads → **Folders** puts downloads into **Videos**, **Audio**, **Images**, **Documents**, **Archives**, **Programs** or **Code** inside Downloads, or by site, both, or by day; your rules come first. In Firefox, only for the downloads the extension starts itself.",
+          "**When a download finishes**, also: show it in its folder, a system notification, copy its path, or close the tab it came from; **when all have finished**: a note on the page, a notification or a sound.",
+          "The media downloader’s **Options** have **Turbo** and **Start** (now, when the queue has room, at a set time)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.53.0",
     "date": "2026-12-08",
     "sections": [
@@ -636,40 +670,6 @@ export const RELEASES = [
         "kind": "fixed",
         "items": [
           "A panel of the selection’s toolbar that is itself the place to start (a token’s **Details**) now takes the keyboard’s focus when it opens."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.34.0",
-    "date": "2026-12-03",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Four new page tools for developers**, in the wrench button’s **For developers** row, the command palette and the right-click menu’s **Page tools ▸**:",
-            "items": [
-              "**Site data:** the cookies, local storage, session storage, IndexedDB databases, caches and service workers of the page’s site, without opening DevTools. Filter them, edit a value in place (**Ctrl+Enter** saves), delete one or add one, **Copy as JSON**, or **Clear site data** (it asks first).",
-              "**Page errors:** turn it on, and the errors of every tab gather in one place as they happen: script errors, unhandled promises, `console.error`, failed requests and what the Content Security Policy blocks. The same error again counts up instead of filling the list. Copy one, or all as JSON for a bug report.",
-              "**Broken links:** checks every link and image on the page, with its progress, and lists the broken ones first (404s, no answer, a missing `#part`, an image that didn’t load), then those that ask to sign in, those redirected and the working ones. Show one on the page, or outline every broken one at once; copy the list.",
-              "**URL parameters:** the address’s parameters a row each, to edit, switch off, add, sort or remove, the new address shown as you type. Apply it in this tab, open it in a new one, or set the change on **every tab of the site** at once (`debug=true` everywhere)."
-            ]
-          },
-          "**A shortcut for every page tool**: **Ctrl+Alt** with a letter (**⌃⌥** on a Mac) starts it straight away on the page you are on, without opening Windowful tabs, and also while it is open. For example **Ctrl+Alt+S** Screenshot, **Ctrl+Alt+C** Pick a colour, **Ctrl+Alt+I** Inspect, **Ctrl+Alt+N** Switch environment, **Ctrl+Alt+U** URL parameters. Each tile shows its shortcut; change them in Settings ▸ Shortcuts ▸ **Page tools**."
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "The **Page tools** grid is much wider, four tools a row in most windows, so every tool shows at once without scrolling. **↓** and **↑** go to the tile under or above.",
-          "**The arrow keys move through every list** of the page tools and of Settings: the addresses of **Switch environment**, the rows of Site data, Page errors, Broken links and URL parameters, the QR codes found, the colours, the page tools’ shortcuts and more. **↓ ↑** go to the same button or field of the next row, **← →** between a row’s buttons, **Home** / **End** to the first or last."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "The page tools? shortcuts now work on Windows with a keyboard layout that has an **AltGr** key (Greek, German, Polish?), where the browser reports Ctrl+Alt as AltGr. In a text field, an AltGr key that types a character there (?, @, ?) still types it."
         ]
       }
     ]

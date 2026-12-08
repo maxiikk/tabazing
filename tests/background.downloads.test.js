@@ -1,7 +1,7 @@
 // background.js + utils/download-watch.js: the download manager's background half (the toolbar icon while downloads run, the
 // rules, what a finished one does, the list forgetting old ones, retry and download again).
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { MESSAGE, KEY, DOWNLOADS_ALARM } from '../utils/constants.js';
+import { MESSAGE, KEY, DOWNLOADS_ALARM, DOWNLOAD_RETRY_ALARM, DOWNLOAD_PLAN_ALARM } from '../utils/constants.js';
 import { downloadNamed } from '../utils/download-names.js';
 import { flush, freshWorker, seed, fromSwitcherPage, fromPage, send } from './helpers/background.js';
 
@@ -18,6 +18,10 @@ async function finish(item, state = 'complete', fields = {}) {
   await settle();
 }
 const lastBadge = () => chrome.action.setBadgeText.mock.calls.at(-1)[0].text;
+// The notes said on a page (download-toast.js, through scripting.executeScript): their words, in order.
+const noteTexts = (tabId) => chrome.scripting.executeScript.mock.calls
+  .filter(([options]) => options.args && options.args[0] && options.args[0].notes && (tabId === undefined || options.target.tabId === tabId))
+  .flatMap(([options]) => options.args[0].notes.map((note) => note.text));
 const downloadPage = () => ({ id: chrome.runtime.id, url: chrome.runtime.getURL('markup/download.html'), tab: { id: 99 } });
 async function ask(message, sender = downloadPage()) {
   const { result, respond } = send({ type: MESSAGE.DOWNLOADS, ...message }, sender);
@@ -74,29 +78,42 @@ describe('the toolbar icon while downloads run', () => {
 describe('a download that finishes', () => {
   it('is said on the page on screen, with a chime, when Settings says so; a cancelled one isn’t', async () => {
     const { tab } = seed('https://site.test/');
-    await setPreferences({ downloadToast: true, downloadSound: true });
+    await setPreferences({ downloadToast: true, downloadSound: true, downloadAutoResume: false });
     const item = running({ filename: 'C:\\Downloads\\report.pdf' });
     await started(item);
     await finish(item);
-    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(tab.id, expect.objectContaining({ type: MESSAGE.PAGE_TOAST, text: 'Downloaded report.pdf' }), { frameId: 0 });
-    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html', reasons: ['DOM_PARSER', 'AUDIO_PLAYBACK'] }));
+    await vi.advanceTimersByTimeAsync(1500);
+    await flush(10);
+    expect(noteTexts(tab.id)).toEqual(['Downloaded report.pdf']);
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'download-toast.js'] });
+    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html' }));
     await vi.advanceTimersByTimeAsync(3000);
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.OFFSCREEN_CHIME });
     expect(chrome.offscreen.closeDocument).toHaveBeenCalled();
-    chrome.tabs.sendMessage.mockClear();
-    const failed = running({ filename: 'C:\\Downloads\\big.iso' });
-    await finish(failed, 'interrupted', { error: 'NETWORK_FAILED' });
-    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(tab.id, expect.objectContaining({ text: 'Couldn’t download big.iso' }), { frameId: 0 });
-    chrome.tabs.sendMessage.mockClear();
-    await finish(running(), 'interrupted', { error: 'USER_CANCELED' });
-    expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
+    chrome.scripting.executeScript.mockClear();
+    await finish(running({ filename: 'C:\\Downloads\\big.iso' }), 'interrupted', { error: 'NETWORK_FAILED' });
+    await finish(running({ filename: 'C:\\Downloads\\gone.iso' }), 'interrupted', { error: 'USER_CANCELED' });
+    await vi.advanceTimersByTimeAsync(1500);
+    await flush(10);
+    expect(noteTexts(tab.id)).toEqual(['Couldn’t download big.iso']);
+  });
+
+  it('a burst is said as one note per kind, only the moments Settings chose', async () => {
+    const { tab } = seed('https://site.test/');
+    await setPreferences({ downloadToast: true, downloadToastEvents: ['finished'] });
+    for (const name of ['a.zip', 'b.zip', 'c.zip']) await finish(running({ filename: 'C:\\Downloads\\' + name }));
+    await finish(running(), 'interrupted', { error: 'SERVER_FORBIDDEN' });
+    await vi.advanceTimersByTimeAsync(1500);
+    await flush(10);
+    expect(noteTexts(tab.id)).toEqual(['3 downloads finished']);
   });
 
   it('says nothing by default', async () => {
     seed('https://site.test/');
     const item = running();
     await finish(item);
-    expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(noteTexts()).toEqual([]);
     expect(chrome.offscreen.createDocument).not.toHaveBeenCalled();
   });
 
@@ -208,6 +225,189 @@ describe('the list', () => {
     expect(chrome.downloads.setUiOptions).toHaveBeenLastCalledWith({ enabled: false });
     await setPreferences({ downloadHideBrowserBar: false });
     expect(chrome.downloads.setUiOptions).toHaveBeenLastCalledWith({ enabled: true });
+  });
+});
+
+describe('auto-resume', () => {
+  const broken = (fields = {}) => running({ filename: 'C:\\Downloads\\big.iso', ...fields });
+  const retries = async () => (await chrome.storage.local.get(KEY.DOWNLOAD_RETRIES))[KEY.DOWNLOAD_RETRIES] || {};
+
+  it('a download the network broke goes on by itself after a wait, kept across the worker stopping', async () => {
+    const item = broken({ canResume: true });
+    await finish(item, 'interrupted', { error: 'NETWORK_FAILED', canResume: true });
+    expect((await retries())[String(item.id)]).toMatchObject({ attempts: 1, error: 'NETWORK_FAILED' });
+    expect(chrome.alarms.create).toHaveBeenCalledWith(DOWNLOAD_RETRY_ALARM, expect.objectContaining({ when: expect.any(Number) }));
+    expect(chrome.downloads.resume).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3000);
+    await flush(10);
+    expect(chrome.downloads.resume).toHaveBeenCalledWith(item.id);
+  });
+
+  it('the alarm resumes those due after the worker started again; one the server can’t resume, or a cancelled one, is left', async () => {
+    const item = chrome._addDownloadItem({ state: 'interrupted', error: 'NETWORK_FAILED', canResume: true });
+    await chrome.storage.local.set({ [KEY.DOWNLOAD_RETRIES]: { [item.id]: { attempts: 2, at: Date.now() - 1, error: 'NETWORK_FAILED' } } });
+    chrome.alarms.onAlarm._emit({ name: DOWNLOAD_RETRY_ALARM });
+    await settle();
+    expect(chrome.downloads.resume).toHaveBeenCalledWith(item.id);
+    chrome.downloads.resume.mockClear();
+    await finish(broken(), 'interrupted', { error: 'NETWORK_FAILED', canResume: false });
+    await finish(broken({ canResume: true }), 'interrupted', { error: 'USER_CANCELED', canResume: true });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(chrome.downloads.resume).not.toHaveBeenCalled();
+    expect(Object.keys(await retries()).filter((id) => id !== String(item.id))).toEqual([]);
+  });
+
+  it('waits while the computer is offline, and goes on the moment the connection is back', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const item = broken({ canResume: true });
+    await finish(item, 'interrupted', { error: 'NETWORK_DISCONNECTED', canResume: true });
+    await vi.advanceTimersByTimeAsync(3000);
+    await flush(10);
+    expect(chrome.downloads.resume).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    self.dispatchEvent(new Event('online'));
+    await settle();
+    expect(chrome.downloads.resume).toHaveBeenCalledWith(item.id);
+  });
+
+  it('as the browser starts, the downloads it interrupted go on; never when Settings turn auto-resume off', async () => {
+    const item = chrome._addDownloadItem({ state: 'interrupted', error: 'USER_SHUTDOWN', canResume: true });
+    chrome.runtime.onStartup._emit();
+    await settle();
+    await vi.advanceTimersByTimeAsync(4000);
+    await flush(10);
+    expect(chrome.downloads.resume).toHaveBeenCalledWith(item.id);
+    chrome.downloads.resume.mockClear();
+    await setPreferences({ downloadAutoResume: false });
+    await finish(broken({ canResume: true }), 'interrupted', { error: 'NETWORK_FAILED', canResume: true });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(chrome.downloads.resume).not.toHaveBeenCalled();
+  });
+
+  it('one the browser won’t resume without a click (it has retried it itself) starts again from the beginning', async () => {
+    const item = chrome._addDownloadItem({ url: 'https://files.test/big.iso', state: 'interrupted', error: 'SERVER_CONTENT_LENGTH_MISMATCH', canResume: true });
+    chrome.downloads.resume.mockImplementation(async () => {}); // (answers, does nothing: Chrome after its own 5 tries)
+    await chrome.storage.local.set({ [KEY.DOWNLOAD_RETRIES]: { [item.id]: { attempts: 1, at: Date.now() - 1, error: item.error } } });
+    chrome.alarms.onAlarm._emit({ name: DOWNLOAD_RETRY_ALARM });
+    await vi.advanceTimersByTimeAsync(4000);
+    await flush(10);
+    expect(chrome.downloads.resume).toHaveBeenCalledWith(item.id);
+    expect([...chrome._data.downloads.values()]).toContainEqual(expect.objectContaining({ url: 'https://files.test/big.iso' }));
+    expect(chrome.downloads.erase).toHaveBeenCalledWith({ id: item.id });
+    expect(await retries()).toEqual({});
+  });
+});
+
+describe('planned downloads', () => {
+  it('one planned for later starts on its alarm, then leaves the plan', async () => {
+    const answer = await ask({ action: 'plan-add', entry: { url: 'https://files.test/nightly.zip', repeat: 'once', at: Date.now() + 60 * 60 * 1000 } });
+    expect(answer.ok).toBe(true);
+    expect(chrome.alarms.create).toHaveBeenCalledWith(DOWNLOAD_PLAN_ALARM, expect.objectContaining({ when: expect.any(Number) }));
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + 60 * 60 * 1000 + 1000);
+    chrome.alarms.onAlarm._emit({ name: DOWNLOAD_PLAN_ALARM });
+    await settle();
+    expect(chrome.downloads.download).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://files.test/nightly.zip' }));
+    expect((await chrome.storage.local.get(KEY.DOWNLOAD_PLAN))[KEY.DOWNLOAD_PLAN].entries).toEqual([]);
+  });
+
+  it('a daily one starts again the next day; outside the hours Settings allow it waits for them', async () => {
+    vi.setSystemTime(new Date(2025, 5, 18, 12, 0));
+    await setPreferences({ downloadWindow: true, downloadWindowFrom: '22:00', downloadWindowTo: '07:00' });
+    await ask({ action: 'plan-add', entry: { url: 'https://files.test/daily.zip', repeat: 'daily', time: '12:30' } });
+    vi.setSystemTime(new Date(2025, 5, 18, 12, 31));
+    chrome.alarms.onAlarm._emit({ name: DOWNLOAD_PLAN_ALARM });
+    await settle();
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date(2025, 5, 18, 22, 1));
+    chrome.alarms.onAlarm._emit({ name: DOWNLOAD_PLAN_ALARM });
+    await settle();
+    expect(chrome.downloads.download).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://files.test/daily.zip' }));
+    const [entry] = (await chrome.storage.local.get(KEY.DOWNLOAD_PLAN))[KEY.DOWNLOAD_PLAN].entries;
+    expect(entry).toMatchObject({ runs: 1, queued: false, nextRun: new Date(2025, 5, 19, 12, 30).getTime() });
+  });
+
+  it('only the download page and the switcher may plan', async () => {
+    const { tab } = seed('https://evil.test/');
+    expect(await ask({ action: 'plan-add', entry: { url: 'https://files.test/a.zip' } }, fromPage(tab))).toBeUndefined();
+  });
+});
+
+describe('folders by type', () => {
+  const determine = (item) => {
+    const suggest = vi.fn();
+    chrome.downloads.onDeterminingFilename._emit({ id: 5, url: 'https://cdn.test/x', finalUrl: '', referrer: '', mime: '', ...item }, suggest);
+    return suggest;
+  };
+
+  it('Settings’ folders put each download in the folder of its type; off, the browser chooses', async () => {
+    await setPreferences({ downloadFolders: 'type' });
+    const image = determine({ filename: 'cat.png', url: 'https://photos.test/cat.png' });
+    const unknown = determine({ filename: 'thing.xyz' });
+    await flush(10);
+    expect(image).toHaveBeenCalledWith({ filename: 'Images/cat.png', conflictAction: 'uniquify' });
+    expect(unknown).toHaveBeenCalledWith();
+    await setPreferences({ downloadFolders: 'off' });
+    const plain = determine({ filename: 'cat.png' });
+    await flush(10);
+    expect(plain).toHaveBeenCalledWith();
+  });
+});
+
+describe('the buttons of a note on the page', () => {
+  it('act only on the downloads a note was shown for', async () => {
+    const { tab } = seed('https://site.test/');
+    await setPreferences({ downloadToast: true });
+    const item = running({ filename: 'C:\\Downloads\\report.pdf' });
+    await finish(item);
+    await vi.advanceTimersByTimeAsync(1500);
+    await flush(10);
+    send({ type: MESSAGE.DOWNLOAD_TOAST_ACTION, action: 'show', ids: [String(item.id)] }, fromPage(tab));
+    send({ type: MESSAGE.DOWNLOAD_TOAST_ACTION, action: 'show', ids: ['999'] }, fromPage(tab));
+    await flush(10);
+    expect(chrome.downloads.show.mock.calls).toEqual([[item.id]]);
+  });
+});
+
+describe('turbo', () => {
+  const offscreenPage = () => ({ id: chrome.runtime.id, url: chrome.runtime.getURL('markup/offscreen.html') });
+  const jobs = async () => (await chrome.storage.local.get(KEY.TURBO_JOBS))[KEY.TURBO_JOBS] || [];
+  const report = async (fields, sender = offscreenPage()) => { send({ type: MESSAGE.TURBO_REPORT, report: fields }, sender); await settle(); };
+
+  it('runs in the offscreen page; its file, once complete, is handed to the browser’s downloads, then forgotten once saved', async () => {
+    const answer = await ask({ action: 'add', download: { url: 'https://files.test/big.iso', turbo: true } });
+    expect(answer).toEqual({ ok: true, turbo: expect.any(String) });
+    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ reasons: expect.arrayContaining(['WORKERS', 'BLOBS']) }));
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: MESSAGE.TURBO_HOST, command: 'start', job: expect.objectContaining({ id: answer.turbo, url: 'https://files.test/big.iso' }) }));
+    await report({ id: answer.turbo, kind: 'probed', size: 5000, etag: '"a"', lastModified: '', mime: 'application/octet-stream', fresh: true });
+    expect((await jobs())[0]).toMatchObject({ size: 5000, etag: '"a"', state: 'running' });
+    await report({ id: answer.turbo, kind: 'done', url: 'blob:chrome-extension://id/1' });
+    expect(chrome.downloads.download).toHaveBeenCalledWith(expect.objectContaining({ url: 'blob:chrome-extension://id/1', filename: 'big.iso' }));
+    const [job] = await jobs();
+    expect(job.state).toBe('saving');
+    chrome.downloads.onChanged._emit({ id: job.downloadId, state: { previous: 'in_progress', current: 'complete' } });
+    await settle();
+    expect(await jobs()).toEqual([]);
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: MESSAGE.TURBO_HOST, command: 'release', id: job.id }));
+  });
+
+  it('a server that sends no parts: downloaded the usual way; one that broke waits to be tried again', async () => {
+    const first = await ask({ action: 'add', download: { url: 'https://files.test/plain.zip', turbo: true } });
+    await report({ id: first.turbo, kind: 'fallback' });
+    expect(chrome.downloads.download).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://files.test/plain.zip' }));
+    const second = await ask({ action: 'add', download: { url: 'https://files.test/big.iso', turbo: true } });
+    await report({ id: second.turbo, kind: 'failed', error: 'the connection ended early' });
+    expect(await jobs()).toEqual([expect.objectContaining({ id: second.turbo, state: 'waiting', attempts: 1, retryAt: expect.any(Number) })]);
+    await report({ id: second.turbo, kind: 'failed', error: 'HTTP 404', status: 404 });
+    expect((await jobs())[0].state).toBe('failed');
+  });
+
+  it('listens only to the offscreen page', async () => {
+    const { tab } = seed('https://evil.test/');
+    const { turbo } = await ask({ action: 'add', download: { url: 'https://files.test/big.iso', turbo: true } });
+    await report({ id: turbo, kind: 'done', url: 'blob:https://evil.test/1' }, fromPage(tab));
+    expect(chrome.downloads.download).not.toHaveBeenCalled();
+    expect((await jobs())[0].state).toBe('running');
   });
 });
 

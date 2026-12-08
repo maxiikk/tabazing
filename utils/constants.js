@@ -88,7 +88,14 @@ export const MESSAGE = Object.freeze({
   WATCH_PICKED: 'tabazing:watch-picked', // the element picker in a page (utils/watch-picker.js) -> background: { selector, label, preview } or { cancel: true }
   WATCH_PARSE: 'tabazing:watch-parse', // background -> its offscreen document (offscreen.js): the text of this HTML ({ html, selector }), answered { text, title }
   OFFSCREEN_CHIME: 'tabazing:offscreen-chime', // background -> its offscreen document (offscreen.js): play the chime of a finished download, answered once it has
-  // download manager page / switcher -> background: the browser's downloads (utils/download-watch.js): { action: 'retry' | 'again', id }, answered { ok, id? }
+  // background -> the page that runs turbo downloads (offscreen.js; Firefox: the background itself): { command: 'start' | 'stop' | 'release' | 'limit' | 'list', job?, settings?, id?, reason? }
+  TURBO_HOST: 'tabazing:turbo-host',
+  // that page -> background: how a turbo download goes ({ report: { id, kind, ... } }: utils/turbo-host.js)
+  TURBO_REPORT: 'tabazing:turbo-report',
+  // download-toast.js -> background: a note's button was pressed ({ action: 'open' | 'show' | 'retry' | 'restart' | 'resume' | 'cancel' | 'manager', ids })
+  DOWNLOAD_TOAST_ACTION: 'tabazing:download-toast-action',
+  // download manager page / switcher -> background: the browser's downloads (utils/download-watch.js): { action: 'retry' | 'again', id }, answered { ok, id? };
+  // and the manager's own (utils/download-center.js): { action: 'add' | 'retry-failed' | 'turbo-pause' | 'turbo-resume' | 'turbo-cancel' | 'plan-add' | 'plan-update' | 'plan-remove' | 'plan-start' | 'plan-pause', ... }
   DOWNLOADS: 'tabazing:downloads',
   // content scripts (snippets.js, snippet-insert.js) and the switcher -> background: text snippets (utils/snippets.js):
   // { action: 'expand' | 'picker' | 'insert' | 'target' | 'insert-later', ... }
@@ -203,6 +210,10 @@ export const KEY = Object.freeze({
   PAGE_ERRORS_ON: 'pageErrorsOn', // storage.local: true while Page errors collects what goes wrong on the pages (utils/page-errors.js)
   PAGE_ERRORS: 'pageErrors', // storage.session: { [tabId]: { url, items: [{ kind, message, source, line, column, stack, status, type, count, first, last }] } } (utils/page-errors.js)
   ACCESSIBILITY_TARGET: 'accessibilityTarget', // storage.local: '2.2-AA' the WCAG version and level the Accessibility check holds a page to (utils/wcag.js TARGETS; accessibility.js writes it)
+  TURBO_JOBS: 'turboJobs', // storage.local: [{ id, url, filename, referrer, size, etag, lastModified, segments, state, done, speed, ... }] the turbo downloads not yet saved (utils/turbo.js)
+  DOWNLOAD_PLAN: 'downloadPlan', // storage.local: { entries: [{ id, url, filename, referrer, turbo, idle, enabled, repeat, at, time, days, nextRun, queued, ... }] } planned, repeating and queued downloads (utils/download-schedule.js)
+  DOWNLOAD_RETRIES: 'downloadRetries', // storage.local: { [download id]: { attempts, at, error, waiting } } the interrupted downloads auto-resume is looking after (utils/download-resume.js)
+  DOWNLOAD_TABS: 'downloadTabs', // storage.session: { [download id or url]: tabId } the tab each of the extension's own downloads was started from (its notes go there)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -213,6 +224,9 @@ export const USAGE_ALARM = 'tabazing:usage'; // chrome.alarms name: every minute
 export const USAGE_LIMIT_ALARM = 'tabazing:usage-limit'; // chrome.alarms name: the active site's daily limit is about to be reached, or is
 export const FOCUS_ALARM = 'tabazing:focus'; // chrome.alarms name: the focus session's phase ends (focus -> break -> …)
 export const WATCH_ALARM = 'tabazing:watch'; // chrome.alarms name: when the next watched page is due a look
+export const TURBO_ALARM = 'tabazing:turbo'; // chrome.alarms name: every minute while turbo downloads are unfinished, those that stopped (the browser restarted, the page that ran them closed) go on
+export const DOWNLOAD_RETRY_ALARM = 'tabazing:download-retry'; // chrome.alarms name: the next interrupted download's try to resume
+export const DOWNLOAD_PLAN_ALARM = 'tabazing:download-plan'; // chrome.alarms name: the next planned download's start (or the quiet hours' end)
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab

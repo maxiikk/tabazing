@@ -16,6 +16,9 @@
         <h1 id="download-heading" data-i18n="downloadHeading" data-testid="download-heading">Downloads</h1>
       </div>
       <div class="masthead-actions" data-testid="manager-masthead-actions">
+        <button id="add-download" class="button" type="button" aria-haspopup="dialog" data-testid="manager-add-button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg><span data-i18n="managerAdd" data-testid="manager-add-label">Add download</span></button>
+        <button id="resume-all" class="button quiet" type="button" data-i18n="managerResumeAll" data-testid="manager-resume-all">Resume all</button>
+        <button id="retry-failed" class="button quiet" type="button" data-i18n="managerRetryFailed" data-testid="manager-retry-failed">Retry failed</button>
         <button id="clear-finished" class="button quiet" type="button" data-i18n="downloadClearFinished" data-testid="manager-clear-finished">Clear finished</button>
         <button id="rules-button" class="button quiet" type="button" aria-haspopup="dialog" data-i18n-title="managerRules" data-testid="manager-rules-button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4.5h4.5l1.5 1.5H14v6.5H2zM8.8 9.2h3M10.3 7.7l1.5 1.5-1.5 1.5" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="managerRules" data-testid="manager-rules-label">Rules</span></button>
         <button id="settings-button" class="button quiet" type="button" aria-haspopup="dialog" data-i18n-title="settings" data-testid="manager-settings-button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm5.6 3.2-.1-1.6 1.3-1-1.3-2.3-1.6.5a5 5 0 0 0-1.4-.8L10.2 2H7.6l-.3 1.6a5 5 0 0 0-1.4.8l-1.6-.5L3 6.2l1.3 1-.1 1.6-1.2 1 1.3 2.3 1.6-.5c.4.3.9.6 1.4.8l.3 1.6h2.6l.3-1.6c.5-.2 1-.5 1.4-.8l1.6.5 1.3-2.3z" stroke="currentColor" stroke-width="1.1" fill="none" stroke-linejoin="round"/></svg><span data-i18n="settings" data-testid="manager-settings-label">Settings</span></button>
@@ -60,6 +63,18 @@
       <p id="keep-open" class="note" data-i18n="downloadKeepOpen" data-testid="download-keep-open">Keep this tab open until the downloads finish.</p>
       <ul id="list" class="list" aria-labelledby="media-heading" data-testid="download-list"></ul>
       <p id="empty" class="empty" data-i18n="downloadEmpty" data-testid="download-empty">Nothing here yet.</p>
+    </section>
+
+    <!-- The downloads planned (a date and time, every day or week, the queue), those in turbo, and those waiting to resume
+         by themselves (download-list.js): shown while there are any. -->
+    <section id="queue" class="media queue" aria-labelledby="queue-heading" hidden data-testid="manager-queue">
+      <header class="top" data-testid="manager-queue-top">
+        <div class="heading" data-testid="manager-queue-heading-box">
+          <h2 id="queue-heading" data-i18n="managerQueueHeading" data-testid="manager-queue-heading">Planned, turbo and resuming</h2>
+          <p id="queue-summary" class="summary" data-testid="manager-queue-summary"></p>
+        </div>
+      </header>
+      <ul id="queue-list" class="list" aria-labelledby="queue-heading" data-testid="manager-queue-list"></ul>
     </section>
 
     <!-- Finding, sorting, grouping and how the list looks. -->

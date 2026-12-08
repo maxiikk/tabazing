@@ -99,7 +99,7 @@ describe('looking at the watches when due', () => {
     await store(priceWatch());
     const { respond } = send({ type: MESSAGE.WATCH, action: 'check', id: 'kettle' }, fromSwitcherPage());
     await settle(0);
-    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html', reasons: ['DOM_PARSER', 'AUDIO_PLAYBACK'] }));
+    expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html', reasons: ['DOM_PARSER', 'AUDIO_PLAYBACK', 'WORKERS', 'BLOBS'] }));
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.WATCH_PARSE, html: page('80,00 €'), selector: '#price' });
     expect(chrome.offscreen.closeDocument).not.toHaveBeenCalled();
     await settle();
