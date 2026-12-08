@@ -17,10 +17,12 @@
 import { LIMITS, KEY, foundMediaKey, downloadJobKey, DOWNLOAD_PAGE } from './constants.js';
 import {
   classify, sizeFromHeaders, headerValue, googleVideo, mediaKey, mediaName, mergeMedia, wholeFileUrl, isStream, kindOfFormat, extensionOf,
-  safeFileName, safeFolder, qualityOf, MEDIA_URL_PATTERN, MEDIA_KINDS, extensionFor, bestMedia, canConvert, isAdMedia,
+  safeFileName, safeFolder, qualityOf, MEDIA_URL_PATTERN, MEDIA_KINDS, extensionFor, bestMedia, canConvert, isAdMedia, zipName,
 } from './media-files.js';
 import { parseM3u8, parseMpd, isM3u8, isMpd, estimatedSize } from './streams.js';
 import { scanPageMedia, mediaSearchHook, mediaRecorderAction } from './media-scan.js';
+import { scanPageResources } from './resource-scan.js';
+import { siteDomain, collectLinks, collectSvgs, discoverIcons, manifestIcons, archiveFromProbe, RESOURCE_KINDS } from './page-resources.js';
 import { SITES, MUSIC_PAGE, siteTargets, resolveSite, pickSiteItem } from './media-sites.js';
 import { resolveMatch } from './music.js';
 import { EXTENSION_ORIGIN, IS_FIREFOX, opensOutsidePrivate } from './browser.js';
@@ -251,14 +253,6 @@ function withoutSiteDuplicates(items) {
   const readServers = new Set(siteRows.filter((item) => item.provider && item.provider !== 'player' && !item.resolve && item.sources.includes('site')).map((item) => siteDomain(item.url)).filter(Boolean));
   return items.filter((item) => (isSiteRow(item) && !(item.provider === 'player' && readServers.has(siteDomain(item.url))))
     || !(isSiteRow(item) || urls.has(item.url) || (youtube && googleVideo(item.url))));
-}
-
-/** A URL's site: its host's last two names (three after a short second-level one: example.co.uk), or ''. */
-function siteDomain(url) {
-  const names = hostOf(url).split('.').filter(Boolean);
-  if (names.length < 2) return '';
-  const count = names.length > 2 && names[names.length - 1].length === 2 && names[names.length - 2].length <= 3 ? 3 : 2;
-  return names.slice(-count).join('.');
 }
 
 /** Every site module's pageHints() run in every frame: [{ provider, ..., frameId }] (checked: the page can answer anything). */
@@ -627,7 +621,7 @@ export async function downloadMedia(tabId, files, rawOptions) {
   const options = downloadOptions(rawOptions);
   const referer = options.referer || (isWebUrl(tab.url) ? tab.url : '');
   const list = (Array.isArray(files) ? files : []).filter((file) => file && isDownloadable(file.url) && typeof file.name === 'string').slice(0, LIMITS.MEDIA_DOWNLOAD_MAX);
-  const zip = options.zip && !options.images && list.length > 1 ? { id: `${Date.now().toString(36)}zip`, name: safeFileName(tab.title) || 'media', size: list.length } : null;
+  const zip = options.zip && !options.images && list.length > 1 ? { id: `${Date.now().toString(36)}zip`, name: zipName(tab) || 'media', size: list.length } : null;
   const images = options.images ? { id: `${Date.now().toString(36)}images`, size: list.length, site: hostOf(tab.url).replace(/^www\./, '') } : null;
   // A file's own `convert` ('' for one that can't be: a picture, subtitles) stands for the options' one.
   const convertOf = (file) => (typeof file.convert === 'string' ? (CONVERT_FORMAT.test(file.convert) ? file.convert : '') : options.convert);
@@ -684,8 +678,11 @@ export const privateDownload = (from) => (IS_FIREFOX && from && (from.incognito 
 function managedJob(file, { name, extension, options, convert, referer, created, zip = null, images = null }) {
   const variant = file.variant && typeof file.variant === 'object' ? { height: Number(file.variant.height) || 0, bandwidth: Number(file.variant.bandwidth) || 0 } : null;
   const sound = soundOf(file.audio), headers = headersOf(file.headers), tags = options.tags ? tagsOf(file.tags) : null, resolve = resolveOf(file.resolve), match = matchOf(file.match);
+  // (the page's links, archives, SVGs and icons: pictures or files saved as they came)
+  const resource = RESOURCE_KINDS.includes(file.kind) ? (file.kind === 'svg' || file.kind === 'icon' ? 'image' : 'file') : '';
   return {
-    url: file.url, name, extension: extension || 'mp4', format: String(file.format || '').slice(0, 8), kind: kindOfFormat(file.format) || (MEDIA_KINDS.includes(file.kind) ? file.kind : 'video'),
+    url: file.url, name, extension: extension || (resource ? 'bin' : 'mp4'), format: String(file.format || '').slice(0, 8),
+    kind: resource || kindOfFormat(file.format) || (MEDIA_KINDS.includes(file.kind) ? file.kind : 'video'),
     size: Number(file.size) > 0 ? Number(file.size) : 0, variant, ...options, convert, referer, created,
     ...(sound ? { sound } : {}), ...(headers ? { headers } : {}), ...(tags ? { tags } : {}), ...(resolve ? { resolve } : {}), ...(match ? { match } : {}),
     zip: zip || undefined, images: images || undefined, // (the group, not the options' yes / no)
@@ -893,6 +890,97 @@ export async function recorderAction(tabId, action, value) {
   return { ok: true };
 }
 
+// ------------------------------------------------------------------------- the page's links, archives, SVGs and icons
+const MANIFEST_MAX = 256 * 1024;
+const IMAGE_FETCH_MAX = 24 * 1024 * 1024; // a picture fetched to be converted in the switcher (it goes there as a data: URL)
+const IMAGE_FETCH_MILLISECONDS = 30000;
+const INSPECT_MAX = 100; // links asked about at a time (on demand only: the Archives kind's "Check")
+
+/**
+ * The Links, Archives, SVGs and Icons rows of a tab: { ok, items, blocked, truncated, url, title }. Its frames are read once
+ * (scanPageResources, given LIMITS.MEDIA_SCAN_MILLISECONDS), its web app manifest fetched for its icons, and /favicon.ico
+ * asked about when the page names no favicon. What the page answers is checked (utils/page-resources.js).
+ */
+export async function findResources(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  let blocked = false;
+  const results = await withTimeout(chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: scanPageResources }), LIMITS.MEDIA_SCAN_MILLISECONDS)
+    .catch(() => { blocked = true; return []; });
+  const frames = (results || []).map((result) => (result && result.result && typeof result.result === 'object' ? { ...result.result, frameId: Number.isInteger(result.frameId) ? result.frameId : 0 } : null)).filter(Boolean);
+  const top = frames.find((frame) => frame.frameId === 0) || {};
+  const pageUrl = isWebUrl(tab.url) ? tab.url : isWebUrl(top.url) ? top.url : '';
+  const list = (value, max) => (Array.isArray(value) ? value.slice(0, max) : []);
+  const icons = list(top.icons, 100);
+  const [manifest, fallback] = await Promise.all([
+    isWebUrl(top.manifest) ? readManifest(top.manifest) : [],
+    !icons.some((icon) => icon && icon.rel === 'icon') && pageUrl ? faviconAt(pageUrl) : '',
+  ]);
+  const items = [
+    ...collectLinks(frames, pageUrl), ...collectSvgs(frames, tab.title || ''),
+    ...discoverIcons({ icons, tiles: list(top.tiles, 20), social: list(top.social, 20), manifest, fallback }, pageUrl),
+  ];
+  const before = await readDownloaded();
+  for (const item of items) if (before.has(item.key.slice(0, 1000))) item.downloaded = true;
+  return { ok: true, items, blocked: blocked || !frames.length, truncated: frames.some((frame) => frame.truncated === true), url: tab.url || '', title: tab.title || '' };
+}
+
+async function readManifest(url) {
+  try {
+    const response = await timedFetch(url);
+    if (!response.ok || sizeFromHeaders(response.headers) > MANIFEST_MAX) return [];
+    const text = await response.text();
+    return text.length > MANIFEST_MAX ? [] : manifestIcons(JSON.parse(text), response.url || url);
+  } catch { return []; }
+}
+// (a site without one answers its page, or a 404, at /favicon.ico)
+async function faviconAt(pageUrl) {
+  const url = new URL('/favicon.ico', pageUrl).href;
+  const response = await timedFetch(url, { method: 'HEAD' }).catch(() => null);
+  return response && response.ok && !/html|text/i.test(response.headers.get('content-type') || '') ? url : '';
+}
+
+/**
+ * Links asked what they are (HEAD, else their first byte), on demand: { ok, results: [{ key, size, mime }], archives } with an
+ * Archives row for each one the server says is an archive (its Content-Type or Content-Disposition).
+ */
+export async function inspectLinks(tabId, links) {
+  const tab = await chrome.tabs.get(tabId);
+  const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+  const wanted = (Array.isArray(links) ? links : []).filter((link) => link && typeof link.key === 'string' && isWebUrl(link.url)).slice(0, INSPECT_MAX)
+    .map((link) => ({ key: link.key.slice(0, 9000), url: link.url, name: text(link.name, 120) || 'file', text: text(link.text, 200), host: hostOf(link.url), external: link.external === true, sources: ['page'] }));
+  await useReferer(wanted.map((link) => link.url), tab.url);
+  const results = [], archives = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < wanted.length) {
+      const link = wanted[next++];
+      const found = await probeFile(link.url).catch(() => null);
+      if (!found) continue;
+      results.push({ key: link.key, size: found.size || 0, ...(found.mime ? { mime: found.mime } : {}) });
+      const archive = archiveFromProbe(link, { mime: found.mime, disposition: found.disposition, size: found.size });
+      if (archive) archives.push(archive);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return { ok: true, results, archives };
+}
+
+/** A picture fetched for the switcher to convert (with the page as Referer, its cookies): { ok, type, data: a data: URL }. */
+export async function fetchImage(tabId, url) {
+  if (!isWebUrl(url)) return { ok: false };
+  const tab = await chrome.tabs.get(tabId);
+  await useReferer([url], tab.url);
+  const response = await timedFetch(url, {}, IMAGE_FETCH_MILLISECONDS).catch(() => null);
+  if (!response || !response.ok) return { ok: false, status: response ? response.status : 0 };
+  if (sizeFromHeaders(response.headers) > IMAGE_FETCH_MAX) return { ok: false, tooLarge: true };
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > IMAGE_FETCH_MAX) return { ok: false, tooLarge: true };
+  const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  let binary = '';
+  for (let start = 0; start < bytes.length; start += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(start, start + 0x8000));
+  return { ok: true, type, data: `data:${/^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream'};base64,${btoa(binary)}` };
+}
+
 /** The download manager page's MESSAGE.MEDIA_FILES ('resolve' only, about no tab) -> its answer. */
 export function downloadPageAction(message) {
   if (message.action !== 'resolve') return Promise.resolve({ ok: false });
@@ -912,6 +1000,9 @@ export function mediaFilesAction(message) {
     case 'download': return downloadMedia(tabId, message.items, message.options);
     case 'search': return setMediaSearch(tabId, message.mode);
     case 'recorder': return recorderAction(tabId, message.mode, message.value);
+    case 'resources': return findResources(tabId);
+    case 'inspect-links': return inspectLinks(tabId, message.links);
+    case 'fetch-image': return fetchImage(tabId, message.url);
     default: return Promise.resolve({ ok: false });
   }
 }

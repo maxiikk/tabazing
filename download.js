@@ -10,7 +10,7 @@ import { translate } from './utils/translations.js';
 import { applyAccent } from './utils/accent.js';
 import { getPreferences } from './utils/store.js';
 import { Transfer, createLimiter, planStream, CANCELLED } from './utils/downloader.js';
-import { formatBytes, formatDuration, isStream, googleVideo, extensionFor } from './utils/media-files.js';
+import { formatBytes, formatDuration, isStream, googleVideo, extensionFor, blobOfDataUrl } from './utils/media-files.js';
 import { joinTracks } from './utils/mux.js';
 import { zipBlobs } from './utils/zip.js';
 import { IS_FIREFOX } from './utils/browser.js';
@@ -100,7 +100,12 @@ function startWaiting() {
   render();
 }
 
-const fetchFile = (url, init = {}) => fetch(url, { ...init });
+// (a data: URL, the page's inline SVG: read here, as this page may fetch only from the web)
+const fetchFile = (url, init = {}) => {
+  if (!/^data:/i.test(url)) return fetch(url, { ...init });
+  const blob = blobOfDataUrl(url);
+  return Promise.resolve(blob ? new Response(blob, { status: 200, headers: { 'content-type': blob.type, 'content-length': String(blob.size) } }) : new Response('', { status: 400 }));
+};
 const converter = () => import('./utils/convert.js'); // (loaded by the first job that converts: it is large)
 
 /** A row resolved only now (a playlist's video, a track found on YouTube Music): the background finds its file. */
@@ -334,7 +339,7 @@ async function imagesWhenReady(group) {
     for (const job of held) job.held = null;
   }
 }
-/** A ZIP group's file, once each of its downloads has ended: what came, in one ZIP. */
+/** A ZIP group's file, once each of its downloads has ended: what came, in one ZIP (with a list of what didn't, and why). */
 async function zipWhenReady(group) {
   const held = zipped.has(group.id) ? null : endedGroup('zip', group);
   if (!held) return;
@@ -342,17 +347,25 @@ async function zipWhenReady(group) {
   if (!held.length) return;
   for (const job of held) { job.state = 'zipping'; job.converted = 0; }
   render();
+  const missing = jobs.filter((job) => job.zip && job.zip.id === group.id && (job.state === 'failed' || job.state === 'cancelled'));
   try {
     const files = [...held].reverse().flatMap((job) => job.held);
+    if (missing.length) files.push({ name: `${translate('downloadZipMissingFile')}.txt`, data: new Blob([missingList(missing)], { type: 'text/plain' }) });
     const data = await zipBlobs(files, { onProgress: (fraction) => { for (const job of held) job.converted = fraction; renderSoon(); } });
     await save(held[0], data, `${group.name}.zip`);
-    for (const job of held) { job.state = 'done'; job.note = translate('downloadInZip', { name: `${group.name}.zip` }); job.saved = held[0].saved; }
+    const note = missing.length ? translate('downloadInZipMissing', { name: `${group.name}.zip`, count: missing.length }) : translate('downloadInZip', { name: `${group.name}.zip` });
+    for (const job of held) { job.state = 'done'; job.note = note; job.saved = held[0].saved; }
   } catch (error) {
     for (const job of held) { job.state = 'failed'; job.error = translate('downloadFailed', { reason: String((error && error.message) || error).slice(0, 80) }); }
   } finally {
     for (const job of held) job.held = null;
   }
 }
+// The ZIP's note of the files that aren't in it: each one's name, address and why (a retry saves it on its own).
+const missingList = (missing) => [
+  translate('downloadZipMissingHeading', { count: missing.length }), '',
+  ...[...missing].reverse().map((job) => `${job.name}.${job.extension}\r\n  ${/^data:/i.test(job.url) ? job.url.slice(0, 60) + '…' : job.url}\r\n  ${job.state === 'cancelled' ? translate('downloadCancelled') : job.error}`),
+].join('\r\n') + '\r\n';
 
 async function save(job, data, fileName) {
   const url = URL.createObjectURL(data);

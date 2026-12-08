@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   classify, sizeFromHeaders, dispositionName, wholeFileUrl, googleVideo, mediaUrlsIn, safeFileName, safeFolder, mediaName, extensionFor,
-  fillPattern, mergeMedia, filterMedia, sortMedia, countKinds, mediaKey, qualityOf, canConvert, bestMedia, bestOfEach, playlistText, csvText,
+  fillPattern, mergeMedia, filterMedia, sortMedia, countKinds, mediaKey, qualityOf, canConvert, bestMedia, bestOfEach, playlistText, csvText, blobOfDataUrl, zipName,
 } from '../../utils/media-files.js';
 
 describe('classify', () => {
@@ -155,6 +155,37 @@ describe('the list', () => {
     expect(names(filterMedia(more, { minDuration: 30 }))).toEqual(['b clip', 'A song', 'pic']);
     expect(names(filterMedia(more, { providers: new Set(['vimeo']) }))).toEqual(['pic']);
     expect(names(filterMedia(more, { hideDownloaded: true }))).toEqual(names(items));
+  });
+
+  it('filters the page’s links by what they are and whether they are on its site', () => {
+    const links = [
+      { name: 'home', kind: 'link', type: 'page', url: 'https://a.com/', external: false },
+      { name: 'paper', kind: 'link', type: 'document', url: 'https://b.com/p.pdf', external: true },
+      { name: 'about', kind: 'link', type: 'page', url: 'https://c.com/about', external: true },
+    ];
+    expect(names(filterMedia(links, { types: new Set(['page']) }))).toEqual(['home', 'about']);
+    expect(names(filterMedia(links, { place: 'same' }))).toEqual(['home']);
+    expect(names(filterMedia(links, { place: 'other', types: new Set(['page']) }))).toEqual(['about']);
+  });
+});
+
+describe('a ZIP’s name and a data: URL’s bytes', () => {
+  const when = new Date(2025, 2, 7);
+  const read = (blob, how) => new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader[how](blob); }); // (jsdom’s Blob has no text())
+  it('names a ZIP after the page’s site, its title (unless it is the site’s name) and the day', () => {
+    expect(zipName({ url: 'https://www.example.com/a', title: 'Holiday photos' }, when)).toBe('example.com - Holiday photos - 2025-03-07');
+    expect(zipName({ url: 'https://example.com/', title: 'Example' }, when)).toBe('example.com - 2025-03-07');
+    expect(zipName({ url: 'file:///C:/x.html', title: 'a/b: c?' }, when)).not.toMatch(/[\\/:?]/);
+    expect(zipName({}, when)).toBe('2025-03-07');
+  });
+  it('reads a data: URL as a Blob of its type, percent-encoded or base64 (a page may not fetch one)', async () => {
+    const svg = blobOfDataUrl('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E');
+    expect(svg.type).toBe('image/svg+xml');
+    expect(await read(svg, 'readAsText')).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const png = blobOfDataUrl('data:image/png;base64,iVBORw0KGgo=');
+    expect(png.type).toBe('image/png');
+    expect([...new Uint8Array(await read(png, 'readAsArrayBuffer'))]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(blobOfDataUrl('https://a.com/x.png')).toBe(null);
   });
 });
 

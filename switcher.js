@@ -37,7 +37,11 @@ import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName
 import { getFormSets, setsForUrl } from './utils/form-sets.js';
 import { loadMedia, mediaAction } from './utils/media.js';
 import { pictureInPicture } from './utils/picture-in-picture.js';
-import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert, playlistText, csvText } from './utils/media-files.js';
+import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert, playlistText, csvText, blobOfDataUrl, zipName } from './utils/media-files.js';
+import { RESOURCE_KINDS } from './utils/page-resources.js';
+import { CONVERT_TARGETS, SVG_MODES, TRACE_DETAILS, TRACE_COLORS, ICON_SIZES, SIZE_PRESETS, SIZE_MAX, isLossy, parseSizes, plannedFiles, readPicture, convertPicture, dataUrlOf } from './utils/image-convert.js';
+import { writableFormats } from './utils/image-batch.js';
+import { zipBlobs } from './utils/zip.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
 import { compareVersions, releasesToShow, inlineMarkdown } from './utils/releases.js';
@@ -6546,11 +6550,29 @@ function mediaButton(testid, mediaItem, action) {
 // ---- the media downloader: the button beside the search box (#downloads-button) and its card, for the page Windowful tabs
 // was opened over. It lists what that page's requests loaded, what a scan of it and its frames finds, and, after a Deep
 // search, what its players hide (utils/media-downloads.js): videos at first, the largest first. Kinds, a search, six orders
-// and filters narrow the list. A row's button saves it to the Downloads folder at once; ticked rows go together, and
-// "Options…" sets the folder, the names, the quality, the connections, a speed limit and more (remembered for next time).
-const DOWNLOAD_KINDS = ['all', ...MEDIA_KINDS];
-const DOWNLOAD_KIND_LABELS = { all: 'downloadsKindAll', video: 'downloadsKindVideo', audio: 'downloadsKindAudio', image: 'downloadsKindImage', subtitle: 'downloadsKindSubtitle' };
-const DOWNLOAD_KIND_ICONS = { video: 'mediaVideo', audio: 'mediaAudio', image: 'mediaImage', subtitle: 'mediaSubtitle' };
+// and filters narrow the list. A row's button saves it to the Downloads folder at once; ticked rows go together (or in one
+// ZIP), and "Options…" sets the folder, the names, the quality, the connections, a speed limit and more (remembered for next
+// time). Four more kinds list the page's links, its links to archives, its SVGs and its icons, read from the page when one of
+// them is first opened (utils/page-resources.js); pictures, icons and SVGs can be converted (Convert, utils/image-convert.js).
+const DOWNLOAD_KINDS = ['all', ...MEDIA_KINDS, ...RESOURCE_KINDS];
+const DOWNLOAD_KIND_LABELS = {
+  all: 'downloadsKindAll', video: 'downloadsKindVideo', audio: 'downloadsKindAudio', image: 'downloadsKindImage', subtitle: 'downloadsKindSubtitle',
+  link: 'downloadsKindLink', archive: 'downloadsKindArchive', svg: 'downloadsKindSvg', icon: 'downloadsKindIcon',
+};
+const DOWNLOAD_KIND_ICONS = { video: 'mediaVideo', audio: 'mediaAudio', image: 'mediaImage', subtitle: 'mediaSubtitle', link: 'link', archive: 'archive', svg: 'draw', icon: 'sparkle' };
+// What a Links row points to, where an SVG was found, what an icon is for (utils/page-resources.js LINK_TYPES, SVG_SOURCES, ICON_ROLES).
+const LINK_TYPE_LABELS = {
+  page: 'downloadsLinkPage', document: 'downloadsLinkDocument', image: 'downloadsLinkImage', video: 'downloadsLinkVideo', audio: 'downloadsLinkAudio',
+  archive: 'downloadsLinkArchive', program: 'downloadsLinkProgram', data: 'downloadsLinkData', other: 'downloadsLinkOther',
+};
+const SVG_SOURCE_LABELS = { inline: 'downloadsSvgInline', image: 'downloadsSvgImage', css: 'downloadsSvgCss', object: 'downloadsSvgObject' };
+const ICON_ROLE_LABELS = { favicon: 'downloadsIconFavicon', apple: 'downloadsIconApple', mask: 'downloadsIconMask', manifest: 'downloadsIconManifest', tile: 'downloadsIconTile', social: 'downloadsIconSocial' };
+const RESOURCE_TYPE_LABELS = { link: LINK_TYPE_LABELS, archive: {}, svg: SVG_SOURCE_LABELS, icon: ICON_ROLE_LABELS };
+const RESOURCE_EMPTY_LABELS = { link: 'downloadsNoLinks', archive: 'downloadsNoArchives', svg: 'downloadsNoSvgs', icon: 'downloadsNoIcons' };
+const DOWNLOAD_ROWS_STEP = 200; // rows drawn at a time ("Show more": a page may have thousands of links)
+const LINK_CHECK_MAX = 100; // links asked about per "Check" (utils/media-downloads.js inspectLinks)
+const OPEN_TABS_CONFIRM = 10; // more links than this opened at once: asked first
+const OPEN_TABS_MAX = 100;
 const DOWNLOAD_SORT_LABELS = {
   'size-desc': 'downloadsSortSizeDescending', 'size-asc': 'downloadsSortSizeAscending', 'name-asc': 'downloadsSortNameAscending',
   'name-desc': 'downloadsSortNameDescending', 'duration-desc': 'downloadsSortDurationDescending', 'duration-asc': 'downloadsSortDurationAscending',
@@ -6588,11 +6610,16 @@ const SITE_NAMES = {
 const DOWNLOAD_DEFAULTS = Object.freeze({
   folder: '', pattern: '{name}', conflict: 'uniquify', saveAs: false, connections: 1, speedLimit: 0, retries: 3, showWhenDone: false, audio: true, convert: '', tags: true, subtitles: '', zip: false,
 });
-const emptyDownloadFilters = () => ({ format: '', minSize: 0, minHeight: 0, minDuration: 0, source: '', site: '', best: false, notDownloaded: false });
+const emptyDownloadFilters = () => ({ format: '', minSize: 0, minHeight: 0, minDuration: 0, source: '', site: '', best: false, notDownloaded: false, type: '', place: '' });
+// The filters a kind has (the others, left set from another kind, don't narrow it).
+const MEDIA_FILTERS = ['format', 'minSize', 'minHeight', 'minDuration', 'source', 'site', 'best', 'notDownloaded'];
+const RESOURCE_FILTERS = ['format', 'minSize', 'type', 'place', 'notDownloaded'];
 const downloader = {
   items: [], answer: null, loading: false, kind: 'all', kindChosen: false, query: '', sort: 'size-desc', filters: emptyDownloadFilters(),
   filtersOpen: false, selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), parts: null,
   settings: { ...DOWNLOAD_DEFAULTS }, poll: 0, sitesPoll: 0, sitesPolls: 0, lookingUp: false, pendingLink: '', hidden: new Set(),
+  // the Links, Archives, SVGs and Icons rows: read once a kind of them is opened ('loading', then 'done')
+  resources: [], resourcesState: '', resourceAnswer: null, inspecting: false, inspected: new Set(), shownMax: DOWNLOAD_ROWS_STEP,
 };
 const mediaFiles = (message) => chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_FILES, tabId: CONTEXT.sourceTab, ...message });
 // The download manager page (download.html), in front, beside the page the switcher was opened over; the switcher closes.
@@ -6625,6 +6652,12 @@ const variantLabel = (variant) => [
 ].filter(Boolean).join(' · ');
 const siteName = (provider) => SITE_NAMES[provider] || String(provider || '').replace(/^./, (letter) => letter.toUpperCase());
 const linkIn = (text) => { const url = asUrl(String(text || '').trim()); return url && /^https?:\/\//i.test(url) ? url : ''; };
+const isResourceKind = (kind) => RESOURCE_KINDS.includes(kind);
+// What Convert takes: pictures, icons, SVGs.
+const isPicture = (item) => item.kind === 'image' || item.kind === 'svg' || item.kind === 'icon';
+// What Image tools opens (images.js: what a canvas draws, not an SVG).
+const isRasterPicture = (item) => (item.kind === 'image' || item.kind === 'icon') && item.format !== 'svg';
+const downloadOf = (key) => downloader.items.find((item) => item.key === key) || downloader.resources.find((item) => item.key === key) || null;
 
 /** What a row downloads: the version picked in its ⋯ menu when that is a file of its own (a site's other codec), else the row. */
 function chosenFile(item) {
@@ -6677,6 +6710,7 @@ function openDownloads() {
   Object.assign(downloader, {
     items: [], answer: null, kind: 'all', kindChosen: false, query: '', filters: emptyDownloadFilters(), filtersOpen: false,
     selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), sitesPolls: 0, lookingUp: false, pendingLink: '', hidden: new Set(),
+    resources: [], resourcesState: '', resourceAnswer: null, inspecting: false, inspected: new Set(), shownMax: DOWNLOAD_ROWS_STEP,
   });
   const popover = makeElement('div', 'popover downloads-popover', null, 'downloads-popover');
   popover.id = 'downloads-popover';
@@ -6694,6 +6728,7 @@ function openDownloads() {
     if (!popover.isConnected) return;
     document.querySelectorAll('.menu').forEach((x) => x.close());
     stopPreview();
+    if (downloader.convertJob) downloader.convertJob.cancelled = true;
     popover.remove();
     clearTimeout(downloader.poll);
     clearTimeout(downloader.sitesPoll);
@@ -6833,6 +6868,19 @@ function buildDownloads(popover) {
   });
   const empty = makeElement('div', 'downloads-empty', null, 'downloads-empty');
   empty.hidden = true;
+  // More rows than are drawn (a page with thousands of links): the next ones on demand.
+  const showMore = makeElement('button', 'button quiet small downloads-show-more', null, 'downloads-show-more');
+  showMore.type = 'button';
+  showMore.hidden = true;
+  showMore.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (!pointerAllowed()) return;
+    const next = list.children.length;
+    downloader.shownMax += DOWNLOAD_ROWS_STEP;
+    renderDownloads();
+    const row = list.children[next];
+    if (row) (row.querySelector('input:not(:disabled)') || row.querySelector('button')).focus({ preventScroll: true });
+  });
 
   const foot = makeElement('div', 'downloads-foot', null, 'downloads-foot');
   const allBox = makeElement('label', 'check downloads-all', null, 'downloads-select-all-field');
@@ -6852,6 +6900,13 @@ function buildDownloads(popover) {
   const options = makeElement('button', 'button small', translate('downloadsOptions'), 'downloads-options');
   options.type = 'button';
   options.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDownloadOptions(selectedDownloads()); });
+  const convert = makeElement('button', 'button small', translate('downloadsConvertButton'), 'downloads-convert');
+  convert.type = 'button';
+  convert.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openConvert(selectedDownloads().filter(isPicture)); });
+  const zip = makeElement('button', 'button small', translate('downloadsZipButton'), 'downloads-zip');
+  zip.type = 'button';
+  zip.setAttribute('aria-keyshortcuts', 'Control+Shift+Enter');
+  zip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) zipDownloads(selectedDownloads()); });
   const download = makeElement('button', 'button primary small', null, 'downloads-download');
   download.type = 'button';
   download.setAttribute('aria-keyshortcuts', 'Control+Enter');
@@ -6861,14 +6916,17 @@ function buildDownloads(popover) {
     const items = selectedDownloads();
     if (items.length) sendDownloads(items, DOWNLOAD_DEFAULTS, items.map((item) => item.name));
   });
-  foot.append(allBox, selection, copy, options, download);
-  listView.append(head, tools, kinds, filters, notice, list, empty, foot);
+  foot.append(allBox, selection, copy, convert, options, zip, download);
+  listView.append(head, tools, kinds, filters, notice, list, showMore, empty, foot);
   // ↑ ↓ from one part to the next (the header's buttons, the search and order, the kinds, the filters, the list, the bar
   // under it), ← → along one.
   arrowRows(listView);
   popover.append(listView);
   fancySelect(sort, { inPop: true });
-  return { popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, empty, all, selection, copy, options, download, optionsView: null, previewView: null };
+  return {
+    popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, showMore, empty, all, selection, copy, convert, options, zip, download,
+    optionsView: null, previewView: null, convertView: null,
+  };
 }
 
 async function loadDownloads() {
@@ -6876,6 +6934,12 @@ async function loadDownloads() {
   downloader.loading = true;
   clearTimeout(downloader.sitesPoll);
   downloader.sitesPolls = 0;
+  // (the page's links, SVGs and icons read again too: now if one of their kinds is shown, else when one is opened)
+  if (downloader.resourcesState === 'done') {
+    downloader.resourcesState = '';
+    downloader.inspected = new Set();
+  }
+  if (isResourceKind(downloader.kind)) loadResources();
   renderDownloads();
   const answer = await mediaFiles({ action: 'find', scan: true }).catch(() => null);
   if (!downloadsOpen()) return;
@@ -6940,18 +7004,94 @@ async function lookupLink(url) {
   toast(translate('downloadsLinkFound', { count: items.length }));
 }
 
-// The header's ⋯: the selection (the ones not downloaded yet, the other way round), the pictures edited in the image tools, the list saved (a playlist, a table),
+// A kind picked: its rows (a kind of the page's links, SVGs or icons: read from the page the first time), the filters that
+// don't apply to it emptied.
+function chooseDownloadKind(kind) {
+  if (isResourceKind(kind) !== isResourceKind(downloader.kind)) downloader.filters = { ...emptyDownloadFilters(), notDownloaded: downloader.filters.notDownloaded };
+  else if (isResourceKind(kind)) downloader.filters = { ...downloader.filters, format: '', type: '' };
+  downloader.kind = kind;
+  downloader.kindChosen = true;
+  downloader.shownMax = DOWNLOAD_ROWS_STEP;
+  if (isResourceKind(kind) && !downloader.resourcesState) loadResources(); else renderDownloads();
+}
+async function loadResources() {
+  if (!downloadsOpen() || downloader.resourcesState === 'loading') return;
+  downloader.resourcesState = 'loading';
+  renderDownloads();
+  const answer = await mediaFiles({ action: 'resources' }).catch(() => null);
+  if (!downloadsOpen()) return;
+  downloader.resourceAnswer = answer && answer.ok ? answer : { ok: false, items: [], blocked: true };
+  downloader.resources = downloader.resourceAnswer.items;
+  downloader.resourcesState = 'done';
+  renderDownloads();
+}
+
+// Links whose address doesn't say what they are (and archives whose size isn't known), to be asked of their servers: the
+// likeliest to be files first.
+function uncheckedLinks() {
+  const archives = new Set(downloader.resources.filter((item) => item.kind === 'archive').map((item) => item.url));
+  const rank = (item) => (item.kind === 'archive' ? 0 : item.type === 'other' ? 1 : /download|attach|file|\bget\b|\bdl\b/i.test(item.url) ? 2 : 3);
+  return downloader.resources.filter((item) => !downloader.inspected.has(item.key) && /^https?:/i.test(item.url) && (item.kind === 'archive'
+    ? !(item.size > 0) : item.kind === 'link' && !archives.has(item.url) && (item.type === 'other' || item.type === 'page')))
+    .sort((first, second) => rank(first) - rank(second));
+}
+// "Check": the next of them asked (HEAD requests, in the background); the ones that are archives join the Archives kind.
+async function checkLinks() {
+  const batch = uncheckedLinks().slice(0, LINK_CHECK_MAX);
+  if (!batch.length || downloader.inspecting || !downloadsOpen()) return;
+  downloader.inspecting = true;
+  for (const item of batch) downloader.inspected.add(item.key);
+  renderDownloads();
+  const answer = await mediaFiles({ action: 'inspect-links', links: batch.map(({ key, url, name, text, external }) => ({ key, url, name, text, external })) }).catch(() => null);
+  downloader.inspecting = false;
+  if (!downloadsOpen()) return;
+  if (!answer || !answer.ok) {
+    renderDownloads();
+    return toast(translate('actionFailed'));
+  }
+  for (const { key, size, mime } of answer.results || []) {
+    const item = downloader.resources.find((entry) => entry.key === key);
+    if (item && size > 0) item.size = size;
+    if (item && mime) item.mime = mime;
+  }
+  const found = [];
+  for (const archive of answer.archives || []) {
+    const known = downloader.resources.find((entry) => entry.key === archive.key);
+    if (known) { if (archive.size > 0) known.size = archive.size; } else found.push(archive);
+  }
+  downloader.resources.push(...found);
+  renderDownloads();
+  toast(translate('downloadsLinksChecked', { count: found.length }));
+}
+
+// The header's ⋯: the selection (the ones not downloaded yet, the other way round), the pictures converted or edited in the
+// image tools, the links copied (as text, Markdown or HTML) or opened, the list saved (a playlist, a table), the links checked,
 // the rows hidden brought back, the download manager page, and forgetting which files were downloaded (their marks).
 function downloadsMenu(anchor) {
   const shown = visibleDownloads().filter((item) => !isPlayerStream(item));
   const listed = selectedDownloads().length ? selectedDownloads() : shown;
-  const pictures = listed.filter((item) => item.kind === 'image');
+  const pictures = listed.filter(isRasterPicture);
+  const convertible = listed.filter(isPicture);
+  const openable = listed.filter((item) => /^https?:/i.test(chosenFile(item).url));
+  const links = downloader.kind === 'link' || downloader.kind === 'archive';
+  const unchecked = downloader.kind === 'archive' ? Math.min(LINK_CHECK_MAX, uncheckedLinks().length) : 0;
   const hidden = downloader.hidden.size;
   menu(anchor, menuGroups([
     { label: translate('downloadsSelectNew'), icon: 'check', disabled: !shown.some((item) => !item.downloaded), run: () => selectDownloads(shown.filter((item) => !item.downloaded)) },
     { label: translate('downloadsInvert'), icon: 'duplicate', hint: 'Control+I', disabled: !shown.length, run: invertDownloads },
   ], [
+    convertible.length > 0 && { label: translate('downloadsConvertCount', { count: convertible.length }), icon: 'swap', run: () => openConvert(convertible, anchor) },
     { label: translate('imagesEditMenu', { count: pictures.length }), icon: 'studio', disabled: !pictures.length, run: () => editImages(pictures) },
+    {
+      label: translate('downloadsCopyAs'), icon: 'markdown', disabled: !listed.length,
+      submenu: () => [
+        { label: translate('downloadsCopyPlain'), run: () => copyDownloadLinks(listed) },
+        { label: translate('downloadsCopyMarkdown'), run: () => copyDownloadLinks(listed, 'markdown') },
+        { label: translate('downloadsCopyHtml'), run: () => copyDownloadLinks(listed, 'html') },
+      ],
+    },
+    links && { label: translate('downloadsOpenTabs', { count: Math.min(OPEN_TABS_MAX, openable.length) }), icon: 'goto', disabled: !openable.length, run: () => openDownloadLinks(openable, anchor) },
+    unchecked > 0 && { label: translate('downloadsCheckLinks', { count: unchecked }), icon: 'radar', disabled: downloader.inspecting, run: checkLinks },
     { label: translate('downloadsSavePlaylist'), icon: 'mediaAudio', disabled: !listed.some((item) => /^https?:/i.test(chosenFile(item).url) && (item.kind === 'video' || item.kind === 'audio')), run: () => saveDownloadList(listed, 'm3u') },
     { label: translate('downloadsSaveTable'), icon: 'title', disabled: !listed.length, run: () => saveDownloadList(listed, 'csv') },
   ], [
@@ -7038,6 +7178,13 @@ function pollRecording() {
 
 function visibleDownloads() {
   const { kind, query, filters } = downloader;
+  if (isResourceKind(kind)) {
+    const shown = filterMedia(downloader.resources.filter((item) => !downloader.hidden.has(item.key)), {
+      kinds: new Set([kind]), query, formats: filters.format ? new Set([filters.format]) : null, minSize: filters.minSize,
+      types: filters.type ? new Set([filters.type]) : null, place: filters.place, hideDownloaded: filters.notDownloaded,
+    });
+    return sortMedia(shown, downloader.sort, uiLang());
+  }
   const shown = filterMedia(downloader.items.filter((item) => !downloader.hidden.has(item.key)), {
     kinds: kind === 'all' ? null : new Set([kind]), query, formats: filters.format ? new Set([filters.format]) : null,
     minSize: filters.minSize, minHeight: filters.minHeight, minDuration: filters.minDuration, sources: filters.source ? new Set([filters.source]) : null,
@@ -7046,7 +7193,7 @@ function visibleDownloads() {
   return sortMedia(shown, downloader.sort, uiLang());
 }
 const selectedDownloads = () => visibleDownloads().filter((item) => downloader.selected.has(item.key));
-const activeFilters = () => Object.keys(emptyDownloadFilters()).filter((name) => downloader.filters[name]).length;
+const activeFilters = () => (isResourceKind(downloader.kind) ? RESOURCE_FILTERS : MEDIA_FILTERS).filter((name) => downloader.filters[name]).length;
 function clearDownloadFilters() {
   downloader.filters = emptyDownloadFilters();
   downloader.query = downloader.parts.search.value = '';
@@ -7056,18 +7203,22 @@ function clearDownloadFilters() {
 function renderDownloads() {
   if (!downloadsOpen()) return;
   const parts = downloader.parts, items = downloader.items, counts = countKinds(items);
-  // The kinds, each with how many there are (any can be picked: one with none says so).
+  const resource = isResourceKind(downloader.kind), resourcesRead = downloader.resourcesState === 'done';
+  const resourceCount = (kind) => downloader.resources.filter((item) => item.kind === kind).length;
+  // The kinds, each with how many there are (any can be picked: one with none says so; the page's links, SVGs and icons
+  // aren't counted until they are read).
   const focusedKind = parts.kinds.contains(document.activeElement) ? document.activeElement.dataset.kind : null;
   parts.kinds.replaceChildren(...DOWNLOAD_KINDS.map((kind) => {
-    const count = kind === 'all' ? items.length : counts[kind];
+    const count = kind === 'all' ? items.length : isResourceKind(kind) ? (resourcesRead ? resourceCount(kind) : null) : counts[kind];
     const chip = makeElement('button', 'chip', null, 'downloads-kind');
     chip.type = 'button';
     chip.dataset.kind = kind;
     chip.setAttribute('aria-pressed', String(downloader.kind === kind));
     // (named by what it shows, the kind and how many: its flex items read with a space between them)
     if (kind !== 'all') chip.append(svgOf(ICON[DOWNLOAD_KIND_ICONS[kind]]));
-    chip.append(makeElement('span', '', translate(DOWNLOAD_KIND_LABELS[kind]), 'downloads-kind-label'), makeElement('span', 'count-badge', String(count), 'downloads-kind-count'));
-    chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) { downloader.kind = kind; downloader.kindChosen = true; renderDownloads(); } });
+    chip.append(makeElement('span', '', translate(DOWNLOAD_KIND_LABELS[kind]), 'downloads-kind-label'));
+    if (count !== null) chip.append(makeElement('span', 'count-badge', String(count), 'downloads-kind-count'));
+    chip.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) chooseDownloadKind(kind); });
     return chip;
   }));
   if (focusedKind) { const chip = parts.kinds.querySelector(`[data-kind="${focusedKind}"]`); if (chip) chip.focus({ preventScroll: true }); }
@@ -7078,10 +7229,14 @@ function renderDownloads() {
   const shownKeys = new Set(shown.map((item) => item.key));
   for (const key of downloader.selected) if (!shownKeys.has(key)) downloader.selected.delete(key); // (what the list hides isn't downloaded)
   // The rows: one drawn before is kept while nothing it shows changed (its picture isn't loaded again, the focus stays on it).
+  // DOWNLOAD_ROWS_STEP at a time ("Show more" draws the next).
   const focused = parts.list.contains(document.activeElement) ? { key: document.activeElement.closest('.downloads-row').dataset.key, testid: document.activeElement.dataset.testid, index: [...parts.list.children].indexOf(document.activeElement.closest('.downloads-row')) } : null;
-  const rows = shown.map((item, index) => downloadRow(item, index));
+  const drawn = shown.slice(0, downloader.shownMax);
+  const rows = drawn.map((item, index) => downloadRow(item, index));
   const current = [...parts.list.children];
   if (current.length !== rows.length || rows.some((row, index) => current[index] !== row)) parts.list.replaceChildren(...rows);
+  parts.showMore.hidden = drawn.length >= shown.length;
+  if (!parts.showMore.hidden) parts.showMore.textContent = translate('downloadsShowMore', { count: Math.min(DOWNLOAD_ROWS_STEP, shown.length - drawn.length) });
   for (const key of downloader.rows.keys()) if (!shownKeys.has(key)) downloader.rows.delete(key);
   if (focused && !parts.list.contains(document.activeElement)) {
     // The row gone (hidden, filtered out): the one now in its place.
@@ -7090,12 +7245,16 @@ function renderDownloads() {
     (control || parts.search).focus({ preventScroll: true });
   }
   arrowKeys.refresh(parts.list);
-  const busy = downloader.loading || downloader.lookingUp;
+  const reading = resource && !resourcesRead;
+  const busy = downloader.loading || downloader.lookingUp || reading;
   parts.list.setAttribute('aria-busy', String(busy));
   // The count, said as it changes (and that more may come while sites or a link are still being asked).
-  const status = downloader.loading ? translate('downloadsLooking') : downloader.lookingUp ? translate('downloadsLookingLink')
-    : downloader.answer && downloader.answer.pending ? translate('downloadsShownLooking', { shown: shown.length, total: items.length })
-      : translate('downloadsShown', { shown: shown.length, total: items.length });
+  const total = resource ? resourceCount(downloader.kind) : items.length;
+  const linkKind = downloader.kind === 'link';
+  const status = reading ? translate('downloadsResourcesLooking') : resource ? translate(linkKind ? 'downloadsShownLinks' : 'downloadsShown', { shown: shown.length, total })
+    : downloader.loading ? translate('downloadsLooking') : downloader.lookingUp ? translate('downloadsLookingLink')
+      : downloader.answer && downloader.answer.pending ? translate('downloadsShownLooking', { shown: shown.length, total })
+        : translate('downloadsShown', { shown: shown.length, total });
   if (parts.status.textContent !== status) parts.status.textContent = status;
   renderDownloadsEmpty(shown);
   renderDownloadsFoot(shown);
@@ -7113,15 +7272,29 @@ function renderDownloadFilters() {
   parts.filters.hidden = !downloader.filtersOpen;
   if (!downloader.filtersOpen) return parts.filters.replaceChildren();
   const focused = parts.filters.contains(document.activeElement) ? document.activeElement.dataset.testid : null;
-  const formats = [...new Set(downloader.items.filter((item) => downloader.kind === 'all' || item.kind === downloader.kind).map((item) => item.format))].sort();
+  const resource = isResourceKind(downloader.kind);
+  const pool = (resource ? downloader.resources : downloader.items).filter((item) => downloader.kind === 'all' || item.kind === downloader.kind);
+  const formats = [...new Set(pool.map((item) => item.format).filter(Boolean))].sort();
   if (filters.format && !formats.includes(filters.format)) formats.unshift(filters.format);
   const set = (name, value) => { downloader.filters[name] = value; renderDownloads(); };
-  const sites = [...new Set(downloader.items.filter((item) => item.provider && (downloader.kind === 'all' || item.kind === downloader.kind)).map((item) => item.provider))]
+  const sites = [...new Set(pool.filter((item) => item.provider).map((item) => item.provider))]
     .sort((first, second) => siteName(first).localeCompare(siteName(second), uiLang()));
   if (filters.site && !sites.includes(filters.site)) sites.unshift(filters.site);
-  const fields = [
-    downloadsSelect(translate('downloadsFilterFormat'), 'downloads-filter-format', [['', translate('downloadsAny')], ...formats.map((format) => [format, format === 'mse' ? translate('downloadsFormatPlayer') : format.toUpperCase()])], filters.format, (value) => set('format', value)),
-    downloadsSelect(translate('downloadsFilterSize'), 'downloads-filter-size', DOWNLOAD_MINIMUM_SIZES.map((size) => [size, size ? translate('downloadsAtLeast', { value: formatBytes(size, uiLang()) }) : translate('downloadsAny')]), filters.minSize, (value) => set('minSize', Number(value))),
+  const formatField = downloadsSelect(translate('downloadsFilterFormat'), 'downloads-filter-format', [['', translate('downloadsAny')], ...formats.map((format) => [format, format === 'mse' ? translate('downloadsFormatPlayer') : format.toUpperCase()])], filters.format, (value) => set('format', value));
+  const sizeField = () => downloadsSelect(translate('downloadsFilterSize'), 'downloads-filter-size', DOWNLOAD_MINIMUM_SIZES.map((size) => [size, size ? translate('downloadsAtLeast', { value: formatBytes(size, uiLang()) }) : translate('downloadsAny')]), filters.minSize, (value) => set('minSize', Number(value)));
+  // A kind of the page's: what its rows are (only the types it has), and on this site or another.
+  const typeLabels = resource ? RESOURCE_TYPE_LABELS[downloader.kind] : {};
+  const types = Object.keys(typeLabels).filter((type) => type === filters.type || pool.some((item) => item.type === type));
+  const fields = resource ? [
+    formatField,
+    downloader.kind === 'archive' && sizeField(),
+    types.length > 1 && downloadsSelect(translate('downloadsFilterType'), 'downloads-filter-type', [['', translate('downloadsAny')], ...types.map((type) => [type, translate(typeLabels[type])])], filters.type, (value) => set('type', value)),
+    (downloader.kind === 'link' || downloader.kind === 'archive') && downloadsSelect(translate('downloadsFilterPlace'), 'downloads-filter-place', [
+      ['', translate('downloadsAny')], ['same', translate('downloadsPlaceSame')], ['other', translate('downloadsPlaceOther')],
+    ], filters.place, (value) => set('place', value)),
+  ].filter(Boolean) : [
+    formatField,
+    sizeField(),
     downloadsSelect(translate('downloadsFilterQuality'), 'downloads-filter-quality', DOWNLOAD_MINIMUM_HEIGHTS.map((height) => [height, height ? translate('downloadsAtLeast', { value: `${height}p` }) : translate('downloadsAny')]), filters.minHeight, (value) => set('minHeight', Number(value))),
     downloadsSelect(translate('downloadsFilterLength'), 'downloads-filter-length', DOWNLOAD_MINIMUM_LENGTHS.map((seconds) => [seconds, seconds ? translate('downloadsAtLeast', { value: lengthText(seconds) }) : translate('downloadsAny')]), filters.minDuration, (value) => set('minDuration', Number(value))),
     downloadsSelect(translate('downloadsFilterSource'), 'downloads-filter-source', [['', translate('downloadsAny')], ...Object.entries(DOWNLOAD_SOURCE_LABELS).map(([source, label]) => [source, translate(label)])], filters.source, (value) => set('source', value)),
@@ -7137,7 +7310,8 @@ function renderDownloadFilters() {
     return field;
   };
   const toggles = makeElement('div', 'downloads-filter-toggles', null, 'downloads-filter-toggles');
-  toggles.append(toggle(translate('downloadsBestOnly'), 'downloads-filter-best', 'best'), toggle(translate('downloadsHideDownloaded'), 'downloads-filter-new', 'notDownloaded'));
+  if (!resource) toggles.append(toggle(translate('downloadsBestOnly'), 'downloads-filter-best', 'best'));
+  toggles.append(toggle(translate('downloadsHideDownloaded'), 'downloads-filter-new', 'notDownloaded'));
   const clear = makeElement('button', 'button quiet small', translate('downloadsClearFilters'), 'downloads-filters-clear');
   clear.type = 'button';
   clear.disabled = !count;
@@ -7154,6 +7328,24 @@ function renderDownloadsNotice() {
   const notice = parts.notice;
   const focused = notice.contains(document.activeElement) ? document.activeElement.dataset.testid : null;
   const children = [];
+  // A kind of the page's: a page partly read, too many to list, the Archives' links that could be asked what they are.
+  if (isResourceKind(downloader.kind)) {
+    const read = downloader.resourcesState === 'done' ? downloader.resourceAnswer : null;
+    if (read && read.blocked && downloader.resources.length) children.push(makeElement('span', 'downloads-notice-text', translate('downloadsPartlyBlocked'), 'downloads-blocked'));
+    if (read && read.truncated) children.push(makeElement('span', 'downloads-notice-text', translate('downloadsResourcesTruncated'), 'downloads-truncated'));
+    const unchecked = read && downloader.kind === 'archive' ? Math.min(LINK_CHECK_MAX, uncheckedLinks().length) : 0;
+    if (read && downloader.kind === 'archive' && downloader.inspecting) children.push(makeElement('span', 'downloads-notice-text', translate('downloadsChecking'), 'downloads-checking'));
+    else if (unchecked) {
+      const check = makeElement('button', 'button small', translate('downloadsCheckLinks', { count: unchecked }), 'downloads-check-links');
+      check.type = 'button';
+      check.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) checkLinks(); });
+      children.push(makeElement('span', 'downloads-notice-text', translate('downloadsCheckNote'), 'downloads-check-note'), check);
+    }
+    notice.replaceChildren(...children);
+    notice.hidden = !children.length;
+    if (focused) { const control = notice.querySelector(`[data-testid="${focused}"]`); (control || parts.search).focus({ preventScroll: true }); }
+    return;
+  }
   if (answer && answer.search && answer.search.record) {
     const recording = answer.recording || { tracks: 0, bytes: 0, seconds: 0 };
     children.push(makeElement('span', 'downloads-notice-text', recording.tracks
@@ -7205,7 +7397,15 @@ function renderDownloadsEmpty(shown) {
     return button;
   };
   const link = linkIn(downloader.query);
-  if (downloader.loading) children.push(makeElement('p', '', translate('downloadsLooking'), 'downloads-empty-text'));
+  const resource = isResourceKind(downloader.kind);
+  const resourceRows = resource ? downloader.resources.filter((item) => item.kind === downloader.kind && !downloader.hidden.has(item.key)) : [];
+  if (resource && downloader.resourcesState !== 'done') children.push(makeElement('p', '', translate('downloadsResourcesLooking'), 'downloads-empty-text'));
+  else if (resource && !resourceRows.length) {
+    const read = downloader.resourceAnswer;
+    children.push(makeElement('p', '', translate(read && read.blocked && !downloader.resources.length ? 'downloadsBlocked' : RESOURCE_EMPTY_LABELS[downloader.kind]), 'downloads-empty-text'));
+  } else if (resource) {
+    children.push(makeElement('p', '', translate('downloadsNoMatch'), 'downloads-empty-text'), action(translate('downloadsClearFilters'), 'downloads-empty-clear', clearDownloadFilters));
+  } else if (downloader.loading) children.push(makeElement('p', '', translate('downloadsLooking'), 'downloads-empty-text'));
   else if (downloader.lookingUp) children.push(makeElement('p', '', translate('downloadsLookingLink'), 'downloads-empty-text'));
   else if (link) {
     children.push(makeElement('p', '', translate('downloadsLinkPrompt'), 'downloads-empty-text'), action(translate('downloadsLinkFind'), 'downloads-empty-link', () => lookupLink(link)));
@@ -7216,7 +7416,7 @@ function renderDownloadsEmpty(shown) {
     const filtered = activeFilters() || downloader.query.trim();
     children.push(makeElement('p', '', filtered ? translate('downloadsNoMatch') : translate('downloadsNoKind'), 'downloads-empty-text'));
     const buttons = makeElement('div', 'downloads-empty-buttons', null, 'downloads-empty-buttons');
-    if (downloader.kind !== 'all') buttons.append(action(translate('downloadsShowAllKinds'), 'downloads-empty-all', () => { downloader.kind = 'all'; downloader.kindChosen = true; renderDownloads(); }));
+    if (downloader.kind !== 'all') buttons.append(action(translate('downloadsShowAllKinds'), 'downloads-empty-all', () => chooseDownloadKind('all')));
     if (filtered) buttons.append(action(translate('downloadsClearFilters'), 'downloads-empty-clear', clearDownloadFilters));
     children.push(buttons);
   }
@@ -7235,6 +7435,9 @@ function renderDownloadsFoot(shown) {
   const text = [translate('downloadsSelected', { count: selected.length }), size ? formatBytes(size, uiLang()) : ''].filter(Boolean).join(' · ');
   if (parts.selection.textContent !== text) parts.selection.textContent = text;
   for (const button of [parts.copy, parts.options, parts.download]) button.disabled = !selected.length;
+  parts.zip.disabled = selected.length < 2;
+  parts.convert.hidden = !['all', 'image', 'svg', 'icon'].includes(downloader.kind);
+  parts.convert.disabled = !selected.some(isPicture);
   parts.download.textContent = selected.length ? translate('downloadsDownloadCount', { count: selected.length }) : translate('downloadsDownload');
 }
 
@@ -7244,7 +7447,8 @@ function downloadRow(item, index) {
   const variant = shownVariant(item);
   const file = chosenFile(item);
   const signature = JSON.stringify([item.name, file.format, file.url, item.quality, file.codec, item.duration, sizeText(item), item.thumbnail, item.live, item.protected, file.videoOnly,
-    variant && variant.height, (item.variants || []).length, item.downloaded, item.automatic, !!item.match, item.playlist && item.playlist.index]);
+    variant && variant.height, (item.variants || []).length, item.downloaded, item.automatic, !!item.match, item.playlist && item.playlist.index,
+    item.text, item.type, item.host, item.width, item.height, item.side, item.largest, item.count, item.external]);
   const kept = downloader.rows.get(item.key);
   if (kept && kept.signature === signature) {
     kept.row.querySelector('input').checked = downloader.selected.has(item.key);
@@ -7266,7 +7470,10 @@ function downloadRow(item, index) {
   });
   const picture = makeElement('span', 'downloads-thumb', null, 'downloads-row-thumb');
   picture.append(svgOf(ICON[DOWNLOAD_KIND_ICONS[item.kind]] || ICON.mediaVideo));
-  const source = item.kind === 'image' ? item.url : item.thumbnail;
+  // (an SVG, an icon: drawn whole on a checkerboard, as it is)
+  const whole = item.kind === 'svg' || item.kind === 'icon';
+  picture.classList.toggle('whole', whole);
+  const source = item.kind === 'image' || whole ? item.url : item.thumbnail;
   if (source && /^(https?:|data:image\/)/i.test(source)) {
     const image = makeElement('img', '', null, 'downloads-row-image');
     image.alt = '';
@@ -7277,18 +7484,21 @@ function downloadRow(item, index) {
     picture.append(image);
   }
   const text = makeElement('span', 'downloads-text', null, 'downloads-row-text');
-  const name = makeElement('span', 'downloads-name', item.name + (isPlayerStream(item) ? '' : '.' + extensionFor(file)), 'downloads-row-name');
+  const extension = isPlayerStream(item) ? '' : extensionFor(file);
+  const name = makeElement('span', 'downloads-name', item.kind === 'link' ? item.text || item.url : item.name + (extension ? '.' + extension : ''), 'downloads-row-name');
   name.id = id + '-name';
-  name.title = name.textContent;
+  name.title = item.kind === 'link' || item.kind === 'archive' ? `${name.textContent}\n${item.url}` : name.textContent;
   const meta = makeElement('span', 'downloads-meta', null, 'downloads-row-meta');
   meta.id = id + '-meta';
   const format = isPlayerStream(item) ? translate('downloadsFormatPlayer') : String(file.format || '').toUpperCase();
   const quality = variant ? variantLabel({ ...variant, size: 0 }) : [item.quality, item.codec].filter(Boolean).join(' · ');
-  meta.append(makeElement('span', '', [format, quality, item.duration > 0 ? formatDuration(item.duration) : '', sizeText(item)].filter(Boolean).join(' · '), 'downloads-row-details'));
+  const details = isResourceKind(item.kind) ? resourceDetails(item) : [format, quality, item.duration > 0 ? formatDuration(item.duration) : '', sizeText(item)];
+  meta.append(makeElement('span', '', details.filter(Boolean).join(' · '), 'downloads-row-details'));
   const badges = [
     [item.downloaded, translate('downloadsBadgeDownloaded'), ' done'], [item.playlist, item.playlist && translate('downloadsBadgePlaylist', { index: item.playlist.index })],
     [item.match, translate('downloadsBadgeMatched')], [item.automatic, translate('downloadsBadgeAutomatic')], [item.live, translate('downloadsBadgeLive')],
     [item.protected, translate('downloadsBadgeProtected'), ' warning'], [file.videoOnly, translate('downloadsBadgeNoSound')], [isPlayerStream(item), translate('downloadsBadgeRecord')],
+    [item.largest, translate('downloadsBadgeLargest')], [item.external, translate('downloadsBadgeOtherSite')], [item.count > 1, translate('downloadsBadgeFound', { count: item.count || 0 })],
   ];
   for (const [shown, label, warning = ''] of badges) if (shown) meta.append(makeElement('span', 'downloads-badge' + warning, label, 'downloads-row-badge'));
   text.append(name, meta);
@@ -7327,6 +7537,19 @@ function downloadRow(item, index) {
   return row;
 }
 
+// A row of the page's: a link's type, site, format and size; an archive's format, site and size; where an SVG was found and
+// its size; an icon's format, what it is for and its size.
+function resourceDetails(item) {
+  const typeLabel = (RESOURCE_TYPE_LABELS[item.kind] || {})[item.type];
+  const typeText = typeLabel ? translate(typeLabel) : '';
+  const format = String(item.format || '').toUpperCase();
+  const dimensions = item.width > 0 && item.height > 0 ? `${item.width} × ${item.height}` : '';
+  if (item.kind === 'link') return [typeText, item.host, item.type === 'page' ? '' : format, sizeText(item)];
+  if (item.kind === 'archive') return [format, item.host, sizeText(item)];
+  if (item.kind === 'svg') return [typeText, dimensions];
+  return [format, typeText, item.scalable ? translate('downloadsIconAnySize') : dimensions, sizeText(item)];
+}
+
 // Ticking a row; with Shift, every row from the one ticked last to this one, the same way.
 function tickDownloads(item, on, range) {
   const shown = visibleDownloads().filter((entry) => !isPlayerStream(entry));
@@ -7357,6 +7580,8 @@ function downloadRowMenu(anchor, item, at = null) {
       submenu: () => variants.map((variant, index) => ({ label: variantLabel(variant), on: chosen ? chosen === variant : index === 0, run: () => { downloader.variants.set(item.key, variant); renderDownloads(); } })),
     },
     picture && { label: translate('downloadsPicture'), icon: 'mediaImage', run: () => downloadPicture(item) },
+    isPicture(item) && { label: translate('downloadsConvertMenu'), icon: 'swap', run: () => openConvert([item], anchor) },
+    item.kind === 'svg' && { label: translate('downloadsCopySvg'), icon: 'draw', run: () => copySvgCode(item) },
   ], [
     !isPlayerStream(item) && { label: translate('copyLink'), icon: 'link', run: () => copyDownloadLinks([item]) },
     { label: translate('copyTitle'), icon: 'title', run: () => copyDownloadName(item) },
@@ -7376,11 +7601,80 @@ async function copyDownloadName(item) {
   if (downloadsOpen()) downloader.parts.search.focus({ preventScroll: true });
 }
 
-async function copyDownloadLinks(items) {
+// The rows' links copied: one per line ('plain'), or a Markdown or HTML list of them named after what they show.
+async function copyDownloadLinks(items, format = 'plain') {
   if (!items.length) return;
-  const copied = await copyText(items.map((item) => chosenFile(item).url).join('\n'));
+  const label = (item) => item.text || item.title || item.name || chosenFile(item).url;
+  const escapeMarkdown = (text) => String(text).replace(/([\\[\]])/g, '\\$1');
+  const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);
+  const lines = items.map((item) => {
+    const url = chosenFile(item).url;
+    if (format === 'markdown') return `- [${escapeMarkdown(label(item))}](${url.replace(/[()\s]/g, encodeURIComponent)})`;
+    if (format === 'html') return `  <li><a href="${escapeHtml(url)}">${escapeHtml(label(item))}</a></li>`;
+    return url;
+  });
+  const copied = await copyText(format === 'html' ? ['<ul>', ...lines, '</ul>'].join('\n') : lines.join('\n'));
   toast(copied ? translate('downloadsLinksCopied', { count: items.length }) : translate('actionFailed'));
   if (downloadsOpen()) downloader.parts.search.focus({ preventScroll: true }); // (copyText may have taken it)
+}
+
+// Links opened in tabs behind this one (in the window it was opened over), OPEN_TABS_MAX at most; more than OPEN_TABS_CONFIRM
+// are asked about first.
+function openDownloadLinks(items, anchor) {
+  const urls = [...new Set(items.map((item) => chosenFile(item).url).filter((url) => /^https?:/i.test(url)))].slice(0, OPEN_TABS_MAX);
+  if (!urls.length) return;
+  const open = async () => {
+    let opened = 0;
+    for (const url of urls) {
+      const tab = await chrome.tabs.create({ url, active: false, ...(Number.isInteger(CONTEXT.sourceWindow) ? { windowId: CONTEXT.sourceWindow } : {}) }).catch(() => null);
+      if (tab) opened++;
+    }
+    toast(opened ? translate('downloadsOpened', { count: opened }) : translate('actionFailed'));
+  };
+  if (urls.length <= OPEN_TABS_CONFIRM) return open();
+  menu(anchor, [
+    { prompt: translate('downloadsOpenPrompt', { count: urls.length }) },
+    { label: translate('downloadsOpenConfirm', { count: urls.length }), icon: 'goto', run: open },
+    { label: translate('cancel'), icon: 'close', run: () => {} },
+  ], { keepPops: true });
+}
+
+// An SVG's markup: an inline one's from its data: URL, a file's fetched (through the background: the page's cookies).
+async function svgMarkup(item) {
+  const blob = /^data:/i.test(item.url) ? blobOfDataUrl(item.url) : await pictureBlob(item);
+  return blob ? blob.text() : '';
+}
+async function copySvgCode(item) {
+  const markup = await svgMarkup(item).catch(() => '');
+  const copied = /<svg[\s>]/i.test(markup) && await copyText(markup);
+  toast(copied ? translate('downloadsSvgCopied') : translate('actionFailed'));
+  if (downloadsOpen()) downloader.parts.search.focus({ preventScroll: true });
+}
+// A picture's bytes: a data: URL's own, else fetched by the background (`fetch-image`), with an SVG's and an icon's type
+// as their format says (servers send them as text, or as anything).
+async function pictureBlob(item) {
+  const url = chosenFile(item).url;
+  let blob = null;
+  if (/^data:/i.test(url)) blob = blobOfDataUrl(url);
+  else {
+    const answer = await mediaFiles({ action: 'fetch-image', url });
+    if (!answer || !answer.ok) throw Object.assign(new Error('fetch'), { tooLarge: !!(answer && answer.tooLarge) });
+    blob = blobOfDataUrl(answer.data);
+  }
+  if (!blob) throw new Error('fetch');
+  const type = item.format === 'svg' ? 'image/svg+xml' : item.format === 'ico' ? 'image/x-icon' : '';
+  return type && blob.type !== type ? new Blob([blob], { type }) : blob;
+}
+
+// Ctrl+Shift+Enter: the ticked rows fetched by the download manager into one ZIP named after the page and the day (each name
+// once; what fails is listed there, with a retry, and noted in the ZIP).
+async function zipDownloads(items) {
+  const files = items.filter((item) => !isPlayerStream(item));
+  if (files.length < 2) return;
+  const capped = files.length > LIMITS.MEDIA_DOWNLOAD_MAX;
+  const sent = files.slice(0, LIMITS.MEDIA_DOWNLOAD_MAX);
+  await sendDownloads(sent, { ...DOWNLOAD_DEFAULTS, zip: true }, sent.map((item) => item.name));
+  if (capped) toast(translate('downloadsZipCapped', { count: LIMITS.MEDIA_DOWNLOAD_MAX }));
 }
 
 // ---- a row's command for a tool run in a terminal (yt-dlp, ffmpeg, curl), as those tools' own guides write them.
@@ -7391,7 +7685,7 @@ function parseTime(text) {
   if (!/^\d+(?::[0-5]?\d){0,2}(?:\.\d+)?$/.test(value)) return NaN;
   return value.split(':').reduce((total, part) => total * 60 + Number(part), 0);
 }
-const PREVIEW_FORMATS = new Set(['mp4', 'm4v', 'webm', 'ogv', 'mov', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'weba', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp']);
+const PREVIEW_FORMATS = new Set(['mp4', 'm4v', 'webm', 'ogv', 'mov', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'weba', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico']);
 // What the tools fetch: a site's page (yt-dlp finds the best file itself), a song by its name, else the file.
 function commandFor(file, tool) {
   const referer = (file.headers && file.headers.Referer) || (downloader.answer && downloader.answer.url) || '';
@@ -7404,7 +7698,7 @@ function commandFor(file, tool) {
       const format = file.kind === 'audio' ? 'ba' : file.height ? `bv*[height<=${file.height}]+ba/b[height<=${file.height}]` : 'bv*+ba/b';
       return `yt-dlp -f ${shellQuote(format)} -o ${shellQuote(`${safeFileName(file.name || 'media')}.%(ext)s`)} ${shellQuote(page)}`;
     }
-    if (file.audio || file.kind === 'subtitle' || file.kind === 'image') return '';
+    if (file.audio || ['subtitle', 'image', 'svg', 'icon'].includes(file.kind)) return '';
     return ['yt-dlp', ...(referer ? ['--referer', shellQuote(referer)] : []), '-o', shellQuote(output), shellQuote(file.url)].join(' ');
   }
   if (file.match || file.resolve || !/^https?:/i.test(file.url)) return '';
@@ -7439,7 +7733,13 @@ const subtitleValue = (row) => `${row.quality || ''}${row.automatic ? ':auto' : 
 
 // ---- Preview: the file played (or shown) in the card before it is downloaded; a video whose sound is a file of its own
 // plays that alongside. Back, Esc or Close returns to the row's ⋯.
-const canPreview = (file) => /^https?:/i.test(file.url) && !file.match && !file.resolve && PREVIEW_FORMATS.has(file.format) && file.kind !== 'subtitle';
+// What the preview shows a row as: a picture, a sound or a video (a link: what it points to), else nothing.
+function previewTag(item) {
+  const kind = item.kind === 'link' ? item.type : item.kind === 'svg' || item.kind === 'icon' ? 'image' : item.kind;
+  return { image: 'img', audio: 'audio', video: 'video' }[kind] || '';
+}
+const canPreview = (file) => !file.match && !file.resolve && PREVIEW_FORMATS.has(file.format) && !!previewTag(file)
+  && (/^https?:/i.test(file.url) || ((file.kind === 'svg' || file.kind === 'icon') && /^data:image\//i.test(file.url)));
 function openDownloadPreview(item, from = document.activeElement) {
   if (!downloadsOpen()) return;
   closeDownloadPreview(false);
@@ -7459,8 +7759,9 @@ function openDownloadPreview(item, from = document.activeElement) {
   failed.setAttribute('role', 'alert');
   failed.hidden = true;
   const fail = () => { failed.hidden = false; };
-  const tag = item.kind === 'image' ? 'img' : item.kind === 'audio' ? 'audio' : 'video';
+  const tag = previewTag(item);
   const media = makeElement(tag, 'downloads-preview-media', null, 'downloads-preview-media');
+  media.classList.toggle('whole', item.kind === 'svg' || item.kind === 'icon'); // (on a checkerboard)
   media.setAttribute('aria-labelledby', 'downloads-preview-heading');
   media.addEventListener('error', fail);
   if (tag === 'img') { media.alt = item.title || item.name; media.src = file.url; }
@@ -7621,7 +7922,7 @@ function downloadsListKey(event) {
   const key = event.key;
   if (key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && event.target.matches('input')) {
     event.preventDefault();
-    const item = downloader.items.find((entry) => entry.key === row.dataset.key);
+    const item = downloadOf(row.dataset.key);
     if (item) row.querySelector('[data-testid="downloads-row-download"]').click();
   } else if (key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey) && !event.altKey) {
     event.preventDefault();
@@ -7629,7 +7930,7 @@ function downloadsListKey(event) {
     downloader.parts.all.dispatchEvent(new Event('change'));
   } else if (key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) {
     event.preventDefault();
-    const item = downloader.items.find((entry) => entry.key === row.dataset.key);
+    const item = downloadOf(row.dataset.key);
     if (item) hideDownloads([item]);
   } else if (key === 'ContextMenu' || (key === 'F10' && event.shiftKey)) {
     event.preventDefault();
@@ -7637,14 +7938,15 @@ function downloadsListKey(event) {
     row.querySelector('[data-testid="downloads-row-more"]').click();
   }
 }
-// Esc: the search emptied, else out of the preview or Options back to the list, else the card closes. In the list: Ctrl+Enter
-// downloads the ticked rows, Ctrl+I turns the ticks round, Ctrl+F or / goes to the search.
+// Esc: the search emptied, else out of the preview, Options or Convert back to the list, else the card closes. In the list:
+// Ctrl+Enter downloads the ticked rows (Ctrl+Shift+Enter: in one ZIP), Ctrl+I turns the ticks round, Ctrl+F or / goes to the search.
 function downloadsKey(event) {
-  const parts = downloader.parts, search = parts.search, inList = !parts.previewView && !parts.optionsView;
+  const parts = downloader.parts, search = parts.search, inList = !parts.previewView && !parts.optionsView && !parts.convertView;
   const control = event.ctrlKey || event.metaKey, typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"]), textarea, select');
   if (inList && control && !event.altKey && event.key === 'Enter') {
     event.preventDefault();
-    if (!parts.download.disabled) parts.download.click();
+    const button = event.shiftKey ? parts.zip : parts.download;
+    if (!button.disabled) button.click();
     return;
   }
   if (inList && control && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'i' && !typing) {
@@ -7663,6 +7965,7 @@ function downloadsKey(event) {
   event.stopPropagation();
   if (event.target === search && search.value) { search.value = downloader.query = ''; renderDownloads(); } // first the search
   else if (parts.previewView) closeDownloadPreview();
+  else if (parts.convertView) closeConvert();
   else if (parts.optionsView) closeDownloadOptions(); else parts.popover.close();
 }
 
@@ -7927,6 +8230,295 @@ function closeDownloadOptions() {
   parts.popover.setAttribute('aria-labelledby', 'downloads-heading');
   renderDownloads();
   const back = downloader.optionsFrom;
+  (back && back.isConnected && !back.disabled ? back : parts.search).focus({ preventScroll: true });
+}
+
+// ---- Convert: pictures, icons and SVGs written as PNG, JPEG, WebP, AVIF (where the browser writes it), ICO (the sizes
+// chosen, in one file) or SVG (the picture embedded as it is, or traced into shapes), at their size or the sizes asked
+// (utils/image-convert.js); the first one previewed. One file is saved as it is, several in a ZIP; what fails is listed, with a
+// retry. The choices are kept until the switcher closes.
+const CONVERT_MAX = 200; // pictures converted at once (they are held in memory until the ZIP is made)
+const CONVERT_PREVIEW_MILLISECONDS = 300;
+const CONVERT_FORMAT_NAMES = { png: 'PNG', jpeg: 'JPEG', webp: 'WebP', avif: 'AVIF', ico: 'ICO', svg: 'SVG' };
+const CONVERT_PRESET_LABELS = { favicon: 'downloadsConvertPresetFavicon', apple: 'downloadsConvertPresetApple', pwa: 'downloadsConvertPresetPwa' };
+const CONVERT_MODE_LABELS = { embed: 'downloadsConvertEmbed', trace: 'downloadsConvertTrace' };
+const CONVERT_DETAIL_LABELS = { low: 'downloadsConvertDetailLow', medium: 'downloadsConvertDetailMedium', high: 'downloadsConvertDetailHigh' };
+const convertChoices = { target: 'png', quality: 90, icoSizes: [16, 32, 48], sizes: '', svgMode: 'embed', colors: 16, detail: 'medium' };
+// Why a picture wasn't converted, as the list of failures says it.
+function convertFailure(error, target) {
+  if (error && error.tooLarge) return translate('downloadsConvertTooLarge');
+  if (error && error.unwritable) return translate('imagesCantWrite', { format: CONVERT_FORMAT_NAMES[target] });
+  return translate('downloadsConvertFailed');
+}
+async function openConvert(items, from = document.activeElement) {
+  const pictures = items.filter(isPicture);
+  if (!pictures.length || !downloadsOpen()) return;
+  if (pictures.length > CONVERT_MAX) toast(translate('downloadsZipCapped', { count: CONVERT_MAX }));
+  const list = pictures.slice(0, CONVERT_MAX);
+  const writable = new Set([...(await writableFormats().catch(() => ['png'])), 'ico', 'svg']);
+  if (!downloadsOpen()) return;
+  closeConvert(false);
+  const parts = downloader.parts, choices = convertChoices;
+  if (!writable.has(choices.target)) choices.target = 'png';
+  const single = list.length === 1 ? list[0] : null;
+  const rasters = list.filter((item) => item.format !== 'svg');
+  const cache = new Map(); // item.key → its picture (readPicture), read once
+  const pictureOf = (item) => {
+    if (!cache.has(item.key)) cache.set(item.key, pictureBlob(item).then(dataUrlOf).then((dataUrl) => readPicture(dataUrl, item)));
+    return cache.get(item.key);
+  };
+  const view = makeElement('form', 'downloads-view downloads-options-view downloads-convert-view', null, 'downloads-convert-view');
+  view.noValidate = true;
+  const head = makeElement('div', 'downloads-head', null, 'downloads-convert-head');
+  const back = downloadsIconButton('back', translate('back'), 'downloads-convert-back');
+  back.addEventListener('click', (event) => { event.stopPropagation(); closeConvert(); });
+  const titles = makeElement('div', 'downloads-titles', null, 'downloads-convert-titles');
+  const heading = makeElement('h3', '', translate('downloadsConvertHeading'), 'downloads-convert-heading');
+  heading.id = 'downloads-convert-heading';
+  titles.append(heading, makeElement('span', 'downloads-status', single ? `${single.name}.${extensionFor(single)}` : translate('downloadsFiles', { count: list.length }), 'downloads-convert-subject'));
+  head.append(back, titles);
+  const body = makeElement('div', 'downloads-options-body', null, 'downloads-convert-body');
+  const section = (legend, testid, children) => {
+    const set = makeElement('fieldset', 'downloads-section', null, testid);
+    set.append(makeElement('legend', 'downloads-legend', legend, testid + '-legend'), ...children.filter(Boolean));
+    return set;
+  };
+  const note = (text, testid) => makeElement('p', 'popover-fine-print', text, testid);
+
+  // The format: one chip each (one the browser can't write: greyed out, saying why).
+  const formats = makeElement('div', 'downloads-convert-formats', null, 'downloads-convert-formats');
+  formats.setAttribute('role', 'group');
+  formats.setAttribute('aria-label', translate('imagesFormat'));
+  const formatChips = CONVERT_TARGETS.map((target) => {
+    const chip = makeElement('button', 'chip', CONVERT_FORMAT_NAMES[target], 'downloads-convert-format');
+    chip.type = 'button';
+    chip.dataset.target = target;
+    if (!writable.has(target)) {
+      chip.disabled = true;
+      chip.title = translate('imagesCantWrite', { format: CONVERT_FORMAT_NAMES[target] });
+    }
+    chip.addEventListener('click', (event) => { event.stopPropagation(); choices.target = target; paint(); });
+    return chip;
+  });
+  formats.append(...formatChips);
+  rovingFocus(formats, { current: (chips) => chips.find((chip) => chip.getAttribute('aria-pressed') === 'true') });
+  const svgKept = note(translate('downloadsConvertSvgKept'), 'downloads-convert-svg-kept');
+
+  // The quality (JPEG, WebP, AVIF).
+  const qualityField = makeElement('label', 'downloads-field wide downloads-convert-quality', null, 'downloads-convert-quality-field');
+  const quality = makeElement('input', '', null, 'downloads-convert-quality');
+  Object.assign(quality, { type: 'range', min: 10, max: 100, step: 5, value: choices.quality });
+  const qualityValue = makeElement('output', 'downloads-convert-value', null, 'downloads-convert-quality-value');
+  quality.addEventListener('input', () => { choices.quality = Number(quality.value); paint(); });
+  qualityField.append(makeElement('span', 'downloads-label', translate('downloadsConvertQuality'), 'downloads-convert-quality-label'), quality, qualityValue);
+  const qualitySection = section(translate('downloadsConvertQuality'), 'downloads-convert-quality-section', [qualityField]);
+
+  // The sizes: an ICO's (ticked), else a set often wanted or sides typed in (none: the picture's own).
+  const icoSizes = makeElement('div', 'downloads-toggles', null, 'downloads-convert-ico-sizes');
+  for (const side of ICON_SIZES) {
+    const field = makeElement('label', 'check downloads-toggle', null, 'downloads-convert-ico-size-field');
+    const box = makeElement('input', '', null, 'downloads-convert-ico-size');
+    box.type = 'checkbox';
+    box.value = String(side);
+    box.checked = choices.icoSizes.includes(side);
+    box.addEventListener('change', () => {
+      choices.icoSizes = [...icoSizes.querySelectorAll('input:checked')].map((input) => Number(input.value));
+      paint();
+    });
+    field.append(box, makeElement('span', '', `${side} × ${side}`, 'downloads-convert-ico-size-label'));
+    icoSizes.append(field);
+  }
+  const presetOf = (text) => Object.keys(SIZE_PRESETS).find((preset) => SIZE_PRESETS[preset].join(',') === parseSizes(text).join(',')) || (text.trim() ? 'custom' : '');
+  const preset = downloadsSelect(translate('downloadsConvertSize'), 'downloads-convert-preset', [
+    ['', translate('downloadsConvertOriginal')], ...Object.entries(CONVERT_PRESET_LABELS).map(([value, label]) => [value, translate(label, { sizes: SIZE_PRESETS[value].join(', ') })]),
+    ['custom', translate('downloadsConvertCustom')],
+  ], presetOf(choices.sizes), (value) => {
+    if (value !== 'custom') choices.sizes = value ? SIZE_PRESETS[value].join(', ') : '';
+    sizes.value = choices.sizes;
+    paint();
+    if (value === 'custom') sizes.focus();
+  });
+  const sizesField = makeElement('label', 'downloads-field', null, 'downloads-convert-sizes-field');
+  const sizes = makeElement('input', '', null, 'downloads-convert-sizes');
+  Object.assign(sizes, { type: 'text', value: choices.sizes, spellcheck: false, autocomplete: 'off', placeholder: '64, 128, 256' });
+  sizes.setAttribute('inputmode', 'numeric');
+  sizes.addEventListener('input', () => {
+    choices.sizes = sizes.value;
+    preset.select.value = presetOf(sizes.value);
+    preset.select._fancy?.sync();
+    paint();
+  });
+  sizesField.append(makeElement('span', 'downloads-label', translate('downloadsConvertSizesInput'), 'downloads-convert-sizes-label'), sizes);
+  const sizesGrid = makeElement('div', 'downloads-grid', null, 'downloads-convert-sizes-grid');
+  sizesGrid.append(preset.field, sizesField);
+  const sizesNote = note(translate('downloadsConvertSizesNote', { max: SIZE_MAX }), 'downloads-convert-sizes-note');
+  const sizesSection = section(translate('downloadsConvertSize'), 'downloads-convert-sizes-section', [icoSizes, sizesGrid, sizesNote]);
+
+  // SVG from a picture: embedded as it is, or traced (how many colours, how fine).
+  const svgMode = downloadsSelect(translate('downloadsConvertSvgMode'), 'downloads-convert-svg-mode', SVG_MODES.map((mode) => [mode, translate(CONVERT_MODE_LABELS[mode])]), choices.svgMode, (value) => { choices.svgMode = value; paint(); });
+  const colors = downloadsSelect(translate('downloadsConvertColors'), 'downloads-convert-colors', TRACE_COLORS.map((count) => [count, new Intl.NumberFormat(uiLang()).format(count)]), choices.colors, (value) => { choices.colors = Number(value); paint(); });
+  const detail = downloadsSelect(translate('downloadsConvertDetail'), 'downloads-convert-detail', TRACE_DETAILS.map((value) => [value, translate(CONVERT_DETAIL_LABELS[value])]), choices.detail, (value) => { choices.detail = value; paint(); });
+  const svgGrid = makeElement('div', 'downloads-grid', null, 'downloads-convert-svg-grid');
+  svgGrid.append(svgMode.field, colors.field, detail.field);
+  const traceNote = note(translate('downloadsConvertTraceNote'), 'downloads-convert-trace-note');
+  const svgSection = section('SVG', 'downloads-convert-svg-section', [svgGrid, traceNote]);
+
+  // The first picture as it comes out (its format, size and weight), drawn again a moment after a choice changes.
+  const preview = makeElement('figure', 'downloads-convert-preview', null, 'downloads-convert-preview');
+  const previewStage = makeElement('div', 'downloads-convert-stage', null, 'downloads-convert-stage');
+  const previewImage = makeElement('img', '', null, 'downloads-convert-preview-image');
+  previewImage.alt = '';
+  previewImage.hidden = true;
+  previewStage.append(previewImage);
+  const previewCaption = makeElement('figcaption', 'downloads-status', null, 'downloads-convert-preview-caption');
+  previewCaption.setAttribute('aria-live', 'polite');
+  preview.append(previewStage, previewCaption);
+  const previewSection = section(translate('downloadsPreview'), 'downloads-convert-preview-section', [preview]);
+
+  // Progress, what failed (a retry), and why the save is greyed out.
+  const report = makeElement('div', 'downloads-convert-report', null, 'downloads-convert-report');
+  report.setAttribute('role', 'status');
+  report.hidden = true;
+
+  body.append(section(translate('imagesFormat'), 'downloads-convert-format-section', [formats, svgKept]), qualitySection, sizesSection, svgSection, previewSection, report);
+  const foot = makeElement('div', 'downloads-foot', null, 'downloads-convert-foot');
+  const tools = makeElement('button', 'button quiet small', translate('downloadsConvertImageTools'), 'downloads-convert-image-tools');
+  tools.type = 'button';
+  tools.hidden = !rasters.some(isRasterPicture);
+  tools.addEventListener('click', (event) => {
+    event.stopPropagation();
+    closeConvert(false);
+    editImages(list.filter(isRasterPicture));
+  });
+  const cancel = makeElement('button', 'button small', translate('cancel'), 'downloads-convert-cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (downloader.convertJob) downloader.convertJob.cancelled = true; else closeConvert();
+  });
+  const save = makeElement('button', 'button primary small', null, 'downloads-convert-save');
+  save.type = 'submit';
+  foot.append(tools, makeElement('span', 'downloads-selection', null, 'downloads-convert-spacer'), cancel, save);
+  view.append(head, body, foot);
+
+  const options = () => ({
+    target: choices.target, quality: choices.quality, sizes: choices.target === 'ico' ? choices.icoSizes : parseSizes(choices.sizes),
+    svgMode: choices.svgMode, colors: choices.colors, detail: choices.detail,
+  });
+  const fileCount = () => list.reduce((sum, item) => sum + (choices.target === 'svg' && item.format === 'svg' && !parseSizes(choices.sizes).length ? 1 : plannedFiles(item.name, choices.target, options().sizes).length), 0);
+  let previewTimer = 0, previewTurn = 0;
+  const paintPreview = async () => {
+    if (!view.isConnected) return; // (closed before its turn came)
+    const turn = ++previewTurn;
+    previewCaption.textContent = translate('downloadsConvertPreviewing');
+    try {
+      const chosen = options();
+      const first = plannedFiles(list[0].name, chosen.target, chosen.sizes)[0];
+      const [file] = await convertPicture(await pictureOf(list[0]), list[0].name, { ...chosen, sizes: chosen.target === 'ico' ? chosen.sizes : first.sides.filter(Boolean) });
+      if (turn !== previewTurn || !view.isConnected) return;
+      previewImage.src = await dataUrlOf(file.blob);
+      previewImage.hidden = false;
+      previewCaption.textContent = [CONVERT_FORMAT_NAMES[chosen.target], `${file.width} × ${file.height}`, formatBytes(file.blob.size, uiLang())].join(' · ');
+    } catch (error) {
+      if (turn !== previewTurn || !view.isConnected) return;
+      previewImage.hidden = true;
+      previewImage.removeAttribute('src');
+      previewCaption.textContent = convertFailure(error, choices.target);
+    }
+  };
+  // Every part shown as the choices say (the ones that don't apply hidden), the preview drawn again.
+  function paint() {
+    for (const chip of formatChips) chip.setAttribute('aria-pressed', String(chip.dataset.target === choices.target));
+    const target = choices.target;
+    svgKept.hidden = !(target === 'svg' && list.some((item) => item.format === 'svg'));
+    qualitySection.hidden = !isLossy(target);
+    qualityValue.textContent = `${choices.quality}%`;
+    icoSizes.hidden = target !== 'ico';
+    sizesGrid.hidden = sizesNote.hidden = target === 'ico';
+    svgSection.hidden = !(target === 'svg' && rasters.length);
+    colors.field.hidden = detail.field.hidden = traceNote.hidden = choices.svgMode !== 'trace';
+    const count = fileCount();
+    save.textContent = translate('downloadsConvertSave', { count });
+    save.disabled = !!downloader.convertJob || (target === 'ico' && !choices.icoSizes.length);
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(paintPreview, CONVERT_PREVIEW_MILLISECONDS);
+  }
+
+  // Saving: each picture converted in turn (Cancel stops it), then one file as it is or all in a ZIP; the ones that failed
+  // listed, with a retry of only them.
+  const run = async (items) => {
+    const job = { cancelled: false };
+    downloader.convertJob = job;
+    report.hidden = false;
+    paint();
+    const files = [], failed = [];
+    const chosen = options();
+    for (const [index, item] of items.entries()) {
+      if (job.cancelled || !view.isConnected) break;
+      report.replaceChildren(makeElement('p', 'popover-fine-print', translate('downloadsConverting', { done: index, total: items.length }), 'downloads-convert-progress'));
+      try { files.push(...await convertPicture(await pictureOf(item), item.name, chosen)); }
+      catch (error) { failed.push({ item, reason: convertFailure(error, chosen.target) }); }
+    }
+    downloader.convertJob = null;
+    if (!view.isConnected) return;
+    if (job.cancelled) {
+      report.replaceChildren(makeElement('p', 'popover-fine-print', translate('downloadsConvertStopped'), 'downloads-convert-progress'));
+      return paint();
+    }
+    if (files.length === 1) saveFile(files[0].blob, files[0].name);
+    else if (files.length > 1) {
+      const tab = sourceTab() || {};
+      const name = `${zipName({ url: urlOf(tab), title: tab.title || '' }) || 'images'}.zip`;
+      saveFile(await zipBlobs(files.map((file) => ({ name: file.name, data: file.blob }))), name);
+    }
+    if (!failed.length) {
+      closeConvert();
+      return toast(translate('downloadsConverted', { count: files.length }));
+    }
+    const lines = makeElement('ul', 'downloads-convert-failures', null, 'downloads-convert-failures');
+    for (const { item, reason } of failed) {
+      const line = makeElement('li', '', null, 'downloads-convert-failure');
+      line.append(makeElement('span', 'downloads-name', `${item.name}.${extensionFor(item)}`, 'downloads-convert-failure-name'), makeElement('span', 'downloads-meta', reason, 'downloads-convert-failure-reason'));
+      lines.append(line);
+    }
+    const retry = makeElement('button', 'button small', translate('downloadsConvertRetry'), 'downloads-convert-retry');
+    retry.type = 'button';
+    retry.addEventListener('click', (event) => {
+      event.stopPropagation();
+      for (const { item } of failed) cache.delete(item.key);
+      run(failed.map(({ item }) => item));
+    });
+    report.replaceChildren(makeElement('p', 'popover-fine-print', translate('downloadsConvertSomeFailed', { count: failed.length }), 'downloads-convert-progress'), lines, retry);
+    paint();
+    retry.focus({ preventScroll: true });
+  };
+  view.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!save.disabled) run(list);
+  });
+
+  arrowRows(view, { rows: ':scope > .downloads-head, .downloads-section > :not(legend), .downloads-convert-report, :scope > .downloads-foot' });
+  parts.listView.hidden = true;
+  parts.popover.append(view);
+  parts.popover.setAttribute('aria-labelledby', 'downloads-convert-heading');
+  parts.convertView = view;
+  downloader.convertFrom = from;
+  for (const entry of [preset, svgMode, colors, detail]) fancySelect(entry.select, { inPop: true });
+  paint();
+  (formatChips.find((chip) => chip.dataset.target === choices.target) || save).focus({ preventScroll: true });
+}
+function closeConvert(refocus = true) {
+  const parts = downloader.parts;
+  if (!parts || !parts.convertView) return;
+  if (downloader.convertJob) downloader.convertJob.cancelled = true;
+  downloader.convertJob = null;
+  document.querySelectorAll('.menu').forEach((x) => x.close());
+  parts.convertView.remove();
+  parts.convertView = null;
+  parts.listView.hidden = false;
+  parts.popover.setAttribute('aria-labelledby', 'downloads-heading');
+  if (!refocus) return;
+  const back = downloader.convertFrom;
   (back && back.isConnected && !back.disabled ? back : parts.search).focus({ preventScroll: true });
 }
 
@@ -20557,4 +21149,6 @@ export {
     askForNotifications, validSelector, readWatchPreview, paintWatchPreview,
     selectionSettings,
     canEditInStudio, editInStudio, editImages,
+    isResourceKind, isPicture, isRasterPicture, downloadOf, chooseDownloadKind, loadResources, uncheckedLinks, checkLinks, resourceDetails, previewTag, canPreview,
+    openDownloadLinks, svgMarkup, copySvgCode, pictureBlob, zipDownloads, convertFailure, openConvert, closeConvert, convertChoices,
 };

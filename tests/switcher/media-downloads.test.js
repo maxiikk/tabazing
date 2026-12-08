@@ -1,10 +1,11 @@
 // The media downloader: the button beside the search box and its card (what the page has, kinds, search, orders, filters,
 // ticking rows, Options, the keys). The background is faked: each MEDIA_FILES message gets the answer it would give.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { tick, waitFor, key, scrollable, wheel } from '../helpers/switcher.js';
 import { boot, byTestId, allByTestId, toastText } from '../helpers/quiet-boot.js';
 import { translate } from '../../utils/translations.js';
 import { KEY, MESSAGE } from '../../utils/constants.js';
+import { collectLinks, collectSvgs, discoverIcons } from '../../utils/page-resources.js';
 
 const PAGE = { url: 'https://tube.example/watch', title: 'Cats' };
 const item = (name, fields) => ({ key: `https://cdn.example/${name}`, url: `https://cdn.example/${name}`, name, sources: ['network'], ...fields });
@@ -18,14 +19,16 @@ const MEDIA = [
 ];
 
 let sent = [];
-function answering(items = MEDIA, extra = {}) {
+function answering(items = MEDIA, { resources = [], ...extra } = {}) {
   sent = [];
   chrome.runtime.sendMessage.mockImplementation(async (message) => {
     if (!message || message.type !== MESSAGE.MEDIA_FILES) return undefined;
     sent.push(message);
     if (message.action === 'find') return { ok: true, items: structuredClone(items), blocked: false, search: { deep: false, record: false }, recording: null, ...PAGE, ...extra };
+    if (message.action === 'resources') return { ok: true, items: structuredClone(resources), blocked: false, truncated: false, ...PAGE };
     if (message.action === 'probe') return { ok: true, results: message.items.map(({ key: itemKey }) => ({ key: itemKey, size: 7e6, duration: 90 })) };
     if (message.action === 'download') return { ok: true, direct: message.items.length, managed: 0, failed: 0 };
+    if (message.action === 'fetch-image') return { ok: false, status: 404 };
     return { ok: true };
   });
 }
@@ -86,7 +89,9 @@ describe('the list', () => {
 
   it('the kinds, each with its count; one with none can be picked too, and says so', async () => {
     await openWith(MEDIA.filter((entry) => entry.kind !== 'subtitle'));
-    expect(allByTestId('downloads-kind').map((chip) => [chip.dataset.kind, byTestId('downloads-kind-count', chip).textContent])).toEqual([['all', '5'], ['video', '3'], ['audio', '1'], ['image', '1'], ['subtitle', '0']]);
+    expect(allByTestId('downloads-kind').map((chip) => [chip.dataset.kind, byTestId('downloads-kind-count', chip)?.textContent ?? null])).toEqual([
+      ['all', '5'], ['video', '3'], ['audio', '1'], ['image', '1'], ['subtitle', '0'], ['link', null], ['archive', null], ['svg', null], ['icon', null], // (the page's own: counted once read)
+    ]);
     expect(allByTestId('downloads-kind').every((chip) => !chip.disabled)).toBe(true);
     kind('subtitle').click();
     expect(kind('subtitle').getAttribute('aria-pressed')).toBe('true');
@@ -720,6 +725,212 @@ describe('more for the list', () => {
     row('big').dispatchEvent(event);
     expect(data.get('DownloadURL')).toBe('video/mp4:big.mp4:https://cdn.example/big');
     expect(data.get('text/uri-list')).toBe('https://cdn.example/big');
+  });
+});
+
+describe('the page’s links, archives, SVGs and icons', () => {
+  const LINKS = [
+    { url: 'https://tube.example/about', text: 'About us' },
+    { url: 'https://tube.example/files/pack.zip', text: 'The pack' },
+    { url: 'https://docs.other/paper.pdf', text: 'Paper' },
+    { url: 'https://tube.example/get?id=7', text: 'Mystery file' },
+    ...Array.from({ length: 12 }, (_, i) => ({ url: `https://blog.other/post-${i}`, text: `Post ${i}` })),
+  ];
+  const RESOURCES = [
+    ...collectLinks([{ links: LINKS }], PAGE.url),
+    ...collectSvgs([{ svgs: [
+      { source: 'inline', markup: '<svg width="24" height="24"><circle r="4"/></svg>', name: 'Search', width: 24, height: 24 },
+      { source: 'image', url: 'https://tube.example/logo.svg', width: 120, height: 40 },
+    ] }], 'Cats'),
+    ...discoverIcons({ icons: [{ url: 'https://tube.example/favicon.png', rel: 'icon', sizes: '32x32', type: 'image/png' }], manifest: [{ url: 'https://tube.example/512.png', sizes: '512x512', type: 'image/png' }] }, PAGE.url),
+  ];
+  const openResources = (kindName, resources = RESOURCES) => openWith(MEDIA, { extra: { resources } }).then(async () => {
+    kind(kindName).click();
+    await waitFor(() => byTestId('downloads-list').getAttribute('aria-busy') === 'false' && sentOf('resources').length);
+    await tick(2);
+  });
+  const linkRow = (text) => allByTestId('downloads-row').find((element) => byTestId('downloads-row-name', element).textContent === text);
+  const details = (element) => byTestId('downloads-row-details', element).textContent;
+  const menuItem = (label) => allByTestId('menu-item').find((entry) => entry.textContent.includes(label));
+  let clipboard;
+  beforeEach(() => {
+    clipboard = { writeText: vi.fn(async () => {}) };
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+  });
+
+  it('read from the page when one is first opened (once), then counted; each row says what it is', async () => {
+    await openWith(MEDIA, { extra: { resources: RESOURCES } });
+    expect(sentOf('resources')).toHaveLength(0); // (never before one is opened)
+    kind('link').click();
+    await waitFor(() => byTestId('downloads-list').getAttribute('aria-busy') === 'false' && names().length);
+    expect(allByTestId('downloads-kind').slice(5).map((chip) => [chip.dataset.kind, byTestId('downloads-kind-count', chip).textContent])).toEqual([
+      ['link', '16'], ['archive', '1'], ['svg', '2'], ['icon', '2'],
+    ]);
+    expect(details(linkRow('About us'))).toBe(`${translate('downloadsLinkPage')} · tube.example`);
+    expect(details(linkRow('Paper'))).toBe(`${translate('downloadsLinkDocument')} · docs.other · PDF`);
+    expect(allByTestId('downloads-row-badge', linkRow('Paper')).map((badge) => badge.textContent)).toEqual([translate('downloadsBadgeOtherSite')]);
+    expect(byTestId('downloads-status').textContent).toBe(translate('downloadsShownLinks', { shown: 16, total: 16 }));
+    kind('archive').click();
+    expect(names()).toEqual(['pack.zip']);
+    expect(details(row('pack'))).toBe('ZIP · tube.example');
+    kind('svg').click();
+    expect(names().sort()).toEqual(['Search.svg', 'logo.svg']);
+    expect(details(row('Search'))).toBe(`${translate('downloadsSvgInline')} · 24 × 24`);
+    expect(byTestId('downloads-row-image', row('Search')).getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
+    kind('icon').click();
+    expect(allByTestId('downloads-row-badge', row('tube.example icon 512x512')).map((badge) => badge.textContent)).toEqual([translate('downloadsBadgeLargest')]);
+    expect(details(row('tube.example favicon 32x32'))).toBe(`PNG · ${translate('downloadsIconFavicon')} · 32 × 32`);
+    kind('link').click();
+    expect(sentOf('resources')).toHaveLength(1);
+  });
+
+  it('a kind with none says so; links filtered by type and by site', async () => {
+    await openResources('icon', RESOURCES.filter((entry) => entry.kind !== 'icon'));
+    expect(names()).toEqual([]);
+    expect(byTestId('downloads-empty-text').textContent).toBe(translate('downloadsNoIcons'));
+    kind('link').click();
+    byTestId('downloads-filters-toggle').click();
+    change(byTestId('downloads-filter-type'), 'document');
+    expect(names()).toEqual(['Paper']);
+    change(byTestId('downloads-filter-type'), '');
+    change(byTestId('downloads-filter-place'), 'same');
+    expect(names().sort()).toEqual(['About us', 'Mystery file', 'The pack']);
+    expect(byTestId('downloads-filters-count').textContent).toBe('1');
+  });
+
+  it('a page with thousands of links draws them 200 at a time, Show more the next', async () => {
+    const many = collectLinks([{ links: Array.from({ length: 450 }, (_, i) => ({ url: `https://tube.example/p/${i}`, text: `Page ${i}` })) }], PAGE.url);
+    await openResources('link', many);
+    expect(names()).toHaveLength(200);
+    const more = byTestId('downloads-show-more');
+    expect(more.hidden).toBe(false);
+    expect(more.textContent).toBe(translate('downloadsShowMore', { count: 200 }));
+    more.click();
+    expect(names()).toHaveLength(400);
+    expect(document.activeElement).toBe(allByTestId('downloads-row-check')[200]);
+    expect(more.textContent).toBe(translate('downloadsShowMore', { count: 50 }));
+    more.click();
+    expect(names()).toHaveLength(450);
+    expect(more.hidden).toBe(true);
+  });
+
+  it('the ticked links: copied as text, Markdown or HTML; downloaded together in one ZIP', async () => {
+    await openResources('link');
+    byTestId('downloads-row-check', linkRow('About us')).click();
+    byTestId('downloads-row-check', linkRow('Paper')).click();
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsCopyAs')))).click();
+    (await waitFor(() => menuItem(translate('downloadsCopyMarkdown')))).click();
+    await waitFor(() => clipboard.writeText.mock.calls.length === 1);
+    expect(clipboard.writeText.mock.calls[0][0].split('\n').sort()).toEqual(['- [About us](https://tube.example/about)', '- [Paper](https://docs.other/paper.pdf)']);
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsCopyAs')))).click();
+    (await waitFor(() => menuItem(translate('downloadsCopyHtml')))).click();
+    await waitFor(() => clipboard.writeText.mock.calls.length === 2);
+    expect(clipboard.writeText.mock.calls[1][0]).toMatch(/^<ul>\n {2}<li><a href="https:\/\/[^"]+">[^<]+<\/a><\/li>\n {2}<li>.*<\/li>\n<\/ul>$/s);
+    expect(byTestId('downloads-zip').disabled).toBe(false);
+    byTestId('downloads-zip').click();
+    await waitFor(() => sentOf('download').length);
+    const [message] = sentOf('download');
+    expect(message.options.zip).toBe(true);
+    expect(message.items.map((file) => [file.url, file.kind]).sort()).toEqual([['https://docs.other/paper.pdf', 'link'], ['https://tube.example/about', 'link']]);
+  });
+
+  it('opens the ticked links in tabs behind this one; more than 10 asked first', async () => {
+    await openResources('link');
+    byTestId('downloads-row-check', linkRow('About us')).click();
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsOpenTabs', { count: 1 })))).click();
+    await waitFor(() => chrome.tabs.create.mock.calls.length === 1);
+    expect(chrome.tabs.create).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://tube.example/about', active: false }));
+    byTestId('downloads-select-all').click();
+    byTestId('downloads-more').click();
+    (await waitFor(() => menuItem(translate('downloadsOpenTabs', { count: 16 })))).click();
+    const confirm = await waitFor(() => menuItem(translate('downloadsOpenConfirm', { count: 16 })));
+    expect(chrome.tabs.create.mock.calls).toHaveLength(1);
+    confirm.click();
+    await waitFor(() => chrome.tabs.create.mock.calls.length === 17);
+    await waitFor(() => toastText() === translate('downloadsOpened', { count: 16 }));
+  });
+
+  it('Archives: links whose address says nothing asked of their servers on demand; an archive found joins the list', async () => {
+    await openResources('archive');
+    const answer = chrome.runtime.sendMessage.getMockImplementation();
+    chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (message && message.action === 'inspect-links') {
+        sent.push(message);
+        return { ok: true, results: [{ key: 'archive:https://tube.example/files/pack.zip', size: 4096 }], archives: [{ ...RESOURCES.find((entry) => entry.url.includes('get?id=7')), key: 'archive:https://tube.example/get?id=7', kind: 'archive', type: 'archive', format: '7z', name: 'tool', size: 2048 }] };
+      }
+      return answer(message);
+    });
+    const check = byTestId('downloads-check-links');
+    expect(byTestId('downloads-check-note').textContent).toBe(translate('downloadsCheckNote'));
+    check.click();
+    await waitFor(() => names().length === 2);
+    const [message] = sentOf('inspect-links');
+    expect(message.links.map((link) => link.url)[0]).toBe('https://tube.example/files/pack.zip'); // (an archive’s size first)
+    expect(message.links.map((link) => link.url)).not.toContain('https://docs.other/paper.pdf'); // (its address says what it is)
+    expect(names().sort()).toEqual(['pack.zip', 'tool.7z']);
+    expect(toastText()).toBe(translate('downloadsLinksChecked', { count: 1 }));
+  });
+
+  it('an SVG’s ⋯ copies its code; Convert offers what the browser writes (the rest greyed out, saying why), ICO sizes, Trace for a picture', async () => {
+    await openResources('svg');
+    const ownText = Object.getOwnPropertyDescriptor(Blob.prototype, 'text');
+    Blob.prototype.text = function () { // (jsdom's Blob has no text())
+      return new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsText(this); });
+    };
+    onTestFinished(() => { if (ownText) Object.defineProperty(Blob.prototype, 'text', ownText); else delete Blob.prototype.text; });
+    byTestId('downloads-row-more', row('Search')).click();
+    (await waitFor(() => menuItem(translate('downloadsCopySvg')))).click();
+    await waitFor(() => clipboard.writeText.mock.calls.length === 1);
+    expect(clipboard.writeText).toHaveBeenLastCalledWith('<svg width="24" height="24"><circle r="4"/></svg>');
+    await waitFor(() => toastText() === translate('downloadsSvgCopied'));
+    kind('icon').click();
+    expect(byTestId('downloads-convert').hidden).toBe(false);
+    byTestId('downloads-select-all').click();
+    byTestId('downloads-convert').click();
+    const view = await waitFor(() => byTestId('downloads-convert-view'));
+    expect(byTestId('downloads-list-view').hidden).toBe(true);
+    const chip = (target) => allByTestId('downloads-convert-format', view).find((entry) => entry.dataset.target === target);
+    expect(allByTestId('downloads-convert-format', view).map((entry) => [entry.textContent, entry.disabled])).toEqual([
+      ['PNG', false], ['JPEG', true], ['WebP', true], ['AVIF', true], ['ICO', false], ['SVG', false], // (jsdom’s canvas writes only PNG)
+    ]);
+    expect(chip('avif').title).toBe(translate('imagesCantWrite', { format: 'AVIF' }));
+    expect(document.activeElement).toBe(chip('png'));
+    expect(byTestId('downloads-convert-save').textContent).toBe(translate('downloadsConvertSave', { count: 2 }));
+    chip('ico').click();
+    expect(byTestId('downloads-convert-ico-sizes').hidden).toBe(false);
+    expect(allByTestId('downloads-convert-ico-size').filter((box) => box.checked).map((box) => box.value)).toEqual(['16', '32', '48']);
+    expect(byTestId('downloads-convert-save').textContent).toBe(translate('downloadsConvertSave', { count: 2 })); // (one ICO each)
+    for (const box of allByTestId('downloads-convert-ico-size').filter((entry) => entry.checked)) box.click();
+    expect(byTestId('downloads-convert-save').disabled).toBe(true);
+    chip('png').click();
+    change(byTestId('downloads-convert-preset'), 'pwa');
+    expect(byTestId('downloads-convert-sizes').value).toBe('192, 512');
+    expect(byTestId('downloads-convert-save').textContent).toBe(translate('downloadsConvertSave', { count: 4 }));
+    chip('svg').click();
+    expect(byTestId('downloads-convert-svg-section').hidden).toBe(false);
+    expect(byTestId('downloads-convert-trace-note').hidden).toBe(true);
+    change(byTestId('downloads-convert-svg-mode'), 'trace');
+    expect(byTestId('downloads-convert-trace-note').hidden).toBe(false);
+    expect(byTestId('downloads-convert-image-tools').hidden).toBe(false);
+    byTestId('downloads-convert-back').click();
+    expect(byTestId('downloads-convert-view')).toBe(null);
+    expect(byTestId('downloads-list-view').hidden).toBe(false);
+  });
+
+  it('a picture that can’t be converted is listed with why, and a retry', async () => {
+    await openResources('icon');
+    byTestId('downloads-select-all').click();
+    byTestId('downloads-convert').click();
+    await waitFor(() => byTestId('downloads-convert-view'));
+    byTestId('downloads-convert-save').click();
+    const failures = await waitFor(() => byTestId('downloads-convert-failures'));
+    expect(allByTestId('downloads-convert-failure-reason', failures).map((reason) => reason.textContent)).toEqual([translate('downloadsConvertFailed'), translate('downloadsConvertFailed')]);
+    expect(byTestId('downloads-convert-progress').textContent).toBe(translate('downloadsConvertSomeFailed', { count: 2 }));
+    expect(document.activeElement).toBe(byTestId('downloads-convert-retry'));
+    expect(sentOf('fetch-image').map((message) => message.url).sort()).toEqual(['https://tube.example/512.png', 'https://tube.example/favicon.png']);
   });
 });
 

@@ -200,6 +200,19 @@ export function safeFolder(folder) {
   return String(folder || '').split(/[\\/]+/).map((part) => safeFileName(part, 60)).filter((part) => part && part !== '..' && part !== '.').join('/');
 }
 
+/**
+ * The name (without ".zip") of a ZIP of files from a page: its site, its title and the day, "example.com - Cats - 2026-12-08"
+ * (the title left out when it is only the site's name again).
+ */
+export function zipName({ url = '', title = '' } = {}, when = new Date()) {
+  let site = '';
+  try { site = /^https?:$/.test(new URL(url).protocol) ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch {}
+  const day = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`;
+  const heading = safeFileName(title, 80);
+  const sameAsSite = heading && site && site.split('.')[0].toLowerCase() === heading.toLowerCase();
+  return safeFileName([site, sameAsSite ? '' : heading, day].filter(Boolean).join(' - '));
+}
+
 /** A file name's [base, extension] ("a.b.mp4" -> ['a.b', 'mp4']). */
 export function splitName(name) {
   const text = String(name || '');
@@ -272,13 +285,32 @@ export function mergeMedia(first, second) {
   return merged;
 }
 
+/** The file a data: URL holds, as a Blob (an extension page may not fetch one: its policy allows only the web). */
+export function blobOfDataUrl(url) {
+  const match = /^data:([^,]*?)(;base64)?,(.*)$/is.exec(String(url || ''));
+  if (!match) return null;
+  const type = match[1].split(';')[0] || 'text/plain';
+  if (!match[2]) {
+    let text = match[3];
+    try { text = decodeURIComponent(text); } catch {}
+    return new Blob([text], { type });
+  }
+  try {
+    const binary = atob(match[3].replace(/\s+/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type });
+  } catch { return null; }
+}
+
 // -------------------------------------------------------------------------------------------- the list: search, sort
 /**
- * The items the list shows: of these kinds, with every searched word in their name, format, site or quality, and within the
- * filters (`minDuration`: seconds, for what plays; `providers`: the sites whose rows they are; `hideDownloaded`; `bestOnly`:
- * one row for each site's video, its best: bestOfEach).
+ * The items the list shows: of these kinds, with every searched word in their name, format, site or quality (a link's text
+ * and address too), and within the filters (`minDuration`: seconds, for what plays; `providers`: the sites whose rows they
+ * are; `hideDownloaded`; `bestOnly`: one row for each site's video, its best: bestOfEach; `types`: a link's, SVG's or icon's
+ * type; `place`: 'same' or 'other', the page's site or another's).
  */
-export function filterMedia(items, { kinds = null, query = '', formats = null, minSize = 0, minHeight = 0, minDuration = 0, sources = null, providers = null, hideDownloaded = false, bestOnly = false } = {}) {
+export function filterMedia(items, { kinds = null, query = '', formats = null, minSize = 0, minHeight = 0, minDuration = 0, sources = null, providers = null, hideDownloaded = false, bestOnly = false, types = null, place = '' } = {}) {
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
   const best = bestOnly ? bestOfEach(items) : null;
   return items.filter((item) => {
@@ -291,8 +323,11 @@ export function filterMedia(items, { kinds = null, query = '', formats = null, m
     if (sources && sources.size && !(item.sources || []).some((source) => sources.has(source))) return false;
     if (providers && providers.size && !providers.has(item.provider)) return false;
     if (hideDownloaded && item.downloaded) return false;
+    if (types && types.size && !types.has(item.type)) return false;
+    if (place && (place === 'other') !== (item.external === true)) return false;
     if (!words.length) return true;
-    const text = `${item.name} ${item.format} ${hostOf(item.url)} ${item.quality || ''} ${extensionFor(item)}`.toLowerCase();
+    const address = item.kind === 'link' || item.kind === 'archive' ? item.url : hostOf(item.url);
+    const text = `${item.name} ${item.format} ${address} ${item.quality || ''} ${extensionFor(item)} ${item.text || ''}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }

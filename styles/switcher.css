@@ -2422,6 +2422,33 @@ img.downloads-preview-media { object-fit: contain; background: var(--fill); }
 .downloads-preview-stage > audio:not(.downloads-preview-media) { display: none; }
 .downloads-preview-error { margin: 0; font-size: 13px; color: var(--md-error); text-align: center; }
 .downloads-preview-error[hidden] { display: none; }
+/* the page's SVGs and icons: whole, on a checkerboard (they are often transparent) */
+.downloads-thumb.whole, .downloads-preview-media.whole, .downloads-convert-stage {
+  background-color: var(--md-surface-container-highest);
+  background-image: conic-gradient(var(--fill-2) 25%, transparent 0 50%, var(--fill-2) 0 75%, transparent 0);
+  background-size: 12px 12px;
+}
+.downloads-thumb.whole img { inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: contain; }
+img.downloads-preview-media.whole { min-width: 96px; min-height: 96px; }
+.downloads-show-more { align-self: center; margin-block: 6px 10px; }
+.downloads-show-more[hidden] { display: none; }
+/* Convert: the format chips, the quality, a preview of the first picture, and what failed */
+.downloads-convert-formats { display: flex; flex-wrap: wrap; gap: 6px; }
+.downloads-convert-formats .chip:disabled { opacity: .45; cursor: not-allowed; }
+.downloads-convert-quality { grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+.popover .downloads-convert-quality input[type="range"] { width: 100%; accent-color: var(--md-primary); }
+.downloads-convert-value { min-width: 4ch; text-align: end; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--md-on-surface); }
+.downloads-convert-preview { display: grid; gap: 6px; margin: 0; justify-items: center; }
+.downloads-convert-stage { display: grid; place-items: center; width: 100%; min-height: 120px; max-height: min(36vh, 280px); padding: 8px; box-sizing: border-box; border-radius: var(--radius-small); overflow: hidden; }
+.downloads-convert-stage img { display: block; max-width: 100%; max-height: calc(min(36vh, 280px) - 16px); object-fit: contain; }
+.downloads-convert-stage img[hidden] { display: none; }
+.downloads-convert-report { display: grid; gap: 8px; justify-items: start; }
+.downloads-convert-report[hidden] { display: none; }
+.downloads-convert-report .popover-fine-print { margin: 0; }
+.downloads-convert-failures { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.downloads-convert-failures li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding-block: 4px; padding-inline: 8px; border-radius: var(--radius-extra-small); background: color-mix(in srgb, var(--md-error) 8%, transparent); }
+.downloads-convert-failures .downloads-name { flex: 1 1 160px; min-width: 0; }
+.downloads-convert-failures .downloads-meta { color: var(--md-error); }
 @media (max-width: 520px) {
   .downloads-tools { flex-wrap: wrap; }
   .downloads-search { flex-basis: 100%; }
@@ -2433,6 +2460,8 @@ img.downloads-preview-media { object-fit: contain; background: var(--fill); }
   .downloads-badge { border: 1px solid CanvasText; }
   .downloads-section { border-color: CanvasText; }
   .popover .downloads-field input[aria-invalid="true"] { border: 2px solid Mark; }
+  .downloads-thumb.whole, .downloads-preview-media.whole, .downloads-convert-stage { background-image: none; border: 1px solid CanvasText; }
+  .downloads-convert-failures li { border: 1px solid Mark; }
 }
 
 /* ---------- Settings -> Lite mode (html.lite): nothing animates, and only the rings mark hover and selection ---------- */

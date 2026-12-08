@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.53.0] - 2026-12-08
+
+### Added
+
+- **The media downloader lists a page’s links, archives, SVGs and icons**, each a kind of its own beside Videos, Audio, Images and Subtitles, with its count, read from the page the first time you open one:
+  - **Links**: every link on the page, each once, with its text, address, site and type (page, document, image, video, audio, archive, program, data), filtered by type and by this site or other sites. The header’s **⋯** copies them as plain text, a Markdown list or an HTML list, and opens them in tabs (asking first over 10).
+  - **Archives**: the links to ZIP, RAR, 7z, TAR, GZ, ISO, DMG, APK and other archives and packages. **Check N links** asks the sites of links that don’t say what they are (only when you press it), adding the archives among them with their sizes.
+  - **SVGs**: the drawings in the page (with the symbols and colours they borrow, so they look the same on their own), SVG pictures, CSS backgrounds and embedded SVG files, previewed; **Copy the SVG code** from a row’s **⋯**.
+  - **Icons**: favicons, Apple touch icons, Safari’s mask icon, the web app manifest’s icons, Windows tiles and the pictures for sharing (`og:image`), with their sizes, the largest marked.
+  - A page with thousands of links stays smooth: 200 rows at a time, with **Show more**.
+- **Download as ZIP** (or **Ctrl+Shift+Enter**): the ticked files in one ZIP named after the site, the page and the day, each file fetched as its own download would be, under a unique name, and stored without packing it again. A file that can’t be fetched doesn’t stop the rest: the ZIP holds what came, with a **Not in this ZIP.txt** naming what is missing, which **Retry** in the download manager saves on its own.
+- **Convert… pictures, icons and SVGs** right from the downloader, on your computer:
+  - To **PNG**, **JPEG** and **WebP** with their quality, **AVIF** where the browser can write it (greyed out, saying why, where it can’t), **ICO** with the sizes you tick (16 to 256 pixels) and **SVG**, either the picture embedded exactly or **traced into shapes** that stay sharp at any size (choose the colours and detail; best for logos and icons).
+  - **Resized** to the favicon set (16, 32, 48), the Apple touch icon (180), web app icons (192, 512) or sizes of your own; an SVG is drawn sharp at the size chosen, into a PNG, WebP or ICO.
+  - A live preview with the format, size and weight; many pictures or sizes come in one ZIP, the ones that fail listed with **Try those again**; **Open in Image tools** for the rest.
+
 ## [6.52.0] - 2026-12-08
 
 ### Added
@@ -1539,7 +1555,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.52.0]: https://github.com/maxiikk/tabazing/compare/aa0bd94...HEAD
+[6.53.0]: https://github.com/maxiikk/tabazing/compare/e62d105...HEAD
+[6.52.0]: https://github.com/maxiikk/tabazing/compare/aa0bd94...e62d105
 [6.51.0]: https://github.com/maxiikk/tabazing/compare/d3af0ab...aa0bd94
 [6.50.3]: https://github.com/maxiikk/tabazing/compare/56b6c74...d3af0ab
 [6.50.2]: https://github.com/maxiikk/tabazing/compare/be9d478...56b6c74

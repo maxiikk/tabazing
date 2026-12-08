@@ -15,6 +15,19 @@ export const RENAME_TOKENS = Object.freeze(['{name}', '{n}', '{date}', '{width}x
 /** The format of a MIME type ('image/jpeg' → 'jpeg'), or '' for one not written. */
 export const formatOfType = (type) => Object.keys(IMAGE_FORMATS).find((format) => IMAGE_FORMATS[format].type === String(type).toLowerCase().replace('image/jpg', 'image/jpeg')) || '';
 
+/** The formats this browser writes (a canvas asked for one it doesn't write gives a PNG). */
+export async function writableFormats() {
+  if (typeof OffscreenCanvas !== 'function') return ['png'];
+  const canvas = new OffscreenCanvas(2, 2);
+  canvas.getContext('2d').fillRect(0, 0, 1, 1);
+  const found = [];
+  for (const [format, { type }] of Object.entries(IMAGE_FORMATS)) {
+    const blob = await canvas.convertToBlob({ type }).catch(() => null);
+    if (blob && blob.type === type) found.push(format);
+  }
+  return found;
+}
+
 /** The format a picture of MIME `type` is written in: `chosen`, or for 'keep' its own when `writable` has it, else PNG. */
 export function outputFormat(chosen, type, writable) {
   if (chosen !== 'keep') return chosen;

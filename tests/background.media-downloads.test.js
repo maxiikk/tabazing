@@ -238,6 +238,67 @@ describe('what the list leaves out', () => {
   });
 });
 
+describe('the page’s links, archives, SVGs and icons', () => {
+  it('reads every frame once (its links together), the manifest’s icons, and /favicon.ico when the page names none', async () => {
+    const { tab } = seed('https://site.test/files');
+    chrome.scripting.executeScript.mockResolvedValue([
+      { frameId: 0, result: { url: tab.url, top: true, manifest: 'https://site.test/app.webmanifest', icons: [{ url: 'https://site.test/apple.png', rel: 'apple-touch-icon' }],
+        links: [{ url: 'https://site.test/a.zip', text: 'Pack' }, { url: 'https://other.test/', text: 'Other' }],
+        svgs: [{ source: 'inline', markup: '<svg width="2" height="2"><rect/></svg>', name: 'Box' }] } },
+      { frameId: 3, result: { url: 'https://ads.test/', top: false, links: [{ url: 'https://site.test/a.zip#x', text: '' }], icons: [{ url: 'https://ads.test/i.png', rel: 'icon' }] } },
+      { frameId: 4, result: 'nonsense' },
+    ]);
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (url.endsWith('app.webmanifest')) return new Response(JSON.stringify({ icons: [{ src: 'i/512.png', sizes: '512x512', type: 'image/png' }] }));
+      if (url.endsWith('favicon.ico')) return new Response(null, { status: 200, headers: { 'Content-Type': 'image/x-icon' } });
+      return new Response('', { status: 404 });
+    }));
+    const answer = await ask({ action: 'resources', tabId: tab.id }, tab);
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: tab.id, allFrames: true } }));
+    expect(answer).toMatchObject({ ok: true, blocked: false, truncated: false });
+    expect(answer.items.map((item) => [item.kind, item.url])).toEqual([
+      ['link', 'https://site.test/a.zip'], ['archive', 'https://site.test/a.zip'], ['link', 'https://other.test/'],
+      ['svg', expect.stringMatching(/^data:image\/svg\+xml,/)],
+      ['icon', 'https://site.test/apple.png'], ['icon', 'https://site.test/favicon.ico'], ['icon', 'https://site.test/i/512.png'],
+    ]);
+    expect(answer.items[0].count).toBe(2);
+  });
+
+  it('Check: links asked what they are (HEAD), an archive by its Content-Disposition; a picture fetched as a data: URL, not one too large', async () => {
+    const { tab } = seed('https://site.test/');
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      if (url.endsWith('/get')) return new Response(null, { status: 200, headers: { 'Content-Length': '4096', 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="tool.7z"' } });
+      if (url.endsWith('/page')) return new Response(null, { status: 200, headers: { 'Content-Length': '300', 'Content-Type': 'text/html' } });
+      if (url.endsWith('/icon.png')) return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } });
+      if (url.endsWith('/huge.png')) return new Response(null, { status: 200, headers: { 'Content-Type': 'image/png', 'Content-Length': String(100 * 1024 * 1024) } });
+      return new Response('', { status: init.method === 'HEAD' ? 405 : 404 });
+    }));
+    const checked = await ask({ action: 'inspect-links', tabId: tab.id, links: [
+      { key: 'link:https://site.test/get', url: 'https://site.test/get', name: 'get', text: 'Download' },
+      { key: 'link:https://site.test/page', url: 'https://site.test/page', name: 'page' },
+      { key: 'link:javascript:x', url: 'javascript:x' },
+    ] }, tab);
+    expect(checked.results.map((result) => result.key).sort()).toEqual(['link:https://site.test/get', 'link:https://site.test/page']);
+    expect(checked.archives).toEqual([expect.objectContaining({ key: 'archive:https://site.test/get', kind: 'archive', format: '7z', name: 'tool', size: 4096 })]);
+    expect(await ask({ action: 'fetch-image', tabId: tab.id, url: 'https://site.test/icon.png' }, tab)).toEqual({ ok: true, type: 'image/png', data: 'data:image/png;base64,iVBORw==' });
+    expect(await ask({ action: 'fetch-image', tabId: tab.id, url: 'https://site.test/huge.png' }, tab)).toEqual({ ok: false, tooLarge: true });
+    expect(await ask({ action: 'fetch-image', tabId: tab.id, url: 'file:///C:/x.png' }, tab)).toEqual({ ok: false });
+  });
+
+  it('a ZIP of the page’s files is named after its site, its title and the day', async () => {
+    const { tab } = seed('https://www.site.test/gallery');
+    tab.title = 'Holiday';
+    const answer = await ask({ action: 'download', tabId: tab.id, items: [
+      { url: 'https://site.test/a.zip', name: 'a', extension: 'zip', kind: 'archive', format: 'zip' },
+      { url: 'data:image/svg+xml,%3Csvg%2F%3E', name: 'Box', extension: 'svg', kind: 'svg', format: 'svg' },
+    ], options: { zip: true } }, tab);
+    expect(answer.ok).toBe(true);
+    const jobs = [...chrome.storage.session._data.entries()].filter(([name]) => name.startsWith(downloadJobKey(''))).map(([, job]) => job);
+    expect(jobs.map((job) => [job.kind, job.extension])).toEqual([['file', 'zip'], ['image', 'svg']]);
+    expect(jobs[0].zip.name).toMatch(/^site\.test - Holiday - \d{4}-\d\d-\d\d$/);
+  });
+});
+
 describe('the browser’s right-click menus', () => {
   const toasts = () => chrome.tabs.sendMessage.mock.calls.filter(([, message]) => message.type === MESSAGE.PAGE_TOAST).map(([, message]) => message.text);
   async function click(menuItemId, tab, info = {}) {

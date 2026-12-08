@@ -2,6 +2,36 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.53.0",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**The media downloader lists a page’s links, archives, SVGs and icons**, each a kind of its own beside Videos, Audio, Images and Subtitles, with its count, read from the page the first time you open one:",
+            "items": [
+              "**Links**: every link on the page, each once, with its text, address, site and type (page, document, image, video, audio, archive, program, data), filtered by type and by this site or other sites. The header’s **⋯** copies them as plain text, a Markdown list or an HTML list, and opens them in tabs (asking first over 10).",
+              "**Archives**: the links to ZIP, RAR, 7z, TAR, GZ, ISO, DMG, APK and other archives and packages. **Check N links** asks the sites of links that don’t say what they are (only when you press it), adding the archives among them with their sizes.",
+              "**SVGs**: the drawings in the page (with the symbols and colours they borrow, so they look the same on their own), SVG pictures, CSS backgrounds and embedded SVG files, previewed; **Copy the SVG code** from a row’s **⋯**.",
+              "**Icons**: favicons, Apple touch icons, Safari’s mask icon, the web app manifest’s icons, Windows tiles and the pictures for sharing (`og:image`), with their sizes, the largest marked.",
+              "A page with thousands of links stays smooth: 200 rows at a time, with **Show more**."
+            ]
+          },
+          "**Download as ZIP** (or **Ctrl+Shift+Enter**): the ticked files in one ZIP named after the site, the page and the day, each file fetched as its own download would be, under a unique name, and stored without packing it again. A file that can’t be fetched doesn’t stop the rest: the ZIP holds what came, with a **Not in this ZIP.txt** naming what is missing, which **Retry** in the download manager saves on its own.",
+          {
+            "text": "**Convert… pictures, icons and SVGs** right from the downloader, on your computer:",
+            "items": [
+              "To **PNG**, **JPEG** and **WebP** with their quality, **AVIF** where the browser can write it (greyed out, saying why, where it can’t), **ICO** with the sizes you tick (16 to 256 pixels) and **SVG**, either the picture embedded exactly or **traced into shapes** that stay sharp at any size (choose the colours and detail; best for logos and icons).",
+              "**Resized** to the favicon set (16, 32, 48), the Apple touch icon (180), web app icons (192, 512) or sizes of your own; an SVG is drawn sharp at the size chosen, into a PNG, WebP or ICO.",
+              "A live preview with the format, size and weight; many pictures or sizes come in one ZIP, the ones that fail listed with **Try those again**; **Open in Image tools** for the rest."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.52.0",
     "date": "2026-12-08",
     "sections": [
@@ -640,18 +670,6 @@ export const RELEASES = [
         "kind": "fixed",
         "items": [
           "The page tools? shortcuts now work on Windows with a keyboard layout that has an **AltGr** key (Greek, German, Polish?), where the browser reports Ctrl+Alt as AltGr. In a text field, an AltGr key that types a character there (?, @, ?) still types it."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.33.1",
-    "date": "2026-12-03",
-    "sections": [
-      {
-        "kind": "fixed",
-        "items": [
-          "**Choose a colour…** for a highlight now works: instead of the browser’s colour picker (which lost the selected text when it closed), it opens a picker in the toolbar itself. Drag in its shades and along its hues, or type a colour’s code and press **Enter**; your **recent colours** wait under it, to use again with a click."
         ]
       }
     ]

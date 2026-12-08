@@ -9,7 +9,7 @@ import { applyAccent } from './utils/accent.js';
 import { getPreferences } from './utils/store.js';
 import { formatBytes, safeFileName } from './utils/media-files.js';
 import { makeElement, lineIcon, formControls } from './utils/form-controls.js';
-import { IMAGE_FORMATS, RESIZE_MODES, RENAME_TOKENS, formatOfType, outputFormat, resizedSize, renamed } from './utils/image-batch.js';
+import { IMAGE_FORMATS, RESIZE_MODES, RENAME_TOKENS, formatOfType, outputFormat, resizedSize, renamed, writableFormats } from './utils/image-batch.js';
 import { uniqueNames, zipBlobs } from './utils/zip.js';
 import { downloadBlob } from './utils/download-names.js';
 import { getFiles } from './utils/studio-handoff.js';
@@ -100,19 +100,6 @@ function createPool(size) {
   };
 }
 const measurer = createPool(2);
-
-/** The formats this browser writes (a canvas asked for one it doesn't write gives a PNG). */
-async function writableFormats() {
-  if (typeof OffscreenCanvas !== 'function') return ['png'];
-  const canvas = new OffscreenCanvas(2, 2);
-  canvas.getContext('2d').fillRect(0, 0, 1, 1);
-  const found = [];
-  for (const [format, { type }] of Object.entries(IMAGE_FORMATS)) {
-    const blob = await canvas.convertToBlob({ type }).catch(() => null);
-    if (blob && blob.type === type) found.push(format);
-  }
-  return found;
-}
 
 // ------------------------------------------------------------------------------------------------------- the pictures
 const extensionOf = (fileName) => (/\.([a-z0-9]{1,5})$/i.exec(String(fileName || '')) || ['', ''])[1].toLowerCase();
