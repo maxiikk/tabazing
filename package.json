@@ -13,6 +13,9 @@
     "changelog": "node scripts/changelog.js",
     "icons": "node scripts/icons.js",
     "firefox": "node scripts/firefox.js",
+    "chrome": "node scripts/chrome.js",
+    "store:privacy": "node scripts/privacy-policy.js",
+    "store:screenshots": "node scripts/store-screenshots.js",
     "vendor": "node scripts/vendor.js",
     "test:firefox": "vitest run --config vitest.firefox.config.js"
   },

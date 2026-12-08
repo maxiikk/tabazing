@@ -27,7 +27,7 @@
       "message": "Open Windowful tabs and keep it open"
    },
    "extensionDescription": {
-      "message": "Alt+Tab for your tabs: live previews, instant search and recently closed tabs. Free and private: no accounts, no tracking."
+      "message": "Alt+Tab for your tabs: live previews, a command palette, page tools and a media downloader. Free and private, no tracking."
    },
    "extensionName": {
       "message": "Windowful tabs: Visual Tab Switcher with Live Previews"

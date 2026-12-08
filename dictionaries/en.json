@@ -1,7 +1,7 @@
 {
   "extensionName": "Windowful tabs: Visual Tab Switcher with Live Previews",
   "extensionShortName": "Windowful tabs",
-  "extensionDescription": "Alt+Tab for your tabs: live previews, instant search and recently closed tabs. Free and private: no accounts, no tracking.",
+  "extensionDescription": "Alt+Tab for your tabs: live previews, a command palette, page tools and a media downloader. Free and private, no tracking.",
   "whatsNewMenu": "What’s new",
   "whatsNewUnread": "New in version {version}: not read yet",
   "whatsNewTitle": "What’s new in Windowful tabs",

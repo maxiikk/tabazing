@@ -2,9 +2,9 @@
 
 **Alt+Tab for your browser tabs, in Chrome and Firefox.** Windowful tabs shows every open tab as a card with a live preview of the page, so you can see where you are going before you get there. Hold Alt and tap Q to flick between tabs, or open it and type to find any tab, a tab you closed earlier, a bookmark or a page from your history. Workspaces keep each project's tabs together, also after you close them. It also stars, notes, renames, snoozes, archives, sleeps, mutes, moves, sorts and tidies tabs, one at a time or many at once, and the browser's own right-click menus have its most used actions too.
 
-Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. Windowful tabs fetches from the internet only when you ask: today's exchange rates and the weather from the command palette (and the rates when you select an amount of money on a page), the media you download with the media downloader, read from the site it is on, and the pages you asked it to watch for changes ([Privacy](#privacy-and-permissions)).
+Your tabs stay on your computer. Previews, notes, stars and settings are stored locally by the browser, and nothing about your tabs is sent anywhere. Windowful tabs fetches from the internet only when you ask: today's exchange rates and the weather from the command palette (and the rates when you select an amount of money on a page), the media you download with the media downloader, read from the site it is on, and the pages you asked it to watch for changes ([Privacy](#privacy-and-permissions), and the full [privacy policy](store/privacy-policy.md)).
 
-Current version: **6.27.1** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
+Current version: **6.57.3** (from `manifest.json`). Available in English, Greek, German, Italian, French, Spanish, Russian, Arabic, Hebrew and Romanian; in Arabic and Hebrew the whole layout runs right to left.
 
 Made by **[MaxiiKK](https://github.com/maxiikk)**. Formerly called Tabazing: your settings, stars, notes and backups carry over unchanged.
 
@@ -1525,6 +1525,8 @@ Everything works from the keyboard, and screen readers hear what each card, row,
 
 ## Privacy and permissions
 
+The full privacy policy, as given to the Chrome Web Store and Firefox Add-ons: [store/privacy-policy.md](store/privacy-policy.md).
+
 - **Nothing about your tabs leaves your computer.** Windowful tabs contacts other addresses only when you ask it to:
   - The command palette's money and weather answers, when you type such a question, and the selection's money line, when you select an amount of money on a page: `open.er-api.com` for today's exchange rates (nothing is sent but the request; they are kept for six hours), and Open-Meteo's `geocoding-api.open-meteo.com` and `api.open-meteo.com` for the weather (the place you typed, and then that place's coordinates). No cookies go with them.
   - The header's **weather**, once you choose a place: Open-Meteo's `api.open-meteo.com` for the forecast (only the place's coordinates, rounded to about 10 m, and the units), and `geocoding-api.open-meteo.com` for the names you type in its search. No cookies, no key, nothing about you or your tabs.
@@ -1569,7 +1571,7 @@ Everything works from the keyboard, and screen readers hear what each card, row,
 |---|---|
 | `tabs` | List your tabs and their titles and addresses, and switch, close, move, sort, pin, mute, reload, duplicate and unload them, and open a workspace's tabs. |
 | Host access to all sites (`<all_urls>`) | Take a screenshot of the visible tab for its preview, show the switcher as an overlay on the page, catch Alt+Q on web pages when Chrome's shortcut is unavailable, see what a page is playing for the media player, read the text a page shows for searching inside pages (kept in memory only), find and download a page's media for the media downloader, and take the screenshot the page tools' colour picker and QR scanner read. Notice the keys and clicks that open a link preview (it does nothing else until one does), and show the preview over the page. |
-| `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, press play, pause, previous or next in a page from the media player, look for a page's media (and ask its site from inside it) for the media downloader, and run the page tools (the colour picker, the inspector, measuring, the QR codes found) in a page when you ask, listen for your snippets' abbreviations in text fields and put a snippet in, show the JSON viewer in a page that is a JSON response, and put your [Site CSS & JS](#site-css--js) rules? CSS in the pages they apply to as they load (only on those). |
+| `scripting` | Put the overlay, the Alt+Q listener, the "Windowful tabs is ready" card and the "Looking for a tab?" note into pages, press play, pause, previous or next in a page from the media player, look for a page's media (and ask its site from inside it) for the media downloader, and run the page tools (the colour picker, the inspector, measuring, the QR codes found) in a page when you ask, listen for your snippets' abbreviations in text fields and put a snippet in, show the JSON viewer in a page that is a JSON response, and put your [Site CSS & JS](#site-css--js) rules’ CSS in the pages they apply to as they load (only on those). |
 | `storage` | Save previews, stars, notes, highlights, sticky notes, drawings, tab and window names, snoozed tabs, workspaces, snippets, settings and the closed-tabs log on this device. |
 | `unlimitedStorage` | Lift Chrome's 10 MB storage limit so the sharp copies used by the big preview fit. Previews are still capped and expire. |
 | `favicon` | Show each site's icon on its card and in search results. |
@@ -1618,6 +1620,7 @@ The extension itself has no build step and no runtime dependencies. Load the fol
 - `utils/`: the shared modules (storage, translations, capture, media, workspaces, window names, the right-click menus…), imported by the scripts above. `utils/background-messages.js` (the background's texts) and `utils/changelog.js` (the release notes What's new shows) are generated, never edited by hand.
 - `dictionaries/`: every string, one file per language; `_locales/` is generated from it.
 - `icons/` (the PNGs Chrome shows, drawn from `icon.svg` by `npm run icons`: `scripts/icons.js`), `scripts/` (dev tooling), `tests/`.
+- `store/`: what the Chrome Web Store and Firefox Add-ons are given (the privacy policy, the permissions’ reasons, the listings in every language, the screenshots), never packed into the extension; [store/README.md](store/README.md) says how to publish. `npm run chrome` and `npm run firefox` make the zips to upload.
 
 ### Tests
 

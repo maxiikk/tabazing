@@ -1,0 +1,122 @@
+{
+  "en": {
+    "garden": "Spring planting plan",
+    "recipe": "Lemon and herb pasta",
+    "trail": "Lakeside trail loop",
+    "wiki": "Team onboarding checklist",
+    "reading": "Summer reading list",
+    "budget": "Trip budget",
+    "gallery": "Landscape photo gallery",
+    "signup": "Community workshop sign-up",
+    "planner": "Weekly planner",
+    "birds": "Bird watching log"
+  },
+  "el": {
+    "garden": "Σχέδιο ανοιξιάτικης φύτευσης",
+    "recipe": "Ζυμαρικά με λεμόνι και μυρωδικά",
+    "trail": "Κυκλική διαδρομή γύρω από τη λίμνη",
+    "wiki": "Λίστα υποδοχής νέων μελών της ομάδας",
+    "reading": "Βιβλία για το καλοκαίρι",
+    "budget": "Προϋπολογισμός ταξιδιού",
+    "gallery": "Φωτογραφίες τοπίων",
+    "signup": "Εγγραφή στο εργαστήριο της γειτονιάς",
+    "planner": "Εβδομαδιαίο πρόγραμμα",
+    "birds": "Ημερολόγιο παρατήρησης πουλιών"
+  },
+  "de": {
+    "garden": "Pflanzplan für den Frühling",
+    "recipe": "Zitronen-Kräuter-Pasta",
+    "trail": "Rundweg am See",
+    "wiki": "Checkliste für neue Teammitglieder",
+    "reading": "Leseliste für den Sommer",
+    "budget": "Reisebudget",
+    "gallery": "Landschaftsfotos",
+    "signup": "Anmeldung zum Nachbarschaftsworkshop",
+    "planner": "Wochenplaner",
+    "birds": "Vogelbeobachtungen"
+  },
+  "it": {
+    "garden": "Piano di semina primaverile",
+    "recipe": "Pasta al limone ed erbe aromatiche",
+    "trail": "Sentiero ad anello sul lago",
+    "wiki": "Checklist per i nuovi membri del team",
+    "reading": "Libri da leggere in estate",
+    "budget": "Budget del viaggio",
+    "gallery": "Galleria di paesaggi",
+    "signup": "Iscrizione al laboratorio di quartiere",
+    "planner": "Agenda settimanale",
+    "birds": "Diario di birdwatching"
+  },
+  "fr": {
+    "garden": "Plan de plantation du printemps",
+    "recipe": "Pâtes au citron et aux herbes",
+    "trail": "Boucle du sentier du lac",
+    "wiki": "Liste d’accueil de l’équipe",
+    "reading": "Lectures pour l’été",
+    "budget": "Budget du voyage",
+    "gallery": "Galerie de paysages",
+    "signup": "Inscription à l’atelier du quartier",
+    "planner": "Agenda de la semaine",
+    "birds": "Carnet d’observation des oiseaux"
+  },
+  "es": {
+    "garden": "Plan de siembra de primavera",
+    "recipe": "Pasta con limón y hierbas",
+    "trail": "Ruta circular del lago",
+    "wiki": "Lista de bienvenida del equipo",
+    "reading": "Lecturas para el verano",
+    "budget": "Presupuesto del viaje",
+    "gallery": "Galería de paisajes",
+    "signup": "Inscripción al taller del barrio",
+    "planner": "Agenda semanal",
+    "birds": "Diario de observación de aves"
+  },
+  "ru": {
+    "garden": "План весенней посадки",
+    "recipe": "Паста с лимоном и травами",
+    "trail": "Кольцевой маршрут вокруг озера",
+    "wiki": "Чек-лист для новых сотрудников",
+    "reading": "Что почитать летом",
+    "budget": "Бюджет поездки",
+    "gallery": "Галерея пейзажей",
+    "signup": "Запись на районный мастер-класс",
+    "planner": "План на неделю",
+    "birds": "Дневник наблюдений за птицами"
+  },
+  "ar": {
+    "garden": "خطة الزراعة في الربيع",
+    "recipe": "معكرونة بالليمون والأعشاب",
+    "trail": "مسار دائري حول البحيرة",
+    "wiki": "قائمة استقبال أعضاء الفريق الجدد",
+    "reading": "قائمة قراءات الصيف",
+    "budget": "ميزانية الرحلة",
+    "gallery": "معرض صور المناظر الطبيعية",
+    "signup": "التسجيل في ورشة الحي",
+    "planner": "المخطط الأسبوعي",
+    "birds": "سجل مراقبة الطيور"
+  },
+  "he": {
+    "garden": "תוכנית שתילה לאביב",
+    "recipe": "פסטה עם לימון ועשבי תיבול",
+    "trail": "מסלול מעגלי סביב האגם",
+    "wiki": "רשימת קליטה לחברי צוות חדשים",
+    "reading": "רשימת קריאה לקיץ",
+    "budget": "תקציב הטיול",
+    "gallery": "גלריית נופים",
+    "signup": "הרשמה לסדנה השכונתית",
+    "planner": "מתכנן שבועי",
+    "birds": "יומן תצפית בציפורים"
+  },
+  "ro": {
+    "garden": "Plan de plantare pentru primăvară",
+    "recipe": "Paste cu lămâie și ierburi aromatice",
+    "trail": "Traseu circular în jurul lacului",
+    "wiki": "Listă de integrare pentru echipă",
+    "reading": "Lecturi pentru vară",
+    "budget": "Bugetul călătoriei",
+    "gallery": "Galerie de peisaje",
+    "signup": "Înscriere la atelierul din cartier",
+    "planner": "Planificator săptămânal",
+    "birds": "Jurnal de observare a păsărilor"
+  }
+}

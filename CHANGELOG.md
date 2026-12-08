@@ -7,7 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [6.57.2] - 2026-12-09
+## [6.57.3] - 2026-12-08
+
+### Added
+
+- **Privacy policy**: Windowful tabs now has a full privacy policy, as given to the Chrome Web Store and Firefox Add-ons: what it keeps on your computer, the few times it contacts a website and why, and how to delete it all. Read it at [github.com/maxiikk/tabazing/blob/master/store/privacy-policy.md](https://github.com/maxiikk/tabazing/blob/master/store/privacy-policy.md).
+
+### Changed
+
+- **The extension’s description**, shown in your browser’s extensions list and in the stores, now says what it does in every language: Alt+Tab for your tabs with live previews, a command palette, page tools and a media downloader.
+
+## [6.57.2] - 2026-12-08
 
 ### Changed
 
@@ -18,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Sticky notes**, **Draw** and **highlights**: the counts on the tab cards now update while the switcher is open, as soon as a note, drawing or highlight is added or removed.
 
-## [6.57.1] - 2026-12-09
+## [6.57.1] - 2026-12-08
 
 ### Fixed
 
@@ -28,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Highlights**: the toolbar now shows for text selected just as a page with highlights finishes loading.
 - **Accessibility**: the notice the switcher shows above the cards (when screenshots fail, say) is now a region of its own that screen readers list, instead of text outside the page’s landmarks.
 
-## [6.57.0] - 2026-12-09
+## [6.57.0] - 2026-12-08
 
 ### Added
 
@@ -46,7 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Drawings**: the details under each page (site, objects, when) are separated by dots again, not question marks.
 
-## [6.56.0] - 2026-12-09
+## [6.56.0] - 2026-12-08
 
 ### Added
 
@@ -1654,7 +1664,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.57.2]: https://github.com/maxiikk/tabazing/compare/e92adfa...HEAD
+[6.57.3]: https://github.com/maxiikk/tabazing/compare/9ea0e4f...HEAD
+[6.57.2]: https://github.com/maxiikk/tabazing/compare/e92adfa...9ea0e4f
 [6.57.1]: https://github.com/maxiikk/tabazing/compare/0689aae...e92adfa
 [6.57.0]: https://github.com/maxiikk/tabazing/compare/3910e8d...0689aae
 [6.56.0]: https://github.com/maxiikk/tabazing/compare/8ccdc0f...3910e8d

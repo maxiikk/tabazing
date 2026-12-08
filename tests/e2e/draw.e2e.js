@@ -6,7 +6,7 @@
 // round handle beside its middle. The drawing is in a closed shadow root, read here through the DevTools protocol.
 import { it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
-import { Scenario } from './helpers/scenario.js';
+import { Scenario, waitFor } from './helpers/scenario.js';
 
 let server, browser, extension, scenario;
 const pages = [];
@@ -206,7 +206,11 @@ it('a picture cropped by its handle (Enter) and turned by the round one (Shift: 
   expect(near(beyond, [0, 0, 255])).toBe(false);
   // The switcher's Drawings: the page's thumbnail shows the picture itself (in small), cropped and turned just so.
   const frame = await scenario.openSwitcher(page);
-  await frame.evaluate(() => document.querySelector('[data-testid="drawings-button"]').click());
+  // (a click the switcher takes for one too early, before it has seen itself shown long enough, is ignored: clicked again)
+  expect(await waitFor(async () => frame.evaluate(() => {
+    if (!document.querySelector('[data-testid="drawings-list"]')) document.querySelector('[data-testid="drawings-button"]').click();
+    return !!document.querySelector('[data-testid="drawings-list"]');
+  }), { interval: 250 })).toBe(true);
   const thumbnail = () => frame.evaluate(async () => {
     const image = document.querySelector('[data-testid="drawings-item-thumbnail"]');
     if (!image || !image.getAttribute('src')) return null;
@@ -235,9 +239,9 @@ it('a line turned by the round handle beside its middle (Shift: 15° steps, the 
   await startDrawing(page);
   await page.keyboard.press('KeyV');
   await page.mouse.click(400, 300);
-  await poll(async () => !!(await handleAt(page, 'draw-handle', 'rotate'))).toBe(true);
+  // (the handle is placed beside the line once it is drawn: until then it sits at the corner)
+  await poll(async () => Math.round((await handleAt(page, 'draw-handle', 'rotate'))?.x ?? -1)).toBe(400);
   const turn = await handleAt(page, 'draw-handle', 'rotate');
-  expect(Math.round(turn.x)).toBe(400);
   expect(turn.y).toBeLessThan(280); // (above its middle)
   await page.keyboard.down('Shift');
   await page.mouse.move(turn.x, turn.y);
