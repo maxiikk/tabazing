@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.55.0] - 2026-12-08
+
+### Added
+
+- **Photo editor**: a full picture editor in a page of its own, like a compact Photopea, working entirely on your computer (nothing is uploaded):
+  - **Open** a picture from a file, by dropping it, by pasting it (**Ctrl+V**) or from a link; with **Edit image** in a picture’s right-click menu on any page; with **Edit** in a picture’s, an SVG’s or an icon’s **⋯** in the media downloader (and in its **Convert…** dialog for one picture); or with **Edit** on a picture in the Image tools. A picture from another site is fetched by the extension, so it can always be edited and saved.
+  - **The canvas**: zoom with **Ctrl + wheel** or a pinch, towards the pointer, **Fit** (**Ctrl+0**) and **100%** (**Ctrl+1**); move around with **Space** + drag or the middle button; a checkerboard shows what is transparent, and rulers (**Ctrl+R**) the pixels.
+  - **Crop** with a shape (free, 1:1, 4:3, 16:9, 3:2, the original, each portrait too) and rule-of-thirds lines; **rotate** 90° and **flip**; **Straighten** by any angle, cropped to the largest rectangle with no empty corners; **Resize** (keeping the shape or not, smoothly resampled) and **Canvas size** with an anchor, filling the new space with the background colour or leaving it transparent.
+  - **Adjust** the light, colour and detail, seen live and changing nothing until **Apply**: exposure, brightness, contrast, highlights, shadows, gamma, temperature, tint, saturation, vibrance, hue, sharpen, blur, grain and vignette; **Levels** and **Curves** (RGB or one channel) over a histogram, **Auto levels**; black and white, sepia, invert, threshold and posterize. Done on the graphics card, so large pictures stay smooth.
+  - **Filters**: 13 ready-made looks (Vivid, Warm, Cool, Golden, Lush, Fade, Matte, Vintage, Crisp, Dramatic, Mono, Noir, Sepia), each previewed on your picture, with a strength.
+  - **Tools**: brush, eraser, clone stamp (**Alt**+click where to copy from), fill, gradient (linear or radial), eyedropper; **Text** with font, size, weight, italic, colour, outline, shadow and alignment; **Shapes** (rectangle, ellipse, line, arrow); **Hide details**: pixelate, blur or cover names, numbers and faces in a screenshot.
+  - **Layers**: add, duplicate, delete, reorder, rename, hide, opacity, blend modes, merge down and flatten. Text and shapes stay editable until rasterised.
+  - **Selections**, rectangular or elliptical: crop to one, fill it or delete what is in it; the brush and the adjustments keep inside it.
+  - **Undo and redo** (**Ctrl+Z**, **Ctrl+Y**, **Ctrl+Shift+Z**) with a **History** panel to go back to any step; it keeps as many steps as memory allows. **Compare** with the original: hold `\` or drag a before / after split.
+  - **Save** as PNG, JPEG, WebP (with their quality), AVIF where the browser can write it, ICO (the sizes you tick) or SVG (the picture embedded), at any scale, with its size worked out as you choose; or **Copy** it to the clipboard. Saving leaves out the picture’s metadata (camera, place, date).
+  - **Kept through a refresh**: the work is saved as you go, and offered back (**Continue** or **Discard**) when the editor opens again.
+  - Every tool has its key (shown in its tooltip), **?** lists them all; the panels are reached with the arrow keys, and every slider’s value can be typed. It follows the extension’s theme and accent, and works right to left.
+  - In Firefox too, with **Edit image** in its right-click menu.
+
 ## [6.54.0] - 2026-12-08
 
 ### Added
@@ -1574,7 +1593,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.54.0]: https://github.com/maxiikk/tabazing/compare/ba4a47f...HEAD
+[6.55.0]: https://github.com/maxiikk/tabazing/compare/ecbc105...HEAD
+[6.54.0]: https://github.com/maxiikk/tabazing/compare/ba4a47f...ecbc105
 [6.53.0]: https://github.com/maxiikk/tabazing/compare/e62d105...ba4a47f
 [6.52.0]: https://github.com/maxiikk/tabazing/compare/aa0bd94...e62d105
 [6.51.0]: https://github.com/maxiikk/tabazing/compare/d3af0ab...aa0bd94

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="photoTitle">Photo editor</title>
+  <link rel="stylesheet" href="../styles/studio.css">
+  <link rel="stylesheet" href="../styles/photo-editor.css">
+</head>
+<body data-testid="photo-body">
+  <div class="app" data-testid="photo-app">
+    <header class="toolbar" data-testid="photo-toolbar">
+      <h1 class="heading" data-testid="photo-heading">
+        <span class="logo" aria-hidden="true" data-testid="photo-logo"></span>
+        <span data-i18n="photoTitle" data-testid="photo-heading-text">Photo editor</span>
+      </h1>
+      <span class="file" data-testid="photo-file">
+        <span id="file-name" class="file-name" hidden data-testid="photo-file-name"></span>
+        <span id="file-facts" class="file-facts" hidden data-testid="photo-file-facts"></span>
+      </span>
+      <span class="toolbar-gap" data-testid="photo-gap"></span>
+      <div id="actions" class="actions" role="toolbar" data-i18n-aria="photoActions" hidden data-testid="photo-actions"></div>
+      <span class="local" data-i18n-title="photoLocalNote" data-testid="photo-local"><span data-i18n="studioLocal" data-testid="photo-local-text">On this computer</span></span>
+      <button id="open" class="tool wide" type="button" data-testid="photo-open"><span data-i18n="photoOpen" data-testid="photo-open-text">Open</span></button>
+      <input id="file-input" type="file" accept="image/*,.svg,.ico" hidden data-testid="photo-file-input">
+    </header>
+
+    <main id="start" class="start" data-testid="photo-start">
+      <section class="drop" data-testid="photo-drop">
+        <span class="drop-art" aria-hidden="true" data-testid="photo-drop-art">
+          <svg viewBox="0 0 48 48" width="56" height="56"><rect x="5" y="9" width="32" height="28" rx="4" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M5.5 31.5l8.5-8 6 5.5 4.5-4 12 10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linejoin="round"/><circle cx="26" cy="18.5" r="2.6" fill="currentColor"/><path d="M43.5 4.5c-3 .8-8.5 5.6-11.6 9.6l2 2c4-3.1 8.8-8.6 9.6-11.6zM30.6 15.6c-2.9 0-4.6 2.1-4.6 4.6 0 1.7-1.1 3.2-2.9 3.9 4.6 1.1 9.9-.7 9.9-5.7" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round" opacity=".7"/></svg>
+        </span>
+        <h2 class="drop-title" data-i18n="photoDropTitle" data-testid="photo-drop-title">Drop a picture here</h2>
+        <p class="drop-text" data-i18n="photoDropText" data-testid="photo-drop-text">Crop, straighten, adjust the light and colours, paint, add text and shapes, blur what must not show, and save it as PNG, JPEG, WebP, AVIF, ICO or SVG. Nothing leaves this computer.</p>
+        <button id="choose" class="primary big" type="button" data-testid="photo-choose"><span data-i18n="photoChoose" data-testid="photo-choose-text">Choose a picture</span></button>
+        <form id="url-form" class="url-form" data-testid="photo-url-form">
+          <label class="field" data-testid="photo-url-field">
+            <span data-i18n="photoUrlLabel" data-testid="photo-url-label">Or open one from the web</span>
+            <input id="url" type="url" placeholder="https://" autocomplete="off" spellcheck="false" data-testid="photo-url">
+          </label>
+          <button class="tool wide" type="submit" data-testid="photo-url-open"><span data-i18n="photoUrlOpen" data-testid="photo-url-open-text">Open the link</span></button>
+        </form>
+        <p class="hint" data-i18n="photoPasteHint" data-testid="photo-paste-hint">You can also paste a picture (Ctrl+V).</p>
+        <div id="restore" class="restore" hidden data-testid="photo-restore">
+          <span id="restore-text" class="restore-text" data-testid="photo-restore-text"></span>
+          <button id="restore-yes" class="primary" type="button" data-testid="photo-restore-yes"><span data-i18n="photoRestore" data-testid="photo-restore-yes-text">Continue</span></button>
+          <button id="restore-no" class="tool wide" type="button" data-testid="photo-restore-no"><span data-i18n="photoRestoreDiscard" data-testid="photo-restore-no-text">Discard</span></button>
+        </div>
+        <p id="load-status" class="load-status" role="status" aria-live="polite" data-testid="photo-load-status"></p>
+      </section>
+    </main>
+
+    <main id="editor" class="photo" hidden data-testid="photo-editor">
+      <nav id="tools" class="toolbox" data-i18n-aria="studioTools" data-testid="photo-tools"></nav>
+      <section class="work" data-testid="photo-work">
+        <div id="options" class="options" role="toolbar" data-i18n-aria="photoToolOptions" data-testid="photo-options"></div>
+        <div id="viewport" class="viewport" dir="ltr" tabindex="0" role="application" data-i18n-aria="photoCanvas" data-testid="photo-viewport">
+          <canvas id="canvas" class="canvas" data-testid="photo-canvas"></canvas>
+          <canvas id="ruler-x" class="ruler ruler-x" hidden data-testid="photo-ruler-x"></canvas>
+          <canvas id="ruler-y" class="ruler ruler-y" hidden data-testid="photo-ruler-y"></canvas>
+          <span id="ruler-corner" class="ruler-corner" hidden data-testid="photo-ruler-corner"></span>
+          <textarea id="text-input" class="text-input" hidden rows="1" spellcheck="false" data-i18n-aria="photoTextLabel" data-testid="photo-text-input"></textarea>
+          <span id="compare-label" class="compare-label" hidden data-testid="photo-compare-label"></span>
+        </div>
+        <footer class="status" data-testid="photo-status">
+          <span id="status-point" class="status-item" data-testid="photo-status-point"></span>
+          <span id="status-size" class="status-item" data-testid="photo-status-size"></span>
+          <span id="status-memory" class="status-item" data-testid="photo-status-memory"></span>
+          <span class="toolbar-gap" data-testid="photo-status-gap"></span>
+          <span id="status-message" class="status-item message" role="status" aria-live="polite" data-testid="photo-status-message"></span>
+        </footer>
+      </section>
+      <aside id="panels" class="panels" data-testid="photo-panels">
+        <section class="panel-group upper" data-testid="photo-upper">
+          <div id="upper-tabs" class="tabs" role="tablist" data-testid="photo-upper-tabs"></div>
+          <div id="upper-body" class="panel-body" data-testid="photo-upper-body"></div>
+        </section>
+        <section class="panel-group lower" data-testid="photo-lower">
+          <div id="lower-tabs" class="tabs" role="tablist" data-testid="photo-lower-tabs"></div>
+          <div id="lower-body" class="panel-body" data-testid="photo-lower-body"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <dialog id="shortcuts" class="shortcuts" data-i18n-aria="photoShortcuts" data-testid="photo-shortcuts">
+    <header class="shortcuts-head" data-testid="photo-shortcuts-head">
+      <h2 data-i18n="photoShortcuts" data-testid="photo-shortcuts-title">Keyboard shortcuts</h2>
+      <button id="shortcuts-close" class="tool small" type="button" data-i18n-aria="photoClose" data-i18n-title="photoClose" data-testid="photo-shortcuts-close"></button>
+    </header>
+    <div id="shortcuts-list" class="shortcuts-list" data-testid="photo-shortcuts-list"></div>
+  </dialog>
+  <div class="drop-veil" aria-hidden="true" data-testid="photo-drop-veil"><span id="drop-veil-text" data-i18n="studioDropHere" data-testid="photo-drop-veil-text">Drop to open</span></div>
+  <script type="module" src="../photo-editor.js"></script>
+</body>
+</html>

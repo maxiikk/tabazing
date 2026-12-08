@@ -223,7 +223,7 @@ The browser's own right-click menus have a **Windowful tabs** entry too, so the 
 |---|---|
 | **A web page** (or a file) | **Add to workspace ▸** each workspace, with a checkmark by the ones the page is in (click a checked one to take the page out again), and **New workspace with this page** (named after its site or project, with the next free colour and digit; Windowful tabs then opens on its card in Settings → Workspaces, its name selected to type a better one). **Switch to workspace ▸** (while you have one) **All tabs (no workspace)** and each workspace, the one in use marked: as its Alt+Shift digit, its tab you used last is shown, or its tabs open when none is. **Star this page** (checked while it is starred). **Snooze ▸** In 1 hour, This evening (Tomorrow evening from 17:00), Tomorrow morning, Next week. **Archive this tab**. **Watch this page for changes…** and **Watch a part of this page…** (see [Watched pages](#watched-pages)). **Copy title and link (Markdown)**. **Show this site's tabs** (Windowful tabs opens on them, as Alt+Shift+F). **Media downloader ▸** **Show this page's media…** (the [media downloader](#media-downloader) opens), **Download the best video**, **Download the best audio** (a page with no sound of its own: its best video's sound, as M4A) and **Download all pictures (ZIP)**, at once, without opening the list. **Page tools ▸** **QR code**, **Scan QR codes**, **Pick a colour**, **Inspect fonts & styles**, **Measure**, **Screenshot**, **Hide elements**, **Edit page text**, **Page outline** and **Draw**, as the [page tools](#page-tools) button's. |
 | **A video or a sound** on a page | On a video, **Picture in picture** (Chrome): that video in a small window of its own, or out of it again (see [Picture in picture](#picture-in-picture)). **Download this video** / **Download this audio**: its file, as it is. One the page builds itself as it plays (a stream, as YouTube's) opens the media downloader on its kind instead, where the site's own files are. |
-| **A picture** on a page | **Scan QR code**: reads the QR codes in it, shown on the page with their text, to open or copy. |
+| **A picture** on a page | **Scan QR code**: reads the QR codes in it, shown on the page with their text, to open or copy. **Edit image**: the picture opens in the [photo editor](#photo-editor), in a tab next to this one (fetched by the extension, so one from another site can be edited and saved too). |
 | **Selected text** | **Highlight** / **Highlight with note…**: the text highlighted on the page (see [Highlights](#highlights)). **QR code for this text**: the QR code dialog opens on it. **Save selection as a snippet**: the Snippets dialog opens on it. Selecting text also shows the [selection's toolbar](#highlights): translate it, ask an assistant about it, search it, read it aloud, and see what it is worth (units, money, times, tokens, colours). |
 | **A link** | **Preview link**: the page it leads to opens in a [link preview](#link-preview) over this one. **Find media at this link**: the media downloader opens and looks up what is at the address. **QR code for this link**: the QR code dialog opens on its address. While you have a workspace: **Add link to workspace ▸**: the page it leads to becomes one of the workspace's tabs, closed until you open it. **Open link in workspace ▸**: it becomes one of its tabs and opens in the workspace's window (or this one), and you are in that workspace. |
 | **A text field** | **Insert snippet ▸** your most used [snippets](#snippets), and **More…** (the snippet picker). Only while you have a snippet. |
@@ -526,7 +526,7 @@ The **download** button beside the search box (in the overlay on a page) lists e
 - Every kind at first (a music site's page: its songs), largest first. The kinds (**All**, **Videos**, **Audio**, **Images**, **Subtitles**, then **Links**, **Archives**, **SVGs** and **Icons**) each show their count. **Sort** orders by size, name or length, either way, and is kept for next time.
 - Each row has a picture (or the kind's icon), the name, the length, the size (asked of the server when the page doesn't say), the quality and the format, with marks such as **Live**, **DRM**, **No sound**, **Downloaded** and **#3 in the playlist**.
 - **Search** finds by name, format or address. **Filters** narrow by format, minimum size, quality and length, where it was found and the site, and can show **Only the best of each** (one video row and one sound row per site video) or hide what was **Downloaded**; the button shows how many are on, and **Clear filters** removes them.
-- A row's **⋯** menu (or a right-click on the row): **Download with options…**, **Edit in Media studio…** (a video or a sound: it downloads, then opens in the [Media studio](#media-studio)), **Quality** (another height, the sound only, another codec), **Preview** (plays it in the dialog, its separate sound with it, with **Edit in Media studio** under it), **Download the picture**, **Copy link**, **Copy title**, **Copy as a command** (for yt-dlp, ffmpeg or curl), **Open in a new tab**, **Select every MP4** (its format) and **Hide from the list**.
+- A row's **⋯** menu (or a right-click on the row): **Download with options…**, **Edit in Media studio…** (a video or a sound: it downloads, then opens in the [Media studio](#media-studio)), **Edit image** (a picture, an SVG or an icon: it opens in the [photo editor](#photo-editor)), **Quality** (another height, the sound only, another codec), **Preview** (plays it in the dialog, its separate sound with it, with **Edit in Media studio** under it), **Download the picture**, **Copy link**, **Copy title**, **Copy as a command** (for yt-dlp, ffmpeg or curl), **Open in a new tab**, **Select every MP4** (its format) and **Hide from the list**.
 - The header's **⋯**: **Edit pictures in Image tools…** (the ticked pictures, else all the pictures shown: they download, then open together in the [Image tools](#image-tools) to be converted, resized and renamed), **Select the ones not downloaded**, **Invert selection**, **Save as playlist (.m3u)** (opens in VLC, mpv and other players) and **Save as table (.csv)** (the ticked rows, else all shown), **Show the hidden ones**, the download manager and forgetting which files were downloaded.
 - Drag a row out of the list onto a folder or the desktop to save its file there (Chrome), or into anything else for its link.
 
@@ -538,7 +538,7 @@ The **download** button beside the search box (in the overlay on a page) lists e
 - **Convert…** (under the list, or a picture's, an SVG's or an icon's **⋯**) turns the ticked pictures into other formats, on your computer:
   - **PNG**, **JPEG** and **WebP** (with their quality), **AVIF** where the browser can write it (greyed out, with the reason, where it can't), **ICO** with the sizes you tick (16, 32, 48, 64, 128 and 256 pixels, each kept as a PNG inside the icon) and **SVG**: **Embedded as it is** (the picture inside an SVG, exactly), or **Traced into shapes** (redrawn as shapes that stay sharp at any size, with how many colours and how much detail; best for logos and icons), traced in a worker with [imagetracerjs](https://github.com/jankovicsandras/imagetracerjs).
   - **Size**: as it is, the favicon set (16, 32, 48), the Apple touch icon (180), the web app icons (192, 512) or sizes of your own (one file per size, its longer side that many pixels, up to 4096). An SVG is drawn at the size chosen, so it makes a sharp PNG, WebP or ICO at any size.
-  - A **preview** of the first picture, with its format, size and weight, changes as you choose. Several pictures, or several sizes, are saved in one ZIP (up to 200 pictures at a time); the ones that couldn't be read are listed, with **Try those again**. **Open in Image tools** takes them to the [Image tools](#image-tools) for everything else (renaming, removing metadata, more sizes and formats at once).
+  - A **preview** of the first picture, with its format, size and weight, changes as you choose. Several pictures, or several sizes, are saved in one ZIP (up to 200 pictures at a time); the ones that couldn't be read are listed, with **Try those again**. **Open in Image tools** takes them to the [Image tools](#image-tools) for everything else (renaming, removing metadata, more sizes and formats at once); with one picture ticked, **Edit image** opens it in the [photo editor](#photo-editor).
 - **Options…** (for one file or all the ticked ones) has three sections, kept for next time (**Reset** goes back):
   - **Saving**: a folder inside Downloads, the file name (or, for several, a pattern made of the name, title, site, quality, number, date and kind), what to do when the name is taken, asking where to save each file, and showing it when it is done.
   - **Format**: the quality (best or smallest), converting to another format (MP4, MOV, MKV or WebM, or the sound only as M4A, MP3, Opus or WAV), the subtitles to save beside a video, a part of it (from / to), writing the title, artist and cover into the file, and one ZIP for all.
@@ -587,12 +587,77 @@ An editor for one video or sound file: cut it, make it fit a size, crop it, spee
 Many pictures at once, on your computer: convert them, resize them, remove their metadata and rename them, then save them one by one or in one ZIP. Nothing is uploaded anywhere.
 
 - **Opening**: the media downloader's header **⋯** → **Edit pictures in Image tools…** (the pictures download through the download manager, then open here together, in the list's order), pictures chosen or dropped on the [Media studio](#media-studio), or its link **Pictures? Convert, resize and rename many at once**; here, **Add pictures**, **Choose pictures** or drop them anywhere on the page (up to 500).
-- **The pictures** show as a grid, each with its size and format before → after. The arrow keys go from one to the next, **Home End** to the first and last, **Delete** removes one (or its **×**).
+- **The pictures** show as a grid, each with its size and format before → after. The arrow keys go from one to the next, **Home End** to the first and last, **Delete** removes one (or its **×**), **E** (or its pencil button) opens it in the [photo editor](#photo-editor).
 - **Format**: keep each one's own, or PNG, JPEG, WebP or AVIF (only what this browser can write is offered: Chrome writes no AVIF), with a quality for JPEG, WebP and AVIF.
 - **Resize**: the original size, **Fit within** a width and height (keeping the shape), **Exact** (stretched to it) or a **Percent**; smaller pictures are never made larger unless you ask.
 - **Metadata**: **Remove metadata** (on by default) draws each picture again without its EXIF data: the camera, the date and the GPS place. A photo is turned upright first, as its EXIF orientation says, so it doesn't end up on its side.
 - **Rename** from a pattern of `{name}`, `{n}` (its number), `{date}`, `{width}x{height}` and `{site}` (where it was downloaded from), with the new names shown as you type; two that would be the same get a number.
 - **Save** as **One ZIP** or **Separate files** in Downloads, with its progress and **Cancel**. The pictures are made a few at a time in workers, so a large batch keeps the page smooth.
+
+### Photo editor
+
+One picture, edited as in a compact Photopea: cropped, straightened, adjusted, painted on, written on, in layers, then saved. Everything happens on your computer: the picture is never uploaded anywhere.
+
+**Opening a picture**
+
+- On any page: right-click a picture → **Edit image**. It opens in a tab next to the page's.
+- From the [media downloader](#media-downloader): a picture's, an SVG's or an icon's **⋯** → **Edit image**, or **Edit image** in the **Convert…** dialog with one picture ticked.
+- From the [Image tools](#image-tools): a picture's pencil button or **E**, or the **Photo editor** link in its toolbar.
+- In the editor itself: **Choose a picture** (**Ctrl+O**), drop a file anywhere on the page, paste one (**Ctrl+V**; with a picture already open, it comes in as a new layer), or a link under **Or open one from the web**.
+- A picture from another site is fetched by the extension (with its page as the referrer, as the page itself would), then handed to the editor as a file, so it can always be edited and saved. A picture over 64 MB isn't opened; one of more than 50 million pixels is opened smaller.
+
+**The canvas**
+
+- **Ctrl + wheel** or a pinch zooms towards the pointer; **Ctrl+=** and **Ctrl+-** zoom in and out, **Ctrl+0** fits the picture, **Ctrl+1** shows it at 100%. **Space** + drag, the middle button or the **Hand** (**H**) move around it.
+- A checkerboard shows what is transparent. **Rulers** (**Ctrl+R**) show the pixels along the sides. The status bar shows the pointer's pixel, the size, the zoom and how much memory the history holds.
+- **Compare**: hold `\` to see the original, or turn on the split (the compare button) and drag where before turns into after.
+
+**The picture** (the **Image** panel)
+
+- **Crop** (**C**): free, 1:1, 4:3, 16:9, 3:2 or the original shape, each upright too, with rule-of-thirds lines; drag its handles, **Enter** applies it, **Esc** puts it back.
+- **Rotate** 90° either way (**Ctrl+Shift+[** and **]**), **flip** across or upside down.
+- **Straighten**: turn by any angle (−45° to 45°) to level a horizon, seen as you turn; **Apply** crops it to the largest rectangle with no empty corners, whose size shows beside the angle.
+- **Resize**: width and height in pixels or a percent, keeping the shape or not, resampled smoothly. **Canvas size**: a larger or smaller canvas around the picture, placed by an anchor (one of nine), the new space transparent or the background colour.
+
+**Adjust** (the **Adjust** panel)
+
+- **Light**: exposure, brightness, contrast, highlights, shadows, gamma. **Colour**: temperature, tint, saturation, vibrance, hue. **Detail**: sharpen, blur, grain. **Effects**: vignette, black and white, sepia, invert, threshold, posterize.
+- **Levels** (input and output black and white) and **Curves** (RGB, or red, green or blue alone: click to add a point, drag it, drag it off to remove it; from the keyboard **[ ]** choose a point, the arrows move it, **+** adds one, **Delete** removes it), over the picture's histogram. **Auto levels** stretches the picture's darkest and lightest tones to black and white.
+- Every change shows at once and changes nothing until **Apply**; **Reset** (or a double-click on a slider) goes back. Each slider has its value beside it, to type in. The work is done on the graphics card (WebGL2), or in a worker where it isn't available, so a large picture stays smooth. With a selection, only what is inside it changes.
+
+**Filters**: Vivid, Warm, Cool, Golden, Lush, Fade, Matte, Vintage, Crisp, Dramatic, Mono, Noir and Sepia, each shown on a small copy of your picture, with a **Strength**. They are made of the same adjustments, so **Apply** keeps them.
+
+**Tools** (the bar on the side; each one's key is in its tooltip, and its options show above the picture)
+
+- **Move** (**V**): drags the layer, or what is selected; the arrows nudge it (**Shift**: 10 pixels).
+- **Select** (**M**): a rectangle or an ellipse. **Ctrl+A** selects all, **Ctrl+D** or **Esc** deselects, **Delete** deletes what is in it; **Fill the selection** and **Crop to the selection** are in its options.
+- **Brush** (**B**) and **Eraser** (**E**): size (**[ ]**), hardness and opacity; **Shift**+click draws a straight line from the last point. **Clone stamp** (**S**): **Alt**+click where to copy from, then paint.
+- **Fill** (**G**), with a tolerance; **Gradient** (**Shift+G**): linear or radial, from the foreground to the background colour or to transparent. **Eyedropper** (**I**): a click picks the foreground colour, **Alt**+click the background colour. **X** swaps the two colours, **D** makes them black and white.
+- **Text** (**T**): click to write, double-click a text to change it, **Ctrl+Enter** or **Esc** finishes. Font, size, weight, italic, colour, outline, shadow and alignment.
+- **Shapes** (**U**): rectangle, ellipse, line and arrow, outlined or filled; **Shift** keeps it square, or the line at 45°.
+- **Hide details** (**R**): drag over names, numbers or faces in a screenshot to pixelate them, blur them or cover them with a solid colour.
+- **Zoom** (**Z**): a click zooms in, **Alt**+click out.
+
+**Layers**
+
+- **New layer** (**Ctrl+Shift+N**), **Duplicate** (**Ctrl+J**), **Delete**, **Move up** and **Move down** (**Ctrl+]** and **Ctrl+[**), **Merge down** (**Ctrl+E**), **Flatten**; each layer's eye shows or hides it, a double-click renames it. Its **Opacity** and **Blend mode** (normal, multiply, screen, overlay, darken, lighten, colour dodge, colour burn, hard light, soft light, difference, exclusion, colour, luminosity).
+- Text and shapes stay their own layers, still editable, until **Rasterise** turns them into pixels (painting on them or adjusting them asks for that first).
+
+**History**
+
+- **Undo** (**Ctrl+Z**) and **Redo** (**Ctrl+Y** or **Ctrl+Shift+Z**), their buttons naming the step. The **History** panel lists every step: click one to go back to it.
+- It keeps up to 100 steps, within about a quarter of the computer's memory (between 128 MB and 768 MB), dropping the oldest steps first; the panel says how much it holds.
+
+**Saving** (the **Save** panel)
+
+- **PNG**, **JPEG** and **WebP** (with their quality), **AVIF** where the browser can write it (greyed out, saying why, where it can't), **ICO** (the sizes you tick, from 16 to 256 pixels) and **SVG** (the picture embedded in it as it is, not traced into shapes), through the same converter as the media downloader's **Convert…**.
+- **Scale**: the size it is saved at, in percent. The file's size and dimensions are worked out as you choose.
+- **Download** (**Ctrl+S**) saves it to Downloads under the picture's name; **Copy to the clipboard** (**Ctrl+Shift+C**) as a PNG.
+- Saving leaves out the picture's metadata (the camera, the place and the date it was taken), as every browser export does.
+
+**Kept through a refresh**: the picture and its layers are kept in the extension's own storage as you work. When the editor opens again, it offers to **Continue** where you left off or **Discard** it. A picture too large to keep (over 150 MB of layers) says so: download it to keep your work.
+
+**Keys:** **?** lists every shortcut. The tools, the panels' tabs and each group of buttons are reached with the arrow keys, each one **Tab** stop. The editor follows the extension's theme and accent, and works right to left (the picture itself is never mirrored).
 
 ### Page tools
 
@@ -1482,6 +1547,7 @@ Everything works from the keyboard, and screen readers hear what each card, row,
   - **Recently closed entries you removed from the list** (their address and when), for a month.
   - **What each tab is playing** (title, artist, playing or paused, which buttons the site offers) for the media player, kept only in memory and forgotten when the tab closes or loads another page.
   - **The download manager**: its settings and rules on this device, the planned downloads (address, name, when) until you remove them, the downloads waiting to resume until they do, and the turbo downloads (address, name, how far each part is) with their file in the extension's private storage until it is saved to Downloads or cancelled, and which of the media downloader's files came from which job (to download one again), until the download leaves the list. The list itself is the browser's own download history: **Remove from the list** and **take finished downloads off the list after…** erase entries from it, never files. Pictures' previews are loaded from where the picture was downloaded (Settings → Downloads can turn them off).
+  - **The photo editor's work**: the picture being edited and its layers, in the extension's private storage on this computer, so a refresh loses nothing; one picture at a time (the next one replaces it), until you **Discard** it.
   - **The text each open tab shows** (its first 15,000 characters), for searching inside pages: kept only in memory, never on disk, forgotten when the tab or the browser closes, or when Settings turns it off.
   - **What the search learned**: which result you chose for which words (a few hundred at most, each counting less over the weeks), until you forget it in Settings.
   - **Which tabs changed in the background**, and which opened behind and are **New**, kept only in memory until you look at them.

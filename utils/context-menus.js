@@ -87,14 +87,15 @@ export function menuItems({ list }, texts, { tabStrip = false, pages = true, pic
     // file), in the downloader.
     add('link-preview', texts.preview, { ...link, targetUrlPatterns: ['http://*/*', 'https://*/*'] });
     add('link-media', texts.linkMedia, link);
-    // Its page tools (a QR code of it, the codes on it, a colour, its fonts and styles, measuring); on a picture, the QR code
-    // in it; on a link or a selected text, a QR code of it.
+    // Its page tools (a QR code of it, the codes on it, a colour, its fonts and styles, measuring); on a picture, the photo
+    // editor and the QR code in it; on a link or a selected text, a QR code of it.
     separator('page-tools-separator', inPage);
     add('page-tools', texts.pageTools, inPage);
     for (const tool of MENU_PAGE_TOOLS) {
       if (tool === MENU_DEVELOPER_TOOLS) separator('page-tools:separator', inPage, { parentId: 'page-tools' });
       add('page-tools:' + tool, texts.pageToolItems[tool], inPage, { parentId: 'page-tools' });
     }
+    add('edit-image', texts.editImage, { contexts: ['image'], documentUrlPatterns: MENU_PAGES });
     add('qr-image', texts.qrImage, { contexts: ['image'], documentUrlPatterns: MENU_PAGES });
     add('qr-link', texts.qrLink, link);
     add('qr-text', texts.qrText, { contexts: ['selection'], documentUrlPatterns: MENU_PAGES });

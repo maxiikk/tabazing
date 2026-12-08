@@ -5,9 +5,9 @@ import { Blob as NodeBlob } from 'node:buffer';
 
 // The batch image tools' page: images.js runs at import (top-level await) against its own markup. Its workers (measuring
 // and writing the pictures with OffscreenCanvas) are stand-ins here that answer at once (with Node's Blob, which the ZIP can\n// stream: jsdom's can't); the downloads are recorded.
-const fakes = vi.hoisted(() => ({ downloadBlob: null, getFiles: null, made: [] }));
+const fakes = vi.hoisted(() => ({ downloadBlob: null, getFiles: null, openPhotoEditor: null, made: [] }));
 vi.mock('../utils/download-names.js', async (original) => ({ ...(await original()), downloadBlob: (...args) => fakes.downloadBlob(...args) }));
-vi.mock('../utils/studio-handoff.js', () => ({ getFiles: (...args) => fakes.getFiles(...args) }));
+vi.mock('../utils/studio-handoff.js', () => ({ getFiles: (...args) => fakes.getFiles(...args), openPhotoEditor: (...args) => fakes.openPhotoEditor(...args) }));
 
 const BODY = readFileSync(resolve(process.cwd(), 'markup/images.html'), 'utf8')
   .match(/<body[^>]*>([\s\S]*)<\/body>/)[1]
@@ -65,6 +65,7 @@ beforeEach(() => {
   fakes.made = [];
   fakes.downloadBlob = vi.fn(async () => 1);
   fakes.getFiles = vi.fn(async () => []);
+  fakes.openPhotoEditor = vi.fn(async () => {});
 });
 
 describe('the image tools', () => {
@@ -105,6 +106,17 @@ describe('the image tools', () => {
     expect(document.activeElement).toBe(cards()[1]);
     byTestId('images-card-remove', cards()[0]).click();
     expect(images.state.items.map((item) => item.name)).toEqual(['Three']);
+  });
+
+  it('a card’s Edit (or E) opens that picture alone in the photo editor', async () => {
+    await openWith([picture('One'), picture('Two')]);
+    const cards = () => allByTestId('images-card');
+    byTestId('images-card-edit', cards()[1]).click();
+    expect(fakes.openPhotoEditor).toHaveBeenCalledWith(images.state.items[1].blob, { name: 'Two', extension: images.state.items[1].extension });
+    cards()[0].focus();
+    key(cards()[0], 'e');
+    expect(fakes.openPhotoEditor).toHaveBeenLastCalledWith(images.state.items[0].blob, expect.objectContaining({ name: 'One' }));
+    expect(images.state.items).toHaveLength(2);
   });
 
   it('the format and size chosen show on each card; the rename pattern’s new names show as they are typed', async () => {

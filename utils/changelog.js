@@ -2,6 +2,35 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.55.0",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Photo editor**: a full picture editor in a page of its own, like a compact Photopea, working entirely on your computer (nothing is uploaded):",
+            "items": [
+              "**Open** a picture from a file, by dropping it, by pasting it (**Ctrl+V**) or from a link; with **Edit image** in a picture’s right-click menu on any page; with **Edit** in a picture’s, an SVG’s or an icon’s **⋯** in the media downloader (and in its **Convert…** dialog for one picture); or with **Edit** on a picture in the Image tools. A picture from another site is fetched by the extension, so it can always be edited and saved.",
+              "**The canvas**: zoom with **Ctrl + wheel** or a pinch, towards the pointer, **Fit** (**Ctrl+0**) and **100%** (**Ctrl+1**); move around with **Space** + drag or the middle button; a checkerboard shows what is transparent, and rulers (**Ctrl+R**) the pixels.",
+              "**Crop** with a shape (free, 1:1, 4:3, 16:9, 3:2, the original, each portrait too) and rule-of-thirds lines; **rotate** 90° and **flip**; **Straighten** by any angle, cropped to the largest rectangle with no empty corners; **Resize** (keeping the shape or not, smoothly resampled) and **Canvas size** with an anchor, filling the new space with the background colour or leaving it transparent.",
+              "**Adjust** the light, colour and detail, seen live and changing nothing until **Apply**: exposure, brightness, contrast, highlights, shadows, gamma, temperature, tint, saturation, vibrance, hue, sharpen, blur, grain and vignette; **Levels** and **Curves** (RGB or one channel) over a histogram, **Auto levels**; black and white, sepia, invert, threshold and posterize. Done on the graphics card, so large pictures stay smooth.",
+              "**Filters**: 13 ready-made looks (Vivid, Warm, Cool, Golden, Lush, Fade, Matte, Vintage, Crisp, Dramatic, Mono, Noir, Sepia), each previewed on your picture, with a strength.",
+              "**Tools**: brush, eraser, clone stamp (**Alt**+click where to copy from), fill, gradient (linear or radial), eyedropper; **Text** with font, size, weight, italic, colour, outline, shadow and alignment; **Shapes** (rectangle, ellipse, line, arrow); **Hide details**: pixelate, blur or cover names, numbers and faces in a screenshot.",
+              "**Layers**: add, duplicate, delete, reorder, rename, hide, opacity, blend modes, merge down and flatten. Text and shapes stay editable until rasterised.",
+              "**Selections**, rectangular or elliptical: crop to one, fill it or delete what is in it; the brush and the adjustments keep inside it.",
+              "**Undo and redo** (**Ctrl+Z**, **Ctrl+Y**, **Ctrl+Shift+Z**) with a **History** panel to go back to any step; it keeps as many steps as memory allows. **Compare** with the original: hold `\\` or drag a before / after split.",
+              "**Save** as PNG, JPEG, WebP (with their quality), AVIF where the browser can write it, ICO (the sizes you tick) or SVG (the picture embedded), at any scale, with its size worked out as you choose; or **Copy** it to the clipboard. Saving leaves out the picture’s metadata (camera, place, date).",
+              "**Kept through a refresh**: the work is saved as you go, and offered back (**Continue** or **Discard**) when the editor opens again.",
+              "Every tool has its key (shown in its tooltip), **?** lists them all; the panels are reached with the arrow keys, and every slider’s value can be typed. It follows the extension’s theme and accent, and works right to left.",
+              "In Firefox too, with **Edit image** in its right-click menu."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.54.0",
     "date": "2026-12-08",
     "sections": [
@@ -633,43 +662,6 @@ export const RELEASES = [
           "**Search for any place** by its name, in any language: the places found show with their region and country, and the weather at each one shows as you move through them with **↑ ↓**, before you choose it with **Enter**. Before you type, it offers the city of your computer’s time zone.",
           "The forecast shows at once as Windowful tabs opens and is read again after 15 minutes; offline, the last one shows. It comes from [Open-Meteo](https://open-meteo.com) (free, no account), which is sent only the place’s name as you search and then its coordinates: nothing about you or your tabs.",
           "Settings → Appearance → **Weather**: show it or not, the units (**Automatic** goes by your browser’s language), and the place."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.35.0",
-    "date": "2026-12-03",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**The selection’s tools**: select text on a page and its toolbar now does much more than highlight:",
-            "items": [
-              "**Translate** it in place, on your computer where the browser can (Chrome’s built-in translator), into the language of your choice; or open it in Google Translate. Copy the translation with a click.",
-              "**Ask Claude** about it: **Explain**, **Summarise**, **Fact-check**, or type your own question. Claude opens in a new tab next to the page with the text, the page’s title and its address. Prefer ChatGPT, Perplexity or Google AI Mode? Choose it in Settings.",
-              "**Search the web** for it with your browser’s search engine, in a tab next to the page.",
-              "**Read aloud**, each word highlighted as it is spoken, with pause, resume, stop and a speed of its own.",
-              "**More**: save it as a snippet, copy it as a Markdown quote with a link to that place on the page, search only this site, and count its words, characters and minutes to read."
-            ]
-          },
-          {
-            "text": "**What you select, worked out**: a line under the toolbar shows what the selection is worth, ready to copy with a click:",
-            "items": [
-              "units in the other system (`5 mi` → 8.05 km, `72 °F` → 22.2 °C) and money in your currency at today’s rate;",
-              "dates and Unix timestamps in your time zone, and how long ago they were;",
-              "a JWT’s claims and when it expires; Base64, URL- and HTML-encoded text decoded; JSON formatted;",
-              "colours in their other notations, with a swatch; sums worked out (`12 * 4.5 + 3` → 57)."
-            ]
-          },
-          "Settings → Behaviour → **Selected text**: turn the line off, and choose the assistant to ask, the language to translate into and the currency to show money in."
-        ]
-      },
-      {
-        "kind": "fixed",
-        "items": [
-          "A panel of the selection’s toolbar that is itself the place to start (a token’s **Details**) now takes the keyboard’s focus when it opens."
         ]
       }
     ]

@@ -2,13 +2,15 @@
 // Chrome's clicks to the background instead: Chrome has no way to click them from a test). The Firefox copy asks for
 // `menus` (Firefox's own name for them, whose API has the tab strip's menu): on a tab of the tab strip, the page's items for
 // that tab (its checkmarks: that tab's workspaces and star, made right as the menu shows), acting on it, not on the tab shown;
-// on a page, the same and Copy; on a link, its workspaces; on the toolbar button, the workspaces, Settings and What's new.
+// on a page, the same and Copy; on a link, its workspaces; on a picture, Edit image; on the toolbar button, the workspaces,
+// Settings and What's new.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startServers } from '../helpers/harness.js';
-import { launchFirefox, TOOLBAR_BUTTON } from '../helpers/firefox.js';
+import { launchFirefox, TOOLBAR_BUTTON, ORIGIN } from '../helpers/firefox.js';
 import { waitFor } from '../helpers/scenario.js';
+import { png } from '../helpers/png.js';
 import { OUT } from '../../../scripts/firefox.js';
 import { translate, addDictionaries } from '../../../utils/translations.js';
 import EN from '../../../dictionaries/en.json';
@@ -19,6 +21,8 @@ const pages = {};
 beforeAll(async () => {
   servers = await startServers();
   servers.serve('/links', Buffer.from('<!doctype html><meta charset="utf-8"><title>Links</title><p style="margin:40px"><a id="out" href="/p/Linked">Linked text</a></p><p style="margin:40px"><a id="other" href="/p/Opened">Opened</a></p>'), 'text/html; charset=utf-8');
+  servers.serve('/pictures/green.png', png(64, 48, () => [0, 160, 0, 255]), 'image/png');
+  servers.serve('/picture', Buffer.from(`<!doctype html><meta charset="utf-8"><title>Picture</title><img id="picture" src="${servers.cross}/pictures/green.png" width="64" height="48" style="margin:40px">`), 'text/html; charset=utf-8');
   ({ browser, extension } = await launchFirefox());
   await extension.watchToasts();
   for (const name of ['Alpha', 'Charlie', 'Bravo']) pages[name] = await open(url(name));
@@ -159,6 +163,33 @@ describe('Firefox’s right-click menus', () => {
     expect(await extension.toast(translate('pageToastOpenedInWorkspace', { name: 'Shop' }), said)).toMatchObject({ tabId: opened.id });
     const member = (await membersOf('shop')).find((kept) => kept.url === url('Opened'));
     expect(await waitFor(async () => ((await extension.bindings())[opened.id] || {}).shop === member.id)).toBe(true);
+    await page.close();
+  });
+
+  it('a picture’s menu: Edit image opens the photo editor next to the tab, with the picture (fetched by the background from another site)', async () => {
+    const page = await open(`${servers.main}/picture`);
+    const box = await (await page.$('#picture')).boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+    const items = await extension.menuItemsWhen(PAGE_MENU, (found) => found['edit-image']);
+    expect(Object.keys(items)).toContain('edit-image');
+    await extension.chooseMenuItem(PAGE_MENU, 'edit-image');
+    const editorUrl = `${ORIGIN}/markup/photo-editor.html`;
+    let editor = null;
+    expect(await waitFor(async () => {
+      for (const candidate of await browser.pages()) {
+        if (candidate !== extension.page && await candidate.evaluate((address) => location.href.startsWith(address) && !document.querySelector('[data-testid="photo-file-facts"]').hidden, editorUrl).catch(() => false)) editor = candidate;
+      }
+      return !!editor;
+    })).toBe(true); // (puppeteer lists the extension's pages as about:blank)
+    expect(await editor.evaluate(() => document.querySelector('[data-testid="photo-file-facts"]').textContent)).toBe(translate('photoFacts', { width: 64, height: 48, count: 1 }));
+    const placed = await extension.run(async (address) => {
+      const tabs = await chrome.tabs.query({});
+      const picture = tabs.find((tab) => tab.title === 'Picture');
+      const editorTab = tabs.find((tab) => tab.url.startsWith(address));
+      return { next: editorTab.windowId === picture.windowId && editorTab.index === picture.index + 1, opener: editorTab.openerTabId === picture.id };
+    }, editorUrl);
+    expect(placed).toEqual({ next: true, opener: true });
+    await editor.close();
     await page.close();
   });
 

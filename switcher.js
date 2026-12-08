@@ -7581,6 +7581,7 @@ function downloadRowMenu(anchor, item, at = null) {
       submenu: () => variants.map((variant, index) => ({ label: variantLabel(variant), on: chosen ? chosen === variant : index === 0, run: () => { downloader.variants.set(item.key, variant); renderDownloads(); } })),
     },
     picture && { label: translate('downloadsPicture'), icon: 'mediaImage', run: () => downloadPicture(item) },
+    isPicture(item) && { label: translate('photoEditMenu'), icon: 'brush', run: () => editInPhotoEditor(item) },
     isPicture(item) && { label: translate('downloadsConvertMenu'), icon: 'swap', run: () => openConvert([item], anchor) },
     item.kind === 'svg' && { label: translate('downloadsCopySvg'), icon: 'draw', run: () => copySvgCode(item) },
   ], [
@@ -7877,6 +7878,12 @@ function editInStudio(item) {
 // The pictures downloaded by the download manager, then all opened together in the batch image tools (images.js).
 function editImages(items) {
   return sendDownloads(items, { ...DOWNLOAD_DEFAULTS, images: true, tags: false, zip: false }, items.map((item) => item.name));
+}
+// ---- Photo editor: the row's picture fetched by the background (the page's cookies) and opened in it (photo-editor.js).
+async function editInPhotoEditor(item) {
+  const file = chosenFile(item);
+  const answer = await mediaFiles({ action: 'edit-image', url: file.url, name: file.format ? `${item.name}.${file.format}` : item.name }).catch(() => null);
+  if (answer && answer.ok) finish('switch'); else toast(translate('actionFailed'));
 }
 
 // The files to the background: straight to the browser's downloads, or to the download page (several connections, a speed
@@ -8424,6 +8431,14 @@ async function openConvert(items, from = document.activeElement) {
     closeConvert(false);
     editImages(list.filter(isRasterPicture));
   });
+  const edit = makeElement('button', 'button quiet small', translate('photoEditMenu'), 'downloads-convert-photo-editor');
+  edit.type = 'button';
+  edit.hidden = list.length !== 1 || !isPicture(list[0]);
+  edit.addEventListener('click', (event) => {
+    event.stopPropagation();
+    closeConvert(false);
+    editInPhotoEditor(list[0]);
+  });
   const cancel = makeElement('button', 'button small', translate('cancel'), 'downloads-convert-cancel');
   cancel.type = 'button';
   cancel.addEventListener('click', (event) => {
@@ -8432,7 +8447,7 @@ async function openConvert(items, from = document.activeElement) {
   });
   const save = makeElement('button', 'button primary small', null, 'downloads-convert-save');
   save.type = 'submit';
-  foot.append(tools, makeElement('span', 'downloads-selection', null, 'downloads-convert-spacer'), cancel, save);
+  foot.append(tools, edit, makeElement('span', 'downloads-selection', null, 'downloads-convert-spacer'), cancel, save);
   view.append(head, body, foot);
 
   const options = () => ({
@@ -21203,7 +21218,7 @@ export {
     watchStatusText, buildWatchDialog, refreshWatches, renderWatches, watchRow, paintWatchSelection, renderWatchDetail, watchChange, markAllWatchesSeen, watchFormDraft, pickFromForm,
     askForNotifications, validSelector, readWatchPreview, paintWatchPreview,
     selectionSettings,
-    canEditInStudio, editInStudio, editImages,
+    canEditInStudio, editInStudio, editImages, editInPhotoEditor,
     isResourceKind, isPicture, isRasterPicture, downloadOf, chooseDownloadKind, loadResources, uncheckedLinks, checkLinks, resourceDetails, previewTag, canPreview,
     openDownloadLinks, svgMarkup, copySvgCode, pictureBlob, zipDownloads, convertFailure, openConvert, closeConvert, convertChoices,
 };

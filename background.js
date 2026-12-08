@@ -16,7 +16,7 @@
 // Everything here must be safe to run more than once: the worker can be
 // suspended and restarted at any moment, and install/reload re-runs setup.
 
-import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, SITE_CODE_PAGE, REQUEST_RULES_PAGE, NETWORK_PAGE, LIMIT_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, TURBO_ALARM, DOWNLOAD_RETRY_ALARM, DOWNLOAD_PLAN_ALARM, OFFSCREEN_PAGE, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
+import { MESSAGE, KEY, FRAME_MESSAGE, LIMITS, NUDGE, SWITCHER_PAGE, SWEEP_PAGE, DOWNLOAD_PAGE, SITE_CODE_PAGE, REQUEST_RULES_PAGE, NETWORK_PAGE, LIMIT_PAGE, PHOTO_EDITOR_PAGE, RESPONSIVE_PORT, WINDOW_STATES, CLOSE_REASONS, SNOOZE_ALARM, TIDY_ALARM, MENUS_ALARM, USAGE_ALARM, USAGE_LIMIT_ALARM, FOCUS_ALARM, TURBO_ALARM, DOWNLOAD_RETRY_ALARM, DOWNLOAD_PLAN_ALARM, OFFSCREEN_PAGE, VERSION, LAUNCH_LINK_MAX, pageTextKey } from './utils/constants.js';
 import {
   touchMru, removeFromMru, replaceInMru, seedMru, previewFresh, cleanupPreviews, markBoot,
   markDiscarded, moveDiscarded, ensureBoot,
@@ -61,7 +61,8 @@ import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWind
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
-import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage, useReferer } from './utils/media-downloads.js';
+import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage, useReferer, fetchPictureBytes } from './utils/media-downloads.js';
+import { sendToEditor, takePicture, dataUrlPicture } from './utils/photo-editor/handoff.js';
 import { selectionInsights } from './utils/selection-insights.js';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_PAGE_CSS, customHighlightCss, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
 import { STICKY_COLORS, stickyPlacement, stickyKey, getStickyNotes, addStickyNote, editStickyNote, removeStickyNotes, restoreStickyNotes, setStickyHidden } from './utils/sticky-notes.js';
@@ -1830,7 +1831,7 @@ async function menuTexts() {
       'site-data': translate('pageToolSiteData'), 'page-errors': translate('pageToolPageErrors'), 'broken-links': translate('pageToolBrokenLinks'),
       'url-parameters': translate('pageToolUrlParameters'), accessibility: translate('pageToolAccessibility'), 'form-filler': translate('pageToolFormFiller'),
       'site-code': translate('pageToolSiteCode'), 'request-rules': translate('pageToolRequestRules') },
-    qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
+    editImage: translate('menuEditImage'), qrImage: translate('menuQrImage'), qrLink: translate('menuQrLink'), qrText: translate('menuQrText'),
     usage: translate('usageTitle'), usageItems: { show: translate('menuUsageShow'), focusStart: translate('focusStart'), focusEnd: translate('focusEnd') }, more: translate('actionMore'),
     network: translate('networkInspect'),
     watchPage: translate('menuWatchPage'), watchPart: translate('menuWatchPart'), watched: translate('watchTitle'),
@@ -1934,6 +1935,7 @@ async function menuClicked(info, clicked) {
     case 'page-tools':
       if (detail === 'sticky-notes') return stickyNotesInPage(tab, say, { action: 'add', from: 'menu' });
       return MENU_PAGE_TOOLS.includes(detail) ? pageTool(tab, detail, say) : null;
+    case 'edit-image': return typeof info.srcUrl === 'string' && info.srcUrl ? (await editPicture(info.srcUrl, tab, info.frameId).catch(() => say(translate('actionFailed'))), null) : null;
     case 'qr-image': return scanForCodes(tab, say, info.srcUrl);
     case 'qr-link': return isWebLink(info.linkUrl) ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.linkUrl), null) : null;
     case 'qr-text': return typeof info.selectionText === 'string' && info.selectionText.trim() ? (trigger(0, shown, 'icon', false, false, '', 'qr:' + info.selectionText.trim().slice(0, LAUNCH_LINK_MAX)), null) : null;
@@ -2160,6 +2162,33 @@ async function scanForCodes(tab, say, imageUrl = '') {
   if (!found.length) { say(translate('pageToolsNoCodes', { where: imageUrl ? 'image' : 'page' })); return null; }
   await runPageTools(tab.id, { tool: 'scan', results: found.slice(0, 20), width, texts: await pageToolTexts(found.length) }).catch(() => say(translate('pageToolsCantRun')));
   return null;
+}
+// "Edit image" (a picture's right-click menu, the media downloader's Edit): the photo editor opens next to the tab at once,
+// while the picture is fetched as the page would (its cookies, as Referer), decoded (data:), or read by the page that made
+// it (blob:, which only it can read); the editor then takes it (MESSAGE.PHOTO_EDITOR, utils/photo-editor/handoff.js).
+const EDIT_PICTURE_MAX = 64 * 1024 * 1024;
+function editPicture(url, tab, frameId = 0, name = '') {
+  const fetchPicture = async () => {
+    if (/^data:/i.test(url)) return dataUrlPicture(url, EDIT_PICTURE_MAX);
+    if (/^blob:/i.test(url)) {
+      const [injected] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [Number.isInteger(frameId) ? frameId : 0] }, func: readPageBlob, args: [url, EDIT_PICTURE_MAX] }).catch(() => []);
+      const result = injected && injected.result;
+      return result && typeof result.data === 'string' ? dataUrlPicture(result.data, EDIT_PICTURE_MAX) : { ok: false, tooLarge: !!(result && result.tooLarge) };
+    }
+    const fetched = await fetchPictureBytes(url, tab.url, EDIT_PICTURE_MAX);
+    return fetched.ok ? { ok: true, blob: new Blob([fetched.bytes], { type: fetched.type }) } : fetched;
+  };
+  return sendToEditor(fetchPicture, { url, name, from: tab });
+}
+// (runs in the page: a blob: URL it made, as a data: URL)
+async function readPageBlob(url, max) {
+  try {
+    const blob = await (await fetch(url)).blob();
+    if (blob.size > max) return { tooLarge: true };
+    return { data: await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(blob); }) };
+  } catch {
+    return null;
+  }
 }
 // What the page tools ask for. From the switcher: start one on a tab ({ action: 'start', tool, tabId }; the Form filler with
 // what to do: { command, invalid, setId }, formFillerCommand), the colours a page
@@ -4054,7 +4083,19 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         return true;
       }
       if (!fromSwitcher(sender)) return;
+      if (message.action === 'edit-image') {
+        // (the media downloader's Edit: its tab, for the cookies and the Referer)
+        if (typeof message.url !== 'string' || !Number.isInteger(message.tabId)) return;
+        chrome.tabs.get(message.tabId).then((tab) => editPicture(message.url, tab, 0, typeof message.name === 'string' ? message.name : ''))
+          .then(() => respond({ ok: true }), () => respond({ ok: false }));
+        return true;
+      }
       mediaFilesAction(message).then(respond, (error) => respond({ ok: false, error: String((error && error.message) || error) }));
+      return true;
+    case MESSAGE.PHOTO_EDITOR:
+      // The photo editor asks for the picture it was opened for (editPicture).
+      if (!isOwnUrl(sender.url, PHOTO_EDITOR_PAGE) || message.action !== 'take') return;
+      takePicture(message.key).then(respond, () => respond({ ok: false, reason: 'unreadable' }));
       return true;
     case MESSAGE.DOWNLOADS:
       // The download manager (its page, the switcher's list of downloads): a failed one tried again, one downloaded again;
@@ -4413,7 +4454,7 @@ export {
   noteUnseen,
   menus, MENUS_MILLISECONDS, menuData, menuTab, menuTexts, updateMenus, menusSoon, menuClicked, setWorkspaceTab, starPage, newWorkspaceWithPage, snoozeFromPage, archiveFromPage, closeTab, toastInWindow,
   copyFromPage, copyInPage, addLinkToWorkspace, openLinkInWorkspace, addTabToWorkspace, addedText, mediaFromPage, mediaElement, isWebLink,
-  PAGE_TOOLS_DELAY_MILLISECONDS, pageToolTexts, startPageTools, runPageTools, captureTab, pageTool, scanForCodes, pageToolsMessage, screenshotName, saveScreenshot,
+  PAGE_TOOLS_DELAY_MILLISECONDS, pageToolTexts, startPageTools, runPageTools, captureTab, pageTool, scanForCodes, editPicture, readPageBlob, pageToolsMessage, screenshotName, saveScreenshot,
   goToWorkspaceInOrder, updateBadgeColor, BADGE_COLORS, BADGE_OWN_COLORS, BADGE_DOWNLOAD_COLORS, downloadsOnBadge, downloadFinished, previewFromMenu,
   runningDownloads, rememberDownloadTab, readDownloadTabs, downloadCreated, browserDownloadEvent, downloadEnded, downloadNotification, downloadNotificationClicked, DOWNLOAD_NOTIFICATION,
   downloadEvent, sayDownloadEvents, noteTab, downloadNote, showDownloadNotes, downloadNoteAction, toastedDownloads,

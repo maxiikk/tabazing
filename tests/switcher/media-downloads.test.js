@@ -229,6 +229,31 @@ describe('downloading', () => {
     expect(byTestId('downloads-preview-view')).toBe(null);
   });
 
+  it('Edit (a picture row’s ⋯, or Convert with one picture ticked): the background opens it in the photo editor; not for a video', async () => {
+    await openWith();
+    const menuItem = () => allByTestId('menu-item').find((entry) => entry.textContent.includes(translate('photoEditMenu')));
+    kind('video').click();
+    byTestId('downloads-row-more', row('big')).click();
+    await tick(2);
+    expect(menuItem()).toBeUndefined();
+    key('Escape');
+    kind('image').click();
+    byTestId('downloads-row-more', row('cover')).click();
+    (await waitFor(() => menuItem())).click();
+    await waitFor(() => sentOf('edit-image').length);
+    expect(sentOf('edit-image')[0]).toMatchObject({ url: 'https://cdn.example/cover', name: 'cover.jpeg', tabId: expect.any(Number) });
+
+    await openWith();
+    kind('image').click();
+    byTestId('downloads-row-check', row('cover')).click();
+    byTestId('downloads-convert').click();
+    const edit = await waitFor(() => byTestId('downloads-convert-photo-editor'));
+    expect(edit.hidden).toBe(false);
+    edit.click();
+    await waitFor(() => sentOf('edit-image').length);
+    expect(sentOf('edit-image')[0]).toMatchObject({ url: 'https://cdn.example/cover' });
+  });
+
   it('the header’s ⋯ Edit pictures in Image tools: the pictures listed downloaded for the image tools, not saved; none listed: off', async () => {
     await openWith();
     const menuItem = () => allByTestId('menu-item').find((entry) => entry.textContent.includes('Image tools'));
@@ -947,6 +972,7 @@ describe('the page’s links, archives, SVGs and icons', () => {
     change(byTestId('downloads-convert-svg-mode'), 'trace');
     expect(byTestId('downloads-convert-trace-note').hidden).toBe(false);
     expect(byTestId('downloads-convert-image-tools').hidden).toBe(false);
+    expect(byTestId('downloads-convert-photo-editor').hidden).toBe(true); // (one picture at a time)
     byTestId('downloads-convert-back').click();
     expect(byTestId('downloads-convert-view')).toBe(null);
     expect(byTestId('downloads-list-view').hidden).toBe(false);

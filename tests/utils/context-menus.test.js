@@ -16,7 +16,7 @@ const TEXTS = {
   mediaVideo: 'Download this video', mediaAudio: 'Download this audio', linkMedia: 'Find media at this link', network: 'Inspect network', preview: 'Preview link',
   highlight: 'Highlight', highlightNote: 'Highlight with note', highlightsPanel: 'Page highlights',
   pageTools: 'Page tools', pageToolItems: { qr: 'QR code', scan: 'Scan QR codes', color: 'Pick a colour', inspect: 'Inspect fonts & styles', measure: 'Measure', screenshot: 'Screenshot', hide: 'Hide elements', edit: 'Edit page text', outline: 'Page outline', 'sticky-notes': 'Sticky note', 'sticky-notes-hide': 'Hide or show sticky notes', draw: 'Draw', responsive: 'Responsive views', 'live-reload': 'Live reload', environments: 'Switch environment', layout: 'Layout debugger', 'site-data': 'Site data', 'page-errors': 'Page errors', 'broken-links': 'Broken links', 'url-parameters': 'URL parameters', accessibility: 'Accessibility check', 'form-filler': 'Form filler', 'site-code': 'Site CSS & JS', 'request-rules': 'Request rules' },
-  qrImage: 'Scan QR code', qrLink: 'QR code for this link', qrText: 'QR code for this text',
+  editImage: 'Edit image', qrImage: 'Scan QR code', qrLink: 'QR code for this link', qrText: 'QR code for this text',
   usage: 'Time on sites', usageItems: { show: 'Show time on sites', focusStart: 'Start focus', focusEnd: 'End focus' }, more: 'More',
   watchPage: 'Watch this page for changes…', watchPart: 'Watch a part of this page…', watched: 'Watched pages',
   downloads: 'Downloads', downloadManager: 'Download manager',
@@ -35,7 +35,7 @@ describe('menuItems', () => {
     expect(ids(items)).toEqual([
       'add', 'add-new', 'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'watch-page', 'watch-part', 'copy-separator', 'copy', 'site', 'network',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-preview', 'link-media',
-      'page-tools-separator', 'page-tools', ...PAGE_TOOL_ITEMS, 'qr-image', 'qr-link', 'qr-text',
+      'page-tools-separator', 'page-tools', ...PAGE_TOOL_ITEMS, 'edit-image', 'qr-image', 'qr-link', 'qr-text',
       'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel', 'snippet-save',
       'save-window', 'duplicates', 'downloads', 'downloader', 'download-manager', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'watched', 'more', 'toolbar-network', 'snippets', 'settings', 'whats-new',
     ]);
@@ -43,7 +43,7 @@ describe('menuItems', () => {
       'Add to workspace', 'New workspace with this page', 'Star this page', 'Snooze', 'In 1 hour', 'This evening', 'Tomorrow morning', 'Tomorrow evening', 'Next week',
       'Archive this tab', 'Watch this page for changes…', 'Watch a part of this page…', 'Copy title and link (Markdown)', 'Show this site’s tabs', 'Inspect network',
       'Media downloader', 'Show this page’s media…', 'Download the best video', 'Download the best audio', 'Download all pictures (ZIP)', 'Download this video', 'Download this audio', 'Preview link', 'Find media at this link',
-      'Page tools', 'QR code', 'Scan QR codes', 'Pick a colour', 'Inspect fonts && styles', 'Measure', 'Screenshot', 'Hide elements', 'Edit page text', 'Page outline', 'Sticky note', 'Hide or show sticky notes', 'Draw', 'Responsive views', 'Live reload', 'Switch environment', 'Layout debugger', 'Site data', 'Page errors', 'Broken links', 'URL parameters', 'Accessibility check', 'Form filler', 'Site CSS && JS', 'Request rules', 'Scan QR code', 'QR code for this link', 'QR code for this text',
+      'Page tools', 'QR code', 'Scan QR codes', 'Pick a colour', 'Inspect fonts && styles', 'Measure', 'Screenshot', 'Hide elements', 'Edit page text', 'Page outline', 'Sticky note', 'Hide or show sticky notes', 'Draw', 'Responsive views', 'Live reload', 'Switch environment', 'Layout debugger', 'Site data', 'Page errors', 'Broken links', 'URL parameters', 'Accessibility check', 'Form filler', 'Site CSS && JS', 'Request rules', 'Edit image', 'Scan QR code', 'QR code for this link', 'QR code for this text',
       'Highlight', 'Highlight with note', 'Page highlights', 'Save selection as a snippet',
       'Save this window as a workspace', 'Close duplicate tabs', 'Downloads', 'Media downloader', 'Download manager', 'Time on sites', 'Show time on sites', 'Start focus', 'End focus', 'Watched pages', 'More', 'Inspect network', 'Snippets', 'Settings', 'What’s new',
     ]);
@@ -63,7 +63,7 @@ describe('menuItems', () => {
       'add', 'add:shop', 'add:docs', 'add-separator', 'add-new', 'switch', 'switch:all', 'switch:shop', 'switch:docs',
       'page-separator', 'star', 'snooze', ...MENU_SNOOZES.map((when) => 'snooze:' + when), 'archive', 'watch-page', 'watch-part', 'copy-separator', 'copy', 'site', 'network',
       'media-separator', 'media', 'media:show', 'media:separator', 'media:video', 'media:audio', 'media:image', 'media-video', 'media-audio', 'link-preview', 'link-media',
-      'page-tools-separator', 'page-tools', ...PAGE_TOOL_ITEMS, 'qr-image', 'qr-link', 'qr-text',
+      'page-tools-separator', 'page-tools', ...PAGE_TOOL_ITEMS, 'edit-image', 'qr-image', 'qr-link', 'qr-text',
       'link-add', 'link-add:shop', 'link-add:docs', 'link-open', 'link-open:shop', 'link-open:docs',
       'highlight', 'highlight-note', 'highlights-separator', 'highlights-panel', 'snippet-save',
       'workspaces', 'workspaces:all', 'workspaces:shop', 'workspaces:docs', 'save-window', 'duplicates', 'downloads', 'downloader', 'download-manager', 'usage', 'usage:show', 'usage:focus-start', 'usage:focus-end', 'more', 'watched', 'toolbar-network', 'snippets', 'settings', 'whats-new',
@@ -99,6 +99,7 @@ describe('menuItems', () => {
     expect(item.get('media:video').parentId).toBe('media');
     for (const id of ['page-tools', 'page-tools:qr', 'page-tools:measure']) expect(item.get(id).contexts, id).toEqual(['page', 'frame']);
     expect(item.get('page-tools:scan').parentId).toBe('page-tools');
+    expect(item.get('edit-image')).toMatchObject({ contexts: ['image'], documentUrlPatterns: MENU_PAGES });
     expect(item.get('qr-image')).toMatchObject({ contexts: ['image'], documentUrlPatterns: MENU_PAGES });
     expect(item.get('qr-link')).toMatchObject({ contexts: ['link'], documentUrlPatterns: MENU_PAGES, targetUrlPatterns: MENU_PAGES });
     expect(item.get('qr-text')).toMatchObject({ contexts: ['selection'], documentUrlPatterns: MENU_PAGES });

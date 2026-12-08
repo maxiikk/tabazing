@@ -19,12 +19,14 @@
 }
 .thumb img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .card.failed .thumb img { opacity: .35; }
-.card .remove {
+.card .remove, .card .edit {
   position: absolute; inset-block-start: 6px; inset-inline-end: 6px; color: #fff; background: rgba(0, 0, 0, .55); border-color: transparent;
   opacity: 0; transition: opacity .15s var(--ease);
 }
-.card:hover .remove, .card:focus-within .remove { opacity: 1; }
+.card .edit { inset-inline-end: 40px; }
+.card:hover .remove, .card:focus-within .remove, .card:hover .edit, .card:focus-within .edit { opacity: 1; }
 .card .remove:hover:not(:disabled) { background: var(--failed); color: #fff; }
+.card .edit:hover:not(:disabled) { background: var(--tool); color: #fff; }
 .card .remove:disabled { opacity: 0; }
 .card-text { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 10px; min-inline-size: 0; }
 .card-name { font-weight: 500; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; text-align: start; }

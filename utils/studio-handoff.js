@@ -8,7 +8,7 @@
 //                               · { type: 'failed', job, error } · { type: 'cancelled', job }
 //   studio -> download manager  { type: 'cancel', job }
 // Many pictures for the batch image tools (images.js) wait together, under one key (putFiles / getFiles).
-import { STUDIO_PAGE, IMAGES_PAGE, DOWNLOAD_PAGE, downloadJobKey } from './constants.js';
+import { STUDIO_PAGE, IMAGES_PAGE, PHOTO_EDITOR_PAGE, DOWNLOAD_PAGE, downloadJobKey } from './constants.js';
 
 export const STUDIO_CHANNEL = 'media-studio';
 const DATABASE = 'media-studio';
@@ -121,6 +121,10 @@ export function openStudioPage(query = '', from = null) {
 /** The batch image tools in a new tab, next to `from`, with the pictures kept as `key` (putFiles). */
 export function openImagesPage(key, from = null) {
   return openPage(`${IMAGES_PAGE}?files=${key}`, from);
+}
+/** One picture in the photo editor, in a new tab next to `from`. */
+export async function openPhotoEditor(blob, { name, extension } = {}, from = null) {
+  return openPage(`${PHOTO_EDITOR_PAGE}?file=${await putFile(blob, { name, extension })}`, from);
 }
 async function openPage(path, from) {
   const near = from || (chrome.tabs.getCurrent ? await chrome.tabs.getCurrent().catch(() => null) : null);

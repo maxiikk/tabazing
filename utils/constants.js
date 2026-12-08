@@ -106,6 +106,9 @@ export const MESSAGE = Object.freeze({
   LINK_PREVIEW: 'tabazing:link-preview',
   // background -> a page's top frame (link-preview.js): show this link's preview ({ url, token, page }), or close it ({ close: true })
   LINK_PREVIEW_SHOW: 'tabazing:link-preview-show',
+  // photo editor page -> background: the picture it was opened for, fetched by the background ({ action: 'take', key }),
+  // answered { ok, file: the studio-handoff key } or { ok: false, reason: 'too-large' | 'unreadable' | 'gone' }
+  PHOTO_EDITOR: 'tabazing:photo-editor',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -437,4 +440,5 @@ export const SITE_CODE_PAGE = 'markup/site-code-manager.html'; // Site CSS & JS:
 export const REQUEST_RULES_PAGE = 'markup/request-rules.html'; // Request rules: block, redirect, mock, change headers; throttle a tab (request-rules.js)
 export const STUDIO_PAGE = 'markup/studio.html'; // The Media studio: one video or sound file trimmed, cropped, compressed, … (studio.js)
 export const IMAGES_PAGE = 'markup/images.html'; // The Media studio’s batch image tools: many pictures converted, resized, renamed at once (images.js)
+export const PHOTO_EDITOR_PAGE = 'markup/photo-editor.html'; // The photo editor: one picture in layers, adjusted, painted on, exported (photo-editor.js)
 export const RESPONSIVE_PORT = 'tabazing-responsive'; // the Responsive views page's port to the background (its frames may load while it is open)

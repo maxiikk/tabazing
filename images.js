@@ -12,7 +12,7 @@ import { makeElement, lineIcon, formControls } from './utils/form-controls.js';
 import { IMAGE_FORMATS, RESIZE_MODES, RENAME_TOKENS, formatOfType, outputFormat, resizedSize, renamed, writableFormats } from './utils/image-batch.js';
 import { uniqueNames, zipBlobs } from './utils/zip.js';
 import { downloadBlob } from './utils/download-names.js';
-import { getFiles } from './utils/studio-handoff.js';
+import { getFiles, openPhotoEditor } from './utils/studio-handoff.js';
 import './utils/arrow-keys.js';
 
 const arrowKeys = globalThis.__tabazingArrowKeys;
@@ -44,6 +44,7 @@ const ICON_PATHS = {
   format: 'M4 2.5h5.5l3 3v8H4zM9.5 2.5v3h3', resize: 'M2.5 6V2.5H6M13.5 10v3.5H10M2.5 2.5l4.5 4.5M13.5 13.5 9 9',
   metadata: 'M8 1.8 13 4v4c0 3-2.2 5.2-5 6.2C5.2 13.2 3 11 3 8V4zM5.8 8l1.6 1.6L10.4 6.6', rename: 'M2.5 11.5 10 4l2 2-7.5 7.5h-2zM9 5l2 2',
   save: 'M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10', studio: 'M2.5 4h11v8h-11zM5 4v8M11 4v8M7.2 6.4v3.2L9.6 8z',
+  edit: 'M13.6 2.4c-1.6.4-4.6 3-6.3 5.2l1.1 1.1c2.2-1.7 4.8-4.7 5.2-6.3zM6.6 8.4c-1.6 0-2.6 1.2-2.6 2.6 0 1-.6 1.8-1.6 2.2 2.6.6 5.6-.4 5.6-3.2z',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -245,6 +246,13 @@ function card(item) {
   remove.setAttribute('aria-label', translate('imagesRemove', { name: item.name }));
   remove.title = translate('imagesRemove', { name: item.name });
   remove.addEventListener('click', () => removeImage(item.id));
+  const edit = makeElement('button', 'tool small edit', '', 'images-card-edit');
+  edit.type = 'button';
+  edit.tabIndex = -1;
+  edit.append(icon('edit'));
+  edit.setAttribute('aria-label', translate('photoEditImage', { name: item.name }));
+  edit.title = translate('photoWithShortcut', { label: translate('photoEditImage', { name: item.name }), key: 'E' });
+  edit.addEventListener('click', () => editImage(item));
   const text = makeElement('div', 'card-text', '', 'images-card-text');
   const name = makeElement('span', 'card-name', '', 'images-card-name');
   const before = makeElement('span', 'card-facts before', '', 'images-card-before');
@@ -254,7 +262,7 @@ function card(item) {
   after.append(arrow, afterText);
   const problem = makeElement('span', 'card-facts problem', '', 'images-card-error');
   text.append(name, before, after, problem);
-  element.append(thumb, remove, text);
+  element.append(thumb, remove, edit, text);
   element.addEventListener('focusin', () => { state.focusId = item.id; });
   const update = (index, newName) => {
     const plan = planOf(item), result = item.result;
@@ -274,7 +282,11 @@ function card(item) {
   };
   return { element, update };
 }
-/** The cards: ← → ↑ ↓ go from one to another (↑ ↓ a row), Home / End the first and last, Delete removes one. */
+/** A picture opened alone in the photo editor (photo-editor.js), in a tab of its own: the batch keeps it as it is. */
+function editImage(item) {
+  return openPhotoEditor(item.blob, { name: item.name, extension: item.extension });
+}
+/** The cards: ← → ↑ ↓ go from one to another (↑ ↓ a row), Home / End the first and last, Delete removes one, E edits it. */
 function cardKeys(event) {
   const element = event.target.closest('.card[data-id]');
   if (!element || event.target !== element) return;
@@ -286,7 +298,10 @@ function cardKeys(event) {
     const to = clamp(index + moves[event.key], 0, cards.length - 1);
     cards[Number.isFinite(to) ? to : 0].focus();
   } else if (event.key === 'Delete' || event.key === 'Backspace') removeImage(Number(element.dataset.id));
-  else return;
+  else if ((event.key === 'e' || event.key === 'E') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    const item = state.items.find((each) => each.id === Number(element.dataset.id));
+    if (item) editImage(item);
+  } else return;
   event.preventDefault();
 }
 elements.cards.addEventListener('keydown', cardKeys);
@@ -459,6 +474,7 @@ document.querySelector('.logo').append(icon('logo', 18));
 document.querySelector('.local').prepend(icon('lock', 14));
 elements.add.prepend(icon('add', 15));
 document.querySelector('[data-testid="images-studio-link"]').prepend(icon('studio', 15));
+document.querySelector('[data-testid="images-photo-editor-link"]').prepend(icon('edit', 15));
 elements.add.addEventListener('click', () => elements.fileInput.click());
 elements.choose.addEventListener('click', () => elements.fileInput.click());
 elements.fileInput.addEventListener('change', () => {

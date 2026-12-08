@@ -985,17 +985,28 @@ export async function inspectLinks(tabId, links) {
   return { ok: true, results, archives };
 }
 
+/**
+ * A picture fetched for the switcher or the photo editor, with the page (`pageUrl`) as Referer and its cookies:
+ * { ok, type, bytes } or { ok: false, status, tooLarge }.
+ */
+export async function fetchPictureBytes(url, pageUrl, max = IMAGE_FETCH_MAX) {
+  if (!isWebUrl(url)) return { ok: false };
+  await useReferer([url], pageUrl);
+  const response = await timedFetch(url, {}, IMAGE_FETCH_MILLISECONDS).catch(() => null);
+  if (!response || !response.ok) return { ok: false, status: response ? response.status : 0 };
+  if (sizeFromHeaders(response.headers) > max) return { ok: false, tooLarge: true };
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > max) return { ok: false, tooLarge: true };
+  return { ok: true, type: (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), bytes };
+}
+
 /** A picture fetched for the switcher to convert (with the page as Referer, its cookies): { ok, type, data: a data: URL }. */
 export async function fetchImage(tabId, url) {
   if (!isWebUrl(url)) return { ok: false };
   const tab = await chrome.tabs.get(tabId);
-  await useReferer([url], tab.url);
-  const response = await timedFetch(url, {}, IMAGE_FETCH_MILLISECONDS).catch(() => null);
-  if (!response || !response.ok) return { ok: false, status: response ? response.status : 0 };
-  if (sizeFromHeaders(response.headers) > IMAGE_FETCH_MAX) return { ok: false, tooLarge: true };
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > IMAGE_FETCH_MAX) return { ok: false, tooLarge: true };
-  const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  const fetched = await fetchPictureBytes(url, tab.url);
+  if (!fetched.ok) return fetched;
+  const { type, bytes } = fetched;
   let binary = '';
   for (let start = 0; start < bytes.length; start += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(start, start + 0x8000));
   return { ok: true, type, data: `data:${/^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream'};base64,${btoa(binary)}` };
