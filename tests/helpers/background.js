@@ -1,5 +1,6 @@
 // Shared by tests/background.*.test.js: a fresh copy of the worker per test, with fake timers.
 import { beforeEach, afterEach, vi } from 'vitest';
+import { DICTIONARIES } from '../setup/dictionaries.js';
 
 export const environment = { background: null };
 
@@ -13,6 +14,7 @@ export function freshWorker() {
     chrome._clearListeners();
     vi.resetModules();
     environment.background = await import('../../background.js');
+    (await import('../../utils/translations.js')).addDictionaries(DICTIONARIES); // (the worker's own copy: every language at once, as tests/setup/dictionaries.js gives the rest)
     await flush();
     vi.clearAllMocks(); // forget what the import itself called
   });

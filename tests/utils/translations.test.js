@@ -131,16 +131,26 @@ describe('dictionaries, read when needed', () => {
     expect(fresh.hasDictionary('xx')).toBe(false);
   });
 
-  it('the service worker registers just the texts it shows, in every language (utils/background-messages.js)', async () => {
+  it('the service worker registers just the English texts it shows (utils/background-messages.js), and reads the language it shows from its dictionary, keeping just those', async () => {
     vi.resetModules();
-    const fresh = await import('../../utils/translations.js');
-    const messages = (await import('../../utils/background-messages.js')).default;
     const EL = (await import('../../dictionaries/el.json')).default;
-    fresh.addDictionaries(messages);
-    expect(fresh.LANGUAGES.every((lang) => fresh.hasDictionary(lang))).toBe(true);
-    fresh.setLocale('el');
-    expect(fresh.translate('flyoutTitle')).toBe(EL.flyoutTitle);
+    const messages = (await import('../../utils/background-messages.js')).default;
+    expect(Object.keys(messages)).toEqual(['en']);
     expect(Object.keys(messages.en).length).toBeLessThan(900); // the texts it shows (its notes on pages, its right-click menus, the page highlighter and selection toolbar’s and the page tools’ texts), not the dictionaries
+    vi.stubGlobal('ServiceWorkerGlobalScope', class { static [Symbol.hasInstance]() { return true; } });
+    const fetched = vi.fn(async () => ({ json: async () => structuredClone(EL) }));
+    vi.stubGlobal('fetch', fetched);
+    try {
+      const fresh = await import('../../utils/translations.js');
+      fresh.addDictionaries(messages);
+      fresh.setLocale('el');
+      expect(fresh.translate('flyoutTitle')).toBe(messages.en.flyoutTitle); // in English until it is read
+      await Promise.all([fresh.loadDictionary('en'), fresh.loadDictionary('el'), fresh.loadDictionary('el')]);
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(fetched).toHaveBeenCalledWith(chrome.runtime.getURL('dictionaries/el.json'));
+      expect(fresh.translate('flyoutTitle')).toBe(EL.flyoutTitle);
+      expect(fresh.translate('newTab')).toBe('newTab'); // (a key the worker doesn't show: not kept)
+    } finally { vi.unstubAllGlobals(); }
   });
 });
 

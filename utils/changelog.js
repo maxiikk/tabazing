@@ -2,6 +2,25 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.57.2",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "kind": "changed",
+        "items": [
+          "**Faster switcher**: the switcher’s code now loads about 20% faster when it opens in a new page or window (121 ms → 97 ms, the median of our test runs). Its files are fetched all at once instead of one after another, and Backup & Restore and the address parameters tool load the first time you use them, not every time the switcher opens.",
+          "**Lighter background**: the extension’s background uses about 29% less memory when it starts (2.6 MB → 1.9 MB), and about 21% less with a hundred tabs open (3.5 MB → 2.7 MB). It now keeps only English in memory, and reads the language you chose when it first needs it."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "**Sticky notes**, **Draw** and **highlights**: the counts on the tab cards now update while the switcher is open, as soon as a note, drawing or highlight is added or removed."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.57.1",
     "date": "2026-12-09",
     "sections": [
@@ -652,34 +671,6 @@ export const RELEASES = [
               "It replaces Chrome’s **Pretty-print** box. In Firefox, Firefox’s own JSON viewer keeps the responses it shows; this one takes JSON sent as plain text, or all of it when Firefox’s is turned off. **Settings ▸ Behaviour ▸ Show JSON responses in a viewer** turns it off."
             ]
           }
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.39.0",
-    "date": "2026-12-04",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Draw on any page** (**Ctrl+Alt+A**, or right-click ▸ **Page tools ▸ Draw**): a toolbar opens at the top and the page becomes a sheet to draw on. **Done** or **Esc** stops drawing; the drawings stay on the page, out of the way of its clicks, and come back whenever you open it again, in any tab, after a restart too.",
-            "items": [
-              "**Pens and shapes**, each with a key while you draw: **Pen** (**P**: smooth, following a pen’s pressure, or a pencil), **Highlighter** (**H**: see-through, the text reads through it, and it never darkens where a stroke crosses itself), **Line** (**L**), **Arrow** (**A**), **Rectangle** (**R**), **Ellipse** (**O**), **Text** (**T**), **Picture** (**I**: choose one, or paste or drop it) and **Eraser** (**E**). **Shift** draws straight lines, squares and circles.",
-              "**Style** beside the toolbar: ten colours or any other, a fill with a pattern (solid, hatched, cross-hatched or dotted), the size, solid, dashed or dotted lines, rounded corners, four fonts and the opacity of anything, pictures too.",
-              "**Select** (**V**) to move, resize, restyle, duplicate (**Ctrl+D**), copy and paste, bring forward or send back, or delete what you drew; click, **Shift**-click or drag a box around several, or **Tab** through them and move them with the arrows.",
-              "**Smart snapping**: moved or resized near another drawing, its edges, middles and corners line up with that one’s, or with the middle of the window, and pink guides show it. Hold **Alt** to place it freely.",
-              "**Undo** and **Redo** (**Ctrl+Z**, **Ctrl+Shift+Z**) for every change, **Clear page** (with **Undo**) and **Hide drawings**.",
-              "Drawings stay where you put them as the page changes or the window is resized, as sticky notes do, and never make the page wider. They aren’t printed, aren’t kept in private windows, and are part of **Backup & Restore** (`drawings.json`)."
-            ]
-          }
-        ]
-      },
-      {
-        "kind": "changed",
-        "items": [
-          "In a window too short for every **Page tools** tile with two lines, each says what it does in one (pointing at it shows all of it), so every tool still shows at once."
         ]
       }
     ]

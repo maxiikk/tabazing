@@ -157,3 +157,15 @@ it('the palette opens it', async () => {
   await action.run();
   expect(switcher.stickyNotesOpen()).toBe(true);
 });
+
+it('the cards’ marks follow notes stuck or removed while the switcher is open', async () => {
+  await seeded();
+  const pages = structuredClone(PAGES);
+  pages[stickyKey(ARTICLE)].items.push(note('article03', 'one more'));
+  pages[stickyKey('https://c.example/')] = { url: 'https://c.example/', title: 'Other', t: 4000, items: [note('other001', 'hello')] };
+  delete pages[stickyKey(RECIPE)];
+  await chrome.storage.local.set({ [KEY.STICKY_NOTES]: pages });
+  await waitFor(() => byTestId('card-sticky-notes-count', cardOf('Article')).textContent === '3');
+  expect(byTestId('card-sticky-notes-count', cardOf('Other')).textContent).toBe('1');
+  expect(byTestId('card-sticky-notes', cardOf('Recipe'))).toBe(null);
+});

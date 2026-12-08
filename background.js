@@ -4458,6 +4458,8 @@ async function watchFromSwitcher(message) {
   }
 }
 scheduleWatchesSoon();
+// How long this worker took to start: from its start to here, every module read and run (tests/e2e/performance.e2e.js).
+performance.mark('tabazing:background');
 
 // For the unit tests (tests/): everything above, by name. Nothing in the extension imports this file.
 export {

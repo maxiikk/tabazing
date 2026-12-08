@@ -34,7 +34,6 @@ import { THROTTLE_PRESET_LABELS } from './utils/throttle-settings.js';
 // What each of ACCENTS is called (Settings reads it out): settingsAccentName's choices, in the same order.
 const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'lavender'];
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
-import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName, backupPreview, RESTORE_KINDS, REPLACEABLE } from './utils/backup.js';
 import { getFormSets, setsForUrl } from './utils/form-sets.js';
 import { loadMedia, mediaAction } from './utils/media.js';
 import { pictureInPicture } from './utils/picture-in-picture.js';
@@ -42,7 +41,6 @@ import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, exten
 import { RESOURCE_KINDS } from './utils/page-resources.js';
 import { CONVERT_TARGETS, SVG_MODES, TRACE_DETAILS, TRACE_COLORS, ICON_SIZES, SIZE_PRESETS, SIZE_MAX, isLossy, parseSizes, plannedFiles, readPicture, convertPicture, previewPicture, dataUrlOf, PICTURE_SIDES } from './utils/image-convert.js';
 import { writableFormats } from './utils/image-batch.js';
-import { zipBlobs } from './utils/zip.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
 import { compareVersions, releasesToShow, inlineMarkdown } from './utils/releases.js';
@@ -75,7 +73,6 @@ import { WIFI_SECURITIES, wifiText, contactText, describeCode } from './utils/qr
 import { LIVE_RELOAD_SECONDS, cleanLiveReload } from './utils/live-reload-tabs.js';
 import { ENVIRONMENTS_MAX, BASES_MAX, cleanBase, getEnvironments, saveEnvironments, newEnvironmentId, matchEnvironment, addressAt, environmentKind, suggestBases } from './utils/environments.js';
 import { PAGE_TOOL_IDS, pageToolCombo, pageToolKeys, withPageToolKey, pageToolKeyLabel } from './utils/page-tool-keys.js';
-import { readParameters, buildAddress, parameterChanges, hasChanges, applyChanges } from './utils/url-parameters.js';
 import { USAGE_IDLE_CHOICES, USAGE_DAYS_CHOICES, WEEK_START_CHOICES, LIMIT_MORE_CHOICES } from './utils/store.js';
 import { RANGES as USAGE_RANGES, MINUTE_MILLISECONDS, MORE_MINUTES, periodOf, summarize, weekStartOf, usageDayKey, addDays, dateOfDay, dayOf as usageDayOf, formatDuration as formatSpent, formatClock, limitFor, ruleTime, matchingRule, cleanSite } from './utils/usage.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
@@ -1473,6 +1470,12 @@ function stickyMark(url) {
 // How many objects are drawn on the page (utils/drawings.js), and their mark beside the sticky notes': a click opens the
 // Drawings dialog on that page.
 const drawingCountOf = (url) => (url && state.drawingCounts[urlKey(url)]) || 0;
+// The counts by page changed from `before` to `after` (highlights, sticky notes, drawings): the tabs' cards of the pages
+// whose count is not the same are built again with their new mark.
+function redrawCountMarks(before, after) {
+  const changed = new Set([...Object.keys(before), ...Object.keys(after)].filter((key) => (before[key] || 0) !== (after[key] || 0)));
+  if (changed.size) redraw((entry) => entry.kind === 'tab' && !!entry.tab && changed.has(urlKey(urlOf(entry.tab))));
+}
 function drawingMark(url) {
   const count = drawingCountOf(url);
   if (!count) return null;
@@ -8525,7 +8528,7 @@ async function openConvert(items, from = document.activeElement) {
     else if (files.length > 1) {
       const tab = sourceTab() || {};
       const name = `${zipName({ url: urlOf(tab), title: tab.title || '' }) || 'images'}.zip`;
-      saveFile(await zipBlobs(files.map((file) => ({ name: file.name, data: file.blob }))), name);
+      saveFile(await (await import('./utils/zip.js')).zipBlobs(files.map((file) => ({ name: file.name, data: file.blob }))), name);
     }
     if (!failed.length) {
       closeConvert();
@@ -10531,7 +10534,7 @@ async function openHighlights({ page = '' } = {}) {
   const [pages, notes] = await Promise.all([getHighlights(), getNotes().catch(() => state.notes)]);
   if (state.done) return;
   state.notes = notes;
-  state.highlightCounts = highlightCounts(pages);
+  redrawCountMarks(state.highlightCounts, state.highlightCounts = highlightCounts(pages));
   document.querySelectorAll('.highlights-view').forEach((element) => element.remove());
   const { back, panel } = viewDialog('highlights-view', 'highlights-overlay', 'highlights-heading', closeHighlights);
   const head = makeElement('div', 'archive-head', null, 'highlights-header');
@@ -10791,10 +10794,10 @@ async function refreshHighlights() {
   const pages = await getHighlights();
   if (state.done) return;
   const counts = highlightCounts(pages);
-  const changed = JSON.stringify(counts) !== JSON.stringify(state.highlightCounts);
+  const before = state.highlightCounts;
   state.highlightCounts = counts;
   if (state.highlightsView) { state.highlightsView.pages = pages; drawHighlights(); }
-  if (changed) redraw();
+  redrawCountMarks(before, counts);
 }
 function closeHighlights() {
   closePops();
@@ -10870,7 +10873,7 @@ async function openStickyNotes({ page = '' } = {}) {
   if (drawingsOpen()) closeDrawings();
   const pages = await getStickyNotes();
   if (state.done) return;
-  state.stickyCounts = stickyCounts(pages);
+  redrawCountMarks(state.stickyCounts, state.stickyCounts = stickyCounts(pages));
   document.querySelectorAll('.sticky-notes-view').forEach((element) => element.remove());
   const { back, panel } = viewDialog('sticky-notes-view', 'sticky-notes-overlay', 'sticky-notes-heading', closeStickyNotes);
   const head = makeElement('div', 'archive-head', null, 'sticky-notes-header');
@@ -11057,10 +11060,10 @@ async function refreshStickyNotes() {
   const pages = await getStickyNotes();
   if (state.done) return;
   const counts = stickyCounts(pages);
-  const changed = JSON.stringify(counts) !== JSON.stringify(state.stickyCounts);
+  const before = state.stickyCounts;
   state.stickyCounts = counts;
   if (state.stickyNotesView) { state.stickyNotesView.pages = pages; drawStickyNotes(); }
-  if (changed) redraw();
+  redrawCountMarks(before, counts);
 }
 function closeStickyNotes() {
   closePops();
@@ -11135,7 +11138,7 @@ async function openDrawings({ page = '' } = {}) {
   const pages = await getDrawingIndex();
   const thumbnails = await getDrawingThumbnails(Object.keys(pages)).catch(() => ({}));
   if (state.done) return;
-  state.drawingCounts = drawingCounts(pages);
+  redrawCountMarks(state.drawingCounts, state.drawingCounts = drawingCounts(pages));
   document.querySelectorAll('.drawings-view').forEach((element) => element.remove());
   const { back, panel } = viewDialog('drawings-view', 'drawings-overlay', 'drawings-heading', closeDrawings);
   const head = makeElement('div', 'archive-head', null, 'drawings-header');
@@ -11329,10 +11332,10 @@ async function refreshDrawings() {
   const thumbnails = state.drawingsView ? await getDrawingThumbnails(Object.keys(pages)).catch(() => ({})) : null;
   if (state.done) return;
   const counts = drawingCounts(pages);
-  const changed = JSON.stringify(counts) !== JSON.stringify(state.drawingCounts);
+  const before = state.drawingCounts;
   state.drawingCounts = counts;
   if (state.drawingsView) { Object.assign(state.drawingsView, { pages, thumbnails }); drawDrawings(); }
-  if (changed) redraw();
+  redrawCountMarks(before, counts);
 }
 // The Site CSS & JS rules, the Request rules or the scripts' errors changed (here, in a manager, on a page, by a restore):
 // the cards' marks drawn again when one of the tabs shown would say otherwise.
@@ -11409,7 +11412,12 @@ const BACKUP_KINDS = [
 ];
 // A kind of the backup (its file's name, utils/backup.js RESTORE_KINDS) as the report's key ('sticky-notes' -> 'stickyNotes').
 const reportKeyOf = (kind) => kind.replace(/-(\w)/g, (match, letter) => letter.toUpperCase());
-function openBackup() {
+// utils/backup.js (and its zip), read the first time Backup & Restore opens.
+let backupModule = null;
+async function openBackup() {
+  backupModule = backupModule || await import('./utils/backup.js');
+  if (state.done) return;
+  const { backupName } = backupModule;
   closePops();
   closeDrawer(false);
   hideTip();
@@ -11476,6 +11484,7 @@ function closeBackup() {
 async function exportBackup(button) {
   button.disabled = true;
   try {
+    const { makeBackup, backupName, zipFiles } = backupModule;
     const { files, counts } = await makeBackup({ version: chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '' });
     const name = backupName() + '.zip';
     saveFile(new Blob([zipFiles(files)], { type: 'application/zip' }), name);
@@ -11504,6 +11513,7 @@ async function importBackup(input) {
   backup.report.hidden = false;
   backup.report.replaceChildren(makeElement('p', 'popover-fine-print', translate('backupWorking'), 'backup-working'));
   try {
+    const { unzipFiles, readBackup } = backupModule;
     let files = null;
     const list = [...input.files];
     if (list.length === 1 && /\.zip$/i.test(list[0].name)) files = await unzipFiles(new Uint8Array(await list[0].arrayBuffer())).catch(() => null); // (not a zip, or a damaged one)
@@ -11523,6 +11533,7 @@ async function importBackup(input) {
 // What the backup holds (utils/backup.js backupPreview): a row per kind it has some of, with how many, ticked to be
 // restored; those that can be replaced have a second box for it. Restore restores what is ticked.
 function showRestorePreview(backup, data) {
+  const { backupPreview, RESTORE_KINDS, REPLACEABLE } = backupModule;
   const preview = backupPreview(data);
   const made = Date.parse(preview.made);
   const intro = Number.isFinite(made) ? translate('backupPreviewMade', { date: new Date(made).toLocaleDateString(uiLang(), { dateStyle: 'medium' }), version: preview.version || '?' }) : translate('backupPreviewIntro');
@@ -11581,6 +11592,7 @@ async function restoreChosen(backup, data, kinds) {
   backup.busy = true;
   backup.report.replaceChildren(makeElement('p', 'popover-fine-print', translate('backupWorking'), 'backup-working'));
   try {
+    const { restoreBackup, RESTORE_KINDS } = backupModule;
     const done = await restoreBackup(data, { settings: backup.setBox.checked, kinds });
     if (state.backup !== backup) return;
     const left = new Set(RESTORE_KINDS.filter((kind) => kinds[kind] === 'skip').map(reportKeyOf));
@@ -16220,6 +16232,8 @@ async function openUrlParametersDialog() {
   closePops();
   const tab = sourceTab();
   if (!tab || !/^https?:/i.test(urlOf(tab))) return toast(translate('pageToolsWebOnly'));
+  const { readParameters, buildAddress, parameterChanges, hasChanges, applyChanges } = await import('./utils/url-parameters.js'); // (read the first time it is used)
+  if (state.done) return;
   const read = readParameters(urlOf(tab));
   if (!read) return toast(translate('pageToolsCantRun'));
   const origin = new URL(urlOf(tab)).origin;

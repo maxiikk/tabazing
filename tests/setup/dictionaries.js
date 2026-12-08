@@ -12,4 +12,5 @@ import HE from '../../dictionaries/he.json';
 import RO from '../../dictionaries/ro.json';
 import { addDictionaries } from '../../utils/translations.js';
 
-addDictionaries({ en: EN, el: EL, de: DE, it: IT, fr: FR, es: ES, ru: RU, ar: AR, he: HE, ro: RO });
+export const DICTIONARIES = { en: EN, el: EL, de: DE, it: IT, fr: FR, es: ES, ru: RU, ar: AR, he: HE, ro: RO };
+addDictionaries(DICTIONARIES);

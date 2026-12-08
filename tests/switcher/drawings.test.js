@@ -226,3 +226,15 @@ it('the palette opens it', async () => {
   await action.run();
   expect(switcher.drawingsOpen()).toBe(true);
 });
+
+it('the cards’ marks follow drawings made or removed while the switcher is open', async () => {
+  await seeded();
+  const index = await getDrawingIndex();
+  index[drawingPageKey(ARTICLE)] = { ...index[drawingPageKey(ARTICLE)], count: 5, rev: 'c' };
+  index[drawingPageKey('https://c.example/')] = { url: 'https://c.example/', title: 'Other', t: 4000, count: 1, bytes: 50, rev: 'd' };
+  delete index[drawingPageKey(RECIPE)];
+  await chrome.storage.local.set({ [KEY.DRAWINGS]: index });
+  await waitFor(() => byTestId('card-drawings-count', cardOf('Article')).textContent === '5');
+  expect(byTestId('card-drawings-count', cardOf('Other')).textContent).toBe('1');
+  expect(byTestId('card-drawings', cardOf('Recipe'))).toBe(null);
+});

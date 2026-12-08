@@ -10,10 +10,15 @@
 // that makes opening much slower, not to time the machine.
 // (Before 6.20.2 the cards were on screen about 480 ms after the key here on an idle machine, 570 on a loaded one: it
 // waited for the page's screenshot and asked the browser a dozen things one after the other. Now about 55 and 125.)
+// Then what it costs besides: the palette (Alt+R) opening, the switcher's page loading its code (and how much of it the
+// first cards use), the background service worker starting and its memory, the content scripts every page runs (against
+// the same Chrome without Windowful tabs), and the memory of it all with about a hundred tabs open.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Worker } from 'node:worker_threads';
 import { cpus } from 'node:os';
+import puppeteer from 'puppeteer';
 import { startServers, launch, sleep } from './helpers/harness.js';
+import { waitFor } from './helpers/scenario.js';
 
 const TABS = Number(process.env.PERF_TABS) || 60; // (PERF_TABS=300 npm run test:e2e -- performance: the same with more tabs)
 const OPENS = Number(process.env.PERF_OPENS) || 3; // (PERF_OPENS=9: steadier medians, to compare two versions)
@@ -110,8 +115,8 @@ async function stopServiceWorker(page) {
   await sleep(300);
 }
 
-// Opens the switcher OPENS times (Alt+E over a page) and times each open; `search` types into it once open.
-async function measureOpens({ load = false, coldWorker = false, search = false } = {}) {
+// Opens the switcher OPENS times (Alt+E over a page, or Alt+`key`) and times each open; `search` types into it once open.
+async function measureOpens({ load = false, coldWorker = false, search = false, key = 'KeyE' } = {}) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 800 });
   await page.goto(`${server.main}/p/Start`);
@@ -138,7 +143,7 @@ async function measureOpens({ load = false, coldWorker = false, search = false }
     await page.keyboard.down('Alt');
     await sleep(ALT_PAUSE_MILLISECONDS);
     const pressed = Date.now();
-    await page.keyboard.press('KeyE'); await page.keyboard.up('Alt');
+    await page.keyboard.press(key); await page.keyboard.up('Alt');
     let frame = null, popup = null, times = {}, onScreen = 0;
     for (let wait = 0; wait < 300 && !onScreen; wait++) {
       await sleep(50);
@@ -166,6 +171,104 @@ async function measureOpens({ load = false, coldWorker = false, search = false }
   return { shown: pick('shown'), onScreen: pick('onScreen'), module: pick('module'), render: pick('render'), search: search ? pick('search') : undefined, each: runs.map((times) => times.shown + '/' + times.onScreen + (times.popup ? ' (window)' : '')) };
 }
 
+const kilobytes = (bytes) => Math.round(bytes / 1024);
+// The switcher's page loaded on its own, in a tab (launched as in its own window), OPENS times: how long its code takes
+// to load and run (`module`: page start -> switcher.js running), to the first cards, and the script time it spent. Then
+// once more with V8's coverage on (it slows the code down, so not timed): how much of the code it loaded the first cards
+// used (switcher.js, and every module it imports).
+async function switcherPageCost() {
+  const runs = [];
+  for (let run = 0; run <= OPENS; run++) {
+    const withCoverage = run === OPENS;
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(`chrome-extension://${extension.id}/icons/icon16.png`); // (in the extension's process: the switcher's page loads in the same one)
+    if (withCoverage) await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    const token = await extensionPage.evaluate(`(async () => {
+      const { createLaunch } = await import('/utils/store.js');
+      const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(server.main + '/p/Page0')} });
+      return createLaunch({ sourceTab: tab.id, window: tab.windowId, mode: 'window', via: 'key', direction: 1 });
+    })()`);
+    const before = await page.metrics();
+    await page.goto(`chrome-extension://${extension.id}/markup/switcher.html?t=${token}`);
+    await waitFor(() => page.evaluate(() => performance.getEntriesByName('tabazing:cards').length > 0), { timeout: 15000 });
+    await sleep(500);
+    const after = await page.metrics();
+    const times = await measures(page.mainFrame());
+    if (withCoverage) {
+      const entries = (await page.coverage.stopJSCoverage()).filter((entry) => entry.url.startsWith('chrome-extension://') && entry.url.endsWith('.js'));
+      const used = (entry) => entry.ranges.reduce((sum, range) => sum + range.end - range.start, 0);
+      const own = entries.filter((entry) => entry.url.endsWith('/switcher.js'));
+      const imports = entries.filter((entry) => !entry.url.endsWith('/switcher.js'));
+      const sum = (list, measure) => list.reduce((total, entry) => total + measure(entry), 0);
+      runs.coverage = {
+        switcherKilobytes: kilobytes(sum(own, (entry) => entry.text.length)), switcherUsedKilobytes: kilobytes(sum(own, used)),
+        imports: imports.length, importsKilobytes: kilobytes(sum(imports, (entry) => entry.text.length)), importsUsedKilobytes: kilobytes(sum(imports, used)),
+        unusedPercent: Math.round(100 * (1 - sum(entries, used) / sum(entries, (entry) => entry.text.length))),
+      };
+    } else runs.push({ ...times, scriptMilliseconds: Math.round((after.ScriptDuration - before.ScriptDuration) * 1000) });
+    await page.close();
+  }
+  const pick = (name) => median(runs.map((times) => times[name] ?? Infinity));
+  return { module: pick('module'), cards: pick('cards'), render: pick('render'), script: pick('scriptMilliseconds'), ...runs.coverage };
+}
+
+// The service worker: stopped (as Chrome does when it is idle), then woken by a message: how long the message took, and
+// how long the worker took to start (its start -> background.js run, every module it imports: tabazing:background), with its
+// memory once started. (A DevTools session on the worker is opened only once it runs, and closed before it is stopped again.)
+async function backgroundCost() {
+  const runs = [];
+  for (let run = 0; run < OPENS; run++) {
+    await stopServiceWorker(extensionPage);
+    const wake = await extensionPage.evaluate(async () => {
+      const start = performance.now();
+      await chrome.runtime.sendMessage({ type: 'tabazing:performance' }).catch(() => {});
+      return Math.round(performance.now() - start);
+    });
+    const session = await extension.serviceWorkerTarget.createCDPSession();
+    const { result } = await session.send('Runtime.evaluate', { expression: '(performance.getEntriesByName("tabazing:background")[0] || {}).startTime', returnByValue: true });
+    await session.send('HeapProfiler.collectGarbage');
+    const heap = await session.send('Runtime.getHeapUsage');
+    await session.detach();
+    runs.push({ wake, start: Math.round(result.value ?? Infinity), heap: heap.usedSize });
+  }
+  const pick = (name) => median(runs.map((times) => times[name]));
+  return { wake: pick('wake'), start: pick('start'), heapKilobytes: kilobytes(pick('heap')) };
+}
+
+// What the content scripts cost a page: a page with three frames of its own, loaded RUNS times in this Chrome and in the same
+// Chrome without the extension, a few seconds each (document_idle scripts, the prepared overlay): the script time and the
+// memory of the page's process, the difference between the two (medians). And the content scripts it ran, with their size.
+const PAGE_RUNS = 5;
+async function pageCost(someBrowser, url) {
+  const runs = [];
+  for (let run = 0; run < PAGE_RUNS; run++) {
+    const page = await someBrowser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(url);
+    await sleep(2500);
+    const session = await page.createCDPSession();
+    await session.send('HeapProfiler.collectGarbage');
+    const metrics = await page.metrics();
+    runs.push({ script: metrics.ScriptDuration * 1000, heap: metrics.JSHeapUsedSize });
+    await session.detach();
+    await page.close();
+  }
+  return { script: median(runs.map((x) => x.script)), heap: median(runs.map((x) => x.heap)) };
+}
+async function contentScripts(url) {
+  const page = await browser.newPage();
+  const session = await page.createCDPSession();
+  const scripts = new Map();
+  session.on('Debugger.scriptParsed', (script) => { if (script.url.startsWith('chrome-extension://')) { const name = script.url.replace(/^chrome-extension:\/\/[^/]+\//, ''); const known = scripts.get(name) || { count: 0, bytes: script.length }; known.count++; scripts.set(name, known); } });
+  await session.send('Debugger.enable');
+  await page.goto(url);
+  await sleep(2500);
+  await session.detach();
+  await page.close();
+  return Object.fromEntries([...scripts].map(([name, { count, bytes }]) => [name, `${count}x ${kilobytes(bytes)} kB`]));
+}
+
 describe('performance', () => {
   it(`opens with ${TABS} tabs and their previews, and searches, within the budgets (idle machine)`, async () => {
     const result = await measureOpens({ search: true });
@@ -174,6 +277,20 @@ describe('performance', () => {
     // The page Windowful tabs was opened over was captured as it opened, by the service worker: as WebP.
     const startPreview = await extensionPage.evaluate((url) => chrome.storage.local.get('pv:' + url).then((stored) => stored['pv:' + url]), `${server.main}/p/Start`);
     expect(startPreview && startPreview.img.slice(0, 23)).toBe('data:image/webp;base64,');
+  }, 180_000);
+
+  it('opens just as quickly with the background asleep (idle machine: the first open after the worker starts)', async () => {
+    const result = await measureOpens({ coldWorker: true });
+    console.log('Windowful tabs, idle, background asleep (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
+    expect(result.shown).toBeLessThan(LOADED_BUDGET);
+    expect(result.onScreen).toBeLessThan(LOADED_BUDGET);
+  }, 180_000);
+
+  it('opens the command palette (Alt+R) within the budgets', async () => {
+    const result = await measureOpens({ key: 'KeyR' });
+    console.log('Windowful tabs, the palette, idle (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
+    expect(result.shown).toBeLessThan(IDLE_BUDGET.shown);
+    expect(result.onScreen).toBeLessThan(IDLE_BUDGET.onScreen);
   }, 180_000);
 
   it('still opens on a loaded machine', async () => {
@@ -187,5 +304,58 @@ describe('performance', () => {
     const result = await measureOpens({ load: true, coldWorker: true });
     console.log('Windowful tabs, loaded, background asleep (median of', OPENS, 'opens, milliseconds):', JSON.stringify(result));
     expect(result.shown).toBeLessThan(LOADED_BUDGET);
+  }, 180_000);
+});
+
+describe('performance: costs', () => {
+  it('the switcher page: its code loads and runs, and the first cards use only part of it', async () => {
+    const result = await switcherPageCost();
+    console.log('Windowful tabs, the switcher page (median of', OPENS, 'loads, milliseconds; kilobytes of code):', JSON.stringify(result));
+    expect(result.cards).toBeLessThan(3000);
+  }, 180_000);
+
+  it('the background service worker starts, and its memory', async () => {
+    const result = await backgroundCost();
+    console.log('Windowful tabs, the background starting (median of', OPENS, 'starts, milliseconds; kilobytes):', JSON.stringify(result));
+    expect(result.wake).toBeLessThan(3000);
+  }, 180_000);
+
+  it('the content scripts every page runs', async () => {
+    const frames = `<!doctype html><meta charset="utf-8"><title>Frames</title><body>${['A', 'B', 'C'].map((name) => `<iframe src="/frame/${name}"></iframe>`).join('')}</body>`;
+    server.serve('/frames', Buffer.from(frames), 'text/html; charset=utf-8');
+    const url = `${server.cross}/frames`; // (a site none of the open tabs is on: a process of its own)
+    const plain = await puppeteer.launch({ headless: true, pipe: true });
+    let withExtension, without;
+    try {
+      withExtension = await pageCost(browser, url);
+      without = await pageCost(plain, url);
+    } finally { await plain.close(); }
+    const result = {
+      scriptMilliseconds: Math.round(withExtension.script - without.script), heapKilobytes: kilobytes(withExtension.heap - without.heap),
+      scripts: await contentScripts(url),
+    };
+    console.log('Windowful tabs, a page with three frames (what it adds, medians of', PAGE_RUNS, 'loads):', JSON.stringify(result));
+    expect(result.scriptMilliseconds).toBeLessThan(1000);
+  }, 180_000);
+
+  it('the memory with about a hundred tabs open', async () => {
+    const more = Math.max(0, 100 - TABS);
+    await extensionPage.evaluate((list) => Promise.all(list.map((url) => chrome.tabs.create({ url, active: false }))), Array.from({ length: more }, (unused, i) => `${server.main}/p/More${i}`));
+    await sleep(5000);
+    const session = await extensionPage.createCDPSession();
+    await session.send('HeapProfiler.collectGarbage');
+    const extensionHeap = await session.send('Runtime.getHeapUsage');
+    await session.detach();
+    const worker = await extension.serviceWorkerTarget.createCDPSession();
+    await worker.send('HeapProfiler.collectGarbage');
+    const workerHeap = await worker.send('Runtime.getHeapUsage');
+    await worker.detach();
+    const result = {
+      tabs: (await extensionPage.evaluate(() => chrome.tabs.query({}))).length,
+      preparedFrames: (await browser.pages()).flatMap((page) => page.frames()).filter((frame) => frame.url().includes('switcher.html?standby=')).length,
+      extensionPagesHeapKilobytes: kilobytes(extensionHeap.usedSize), backgroundHeapKilobytes: kilobytes(workerHeap.usedSize),
+    };
+    console.log('Windowful tabs, memory with about a hundred tabs:', JSON.stringify(result));
+    expect(result.tabs).toBeGreaterThanOrEqual(100);
   }, 180_000);
 });

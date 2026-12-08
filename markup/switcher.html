@@ -6,6 +6,69 @@
   <link rel="stylesheet" href="../styles/switcher.css">
   <link rel="stylesheet" href="../styles/page-tools.css">
   <link rel="stylesheet" href="../styles/watch.css">
+  <!-- switcher.js, and every module it imports, however indirectly: read at once, not one level of imports after another
+       (tests/switcher/preload.test.js keeps the list in step with the imports). -->
+  <link rel="modulepreload" href="../switcher.js">
+  <link rel="modulepreload" href="../utils/accent.js">
+  <link rel="modulepreload" href="../utils/api-bridge.js">
+  <link rel="modulepreload" href="../utils/archive.js">
+  <link rel="modulepreload" href="../utils/arrow-keys.js">
+  <link rel="modulepreload" href="../utils/browser.js">
+  <link rel="modulepreload" href="../utils/choices.js">
+  <link rel="modulepreload" href="../utils/colors.js">
+  <link rel="modulepreload" href="../utils/constants.js">
+  <link rel="modulepreload" href="../utils/download-indicator.js">
+  <link rel="modulepreload" href="../utils/download-manager.js">
+  <link rel="modulepreload" href="../utils/download-schedule.js">
+  <link rel="modulepreload" href="../utils/download-texts.js">
+  <link rel="modulepreload" href="../utils/drawing-geometry.js">
+  <link rel="modulepreload" href="../utils/drawings.js">
+  <link rel="modulepreload" href="../utils/environments.js">
+  <link rel="modulepreload" href="../utils/extension.js">
+  <link rel="modulepreload" href="../utils/favicons.js">
+  <link rel="modulepreload" href="../utils/form-sets.js">
+  <link rel="modulepreload" href="../utils/groups.js">
+  <link rel="modulepreload" href="../utils/highlights.js">
+  <link rel="modulepreload" href="../utils/i18n.js">
+  <link rel="modulepreload" href="../utils/image-batch.js">
+  <link rel="modulepreload" href="../utils/image-convert.js">
+  <link rel="modulepreload" href="../utils/link-preview.js">
+  <link rel="modulepreload" href="../utils/live-reload-tabs.js">
+  <link rel="modulepreload" href="../utils/lookups.js">
+  <link rel="modulepreload" href="../utils/media-files.js">
+  <link rel="modulepreload" href="../utils/media.js">
+  <link rel="modulepreload" href="../utils/network-open.js">
+  <link rel="modulepreload" href="../utils/page-anchors.js">
+  <link rel="modulepreload" href="../utils/page-resources.js">
+  <link rel="modulepreload" href="../utils/page-text.js">
+  <link rel="modulepreload" href="../utils/page-tool-keys.js">
+  <link rel="modulepreload" href="../utils/page-watch.js">
+  <link rel="modulepreload" href="../utils/photo-editor/autosave.js">
+  <link rel="modulepreload" href="../utils/picture-in-picture.js">
+  <link rel="modulepreload" href="../utils/qr-presets.js">
+  <link rel="modulepreload" href="../utils/qr.js">
+  <link rel="modulepreload" href="../utils/query.js">
+  <link rel="modulepreload" href="../utils/quick.js">
+  <link rel="modulepreload" href="../utils/releases.js">
+  <link rel="modulepreload" href="../utils/request-rules-match.js">
+  <link rel="modulepreload" href="../utils/request-rules.js">
+  <link rel="modulepreload" href="../utils/review.js">
+  <link rel="modulepreload" href="../utils/site-code-match.js">
+  <link rel="modulepreload" href="../utils/site-code.js">
+  <link rel="modulepreload" href="../utils/sites.js">
+  <link rel="modulepreload" href="../utils/snippets.js">
+  <link rel="modulepreload" href="../utils/snooze.js">
+  <link rel="modulepreload" href="../utils/sticky-notes.js">
+  <link rel="modulepreload" href="../utils/storage-usage.js">
+  <link rel="modulepreload" href="../utils/store.js">
+  <link rel="modulepreload" href="../utils/throttle-settings.js">
+  <link rel="modulepreload" href="../utils/translations.js">
+  <link rel="modulepreload" href="../utils/usage.js">
+  <link rel="modulepreload" href="../utils/watch-store.js">
+  <link rel="modulepreload" href="../utils/weather.js">
+  <link rel="modulepreload" href="../utils/web.js">
+  <link rel="modulepreload" href="../utils/window-names.js">
+  <link rel="modulepreload" href="../utils/workspaces.js">
 </head>
 <body>
   <div id="app" hidden data-testid="app">

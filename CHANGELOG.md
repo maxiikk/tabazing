@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.57.2] - 2026-12-09
+
+### Changed
+
+- **Faster switcher**: the switcher’s code now loads about 20% faster when it opens in a new page or window (121 ms → 97 ms, the median of our test runs). Its files are fetched all at once instead of one after another, and Backup & Restore and the address parameters tool load the first time you use them, not every time the switcher opens.
+- **Lighter background**: the extension’s background uses about 29% less memory when it starts (2.6 MB → 1.9 MB), and about 21% less with a hundred tabs open (3.5 MB → 2.7 MB). It now keeps only English in memory, and reads the language you chose when it first needs it.
+
+### Fixed
+
+- **Sticky notes**, **Draw** and **highlights**: the counts on the tab cards now update while the switcher is open, as soon as a note, drawing or highlight is added or removed.
+
 ## [6.57.1] - 2026-12-09
 
 ### Fixed
@@ -1643,7 +1654,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.57.1]: https://github.com/maxiikk/tabazing/compare/0689aae...HEAD
+[6.57.2]: https://github.com/maxiikk/tabazing/compare/e92adfa...HEAD
+[6.57.1]: https://github.com/maxiikk/tabazing/compare/0689aae...e92adfa
 [6.57.0]: https://github.com/maxiikk/tabazing/compare/3910e8d...0689aae
 [6.56.0]: https://github.com/maxiikk/tabazing/compare/8ccdc0f...3910e8d
 [6.55.0]: https://github.com/maxiikk/tabazing/compare/ecbc105...8ccdc0f
