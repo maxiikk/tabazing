@@ -151,6 +151,26 @@ describe('added, written, deleted', () => {
     expect(actions()).not.toContain('add');
     expect(find('sticky-notes-toast').textContent).toContain('Full');
   });
+
+  it('what the background couldn’t keep says so (the storage full, or not), the text left in the note', async () => {
+    state.items = [note()];
+    state.texts = { ...TEXTS, saveFailed: 'Couldn’t save', storageFull: 'Storage full' };
+    let answer = { failed: true, quota: true };
+    const base = chrome.runtime.sendMessage.getMockImplementation();
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message.action === 'update' ? answer : base(message)));
+    await load();
+    const textarea = find('sticky-note-text');
+    textarea.value = 'Longer text';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(1000);
+    expect(find('sticky-notes-toast').textContent).toContain('Storage full');
+    expect(textarea.value).toBe('Longer text');
+    answer = { failed: true };
+    textarea.value = 'Longer text still';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(1000);
+    expect(find('sticky-notes-toast').textContent).toContain('Couldn’t save');
+  });
 });
 
 describe('by keyboard', () => {

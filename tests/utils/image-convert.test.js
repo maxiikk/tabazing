@@ -1,7 +1,36 @@
 import { describe, it, expect } from 'vitest';
 import {
   targetFile, cleanSizes, parseSizes, drawnSize, plannedFiles, icoFile, embeddedSvg, traceOptions, tracedSvg, resizedSvg, traceImage, convertPicture, ICON_SIZES,
+  keptSize, pictureTypes, dataUrlLength, pickPicture, PICTURE_SIDES, PICTURE_SIDE,
 } from '../../utils/image-convert.js';
+
+describe('a picture kept in storage (Draw)', () => {
+  it('its longest side at most the setting’s (2048 unless changed), its shape kept; a smaller one as it is', () => {
+    expect([PICTURE_SIDES, PICTURE_SIDE]).toEqual([[1024, 2048, 4096], 2048]);
+    expect(keptSize(4000, 3000, 2048)).toEqual({ width: 2048, height: 1536, resized: true });
+    expect(keptSize(1000, 6000, 1024)).toEqual({ width: 171, height: 1024, resized: true });
+    expect(keptSize(2048, 100, 2048)).toEqual({ width: 2048, height: 100, resized: false });
+    expect(keptSize(800, 600, 0)).toEqual({ width: 800, height: 600, resized: false });
+  });
+  it('WebP first; JPEG where nothing is see-through, PNG where something is', () => {
+    expect(pictureTypes(false)).toEqual(['image/webp', 'image/jpeg']);
+    expect(pictureTypes(true)).toEqual(['image/webp', 'image/png']);
+  });
+  it('as a data: URL: its header and the bytes in base64', () => {
+    expect(dataUrlLength('image/png', 3)).toBe('data:image/png;base64,'.length + 4);
+    expect(dataUrlLength('image/webp', 1_000_000)).toBe('data:image/webp;base64,'.length + 1_333_336);
+  });
+  it('keeps the smallest that fits; the picture as it was when it is no bigger (a PNG kept, not made a bigger WebP)', () => {
+    const webp = { type: 'image/webp', bytes: 300 }, jpeg = { type: 'image/jpeg', bytes: 200 }, png = { type: 'image/png', bytes: 900 };
+    expect(pickPicture([webp, jpeg])).toBe(jpeg);
+    expect(pickPicture([webp, png], { type: 'image/png', bytes: 250 })).toEqual({ type: 'image/png', bytes: 250 });
+    expect(pickPicture([webp, png], { type: 'image/png', bytes: 5000 })).toBe(webp);
+    expect(pickPicture([webp], { type: 'image/bmp', bytes: 10 })).toBe(webp); // (not a type a drawing keeps)
+    expect(pickPicture([webp, jpeg], null, dataUrlLength('image/jpeg', 200))).toBe(jpeg);
+    expect(pickPicture([webp, jpeg], null, 100)).toBe(null); // none fits: made smaller still
+    expect(pickPicture([{ type: 'image/tiff', bytes: 1 }])).toBe(null);
+  });
+});
 
 describe('the files a conversion makes', () => {
   it('reads sizes typed in, keeps each once in order within the limits (an ICO’s at most 256)', () => {

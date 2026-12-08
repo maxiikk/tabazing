@@ -62,3 +62,17 @@ export async function loadSession() {
 }
 
 export const clearSession = () => withStore('readwrite', (store) => store.delete(KEY)).catch(() => {});
+
+/** How much the kept session takes, in bytes (its layers' files and the rest as JSON); 0 when there is none (Settings -> Storage). */
+export async function sessionBytes() {
+  if (typeof indexedDB === 'undefined') return 0;
+  const session = await withStore('readonly', (store) => store.get(KEY)).catch(() => null);
+  if (!session || !Array.isArray(session.layers)) return 0;
+  let bytes = 0;
+  for (const layer of session.layers) {
+    const { blob, ...rest } = layer || {};
+    bytes += (blob && blob.size) || 0;
+    bytes += JSON.stringify(rest).length;
+  }
+  return bytes;
+}

@@ -33,9 +33,9 @@
   const ITEMS_MAX = 500;
   const POINTS_MAX = 5000;
   const TEXT_MAX = 5000;
-  const IMAGE_MAX = 1_200_000;
+  const IMAGE_MAX = 3_000_000;
   const PAGE_MAX = 8_000_000;
-  const IMAGE_SIDE = 1600; // a picture put on the page is made no bigger than this (pixels, its longest side)
+  const IMAGE_SIDE = 2048; // a picture made smaller here (when the background can't) is no bigger than this (pixels, its longest side)
   const HISTORY_MAX = 100;
   const SAVE_MILLISECONDS = 400;
   const MUTATION_MILLISECONDS = 100;
@@ -786,6 +786,7 @@
     saving = false;
     if (answer && answer.moved) { saveAgain = false; loadState(); return; }
     if (answer && answer.tooBig) showToast(texts.tooBig);
+    else if (answer && answer.failed) showToast(answer.quota ? texts.storageFull : texts.saveFailed); // (kept on the page: the next change tries again)
     else if (answer && typeof answer.rev === 'string') {
       for (const item of put) saved.set(item.id, item);
       for (const id of remove) saved.delete(id);
@@ -1203,7 +1204,7 @@
         canvas.height = Math.max(1, Math.round(natural.height * scale));
         const context = canvas.getContext('2d');
         context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        for (const quality of [0.86, 0.74, 0.6]) {
+        for (const quality of [0.85, 0.74, 0.6]) {
           let data = canvas.toDataURL('image/webp', quality);
           if (!data.startsWith('data:image/webp')) {
             const flat = document.createElement('canvas');
@@ -1229,9 +1230,17 @@
     if (!blob || !/^image\//.test(blob.type || '')) { showToast(texts.imageFailed); return; }
     let encoded = null;
     try {
-      encoded = blob.size <= IMAGE_MAX * 0.7 && /^image\/(webp|jpeg)$/.test(blob.type) && typeof createImageBitmap !== 'function'
-        ? { data: await readFile(blob), natural: null }
-        : await encode(blob);
+      // (made smaller by the background, to Settings -> Storage's largest side; here when it can't)
+      const answer = privateWindow ? null : await ask({ action: 'picture', data: await readFile(blob) }).catch(() => null);
+      if (answer && answer.tooBig) { showToast(texts.imageTooBig); return; }
+      if (answer && typeof answer.data === 'string') {
+        encoded = { data: answer.data, natural: { width: answer.width, height: answer.height } };
+        if (answer.reduced) showToast(answer.reduced);
+      } else {
+        encoded = blob.size <= IMAGE_MAX * 0.7 && /^image\/(webp|jpeg)$/.test(blob.type) && typeof createImageBitmap !== 'function'
+          ? { data: await readFile(blob), natural: null }
+          : await encode(blob);
+      }
     } catch { showToast(texts.imageFailed); return; }
     if (!encoded) { showToast(texts.imageTooBig); return; }
     if (pageBytes() + encoded.data.length > PAGE_MAX) { showToast(texts.tooBig); return; }

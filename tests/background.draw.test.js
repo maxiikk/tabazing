@@ -1,7 +1,9 @@
 // background.js, drawings: draw.js goes only into pages that have drawings shown (as they finish loading) or where the Draw
 // page tool opens; what a page asks changes its own page's drawings only, and nothing is kept from a private window.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MESSAGE } from '../utils/constants.js';
+import { translate } from '../utils/translations.js';
+import { formatBytes } from '../utils/media-files.js';
 import { getDrawing, saveDrawing, drawingPageKey, setDrawingHidden, getDrawingIndex } from '../utils/drawings.js';
 import { environment, flush, freshWorker, seed, send, fromPage, fromSwitcherPage } from './helpers/background.js';
 
@@ -112,6 +114,62 @@ describe('what a page asks', () => {
     expect(await ask({ action: 'save', key, put: many }, fromPage(tab))).toMatchObject({ count: 500 });
     const over = await ask({ action: 'save', key, put: [box('toomany01', { z: 600 })] }, fromPage(tab));
     expect(over).toMatchObject({ count: 500, full: true });
+  });
+
+  it('a save that fails says so, and whether for want of room (the page then tells the user)', async () => {
+    const { tab } = seed('https://page.example/a');
+    const key = drawingPageKey(tab.url);
+    const write = vi.spyOn(chrome.storage.local, 'set').mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'));
+    expect(await ask({ action: 'save', key, put: [box('abcdef01')] }, fromPage(tab))).toEqual({ failed: true, quota: true });
+    write.mockRejectedValue(new Error('IO error'));
+    expect(await ask({ action: 'save', key, put: [box('abcdef01')] }, fromPage(tab))).toEqual({ failed: true });
+    write.mockRestore();
+    expect((await getDrawing(tab.url)).items).toEqual([]);
+  });
+});
+
+describe('a picture put on a page', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  // A browser that decodes any picture as `natural` and writes `bytes(width, height)` bytes, whatever the type.
+  function pictures(natural, bytes) {
+    const written = [];
+    vi.stubGlobal('createImageBitmap', async () => ({ ...natural, close() {} }));
+    vi.stubGlobal('OffscreenCanvas', class {
+      constructor(width, height) { this.width = width; this.height = height; }
+      getContext() { return { drawImage() {}, getImageData: (x, y, width, height) => ({ data: new Uint8ClampedArray(width * height * 4).fill(255) }) }; }
+      async convertToBlob({ type }) {
+        const size = bytes(this.width, this.height);
+        written.push({ type, width: this.width, height: this.height });
+        return size > 1e6 ? { type, size } : new Blob([new Uint8Array(size)], { type });
+      }
+    });
+    return written;
+  }
+  const png = (bytes) => 'data:image/png;base64,' + 'A'.repeat((bytes / 3) * 4);
+  const pictureOf = async (data) => { const { tab } = seed('https://page.example/a'); return ask({ action: 'picture', data }, fromPage(tab)); };
+
+  it('a big one: its longest side made 2048 (as Settings -> Storage says), written as WebP, and the page told how big it is now', async () => {
+    pictures({ width: 4000, height: 3000 }, (width, height) => (width * height) / 20);
+    const answer = await pictureOf(png(300_000));
+    expect(answer).toMatchObject({ width: 2048, height: 1536, data: expect.stringMatching(/^data:image\/webp;base64,/) });
+    expect(answer.reduced).toBe(translate('drawPictureReduced', { size: formatBytes(157_286, 'en') }));
+  });
+
+  it('the setting’s side; a small one already smaller than any rewrite of it is kept as it is', async () => {
+    await chrome.storage.local.set({ prefs: { pictureSide: 1024 } });
+    pictures({ width: 4000, height: 3000 }, (width, height) => (width * height) / 20);
+    expect(await pictureOf(png(300_000))).toMatchObject({ width: 1024, height: 768 });
+    pictures({ width: 100, height: 100 }, () => 500);
+    const small = png(300);
+    expect(await pictureOf(small)).toEqual({ data: small, width: 100, height: 100, reduced: '' });
+  });
+
+  it('one too big to keep even small says so; what isn’t a picture is left to the page', async () => {
+    const written = pictures({ width: 8000, height: 8000 }, () => 5e6);
+    expect(await pictureOf(png(3000))).toEqual({ tooBig: true });
+    expect(new Set(written.map((write) => write.width)).size).toBeGreaterThan(1); // made smaller, more than once
+    expect(await pictureOf('data:text/plain;base64,AAAA')).toEqual({});
+    expect(await pictureOf(42)).toEqual({});
   });
 });
 

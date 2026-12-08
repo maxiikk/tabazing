@@ -1,7 +1,7 @@
 // Backup & Restore (utils/backup.js): the zip (made and read back, stored or deflated), the backup's files, and above
 // all the restore's promise: nothing that is there is ever deleted, nothing is ever made twice, a backup's notes go on
 // the same pages and bookmarks (over the ones there), and restoring the same backup again changes nothing.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LIMITS } from '../../utils/constants.js';
 
 const localArea = chrome.storage.local;
@@ -55,9 +55,11 @@ describe('making a backup', () => {
     expect(backup.backupName(new Date(2026, 9, 21))).toBe('windowful-tabs-backup-2026-10-21');
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
-      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json', 'backup/drawings.json', 'backup/snippets.json', 'backup/form-sets.json', 'backup/site-code.json', 'backup/request-rules.json']);
+      'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json',
+      'backup/drawings.json', 'backup/snippets.json', 'backup/form-sets.json', 'backup/site-code.json', 'backup/request-rules.json',
+      'backup/environments.json', 'backup/watches.json', 'backup/download-rules.json', 'backup/download-plan.json', 'backup/download-settings.json', 'backup/responsive-devices.json']);
     const info = JSON.parse(files[0].data);
-    expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9' });
+    expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9', schema: backup.BACKUP_SCHEMA });
   });
 
   it('holds every kind of data: notes, names given to tabs, bookmark notes (by address and folder), stars, bookmarks, the archive, snoozed tabs, settings', async () => {
@@ -493,5 +495,131 @@ describe('workspaces and the newer settings', () => {
     expect((await backup.restoreBackup(data)).formSets).toEqual({ added: 1, updated: 0, skipped: 0 });
     expect((await getFormSets()).sets).toEqual([{ ...data['form-sets'][0], id: expect.any(String) }]);
     expect((await backup.restoreBackup(data)).formSets).toEqual({ added: 0, updated: 0, skipped: 1 });
+  });
+});
+
+describe('schema 2: the kinds added, the preview, choosing kinds, replacing', () => {
+  // A backup made by 6.12 (no schema; a workspace's pages as addresses), as its zip held it.
+  const OLD_BACKUP = [
+    { name: 'backup/info.json', data: JSON.stringify({ app: 'Windowful tabs', version: '6.12.0', made: '2026-01-05T10:00:00.000Z' }) },
+    { name: 'backup/notes.json', data: JSON.stringify([{ url: 'https://a.example/', note: 'old', t: NOW }]) },
+    { name: 'backup/stars.json', data: JSON.stringify([{ url: 'https://b.example/', title: 'B', t: NOW }]) },
+    { name: 'backup/bookmarks.json', data: JSON.stringify([{ type: 'bookmarks-bar', title: 'Bookmarks bar', children: [{ title: 'Docs', url: 'https://docs.example/' }, { title: 'Work', children: [{ title: 'Wiki', url: 'https://wiki.example/' }] }] }]) },
+    { name: 'backup/workspaces.json', data: JSON.stringify([{ name: 'Shop', color: 'green', key: 1, sites: [], groups: [], pinned: false, pages: ['https://shop.example/', 'https://board.example/'] }]) },
+    { name: 'backup/settings.json', data: JSON.stringify({ theme: 'dark' }) },
+  ];
+
+  it('an older backup (no schema) is read as schema 1 and brought up to date: its workspaces’ pages become tabs', () => {
+    const data = backup.readBackup(asFiles(OLD_BACKUP));
+    expect(backup.schemaOf(data)).toBe(1);
+    const migrated = backup.migrateBackup(data);
+    expect(migrated.info).toMatchObject({ version: '6.12.0', schema: backup.BACKUP_SCHEMA });
+    expect(migrated.workspaces[0].tabs).toEqual([{ url: 'https://shop.example/', title: '', pinned: false }, { url: 'https://board.example/', title: '', pinned: false }]);
+    expect(migrated.workspaces[0].pages).toBe(undefined);
+    expect(data.workspaces[0].pages).toHaveLength(2); // (the backup read is left as it was)
+    expect(backup.migrateBackup(migrated)).toEqual(migrated);
+  });
+
+  it('the preview: how many of each kind (bookmarks and items on pages counted one by one), the settings, when and by what it was made', () => {
+    const data = backup.readBackup(asFiles(OLD_BACKUP));
+    const preview = backup.backupPreview({ ...data, highlights: [{ url: 'https://r/', items: [{}, {}] }, { url: 'https://s/', items: [{}] }], drawings: 'broken' });
+    expect(Object.keys(preview.counts)).toEqual([...backup.RESTORE_KINDS]);
+    expect(preview.counts).toMatchObject({ bookmarks: 2, notes: 1, stars: 1, workspaces: 1, highlights: 3, drawings: 0, environments: 0 });
+    expect(preview).toMatchObject({ settings: true, made: '2026-01-05T10:00:00.000Z', version: '6.12.0', schema: 1, newer: false });
+    expect(backup.backupPreview({ info: { schema: backup.BACKUP_SCHEMA + 1 } })).toMatchObject({ newer: true, settings: false, made: '', version: '' });
+    expect(backup.backupPreview(null).counts.notes).toBe(0);
+  });
+
+  it('an older backup restores as it always did', async () => {
+    const data = backup.readBackup(asFiles(OLD_BACKUP));
+    freshProfile();
+    const result = await backup.restoreBackup(data, { settings: true });
+    expect(result).toMatchObject({ notes: { added: 1, updated: 0, skipped: 0 }, stars: { added: 1, updated: 0, skipped: 0 }, workspaces: { added: 1, updated: 0, skipped: 0 }, bookmarks: { added: 2, updated: 0, skipped: 0 }, settings: true, replaced: [] });
+    expect(allMarks()).toEqual(['Bookmarks bar > Docs https://docs.example/', 'Bookmarks bar > Work > Wiki https://wiki.example/']);
+    const { getWorkspaces } = await import('../../utils/workspaces.js');
+    expect((await getWorkspaces()).list[0].tabs.map((x) => x.url)).toEqual(['https://shop.example/', 'https://board.example/']);
+    expect((await store.getPreferences()).theme).toBe('dark');
+  });
+
+  it('the kinds added: environments, watched pages, download rules and planned downloads go round, once; a planned one comes back turned off', async () => {
+    await localArea.set({
+      environments: [{ id: 'e1', name: 'Shop', bases: [{ id: 'b1', label: 'Live', url: 'https://shop.example' }, { id: 'b2', label: 'Test', url: 'https://test.shop.example' }] }],
+      downloadRules: { rules: [{ id: 'r1', enabled: true, when: 'type', value: 'pdf', folder: 'Papers', rename: '', conflict: 'uniquify' }] },
+      downloadPlan: { entries: [{ id: 'p1', url: 'https://files.example/big.iso', filename: 'big.iso', repeat: 'daily', time: '03:00', enabled: true, runs: 4, created: NOW }] },
+      downloadSettings: { folder: 'Saved', retries: 3 },
+    });
+    const { updateWatches, makeWatch, getWatches } = await import('../../utils/watch-store.js');
+    await updateWatches(() => [makeWatch({ id: 'w1', url: 'https://price.example/item', selector: '#price', name: 'Price', interval: 60 }, NOW)]);
+    const { files, counts } = await backup.makeBackup({ version: '9.9.9' });
+    expect(counts).toMatchObject({ environments: 1, watches: 1, downloadRules: 1, downloadPlan: 1 });
+    const data = backup.readBackup(asFiles(files));
+    expect(data.environments).toEqual([{ name: 'Shop', bases: [{ label: 'Live', url: 'https://shop.example' }, { label: 'Test', url: 'https://test.shop.example' }] }]);
+    expect(data['download-rules']).toEqual([{ enabled: true, when: 'type', value: 'pdf', folder: 'Papers', rename: '', conflict: 'uniquify' }]);
+    expect(data.watches[0]).not.toHaveProperty('id');
+    freshProfile();
+    const result = await backup.restoreBackup(data, { settings: true });
+    expect(result).toMatchObject({ environments: { added: 1 }, watches: { added: 1 }, downloadRules: { added: 1 }, downloadPlan: { added: 1, turnedOff: 1 } });
+    const stored = await localArea.get(['environments', 'downloadRules', 'downloadPlan', 'downloadSettings']);
+    expect(stored.environments[0].bases.map((base) => base.url)).toEqual(['https://shop.example', 'https://test.shop.example']);
+    expect(stored.downloadRules.rules.map((rule) => [rule.value, rule.folder])).toEqual([['pdf', 'Papers']]);
+    expect(stored.downloadPlan.entries).toEqual([expect.objectContaining({ url: 'https://files.example/big.iso', repeat: 'daily', time: '03:00', enabled: false, runs: 0 })]);
+    expect(stored.downloadSettings).toMatchObject({ folder: 'Saved', retries: 3 });
+    expect((await getWatches()).map((watch) => [watch.url, watch.selector, watch.name])).toEqual([['https://price.example/item', '#price', 'Price']]);
+    const again = await backup.restoreBackup(data);
+    expect(again).toMatchObject({ environments: { added: 0, skipped: 1 }, watches: { added: 0, skipped: 1 }, downloadRules: { added: 0, skipped: 1 }, downloadPlan: { added: 0, skipped: 1 } });
+  });
+
+  it('a kind left out is not touched; a kind replaced: what is here goes, the backup’s takes its place; the rest is merged', async () => {
+    await localArea.set({
+      notes: { 'https://mine.example/': { u: 'https://mine.example/', n: 'mine', t: NOW } },
+      stars: { 'https://mine.example/': { u: 'https://mine.example/', ti: 'Mine', t: NOW } },
+    });
+    const data = backup.readBackup(asFiles(OLD_BACKUP));
+    const result = await backup.restoreBackup(data, { kinds: { notes: 'replace', stars: 'skip', bookmarks: 'replace' } });
+    expect(result.replaced).toEqual(['notes']); // (bookmarks are only ever added to)
+    const { notes, stars } = await localArea.get(['notes', 'stars']);
+    expect(Object.keys(notes)).toEqual(['https://a.example/']);
+    expect(Object.keys(stars)).toEqual(['https://mine.example/']);
+    expect(allMarks()).toHaveLength(2);
+    expect((await backup.restoreBackup({ notes: [] }, { kinds: { notes: 'replace' } })).replaced).toEqual(['notes']);
+    expect((await localArea.get('notes')).notes).toBe(undefined);
+    expect((await backup.restoreBackup({}, { kinds: { stars: 'replace' } })).replaced).toEqual([]); // nothing in the backup to replace them with
+    expect(Object.keys((await localArea.get('stars')).stars)).toEqual(['https://mine.example/']);
+  });
+
+  it('a restore that fails half-way (the storage full) puts a replaced kind back as it was, drawings and their pictures too', async () => {
+    const { saveDrawing, getDrawing } = await import('../../utils/drawings.js');
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    await saveDrawing('https://mine.example/page', 'Mine', { put: [{ id: 'image001', kind: 'image', x: 0, y: 0, width: 10, height: 10, image: 'picture01' }], images: { picture01: PNG } });
+    const drawingKeys = async () => Object.fromEntries(Object.entries(await localArea.get(null)).filter(([key]) => key === 'drawings' || /^dw[it]?:/.test(key)));
+    const before = await drawingKeys();
+    expect(Object.keys(before)).toHaveLength(4);
+    const incoming = [{ url: 'https://new.example/page', title: 'New', items: [{ id: 'rect0001', kind: 'rect', x: 1, y: 2, width: 3, height: 4 }], images: {} }];
+    const realSet = localArea.set;
+    const full = vi.spyOn(localArea, 'set').mockImplementation(async (items) => {
+      if (Object.keys(items).some((key) => key.startsWith('dw:') && key.includes('new.example'))) throw new Error('QUOTA_BYTES quota exceeded');
+      return realSet(items);
+    });
+    await expect(backup.restoreBackup({ drawings: incoming }, { kinds: { drawings: 'replace' } })).rejects.toThrow('QUOTA_BYTES');
+    full.mockRestore();
+    expect(await drawingKeys()).toEqual(before);
+    const kept = await getDrawing('https://mine.example/page');
+    expect(kept.images).toEqual({ picture01: PNG });
+  });
+
+  it('pictures on drawings go round through the zip unchanged, and replace what was drawn here', async () => {
+    const { saveDrawing, getDrawing, getDrawingIndex } = await import('../../utils/drawings.js');
+    const WEBP = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+    await saveDrawing('https://read.example/post', 'Post', { put: [{ id: 'image001', kind: 'image', x: 5, y: 6, width: 10, height: 10, image: 'picture01' }], images: { picture01: WEBP } });
+    const { files } = await backup.makeBackup({ version: '9.9.9' });
+    const zipped = await backup.unzipFiles(backup.zipFiles(files));
+    freshProfile();
+    await saveDrawing('https://here.example/', 'Here', { put: [{ id: 'rect0001', kind: 'rect', x: 1, y: 2, width: 3, height: 4 }] });
+    const result = await backup.restoreBackup(backup.readBackup(zipped), { kinds: { drawings: 'replace' } });
+    expect(result).toMatchObject({ drawings: { added: 1 }, replaced: ['drawings'] });
+    expect(Object.values(await getDrawingIndex()).map((entry) => entry.url)).toEqual(['https://read.example/post']);
+    const restored = await getDrawing('https://read.example/post');
+    expect(restored.items.map((item) => [item.id, item.image])).toEqual([['image001', 'picture01']]);
+    expect(restored.images).toEqual({ picture01: WEBP });
   });
 });

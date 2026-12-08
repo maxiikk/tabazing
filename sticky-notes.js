@@ -522,7 +522,7 @@
   function save(view, change) {
     view.note = { ...view.note, ...change };
     view.saving++;
-    view.ready = view.ready.then(() => (view.removed ? null : ask({ action: 'update', id: view.id, change }))).catch(() => {}).then(() => { view.saving--; });
+    view.ready = view.ready.then(() => (view.removed ? null : ask({ action: 'update', id: view.id, change }))).then(sayIfFailed, () => {}).then(() => { view.saving--; });
     return view.ready;
   }
   function saveText(view) {
@@ -910,6 +910,12 @@
   }
 
   // ---------------------------------------------------------------- the toast
+  // What the background answers when it couldn't keep a change (storage full, or a write refused): said, the note left as it is
+  // on the page (its text can still be copied).
+  function sayIfFailed(answer) {
+    if (answer && answer.failed && texts) showToast(answer.quota ? texts.storageFull : texts.saveFailed);
+    return answer;
+  }
   let toastTimer = 0;
   function showToast(text, action, onAction) {
     clearTimeout(toastTimer);
@@ -966,6 +972,7 @@
     view.ready = ask({ action: 'add', item: view.note }).then((answer) => {
       view.pending = false;
       if (answer && answer.item) return;
+      if (answer && answer.failed) { sayIfFailed(answer); if (view.textarea.value.trim()) return; }
       unmount(view);
       if (answer && answer.full) showToast(texts.full);
     }, () => { view.pending = false; });

@@ -51,3 +51,15 @@ export const topFolder = (nodes, type) => nodes.find((node) => node.folderType =
 export const USER_SCRIPTS_NEED_SWITCH = !IS_FIREFOX;
 /** The page where that switch is: the extension's details page (Firefox: its add-ons page). */
 export const extensionDetailsUrl = () => (IS_FIREFOX ? 'about:addons' : `chrome://extensions/?id=${chrome.runtime.id}`);
+
+// ---- storage quotas (Settings -> Storage, utils/storage-usage.js). storage.session holds at most 10 MB in both browsers.
+// storage.local: 10 MB in Chrome unless the manifest asks for "unlimitedStorage" (it does: then only the disk limits it);
+// Firefox keeps it in IndexedDB with no quota of its own. Firefox may have no getBytesInUse: then what an area holds is measured.
+export const SESSION_QUOTA_BYTES = 10 * 1024 * 1024;
+/** The most each storage area may hold, in bytes: { local, session } (null: no fixed limit). */
+export function storageQuotas() {
+  const area = (name) => (typeof chrome !== 'undefined' && chrome.storage && chrome.storage[name]) || {};
+  const permissions = typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getManifest === 'function' ? chrome.runtime.getManifest().permissions || [] : [];
+  const local = IS_FIREFOX || permissions.includes('unlimitedStorage') ? null : area('local').QUOTA_BYTES || 10 * 1024 * 1024;
+  return { local, session: area('session').QUOTA_BYTES || SESSION_QUOTA_BYTES };
+}

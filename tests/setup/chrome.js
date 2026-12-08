@@ -57,10 +57,17 @@ function area(name) {
     for (const storageKey of [].concat(keys)) if (data.has(storageKey)) { changes[storageKey] = { oldValue: data.get(storageKey) }; data.delete(storageKey); }
     if (Object.keys(changes).length) onChanged._emit(changes, name);
   };
+  // What Chrome counts: each key and its value's JSON (null: the whole area).
+  const bytesInUse = async (keys) => {
+    const encoder = new TextEncoder();
+    const chosen = keys === null || keys === undefined ? [...data.keys()] : [].concat(keys);
+    return chosen.filter((storageKey) => data.has(storageKey)).reduce((total, storageKey) => total + encoder.encode(storageKey).length + encoder.encode(JSON.stringify(data.get(storageKey))).length, 0);
+  };
   return {
     get: vi.fn(get), set: vi.fn(set), remove: vi.fn(remove),
     clear: vi.fn(async () => remove([...data.keys()])),
-    getBytesInUse: vi.fn(async () => 0),
+    getKeys: vi.fn(async () => [...data.keys()]),
+    getBytesInUse: vi.fn(bytesInUse),
     setAccessLevel: vi.fn(async () => {}),
     _data: data,
   };

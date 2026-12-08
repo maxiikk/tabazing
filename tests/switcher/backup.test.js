@@ -41,6 +41,12 @@ const bytesOf = (blob) => new Promise((ok) => { const reader = new FileReader();
 // Every bookmark's address (each time it is bookmarked).
 const markUrls = () => { const out = []; const walk = (node) => { if (node.url) out.push(node.url); (node.children || []).forEach(walk); }; walk(chrome._data.bookmarks); return out.sort(); };
 const reportLines = () => allByTestId('backup-report-line').map((x) => x.textContent);
+// The preview of what the backup holds shown; Restore pressed (every kind as it is ticked).
+async function restoreShown() {
+  await waitFor(() => byTestId('backup-restore-button'));
+  byTestId('backup-restore-button').click();
+}
+const kindRow = (kind) => allByTestId('backup-kind-row').find((row) => row.dataset.kind === kind);
 const line = (label, added, updated, skipped) => translate('backupLine', { what: translate(label), added, updated, skipped });
 
 describe('the Backup & Restore button', () => {
@@ -122,6 +128,7 @@ describe('restoring', () => {
     const switcher = await boot({ tabs: twoTabs });
     await openBackup(switcher);
     choose(byTestId('backup-folder-input'), [...backup().map((file) => fileOf('windowful-tabs-backup-2026-10-21/' + file.name, file.data)), fileOf('windowful-tabs-backup-2026-10-21/backup/readme.txt', 'x')]);
+    await restoreShown();
     await waitFor(() => byTestId('backup-done'));
     expect(markUrls()).toEqual(['https://docs.example/', 'https://mail.example/', 'https://only.example/']);
     expect((await chrome.bookmarks.get(mine.id))[0].title).toBe('My docs'); // the one there, as it was
@@ -141,11 +148,13 @@ describe('restoring', () => {
     byTestId('backup-settings').checked = true;
     const zip = fileOf('windowful-tabs-backup-2026-10-21.zip', zipFiles(backup()));
     choose(byTestId('backup-zip-input'), [zip]);
+    await restoreShown();
     await waitFor(() => byTestId('backup-done'));
     expect(byTestId('backup-report-settings').textContent).toBe(translate('backupSettingsDone'));
     expect((await chrome.storage.local.get('prefs')).prefs.theme).toBe('dark');
     const count = markUrls().length;
     choose(byTestId('backup-zip-input'), [zip]);
+    await restoreShown();
     await waitFor(() => byTestId('backup-done') && reportLines().includes(line('backupKindNotes', 0, 0, 2)));
     expect(markUrls().length).toBe(count);
     expect(count).toBe(3);
@@ -187,6 +196,68 @@ describe('restoring', () => {
     expect(switcher.backupOpen()).toBe(true);
     input.dispatchEvent(new Event('cancel'));
   });
+
+  it('first shows what the backup holds, kind by kind with how many; nothing changes until Restore, Cancel changes nothing', async () => {
+    await seeded();
+    const switcher = await boot({ tabs: twoTabs });
+    await openBackup(switcher);
+    const before = JSON.stringify(await chrome.storage.local.get(null));
+    choose(byTestId('backup-zip-input'), [fileOf('windowful-tabs-backup-2026-10-21.zip', zipFiles(backup()))]);
+    await waitFor(() => byTestId('backup-restore-button'));
+    expect(allByTestId('backup-kind-row').map((row) => row.dataset.kind)).toEqual(['bookmarks', 'notes', 'stars']);
+    expect(byTestId('backup-kind-name', kindRow('notes')).textContent).toBe(translate('backupPreviewKind', { what: translate('backupKindNotes'), count: 2 }));
+    expect(byTestId('backup-kind-name', kindRow('bookmarks')).textContent).toBe(translate('backupPreviewKind', { what: translate('backupKindBookmarks'), count: 2 }));
+    expect(allByTestId('backup-kind-include').every((box) => box.checked)).toBe(true);
+    expect(byTestId('backup-kind-replace', kindRow('bookmarks'))).toBe(null); // bookmarks are only ever added to
+    expect(byTestId('backup-kind-replace', kindRow('notes')).checked).toBe(false);
+    expect(document.activeElement).toBe(byTestId('backup-restore-button'));
+    expect(JSON.stringify(await chrome.storage.local.get(null))).toBe(before);
+    byTestId('backup-restore-cancel').click();
+    expect(byTestId('backup-kind-row')).toBe(null);
+    expect(byTestId('backup-report').hidden).toBe(true);
+    expect(JSON.stringify(await chrome.storage.local.get(null))).toBe(before);
+  });
+
+  it('a kind unticked is left out; a kind to replace: what is here goes, the backup\'s takes its place', async () => {
+    await seeded();
+    await chrome.storage.local.set({ stars: { 'https://mine.example/': { u: 'https://mine.example/', ti: 'Mine', t: NOW } } });
+    const switcher = await boot({ tabs: twoTabs });
+    await openBackup(switcher);
+    choose(byTestId('backup-zip-input'), [fileOf('windowful-tabs-backup-2026-10-21.zip', zipFiles(backup()))]);
+    await waitFor(() => byTestId('backup-restore-button'));
+    byTestId('backup-kind-include', kindRow('stars')).click();
+    expect(byTestId('backup-kind-replace', kindRow('stars')).disabled).toBe(true);
+    byTestId('backup-kind-replace', kindRow('notes')).click();
+    byTestId('backup-restore-button').click();
+    await waitFor(() => byTestId('backup-done'));
+    const { notes, stars } = await chrome.storage.local.get(['notes', 'stars']);
+    expect(Object.keys(notes).sort()).toEqual(['https://a.example/', 'https://new.example/']); // "keep me" replaced
+    expect(notes['https://a.example/'].n).toBe('from the backup');
+    expect(Object.keys(stars)).toEqual(['https://mine.example/']); // left as it was
+    expect(reportLines().some((text) => text.startsWith(translate('backupKindStars')))).toBe(false);
+    expect(allByTestId('backup-report-replaced').map((x) => x.textContent)).toEqual([translate('backupReplacedLine', { what: translate('backupKindNotes') })]);
+  });
+
+  it('a full storage while restoring: says so, and a kind being replaced is put back as it was', async () => {
+    await seeded();
+    const switcher = await boot({ tabs: twoTabs });
+    await openBackup(switcher);
+    choose(byTestId('backup-zip-input'), [fileOf('windowful-tabs-backup-2026-10-21.zip', zipFiles(backup()))]);
+    await waitFor(() => byTestId('backup-restore-button'));
+    byTestId('backup-kind-replace', kindRow('notes')).click();
+    const realSet = chrome.storage.local.set;
+    vi.spyOn(chrome.storage.local, 'set').mockImplementation(function (items) {
+      if (items && items.notes && items.notes['https://new.example/']) return Promise.reject(new Error('QUOTA_BYTES quota exceeded'));
+      return realSet.call(this, items);
+    });
+    byTestId('backup-restore-button').click();
+    await waitFor(() => byTestId('backup-error'));
+    expect(byTestId('backup-error').textContent).toBe(translate('storageFull'));
+    vi.restoreAllMocks();
+    const { notes } = await chrome.storage.local.get('notes');
+    expect(notes['https://keep.example/'].n).toBe('keep me');
+    expect(notes['https://a.example/'].n).toBe('old note');
+  });
 });
 
 describe('restored settings', () => {
@@ -199,6 +270,7 @@ describe('restored settings', () => {
       { name: 'backup/settings.json', data: JSON.stringify({ lite: true, lang: 'de' }) },
     ]));
     choose(byTestId('backup-zip-input'), [zip]);
+    await restoreShown();
     await waitFor(() => byTestId('backup-done'));
     await waitFor(() => document.documentElement.classList.contains('lite'));
     await waitFor(() => document.documentElement.lang === 'de');

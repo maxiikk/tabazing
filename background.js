@@ -48,6 +48,9 @@ import { addRecentColor } from './utils/colors.js';
 import { pageColors } from './utils/page-colors.js';
 import { overlayHost, removeOverlay } from './utils/overlay-host.js';
 import { IS_FIREFOX, EXTENSION_ORIGIN, THROTTLING_AVAILABLE, opensOutsidePrivate } from './utils/browser.js';
+import { isQuotaError } from './utils/storage-usage.js';
+import { shrinkPicture, dataUrlOfBlob } from './utils/image-convert.js';
+import { blobOfDataUrl, formatBytes } from './utils/media-files.js';
 import { keepFavicon } from './utils/favicons.js';
 import { BRIDGED_CALLS, BRIDGED_EVENTS, BRIDGE_PORT } from './utils/api-bridge.js';
 import { pageMediaAction } from './utils/media.js';
@@ -3124,6 +3127,7 @@ async function stickyNoteTexts() {
     undo: translate('undo'), full: translate('stickyNotesFull', { count: LIMITS.STICKY_NOTES_PER_PAGE_MAX }),
     duplicate: translate('stickyNoteDuplicate'), copy: translate('stickyNoteCopy'), copied: translate('stickyNoteCopied'), copyFailed: translate('stickyNoteCopyFailed'),
     hidden: translate('stickyNotesHidden'), show: translate('stickyNotesShow'), none: translate('stickyNotesNone'),
+    saveFailed: translate('storageWriteFailed'), storageFull: translate('storageFull'),
     today: translate('stickyNoteToday', { time: '{time}' }), yesterday: translate('stickyNoteYesterday', { time: '{time}' }),
   };
 }
@@ -3237,7 +3241,7 @@ async function drawTexts() {
     cropCancel: translate('drawCropCancel'), cropHint: translate('drawCropHint'),
     cleared: translate('drawCleared'), hidden: translate('drawHidden'), show: translate('drawShow'), none: translate('drawNone'),
     full: translate('drawFull', { count: LIMITS.DRAWING_ITEMS_PER_PAGE_MAX }), tooBig: translate('drawTooBig'), imageTooBig: translate('drawImageTooBig'), imageFailed: translate('drawImageFailed'),
-    private: translate('drawPrivate'),
+    private: translate('drawPrivate'), saveFailed: translate('storageWriteFailed'), storageFull: translate('storageFull'),
   };
 }
 // What a page's draw.js asks, about the page its tab shows (in a private window: its texts only, nothing kept).
@@ -3262,9 +3266,23 @@ async function drawFromPage(tab, message) {
       return answer;
     }
     case 'hide': return { hidden: await setDrawingHidden(url, message.hidden === true) };
+    case 'picture': return drawPicture(message.data);
     default: return {};
   }
 }
+// A picture put on the page, made fit to keep (Settings -> Storage's largest side): { data, width, height, reduced (what was
+// done, to say) }, or { tooBig } when even small it doesn't fit; {} when it can't be read (draw.js then makes it smaller itself).
+async function drawPicture(data) {
+  const blob = typeof data === 'string' && data.length <= LIMITS.DRAWING_PICTURE_READ_MAX ? blobOfDataUrl(data) : null;
+  if (!blob || !/^image\//.test(blob.type) || typeof createImageBitmap !== 'function') return {};
+  const [preferences] = await Promise.all([getPreferences(), loadLang()]);
+  const picture = await shrinkPicture(blob, { side: preferences.pictureSide, max: LIMITS.DRAWING_IMAGE_MAX });
+  if (!picture) return { tooBig: true };
+  const reduced = picture.reduced ? translate('drawPictureReduced', { size: formatBytes(picture.bytes, uiLang()) }) : '';
+  return { data: picture.blob === blob ? data : await dataUrlOfBlob(picture.blob), width: picture.width, height: picture.height, reduced };
+}
+// What a page's script is told when what it asked failed: { failed, quota (for want of room) }.
+const failedAnswer = (error) => ({ failed: true, ...(isQuotaError(error) ? { quota: true } : {}) });
 
 // ---------------------------------------------------------- the Accessibility check page tool (accessibility.js)
 // axe-core, the rules (utils/accessibility.js) and the panel are put in the page's top frame only when the tool runs.
@@ -4191,7 +4209,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         return true;
       }
       if (!fromContentScript(sender) || sender.frameId !== 0 || !canStick(sender.tab)) return;
-      stickyFromPage(sender.tab, message).then(respond, () => respond({}));
+      stickyFromPage(sender.tab, message).then(respond, (error) => respond(failedAnswer(error)));
       return true;
     case MESSAGE.DRAW:
       // Drawings: the switcher shows a page that has some; a page's draw.js asks about its own top frame's page only.
@@ -4202,7 +4220,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         return true;
       }
       if (!fromContentScript(sender) || sender.frameId !== 0 || !canDraw(sender.tab)) return;
-      drawFromPage(sender.tab, message).then(respond, () => respond({}));
+      drawFromPage(sender.tab, message).then(respond, (error) => respond(failedAnswer(error)));
       return true;
     case MESSAGE.FORM_FILLER:
       // The Form filler's saved sets: a page's form-filler.js asks about its own top frame's page only.
@@ -4461,7 +4479,7 @@ export {
   forgetMenuData,
   pagesWithHighlights, paintedTabs, highlightFocus, canHighlight, tellHighlighter, injectHighlighter, highlightInPage, paintHighlights, highlighterTexts, highlightState, highlightFromPage, openHighlight,
   pagesWithStickyNotes, stuckTabs, stickyFocus, canStick, tellStickyNotes, injectStickyNotes, paintStickyNotes, stickyNotesInPage, openStickyNote, stickyNoteTexts, stickyFromPage,
-  pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, openDrawing, drawTexts, drawFromPage,
+  pagesWithDrawings, drawTabs, canDraw, tellDraw, injectDraw, paintDrawings, drawInPage, openDrawing, drawTexts, drawFromPage, drawPicture, failedAnswer,
   canCheckAccessibility, ACCESSIBILITY_FILES, toggleAccessibility, accessibilityInPage, accessibilityTexts,
   canFillForms, formFillerCommand, runFormFiller, formFillerInPage, formFillerSetup, formFillerFromPage,
   canHaveSiteCode, runSiteCode, siteCodeInPage, siteCodeState, siteCodeSetup, siteCodeFromPage, openSiteCodeManager, editSiteCodeRule, siteCodeFromManager,

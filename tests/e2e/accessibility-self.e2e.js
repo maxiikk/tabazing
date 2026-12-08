@@ -76,6 +76,11 @@ const SURFACES = {
     await sleep(300);
   },
   'Settings': (frame) => openView(frame, 'settings', 'settings-search'),
+  'Settings -> Storage': async (frame) => {
+    await openView(frame, 'settings', 'settings-search');
+    await click(frame, 'settings-tab-storage');
+    expect(await shows(frame, 'settings-storage-row')).toBe(true);
+  },
   'the history view': (frame) => openView(frame, 'history', 'history-day-group'),
   'a dialog': async (frame, page) => {
     await frame.focus('[data-testid="search"]');

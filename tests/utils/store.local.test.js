@@ -350,7 +350,7 @@ describe('view', () => {
   });
 
   it('SETTINGS_TABS lists the categories of Settings', () => {
-    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'keys']);
+    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'storage', 'keys']);
     expect(Object.isFrozen(store.SETTINGS_TABS)).toBe(true);
   });
 
@@ -411,6 +411,7 @@ describe('prefs', () => {
     downloadSpeedLimit: 0, downloadFolders: 'off', downloadAfter: [], downloadQueueDone: 'nothing',
     linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center',
     linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
+    pictureSide: 2048,
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'jsonViewer', 'animations', 'showNumbers', 'showPlayer', 'showWeather', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
     'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords', 'highlightToolbar', 'selectionInsights',
@@ -437,6 +438,8 @@ describe('prefs', () => {
     for (const autoArchive of store.AUTO_ARCHIVE_DAYS) { localArea._data.set(KEY.PREFERENCES, { autoArchive }); expect((await store.getPreferences()).autoArchive).toBe(autoArchive); }
     localArea._data.set(KEY.PREFERENCES, { noDuplicates: true });
     expect((await store.getPreferences()).noDuplicates).toBe(true);
+    for (const pictureSide of [1024, 2048, 4096]) { localArea._data.set(KEY.PREFERENCES, { pictureSide }); expect((await store.getPreferences()).pictureSide).toBe(pictureSide); }
+    for (const pictureSide of [1000, '2048', 0]) { localArea._data.set(KEY.PREFERENCES, { pictureSide }); expect((await store.getPreferences()).pictureSide).toBe(2048); }
     for (const workspaceWindow of store.WORKSPACE_WINDOW_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceWindow }); expect((await store.getPreferences()).workspaceWindow).toBe(workspaceWindow); }
     for (const workspaceJoin of store.WORKSPACE_JOIN_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceJoin }); expect((await store.getPreferences()).workspaceJoin).toBe(workspaceJoin); }
     for (const workspaceLeave of store.WORKSPACE_LEAVE_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceLeave }); expect((await store.getPreferences()).workspaceLeave).toBe(workspaceLeave); }

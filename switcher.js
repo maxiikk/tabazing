@@ -29,17 +29,18 @@ import { isOwnUrl, normalizeUrl, isWorthReopening, isCapturableUrl } from './uti
 import { applyAccent, ACCENTS } from './utils/accent.js';
 import { faviconHost } from './utils/favicons.js';
 import { IS_FIREFOX, closedTime, folderTypeOf, topFolder, opensOutsidePrivate } from './utils/browser.js';
+import { isQuotaError, storageUsage, storageFullness, storageWarnings, cleanStorage, STORAGE_CLEANUPS } from './utils/storage-usage.js';
 import { THROTTLE_PRESET_LABELS } from './utils/throttle-settings.js';
 // What each of ACCENTS is called (Settings reads it out): settingsAccentName's choices, in the same order.
 const ACCENT_NAMES = ['sky', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'lavender'];
 import { ARCHIVE_FOLDER, getArchived, addArchived, removeArchived } from './utils/archive.js';
-import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName } from './utils/backup.js';
+import { makeBackup, restoreBackup, readBackup, unzipFiles, zipFiles, backupName, backupPreview, RESTORE_KINDS, REPLACEABLE } from './utils/backup.js';
 import { getFormSets, setsForUrl } from './utils/form-sets.js';
 import { loadMedia, mediaAction } from './utils/media.js';
 import { pictureInPicture } from './utils/picture-in-picture.js';
 import { MEDIA_KINDS, SORT_ORDERS, NAME_TOKENS, CONVERT_FORMATS, isStream, extensionOf, extensionFor, fillPattern, safeFileName, safeFolder, filterMedia, sortMedia, countKinds, formatBytes, formatDuration, canConvert, playlistText, csvText, blobOfDataUrl, zipName } from './utils/media-files.js';
 import { RESOURCE_KINDS } from './utils/page-resources.js';
-import { CONVERT_TARGETS, SVG_MODES, TRACE_DETAILS, TRACE_COLORS, ICON_SIZES, SIZE_PRESETS, SIZE_MAX, isLossy, parseSizes, plannedFiles, readPicture, convertPicture, dataUrlOf } from './utils/image-convert.js';
+import { CONVERT_TARGETS, SVG_MODES, TRACE_DETAILS, TRACE_COLORS, ICON_SIZES, SIZE_PRESETS, SIZE_MAX, isLossy, parseSizes, plannedFiles, readPicture, convertPicture, dataUrlOf, PICTURE_SIDES } from './utils/image-convert.js';
 import { writableFormats } from './utils/image-batch.js';
 import { zipBlobs } from './utils/zip.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
@@ -321,6 +322,8 @@ const ICON = {
   cards: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2.5" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="9" y="2.5" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="2" y="9" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/><rect x="9" y="9" width="5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   peek: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.6 8S4 3.6 8 3.6 14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   sort: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5 2.5v11M2.8 11.2 5 13.5l2.2-2.3M11 13.5v-11M8.8 4.8 11 2.5l2.2 2.3" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  // Settings -> Storage: a database's cylinder
+  database: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><ellipse cx="8" cy="3.8" rx="5" ry="1.8" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M3 3.8v8.4c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V3.8M3 8c0 1 2.2 1.8 5 1.8S13 9 13 8" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>',
   // Time on sites: its bars, and focus mode's timer
   chart: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 13.5h11M4 13.5V9M7 13.5V5.5M10 13.5V7.5M13 13.5V3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
   focus: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8.8" r="5.3" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M8 5.8v3l2 1.2M6.3 1.8h3.4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -4134,6 +4137,10 @@ function toast(text, error, action) {
   toastLeft = action ? 5000 : 2600;
   toastRun();
 }
+// A write to storage that failed: said (for want of room, where to free some); what was kept before stays as it was.
+function storageFailed(error) {
+  toast(translate(isQuotaError(error) ? 'storageFull' : 'storageWriteFailed'), error || new Error('storage'));
+}
 function toastRun() {
   clearTimeout(toastTimer);
   toastFrom = performance.now();
@@ -6679,7 +6686,7 @@ async function readDownloadSettings() {
 }
 function saveDownloadSettings(changes) {
   Object.assign(downloader.settings, changes);
-  chrome.storage.local.set({ [KEY.DOWNLOAD_SETTINGS]: { ...downloader.settings, sort: downloader.sort } }).catch(() => {});
+  chrome.storage.local.set({ [KEY.DOWNLOAD_SETTINGS]: { ...downloader.settings, sort: downloader.sort } }).catch(storageFailed);
 }
 
 // The button: how many videos the page's requests have loaded so far, as a badge and in its name.
@@ -8765,7 +8772,7 @@ const USAGE_FALLBACK = { usageTracking: true, usageIdle: 2, usageAudible: true, 
 const usagePreference = (key) => { const value = (state.preferences || {})[key]; return value === undefined ? USAGE_FALLBACK[key] : value; };
 function setUsagePreferences(patch) {
   state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
-  return updatePreferences(patch).catch(() => {});
+  return updatePreferences(patch).catch(storageFailed);
 }
 const sendUsage = (message) => Promise.race([chrome.runtime.sendMessage({ type: MESSAGE.USAGE, ...message }).catch(() => null), new Promise((resolve) => setTimeout(() => resolve(null), 2000))]);
 const USAGE_TREND_DAYS = 14; // a site's trend
@@ -11332,8 +11339,9 @@ function drawingsKey(event) {
 }
 
 // ---- Backup & Restore (in the menu): everything Windowful tabs keeps, downloaded as one zip (utils/backup.js), and back
-// from the backup folder (or the zip). A restore only adds: what is here stays, nothing is made twice; the backup's
-// notes go on the same pages and bookmarks. A dialog like Settings; after a restore it says what it did, per kind.
+// from the backup folder (or the zip). It first shows what the backup holds, kind by kind: each one restored or not, and some
+// replacing what is here; else a restore only adds: what is here stays, nothing is made twice; the backup's notes go on the
+// same pages and bookmarks. A dialog like Settings; after a restore it says what it did, per kind.
 const backupOpen = () => !!document.querySelector('.backup-view');
 // What a restore did, per kind, in that order (`label`: the kind's name).
 const BACKUP_KINDS = [
@@ -11341,7 +11349,10 @@ const BACKUP_KINDS = [
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
   { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' }, { key: 'formSets', label: 'backupKindFormSets' },
   { key: 'siteCode', label: 'backupKindSiteCode' }, { key: 'requestRules', label: 'backupKindRequestRules' },
+  { key: 'environments', label: 'backupKindEnvironments' }, { key: 'watches', label: 'backupKindWatches' }, { key: 'downloadRules', label: 'backupKindDownloadRules' }, { key: 'downloadPlan', label: 'backupKindDownloadPlan' },
 ];
+// A kind of the backup (its file's name, utils/backup.js RESTORE_KINDS) as the report's key ('sticky-notes' -> 'stickyNotes').
+const reportKeyOf = (kind) => kind.replace(/-(\w)/g, (match, letter) => letter.toUpperCase());
 function openBackup() {
   closePops();
   closeDrawer(false);
@@ -11428,7 +11439,8 @@ function saveFile(blob, name) {
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-// The chosen folder's files (or the zip's), read and restored; what was done shown in the dialog.
+// The chosen folder's files (or the zip's), read; what the backup holds shown, kind by kind, to restore or not, and (some
+// kinds) to replace what is here with; then restored, and what was done shown in the dialog.
 async function importBackup(input) {
   const backup = state.backup;
   if (!backup || backup.busy || !input.files || !input.files.length) return;
@@ -11446,12 +11458,86 @@ async function importBackup(input) {
     let data = null;
     try { if (files) data = readBackup(files); } catch { /* no backup in it */ }
     if (!data) { backup.report.replaceChildren(makeElement('p', 'popover-error', translate('backupBad'), 'backup-bad')); return; }
-    const done = await restoreBackup(data, { settings: backup.setBox.checked });
+    if (state.backup === backup) showRestorePreview(backup, data);
+  } catch (error) {
+    if (state.backup === backup) backup.report.replaceChildren(makeElement('p', 'popover-error', translate('backupError'), 'backup-error'));
+    console.warn('[Windowful tabs] reading the backup failed:', error && error.message);
+  } finally { backup.busy = false; }
+}
+// What the backup holds (utils/backup.js backupPreview): a row per kind it has some of, with how many, ticked to be
+// restored; those that can be replaced have a second box for it. Restore restores what is ticked.
+function showRestorePreview(backup, data) {
+  const preview = backupPreview(data);
+  const made = Date.parse(preview.made);
+  const intro = Number.isFinite(made) ? translate('backupPreviewMade', { date: new Date(made).toLocaleDateString(uiLang(), { dateStyle: 'medium' }), version: preview.version || '?' }) : translate('backupPreviewIntro');
+  const parts = [makeElement('p', 'backup-preview-intro', intro, 'backup-preview-intro')];
+  if (preview.newer) parts.push(makeElement('p', 'popover-fine-print', translate('backupPreviewNewer'), 'backup-preview-newer'));
+  const rows = arrowRows(makeElement('ul', 'backup-kinds', null, 'backup-kinds'), { grid: true });
+  rows.setAttribute('aria-label', translate('backupPreviewKinds'));
+  const choices = new Map(); // kind -> { include, replace }
+  for (const kind of RESTORE_KINDS) {
+    const count = preview.counts[kind];
+    if (!count) continue;
+    const entry = BACKUP_KINDS.find((item) => item.key === reportKeyOf(kind));
+    const row = makeElement('li', 'backup-kind', null, 'backup-kind-row');
+    row.dataset.kind = kind;
+    const includeLabel = makeElement('label', 'check', null, 'backup-kind-include-label');
+    const include = makeElement('input', '', null, 'backup-kind-include');
+    include.type = 'checkbox';
+    include.checked = true;
+    includeLabel.append(include, makeElement('span', '', translate('backupPreviewKind', { what: translate(entry.label), count }), 'backup-kind-name'));
+    row.append(includeLabel);
+    const choice = { include, replace: null };
+    if (REPLACEABLE.includes(kind)) {
+      const replaceLabel = makeElement('label', 'check backup-kind-replace', null, 'backup-kind-replace-label');
+      const replace = makeElement('input', '', null, 'backup-kind-replace');
+      replace.type = 'checkbox';
+      replace.setAttribute('aria-label', translate('backupReplaceKind', { what: translate(entry.label) }));
+      replaceLabel.append(replace, makeElement('span', '', translate('backupReplace'), 'backup-kind-replace-text'));
+      include.addEventListener('change', () => { replace.disabled = !include.checked; });
+      row.append(replaceLabel);
+      choice.replace = replace;
+    }
+    choices.set(kind, choice);
+    rows.append(row);
+  }
+  if (choices.size) parts.push(rows, makeElement('p', 'popover-fine-print', translate('backupReplaceNote'), 'backup-replace-note'));
+  else if (!preview.settings) parts.push(makeElement('p', 'popover-fine-print', translate('backupPreviewEmpty'), 'backup-preview-empty'));
+  const actions = makeElement('div', 'row', null, 'backup-restore-buttons');
+  const restore = button('backup-restore-button', translate('backupRestore'), 'primary', () => {
+    const kinds = Object.fromEntries(RESTORE_KINDS.map((kind) => {
+      const choice = choices.get(kind);
+      return [kind, !choice || !choice.include.checked ? 'skip' : choice.replace && choice.replace.checked ? 'replace' : 'merge'];
+    }));
+    restoreChosen(backup, data, kinds).catch(() => {});
+  });
+  actions.append(restore, button('backup-restore-cancel', translate('cancel'), '', () => {
+    backup.report.replaceChildren();
+    backup.report.hidden = true;
+    backup.x.focus({ preventScroll: true });
+  }));
+  parts.push(actions);
+  backup.report.replaceChildren(...parts);
+  restore.focus({ preventScroll: true });
+}
+async function restoreChosen(backup, data, kinds) {
+  if (backup.busy) return;
+  backup.busy = true;
+  backup.report.replaceChildren(makeElement('p', 'popover-fine-print', translate('backupWorking'), 'backup-working'));
+  try {
+    const done = await restoreBackup(data, { settings: backup.setBox.checked, kinds });
     if (state.backup !== backup) return;
-    const lines = BACKUP_KINDS.map(({ key, label }) => makeElement('li', '', translate('backupLine', { what: translate(label), added: done[key].added, updated: done[key].updated, skipped: done[key].skipped }), 'backup-report-line'));
+    const left = new Set(RESTORE_KINDS.filter((kind) => kinds[kind] === 'skip').map(reportKeyOf));
+    if (left.has('bookmarks')) left.add('folders');
+    const lines = BACKUP_KINDS.filter(({ key }) => !left.has(key) && done[key]).map(({ key, label }) => makeElement('li', '', translate('backupLine', { what: translate(label), added: done[key].added, updated: done[key].updated, skipped: done[key].skipped }), 'backup-report-line'));
+    for (const kind of done.replaced || []) {
+      const entry = BACKUP_KINDS.find((item) => item.key === reportKeyOf(kind));
+      if (entry) lines.push(makeElement('li', '', translate('backupReplacedLine', { what: translate(entry.label) }), 'backup-report-replaced'));
+    }
     if (done.settings) lines.push(makeElement('li', '', translate('backupSettingsDone'), 'backup-report-settings'));
     if (done.siteCode && done.siteCode.scriptsOff) lines.push(makeElement('li', '', translate('backupSiteCodeScriptsOff', { count: done.siteCode.scriptsOff }), 'backup-report-site-code-scripts'));
     if (done.requestRules && done.requestRules.added) lines.push(makeElement('li', '', translate('backupRequestRulesOff', { count: done.requestRules.added }), 'backup-report-request-rules-off'));
+    if (done.downloadPlan && done.downloadPlan.turnedOff) lines.push(makeElement('li', '', translate('backupDownloadPlanOff', { count: done.downloadPlan.turnedOff }), 'backup-report-download-plan-off'));
     const reportList = makeElement('ul', '', null, 'backup-report-list');
     reportList.append(...lines);
     backup.report.replaceChildren(makeElement('p', 'backup-done', translate('backupDone'), 'backup-done'), reportList);
@@ -11459,7 +11545,7 @@ async function importBackup(input) {
     await reload();
     if (done.settings) { const preferences = await getPreferences(); state.preferences = preferences; await applySettings(preferences); render(); } // (all of them at once, as in Settings: the language, colours, Lite mode)
   } catch (error) {
-    if (state.backup === backup) backup.report.replaceChildren(makeElement('p', 'popover-error', translate('backupError'), 'backup-error'));
+    if (state.backup === backup) backup.report.replaceChildren(makeElement('p', 'popover-error', translate(isQuotaError(error) ? 'storageFull' : 'backupError'), 'backup-error'));
     console.warn('[Windowful tabs] restore failed:', error && error.message);
   } finally { backup.busy = false; }
 }
@@ -17046,7 +17132,7 @@ function rememberPaletteQuery() {
 // ---- your pins and shortcuts (prefs.palettePinned, prefs.paletteKeys)
 function setPalettePreferences(patch) {
   state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
-  return updatePreferences(patch).catch(() => {});
+  return updatePreferences(patch).catch(storageFailed);
 }
 async function togglePalettePin(action) {
   const pinned = preference('palettePinned');
@@ -17452,7 +17538,7 @@ function tourToggle(key, label, testid, then) {
   box.checked = !!preference(key);
   box.addEventListener('change', async () => {
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: box.checked };
-    await updatePreferences({ [key]: box.checked }).catch(() => {});
+    await updatePreferences({ [key]: box.checked }).catch(storageFailed);
     if (then && !state.done) await then();
   });
   const labelElement = makeElement('label', 'check', label, 'tour-toggle-' + testid + '-label');
@@ -18014,7 +18100,7 @@ async function healthCheck() {
     toast(translate('iconTip', { key: IS_MAC ? 'Option+Q' : 'Alt+Q' }));
     const iconTips = preference('iconTips') + 1;
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), iconTips };
-    updatePreferences({ iconTips }).catch(() => {});
+    updatePreferences({ iconTips }).catch(storageFailed);
   }
   if (!state.hostAllowed) showAlert(translate('hostBlocked'), translate('hostAllow'), requestHostAccess, translate('hostBlockedTip'));
   else {
@@ -18061,7 +18147,7 @@ lightMediaQuery.addEventListener('change', () => applyTheme(themePreference));
 function setTheme(value) {
   applyTheme(value);
   state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), theme: themePreference };
-  updatePreferences({ theme: themePreference }).catch(() => {});
+  updatePreferences({ theme: themePreference }).catch(storageFailed);
 }
 // Settings -> Title lines: two lines of title on the default-size cards (html.lines2), else one.
 function applyLines() {
@@ -18081,7 +18167,7 @@ function searchPlaceholder() {
 const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'look', label: 'settingsGroupLook', icon: 'brush' }, { id: 'cards', label: 'settingsGroupCards', icon: 'cards' },
   { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'palette', label: 'keysGroupPalette', icon: 'bolt' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
-  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'usage', label: 'usageTitle', icon: 'chart' }, { id: 'downloads', label: 'settingsGroupDownloads', icon: 'download' }, { id: 'preview', label: 'settingsGroupPreview', icon: 'peek' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
+  { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'usage', label: 'usageTitle', icon: 'chart' }, { id: 'downloads', label: 'settingsGroupDownloads', icon: 'download' }, { id: 'preview', label: 'settingsGroupPreview', icon: 'peek' }, { id: 'storage', label: 'settingsGroupStorage', icon: 'database' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
 // fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command (none: only the browser's page sets
@@ -18286,6 +18372,7 @@ const SETTINGS_KEYWORD_LABELS = {
   'settings-startup-label': 'settingsKeywordsStartup', 'settings-private-windows': 'settingsKeywordsPrivate', 'settings-panel-keys': 'settingsKeywordsShortcuts',
   'settings-download-turbo-label': 'settingsKeywordsTurbo', 'settings-downloads-folders': 'settingsKeywordsDownloadFolders', 'settings-downloads-resume': 'settingsKeywordsResume',
   'settings-downloads-queue': 'settingsKeywordsSchedule', 'settings-downloads-notes': 'settingsKeywordsDownloadNotes',
+  'settings-panel-storage': 'settingsKeywordsStorage', 'settings-storage-usage': 'settingsKeywordsStorage', 'settings-picture-side-label': 'settingsKeywordsPictures',
 };
 const settingsFold = (text) => fold(String(text || '')).replace(/ς/g, 'σ'); // (Greek's last sigma is a sigma)
 const settingsWords = (query) => settingsFold(query).split(/\s+/).filter(Boolean);
@@ -18630,7 +18717,7 @@ async function setPageToolKey(tool, combo) {
 }
 async function setPageToolKeys(own, note) {
   state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), pageToolKeys: own };
-  await updatePreferences({ pageToolKeys: own }).catch(() => {});
+  await updatePreferences({ pageToolKeys: own }).catch(storageFailed);
   drawPageToolKeys();
   toast(note);
 }
@@ -18670,7 +18757,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
   const lang = select('language', translate('settingsLanguage'), [['auto', translate('settingsLanguageAuto')], ['en', 'English'], ['el', 'Ελληνικά'], ['de', 'Deutsch'], ['it', 'Italiano'], ['fr', 'Français'], ['es', 'Español'], ['ru', 'Русский'], ['ar', 'العربية'], ['he', 'עברית'], ['ro', 'Română']], preferences.lang);
   lang.id = 'set-lang';
   lang.addEventListener('change', async () => {
-    await updatePreferences({ lang: lang.value }).catch(() => {});
+    await updatePreferences({ lang: lang.value }).catch(storageFailed);
     setLang(lang.value);
     await languageLoaded();
     localizePage();
@@ -18683,7 +18770,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
     box.type = 'checkbox';
     box.checked = !!preferences[key];
     box.addEventListener('change', async () => {
-      await updatePreferences({ [key]: box.checked }).catch(() => {});
+      await updatePreferences({ [key]: box.checked }).catch(storageFailed);
       state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: box.checked };
       if (then && !state.done) await then();
     });
@@ -18705,7 +18792,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
     // One Tab stop, as a group of radio buttons: the chosen colour (the first while the custom one is chosen).
     swatches.forEach((swatch, i) => { swatch.tabIndex = swatch.dataset.c === now || (!ACCENTS.includes(now) && i === 0) ? 0 : -1; });
     custom.classList.toggle('on', !ACCENTS.includes(now));
-    if (save) updatePreferences({ accent: now }).catch(() => {});
+    if (save) updatePreferences({ accent: now }).catch(storageFailed);
   };
   ACCENTS.forEach((color, i) => {
     const swatch = makeElement('button', 'swatch', null, 'settings-accent');
@@ -18747,14 +18834,14 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
   const size = select('card-size', translate('settingsSize'), [['default', translate('settingsSizeDefault')], ['small', translate('settingsSizeSmall')], ['large', translate('settingsSizeLarge')], ['list', translate('settingsSizeList')]], preferences.cardSize);
   size.addEventListener('change', () => {
     state.cardSize = size.value;
-    updatePreferences({ cardSize: size.value }).catch(() => {});
+    updatePreferences({ cardSize: size.value }).catch(storageFailed);
     refresh();
   });
   const lines = select('title-lines', translate('settingsLines'), [['2', translate('settingsLines2')], ['1', translate('settingsLines1')]], String(preferences.titleLines));
   lines.addEventListener('change', () => {
     const titleLines = Number(lines.value);
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), titleLines };
-    updatePreferences({ titleLines }).catch(() => {});
+    updatePreferences({ titleLines }).catch(storageFailed);
     applyLines();
     relayout();
   });
@@ -18782,7 +18869,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
   const setCards = async (patch) => {
     const hadShots = showsShots();
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
-    await updatePreferences(patch).catch(() => {});
+    await updatePreferences(patch).catch(storageFailed);
     await showCards(hadShots);
   };
   cardStyle.addEventListener('change', () => { if (CARD_STYLES[cardStyle.value]) setCards(CARD_STYLES[cardStyle.value]); });
@@ -18803,7 +18890,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
     control.addEventListener('change', async () => {
       const value = Number(control.value);
       state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: value };
-      await updatePreferences({ [key]: value }).catch(() => {});
+      await updatePreferences({ [key]: value }).catch(storageFailed);
     });
     return control;
   };
@@ -18814,7 +18901,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
   searchLimit.addEventListener('change', async () => {
     const value = Number(searchLimit.value);
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), searchLimit: value };
-    await updatePreferences({ searchLimit: value }).catch(() => {});
+    await updatePreferences({ searchLimit: value }).catch(storageFailed);
     if (state.query.trim()) renderDropdown();
   });
   // Weather: the header's (its card chooses the place: so does the button here, which opens it there).
@@ -18822,7 +18909,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
   weatherUnitsSelect.addEventListener('change', async () => {
     const value = weatherUnitsSelect.value;
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), weatherUnits: value };
-    await updatePreferences({ weatherUnits: value }).catch(() => {});
+    await updatePreferences({ weatherUnits: value }).catch(storageFailed);
     loadWeather().catch(() => {});
   });
   const chosenPlace = cleanPlace(preferences.weatherPlace);
@@ -18920,6 +19007,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
     palette: pane('palette', ...paletteSettings(preferences, { select, field, check, fine, section })),
     downloads: pane('downloads', ...downloadSettings(preferences, { select, field, check, fine, section })),
     preview: pane('preview', ...previewSettings(preferences, { select, field, check, fine, section })),
+    storage: pane('storage', ...storageSettings(preferences, { select, field, fine, section, aside })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys', () => drawPageToolKeys()), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'),
       pageToolKeySettings(section, fine), chromeSection, inside),
   };
@@ -18935,7 +19023,7 @@ function selectionSettings(preferences, { select, field, check, fine, section })
     const control = select(testid, label, options, preferences[key]);
     control.addEventListener('change', async () => {
       state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: control.value };
-      await updatePreferences({ [key]: control.value }).catch(() => {});
+      await updatePreferences({ [key]: control.value }).catch(storageFailed);
     });
     return field(label, 'settings-' + testid + '-label', control);
   };
@@ -19043,7 +19131,7 @@ function paletteSettings(preferences, { select, field, check, fine, section }) {
 function previewSettings(preferences, { select, field, check, fine, section }) {
   const save = async (patch) => {
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
-    await updatePreferences(patch).catch(() => {});
+    await updatePreferences(patch).catch(storageFailed);
   };
   const choice = (key, testid, label, choices, text, then) => {
     const control = select(testid, label, choices.map((value) => [String(value), text(value)]), String(preferences[key]));
@@ -19122,6 +19210,94 @@ function previewSettings(preferences, { select, field, check, fine, section }) {
   return [how, look, off];
 }
 
+// Settings -> Storage: what Windowful tabs keeps on this computer, feature by feature (utils/storage-usage.js), how full the
+// places with a limit are (a warning past 80%), a Clean up for what can go (asked first where it can't come back); and the
+// largest side a picture put on a page with Draw is kept at. Measured as it opens (not when drawn aside for the palette).
+const STORAGE_CONFIRMED = new Set(['closedTabs', 'photoEditor', 'downloads']); // what a Clean up of can't be undone: asked first
+const storagePercent = (ratio) => new Intl.NumberFormat(uiLang(), { style: 'percent', maximumFractionDigits: 0 }).format(ratio);
+function storageSettings(preferences, { select, field, fine, section, aside }) {
+  const sides = select('picture-side', translate('settingsPictureSide'), PICTURE_SIDES.map((side) => [String(side), translate('settingsPictureSideName', { side })]), String(preferences.pictureSide || 2048));
+  sides.addEventListener('change', async () => {
+    const pictureSide = Number(sides.value);
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), pictureSide };
+    await updatePreferences({ pictureSide }).catch(storageFailed);
+  });
+  const summary = fine(translate('storageMeasuring'), 'settings-storage-summary');
+  summary.setAttribute('aria-live', 'polite');
+  const places = makeElement('ul', 'storage-places', null, 'settings-storage-places');
+  const warning = makeElement('p', 'storage-warning', '', 'settings-storage-warning');
+  warning.hidden = true;
+  const list = arrowRows(makeElement('ul', 'storage-list', null, 'settings-storage-list'), { grid: true });
+  list.setAttribute('aria-labelledby', 'settings-storage-usage');
+  const draw = async (focusId = '') => {
+    const usage = await storageUsage().catch(() => null);
+    if (!usage) return;
+    const lang = uiLang();
+    summary.textContent = translate('storageSummary', { size: formatBytes(usage.total, lang) });
+    places.replaceChildren(...['local', 'session', 'origin'].filter((place) => place !== 'origin' || usage.origin.bytes > 0).map((place) => {
+      const { bytes, quota } = usage[place];
+      const text = quota > 0 ? translate('storagePlaceUsed', { place, used: formatBytes(bytes, lang), quota: formatBytes(quota, lang), percent: storagePercent(bytes / quota) })
+        : translate('storagePlaceUnlimited', { place, used: formatBytes(bytes, lang) });
+      return makeElement('li', 'storage-place', text, 'settings-storage-place');
+    }));
+    const full = storageWarnings(usage)[0];
+    warning.hidden = !full;
+    warning.textContent = full ? translate('storageWarning', { place: full.place, percent: storagePercent(full.ratio) }) : '';
+    const largest = Math.max(1, ...usage.features.map((feature) => feature.bytes));
+    list.replaceChildren(...usage.features.map(({ id, bytes }) => {
+      const name = translate('storageFeature', { feature: id });
+      const row = makeElement('li', 'storage-row', null, 'settings-storage-row');
+      row.dataset.feature = id;
+      const bar = makeElement('span', 'storage-bar', null, 'settings-storage-bar');
+      const fill = makeElement('span', 'storage-bar-fill', null, 'settings-storage-bar-fill');
+      fill.style.inlineSize = Math.max(bytes ? 2 : 0, Math.round((bytes / largest) * 100)) + '%';
+      bar.append(fill);
+      bar.setAttribute('aria-hidden', 'true');
+      row.append(makeElement('span', 'storage-name', name, 'settings-storage-name'), bar, makeElement('span', 'storage-size', formatBytes(bytes, lang), 'settings-storage-size'));
+      if (STORAGE_CLEANUPS.includes(id)) {
+        const clean = button('settings-storage-clean', translate('storageCleanUp'), 'small storage-clean', () => cleanUp(id, name));
+        clean.title = translate('storageCleanUpWhat', { feature: id });
+        clean.setAttribute('aria-label', translate('storageCleanUpAria', { feature: name }));
+        clean.disabled = !bytes;
+        row.append(clean);
+      } else row.append(makeElement('span', 'storage-clean-none', null, 'settings-storage-clean-none'));
+      return row;
+    }));
+    if (focusId) (list.querySelector(`[data-feature="${focusId}"] .storage-clean:not(:disabled)`) || list.querySelector('.storage-clean:not(:disabled)') || sides).focus({ preventScroll: true });
+  };
+  const cleanUp = (id, name) => {
+    const run = async () => {
+      const count = await cleanStorage(id);
+      toast(translate('storageCleaned', { count }));
+      await draw(id);
+    };
+    if (!STORAGE_CONFIRMED.has(id)) return run().catch((error) => toast(translate('actionFailed'), error));
+    confirmDialog({
+      title: translate('storageCleanUpTitle', { feature: name }), text: translate('storageCleanUpText', { feature: id }), testid: 'settings-storage-clean-confirm',
+      actions: [{ label: translate('storageCleanUp'), className: 'danger', testid: 'settings-storage-clean-ok', run }],
+    });
+  };
+  if (!aside) draw();
+  return [
+    section('settings-storage-usage', translate('settingsStorageUsage'), summary, places, warning, list, fine(translate('settingsStorageUsageNote'), 'settings-storage-usage-note')),
+    section('settings-storage-pictures', translate('settingsStoragePictures'), field(translate('settingsPictureSide'), 'settings-picture-side-label', sides), fine(translate('settingsPictureSideNote'), 'settings-picture-side-note')),
+  ];
+}
+// As the switcher opens: a place past 80% of its quota is said, once a day (Settings -> Storage shows what takes the room).
+async function warnIfStorageFull() {
+  const day = dayOf();
+  const warned = (await chrome.storage.session.get(KEY.STORAGE_WARNED).catch(() => ({})))[KEY.STORAGE_WARNED];
+  if (warned === day || state.done) return;
+  const full = (await storageFullness())[0];
+  if (!full || state.done) return;
+  chrome.storage.session.set({ [KEY.STORAGE_WARNED]: day }).catch(() => {});
+  toast(translate('storageWarning', { place: full.place, percent: storagePercent(full.ratio) }), null, { label: translate('storageOpen'), run: () => openStorageSettings() });
+}
+async function openStorageSettings() {
+  await updateView({ settingsTab: 'storage' }).catch(() => {});
+  await openSettings(elements.menuButton, settingsOpen());
+}
+
 // Settings -> Workspaces: how they behave (the settings), then each one as a card that opens to change it (its name, icon,
 // colour and shortcut, its tabs, what it takes in by itself, what can be done with it), then a new one. What is typed saves
 // itself a moment after typing stops; the rest at once.
@@ -19139,7 +19315,7 @@ function saveEditorsNow(most = 300) {
 function downloadSettings(preferences, { select, field, check, fine, section }) {
   const save = (key, value) => {
     state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: value };
-    return updatePreferences({ [key]: value }).catch(() => {});
+    return updatePreferences({ [key]: value }).catch(storageFailed);
   };
   // A choice that needs an optional permission (a system notification) asks for it as it is chosen; refused, it isn't.
   const allowed = async (permissions, chosen) => {
@@ -19196,7 +19372,7 @@ function workspaceSettings(preferences, { select, field, check, fine, section })
     const control = select(testid, label, choices.map((value) => [value, text(value)]), preferences[key]);
     control.addEventListener('change', async () => {
       state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), [key]: control.value };
-      await updatePreferences({ [key]: control.value }).catch(() => {});
+      await updatePreferences({ [key]: control.value }).catch(storageFailed);
     });
     return field(label, 'settings-' + testid + '-label', control);
   };
@@ -19718,14 +19894,14 @@ async function chooseWeatherPlace(place) {
   const weatherPlace = cleanPlace(place);
   if (!weatherPlace) return;
   state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), weatherPlace };
-  await updatePreferences({ weatherPlace }).catch(() => {});
+  await updatePreferences({ weatherPlace }).catch(storageFailed);
   if (weatherCard) weatherCard.show('forecast');
   await loadWeather();
 }
 async function setWeatherUnits(units) {
   if (weatherUnits() === units) return;
   state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), weatherUnits: units };
-  await updatePreferences({ weatherUnits: units }).catch(() => {});
+  await updatePreferences({ weatherUnits: units }).catch(storageFailed);
   await loadWeather();
 }
 const drawWeatherCard = () => { if (weatherCard) weatherCard.draw(); };
@@ -20080,6 +20256,7 @@ async function offerUndoLeft() {
 }
 async function firstRun() {
   announceTidied().catch(() => {});
+  warnIfStorageFull().catch(() => {});
   offerUndoLeft().catch(() => {});
   let onboard = { tour: true }, review = null, firstToday = false;
   const today = dayOf();
@@ -21136,7 +21313,7 @@ export {
   clearDrop, dropAfter, dragToMove, dragToOpen, cardDrop, openDropped, moveToWindow, startDrag, endDrag, moveTabs, moveGroup, addToGroup, groupFlags, sleepTabs, pinTabs, muteTabs, duplicateUrls, duplicates, closeDuplicates,
   isMuted, audioBadge, togglePin, toggleMute, reloadTab, duplicateTab, loadArchived, archiveTabs, unarchive,
   openArchived, archiveOpen, openArchive, archiveCard, dropArchived, archivedBehind, archiveSelect, closeArchive, archiveKey,
-  viewKey, backupOpen, openBackup, closeBackup, exportBackup, importBackup, backupKey, BACKUP_KINDS,
+  viewKey, backupOpen, openBackup, closeBackup, exportBackup, importBackup, showRestorePreview, restoreChosen, backupKey, BACKUP_KINDS, storageSettings, warnIfStorageFull, openStorageSettings, storageFailed,
   formFillerActions, snippetsOpen, openSnippets, closeSnippets, shownSnippets, renderSnippetList, snippetRow, selectSnippet, showSnippetPane, renderSnippetEditor, insertPlaceholder, renderSnippetPreview,
   renderAbbreviationNote, flushSnippetSave, snippetsChanged, addSnippet, newSnippet, duplicateSnippet, deleteSnippet, removeExampleSnippets, exportSnippetFile, importSnippets, snippetSettingsPane,
   snippetsKey, askSnippetFields, snippetClipboard, snippetActions, paletteSnippet, starterSnippets, iconButton, firstLine, snippetName, SNIPPET_SAVE_DELAY_MILLISECONDS, SNIPPET_SORTS, SNIPPET_PLACEHOLDERS,

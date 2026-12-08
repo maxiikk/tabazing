@@ -173,6 +173,43 @@ describe('drawing', () => {
     expect(lastSaved().put[0].id).not.toBe(message.put[0].id);
   });
 
+  it('a save the background couldn’t keep says so (the storage full, or not), the drawing left on the page', async () => {
+    let answer = { failed: true, quota: true };
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message.action === 'state' ? structuredClone(state) : message.action === 'save' ? answer : {}));
+    state.texts = { ...TEXTS, saveFailed: 'Couldn’t save', storageFull: 'Storage full' };
+    await load();
+    await open();
+    await drag([[100, 100], [140, 130]]);
+    await settle(400);
+    expect(find('draw-toast').textContent).toContain('Storage full');
+    answer = { failed: true };
+    await drag([[200, 200], [240, 230]]);
+    await settle(400);
+    expect(find('draw-toast').textContent).toContain('Couldn’t save');
+    expect(items()).toHaveLength(2);
+  });
+
+  it('a picture put on the page is made smaller by the background, which says how big it is now', async () => {
+    const SMALL = 'data:image/webp;base64,UklGRg==';
+    chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (message.action === 'state') return structuredClone(state);
+      if (message.action === 'picture') return { data: SMALL, width: 2048, height: 1536, reduced: 'Picture reduced to 1.2 MB' };
+      if (message.action === 'save') return { count: 1, images: Object.keys(message.images || {}), rev: 'r1' };
+      return {};
+    });
+    await load();
+    await open();
+    const input = find('draw-file');
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File([new Uint8Array(4000)], 'photo.png', { type: 'image/png' })] });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(sent().some((message) => message.action === 'picture')).toBe(true));
+    expect(sent().find((message) => message.action === 'picture').data).toMatch(/^data:image\/png;base64,/);
+    await vi.waitFor(() => expect(find('draw-toast').textContent).toContain('Picture reduced to 1.2 MB'));
+    await settle(400);
+    expect(Object.values(lastSaved().images)).toEqual([SMALL]);
+    expect(lastSaved().put[0]).toMatchObject({ kind: 'image', width: 512, height: 384 });
+  });
+
   it('a rectangle dragged out; Shift makes it a square; undo and redo', async () => {
     await load();
     await open();

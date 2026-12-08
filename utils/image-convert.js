@@ -207,6 +207,101 @@ export async function convertPicture(picture, name, { target = 'png', quality = 
   return files;
 }
 
+// ------------------------------------------------------------------------------------------------ pictures kept in storage
+// A picture put on a page with Draw is kept with the page's drawings: made no larger than it needs to be (its longest side at
+// most the Storage setting's, WebP or JPEG at PICTURE_QUALITY, PNG where it has transparent parts and PNG is smaller), so
+// a photo straight from a camera doesn't fill the storage.
+/** The longest sides a kept picture may be given (Settings -> Storage), and the one it has until changed. */
+export const PICTURE_SIDES = Object.freeze([1024, 2048, 4096]);
+export const PICTURE_SIDE = 2048;
+export const PICTURE_QUALITY = 0.85;
+const PICTURE_QUALITIES = Object.freeze([PICTURE_QUALITY, 0.74, 0.6]); // tried in turn while too big, then the picture made smaller
+const KEPT_TYPES = Object.freeze(['image/webp', 'image/jpeg', 'image/png', 'image/gif']); // what a drawing may keep (utils/drawings.js)
+
+/** The size a picture is kept at: { width, height, resized } (its longest side made `side` when it is longer). */
+export function keptSize(width, height, side) {
+  const sourceWidth = Math.max(1, Math.round(width) || 1), sourceHeight = Math.max(1, Math.round(height) || 1);
+  if (!(side > 0) || Math.max(sourceWidth, sourceHeight) <= side) return { width: sourceWidth, height: sourceHeight, resized: false };
+  const { width: keptWidth, height: keptHeight } = drawnSize(sourceWidth, sourceHeight, side);
+  return { width: keptWidth, height: keptHeight, resized: true };
+}
+/** The types a picture is written as to be kept: WebP, then JPEG (no transparency) or PNG (keeping it). */
+export const pictureTypes = (transparent) => (transparent ? ['image/webp', 'image/png'] : ['image/webp', 'image/jpeg']);
+/** How long a file of `bytes` is as a data: URL (what storage keeps). */
+export const dataUrlLength = (type, bytes) => `data:${type};base64,`.length + 4 * Math.ceil(bytes / 3);
+/**
+ * The one to keep: the smallest of `candidates` ([{ type, bytes }]) and `original` (when given: it needs no resizing and is
+ * a type a drawing keeps; kept when it's no bigger) whose data: URL is at most `max` characters; null when none is.
+ */
+export function pickPicture(candidates, original = null, max = Infinity) {
+  const fits = (entry) => entry && KEPT_TYPES.includes(entry.type) && dataUrlLength(entry.type, entry.bytes) <= max;
+  const best = candidates.filter(fits).sort((first, second) => first.bytes - second.bytes)[0] || null;
+  if (fits(original) && (!best || original.bytes <= best.bytes)) return original;
+  return best;
+}
+
+const hasAlpha = (pixels) => { for (let i = 3; i < pixels.length; i += 4) if (pixels[i] < 255) return true; return false; };
+function surface(width, height) {
+  if (typeof OffscreenCanvas === 'function') {
+    const canvas = new OffscreenCanvas(width, height);
+    return { canvas, context: canvas.getContext('2d'), write: (type, quality) => canvas.convertToBlob({ type, quality }) };
+  }
+  const canvas = canvasOf(width, height);
+  return { canvas, context: canvas.getContext('2d'), write: (type, quality) => encoded(canvas, type, quality) };
+}
+/**
+ * A picture (a Blob) made fit to keep: { blob, type, width, height, bytes, before (its own size, bytes), resized, reduced
+ * (smaller than it was) }; null when even the smallest try is over `max` characters as a data: URL. Its longest side at
+ * most `side`; written at PICTURE_QUALITY, then plainer, then smaller while too big. Runs in a page or a worker.
+ */
+export async function shrinkPicture(blob, { side = PICTURE_SIDE, max = Infinity } = {}) {
+  const bitmap = await createImageBitmap(blob);
+  const natural = { width: bitmap.width, height: bitmap.height };
+  try {
+    // (transparent parts: looked for on a small copy; a JPEG has none)
+    let transparent = false;
+    if (!/jpe?g/i.test(blob.type)) {
+      const small = drawnSize(natural.width, natural.height, Math.min(256, Math.max(natural.width, natural.height)));
+      const probe = surface(small.width, small.height);
+      probe.context.drawImage(bitmap, 0, 0, probe.canvas.width, probe.canvas.height);
+      transparent = hasAlpha(probe.context.getImageData(0, 0, probe.canvas.width, probe.canvas.height).data);
+    }
+    let limit = PICTURE_SIDES.includes(side) ? side : PICTURE_SIDE;
+    for (let tries = 0; tries < 6; tries++) {
+      const size = keptSize(natural.width, natural.height, limit);
+      const { context, write } = surface(size.width, size.height);
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(bitmap, 0, 0, size.width, size.height);
+      const original = !size.resized ? { type: blob.type, bytes: blob.size, blob } : null;
+      let png = null;
+      for (const quality of PICTURE_QUALITIES) {
+        const candidates = [];
+        for (const type of pictureTypes(transparent)) {
+          if (type === 'image/png') { png ||= await write(type).catch(() => null); if (png && png.type === type) candidates.push({ type, bytes: png.size, blob: png }); continue; }
+          const written = await write(type, quality).catch(() => null);
+          if (written && written.type === type) candidates.push({ type, bytes: written.size, blob: written });
+        }
+        const pick = pickPicture(candidates, original, max);
+        if (pick) {
+          const resized = size.resized || tries > 0;
+          return { blob: pick.blob, type: pick.type, width: size.width, height: size.height, bytes: pick.bytes, before: blob.size, resized, reduced: pick.bytes < blob.size };
+        }
+      }
+      limit = Math.max(1, Math.round(Math.max(size.width, size.height) * 0.7));
+    }
+    return null;
+  } finally { if (typeof bitmap.close === 'function') bitmap.close(); }
+}
+
+/** A Blob as a data: URL, in a page or a worker (the background's service worker included). */
+export async function dataUrlOfBlob(blob) {
+  if (typeof FileReader === 'function') return dataUrlOf(blob);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${blob.type};base64,${btoa(binary)}`;
+}
+
 // The tracer, in a worker (utils/trace-worker.js); here when a worker can't be made.
 let traceWorker = null, traceWorkerFailed = false, traceCalls = 0;
 const tracePending = new Map();

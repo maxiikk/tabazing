@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.56.0] - 2026-12-09
+
+### Added
+
+- **Settings → Storage**: see what Windowful tabs keeps on this computer, feature by feature, and free room where you need it:
+  - How much each feature keeps: notes, sticky notes, drawings, Site CSS & JS, request rules, closed and snoozed tabs, downloads (with their unfinished turbo parts), the photo editor’s unsaved picture, caches and previews, time on sites and the rest, largest drawn as a bar.
+  - How full each place with a limit is, with a warning past 80%. The warning also shows once a day as Windowful tabs opens, with **Open** to go straight there.
+  - **Clean up** beside what can go: the closed tabs list, the photo editor’s unsaved picture, finished download records and leftover turbo parts (each asked first), pictures and pages no drawing uses any more, and the caches (they fill again as needed).
+  - **Largest picture side** (1024, 2048 or 4096 px) for pictures put on a page with Draw.
+  - Settings’ search finds it (“storage”, “space”, “quota”, “disk”…).
+- **A preview before a restore**: Backup & Restore first shows when and by which version the backup was made, and how many of each kind it holds. Untick a kind to leave it out, or tick **Replace what’s here** to get exactly the backup’s (what you had is put back if that fails). **Cancel** changes nothing.
+- **More in your backups**: the Switch environment addresses, watched pages, the download manager’s rules, planned downloads (they come back turned off) and settings, and the Responsive views’ sizes.
+
+### Changed
+
+- **Draw pictures stay light**: a large picture is made smaller to the largest side chosen in Settings → Storage (2048 px unless you change it), as WebP or JPEG, or PNG when it has see-through parts and that comes out smaller. A toast says how big it is now (“Picture reduced to 1.2 MB”).
+- Backups now say which format they are in, so later versions can read them; backups made before keep restoring as they did.
+
+### Fixed
+
+- **A save that fails now says so** instead of failing silently, telling you when the storage is full: sticky notes, drawings, the photo editor’s work kept for later, settings and the download manager’s settings.
+- A restore that runs out of room says so and leaves what you had as it was.
 ## [6.55.0] - 2026-12-08
 
 ### Added
@@ -1593,7 +1615,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.55.0]: https://github.com/maxiikk/tabazing/compare/ecbc105...HEAD
+[6.56.0]: https://github.com/maxiikk/tabazing/compare/8ccdc0f...HEAD
+[6.55.0]: https://github.com/maxiikk/tabazing/compare/ecbc105...8ccdc0f
 [6.54.0]: https://github.com/maxiikk/tabazing/compare/ba4a47f...ecbc105
 [6.53.0]: https://github.com/maxiikk/tabazing/compare/e62d105...ba4a47f
 [6.52.0]: https://github.com/maxiikk/tabazing/compare/aa0bd94...e62d105

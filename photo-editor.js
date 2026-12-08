@@ -33,6 +33,7 @@ import {
 import { createHistory, historyBudget } from './utils/photo-editor/history.js';
 import { dabPoints, dabSpacing, floodMask, pixelate, hexToRgb, rgbToHex } from './utils/photo-editor/paint.js';
 import { keptLayers, saveSession, loadSession, clearSession } from './utils/photo-editor/autosave.js';
+import { isQuotaError } from './utils/storage-usage.js';
 import { pictureName } from './utils/photo-editor/handoff.js';
 import { dataUrlBlob } from './utils/favicons.js';
 import { createGlAdjuster } from './utils/photo-editor/gl-adjust.js';
@@ -2838,8 +2839,10 @@ async function autosave() {
       const saved = await saveSession({ name: state.name, width: doc.width, height: doc.height, activeLayerId: doc.activeId, layers: kept.layers }, kept.bytes);
       if (!saved && !state.saved.tooLarge) say(translate('photoAutosaveTooLarge'), true);
       state.saved = { state: saved ? 'saved' : 'off', tooLarge: !saved };
-    } catch {
-      state.saved = { ...state.saved, state: 'off' };
+    } catch (error) {
+      // (what was kept before stays: a write refused changes nothing; said once until one works again)
+      if (!state.saved.failed) say(translate(isQuotaError(error) ? 'storageFull' : 'photoAutosaveFailed'), true);
+      state.saved = { ...state.saved, state: 'off', failed: true };
     }
   })();
   await autosaving;

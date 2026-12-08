@@ -171,6 +171,7 @@ export const KEY = Object.freeze({
   UNSEEN: 'unseen',           // storage.session: { [tabId]: when } tabs opened in the background and not looked at yet ("New")
   TIDY_CLOCK: 'tidyClock',    // storage.local: { last, away: [[from, to]] } when the tidying last ran, and the stretches of time away since (not counted as unused)
   TIDIED: 'tidied',           // storage.session: { count, days, t } tabs the last automatic tidying archived (the switcher says so once)
+  STORAGE_WARNED: 'storageWarned', // storage.session: the day (utils/review.js dayOf) the switcher last said a storage place is nearly full
   CLOSED_UNDO: 'closedUndo',  // storage.session: { at, tabs: [{ url, windowId, index, pinned, group? }] } tabs closed along with the one the overlay sat on (it closed too, before it could offer Undo): its next open offers it
   MEDIA: 'media',             // storage.session: { [tabId]: { [frameId]: { media, playing, kind, title, artist, canPrevious, canNext, muted, t } } } what each frame plays (media-hook.js)
   MEDIA_SEARCH: 'mediaSearch', // storage.session: { [tabId]: { origin, record } } tabs whose deep search (or recording) is on (utils/media-downloads.js); background only
@@ -372,8 +373,9 @@ export const LIMITS = Object.freeze({
   DRAWING_ITEMS_PER_PAGE_MAX: 500, // objects drawn on one page
   DRAWING_POINTS_MAX: 5000,     // points of one stroke
   DRAWING_TEXT_MAX: 5000,       // characters of one text
-  DRAWING_IMAGE_MAX: 1_200_000, // characters of one image (its data: URL, about 900 KB)
+  DRAWING_IMAGE_MAX: 3_000_000, // characters of one image (its data: URL, about 2.2 MB)
   DRAWING_PAGE_MAX: 8_000_000,  // characters of one page's drawings and images together
+  DRAWING_PICTURE_READ_MAX: 60_000_000, // characters of a picture (its data: URL) a page may give to be made smaller (a message holds at most 64 MB)
   FORM_SETS_MAX: 500,           // the Form filler's saved sets, on all sites together
   FORM_SET_FIELDS_MAX: 200,     // fields one set keeps
   FORM_SET_VALUE_MAX: 5000,     // characters of one field's value

@@ -2,6 +2,43 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.56.0",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Settings → Storage**: see what Windowful tabs keeps on this computer, feature by feature, and free room where you need it:",
+            "items": [
+              "How much each feature keeps: notes, sticky notes, drawings, Site CSS & JS, request rules, closed and snoozed tabs, downloads (with their unfinished turbo parts), the photo editor’s unsaved picture, caches and previews, time on sites and the rest, largest drawn as a bar.",
+              "How full each place with a limit is, with a warning past 80%. The warning also shows once a day as Windowful tabs opens, with **Open** to go straight there.",
+              "**Clean up** beside what can go: the closed tabs list, the photo editor’s unsaved picture, finished download records and leftover turbo parts (each asked first), pictures and pages no drawing uses any more, and the caches (they fill again as needed).",
+              "**Largest picture side** (1024, 2048 or 4096 px) for pictures put on a page with Draw.",
+              "Settings’ search finds it (“storage”, “space”, “quota”, “disk”…)."
+            ]
+          },
+          "**A preview before a restore**: Backup & Restore first shows when and by which version the backup was made, and how many of each kind it holds. Untick a kind to leave it out, or tick **Replace what’s here** to get exactly the backup’s (what you had is put back if that fails). **Cancel** changes nothing.",
+          "**More in your backups**: the Switch environment addresses, watched pages, the download manager’s rules, planned downloads (they come back turned off) and settings, and the Responsive views’ sizes."
+        ]
+      },
+      {
+        "kind": "changed",
+        "items": [
+          "**Draw pictures stay light**: a large picture is made smaller to the largest side chosen in Settings → Storage (2048 px unless you change it), as WebP or JPEG, or PNG when it has see-through parts and that comes out smaller. A toast says how big it is now (“Picture reduced to 1.2 MB”).",
+          "Backups now say which format they are in, so later versions can read them; backups made before keep restoring as they did."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "**A save that fails now says so** instead of failing silently, telling you when the storage is full: sticky notes, drawings, the photo editor’s work kept for later, settings and the download manager’s settings.",
+          "A restore that runs out of room says so and leaves what you had as it was."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.55.0",
     "date": "2026-12-08",
     "sections": [
@@ -640,28 +677,6 @@ export const RELEASES = [
               "Up to 50 notes a page. They aren’t kept in private windows, and are part of **Backup & Restore**."
             ]
           }
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.36.0",
-    "date": "2026-12-03",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**The weather in the header**: a small button next to the focus timer shows the sky and the temperature where you choose, its picture gently moving. Click it for the forecast there:",
-            "items": [
-              "the temperature now, the sky, what it feels like and today’s high and low, with tiles for the humidity, the wind (and an arrow the way it blows), the chance of rain, the UV index, sunrise and sunset;",
-              "the **next 24 hours**, hour by hour, and the **next 7 days**, each day’s low to high on a bar against the whole week’s, all in the place’s own time;",
-              "**°C / °F** at the top, **Refresh**, and **Change place**."
-            ]
-          },
-          "**Search for any place** by its name, in any language: the places found show with their region and country, and the weather at each one shows as you move through them with **↑ ↓**, before you choose it with **Enter**. Before you type, it offers the city of your computer’s time zone.",
-          "The forecast shows at once as Windowful tabs opens and is read again after 15 minutes; offline, the last one shows. It comes from [Open-Meteo](https://open-meteo.com) (free, no account), which is sent only the place’s name as you search and then its coordinates: nothing about you or your tabs.",
-          "Settings → Appearance → **Weather**: show it or not, the units (**Automatic** goes by your browser’s language), and the place."
         ]
       }
     ]

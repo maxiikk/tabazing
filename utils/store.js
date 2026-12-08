@@ -23,6 +23,7 @@ import { downloadPreferences } from './download-manager.js';
 import './link-preview.js'; // (the link preview's rules: globalThis.__tabazingLinkRules)
 import { cleanPageToolKeys } from './page-tool-keys.js';
 import { WEATHER_UNITS, cleanPlace } from './weather.js';
+import { PICTURE_SIDES, PICTURE_SIDE } from './image-convert.js';
 
 const sessionArea = chrome.storage.session;
 const localArea = chrome.storage.local;
@@ -875,7 +876,7 @@ function changeStar(url, title, wanted) {
 
 // ---------- switcher layout (storage.local) ----------
 export const SORTS = Object.freeze(['recent', 'order', 'name', 'site']);
-export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'keys']); // Settings' categories
+export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'storage', 'keys']); // Settings' categories
 // Names the view's fields had before 6.16.6; read once more so the history's look and range and the open folders
 // survive the update (the next updateView() writes the new names only).
 const OLD_VIEW_NAMES = { histLayout: 'historyLayout', histRange: 'historyRange', bmvOpen: 'bookmarksViewOpen', bmvSel: 'bookmarksViewSelected' };
@@ -1120,6 +1121,7 @@ function cleanPreferences(raw) {
     askAssistant: ASK_ASSISTANT_CHOICES.includes(raw.askAssistant) ? raw.askAssistant : 'claude', // its "Ask" opens this assistant
     translateTo: TRANSLATE_LANGUAGES.includes(raw.translateTo) ? raw.translateTo : 'auto', // its Translate's language (auto: the browser's)
     convertCurrency: CONVERT_CURRENCIES.includes(raw.convertCurrency) ? raw.convertCurrency : 'auto', // money selected, in this currency (auto: the browser's region's)
+    pictureSide: PICTURE_SIDES.includes(raw.pictureSide) ? raw.pictureSide : PICTURE_SIDE, // the longest side a picture put on a page with Draw is kept at (utils/image-convert.js)
     ...downloadPreferences(raw), // the download manager's (utils/download-manager.js)
     ...linkRules.cleanSettings(raw), // the link preview: linkPreview, linkPreviewTrigger, … (utils/link-preview.js)
   };
