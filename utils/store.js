@@ -876,7 +876,7 @@ function changeStar(url, title, wanted) {
 
 // ---------- switcher layout (storage.local) ----------
 export const SORTS = Object.freeze(['recent', 'order', 'name', 'site']);
-export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'storage', 'keys']); // Settings' categories
+export const SETTINGS_TABS = Object.freeze(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'storage', 'keys', 'version']); // Settings' categories
 // Names the view's fields had before 6.16.6; read once more so the history's look and range and the open folders
 // survive the update (the next updateView() writes the new names only).
 const OLD_VIEW_NAMES = { histLayout: 'historyLayout', histRange: 'historyRange', bmvOpen: 'bookmarksViewOpen', bmvSel: 'bookmarksViewSelected' };
@@ -1054,6 +1054,8 @@ function cleanPreferences(raw) {
     pageToolKeys: cleanPageToolKeys(raw.pageToolKeys), // the page tools' shortcuts you changed ({ tool: combo }, '' for none; utils/page-tool-keys.js)
     browserMenus: on(raw.browserMenus), // the items on the browser's right-click menus of pages, links (and Firefox's tabs): utils/context-menus.js
     jsonViewer: on(raw.jsonViewer), // raw JSON documents shown in the JSON viewer (json-viewer.js)
+    updateCheck: on(raw.updateCheck), // a look for a newer version at the switcher's first open since the browser started (Settings -> Version)
+    updateDaily: raw.updateDaily === true, // ...and once a day (chrome.alarms UPDATE_ALARM)
     animations: on(raw.animations), // off: nothing moves or fades (Lite mode without leaving out the previews)
     showNumbers: on(raw.showNumbers), // the 1-9 on the first cards (Alt+1-9 work either way)
     showPlayer: on(raw.showPlayer), // the media player in the header

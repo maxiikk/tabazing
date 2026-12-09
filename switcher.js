@@ -44,6 +44,7 @@ import { writableFormats } from './utils/image-batch.js';
 import { asUrl, googleUrl, linksIn } from './utils/web.js';
 import { quick, convertCurrency } from './utils/quick.js';
 import { compareVersions, releasesToShow, inlineMarkdown } from './utils/releases.js';
+import { REPOSITORY, BRANCH, updateSources, ROUTE_STEPS, installRoute, helperInstallCommand, helperUninstallCommand, isNewer } from './utils/updater.js';
 import { weatherCondition, keptForecast } from './utils/lookups.js';
 import { WEATHER_UNITS, WEATHER_FRESH_MILLISECONDS, weatherIcon, cleanPlace, placeKey, samePlace, placeLabel, placeWhere, unitsFor, uvLevel, placeClock } from './utils/weather.js';
 import { GROUP_COLORS, putInGroup, cleanGroup, groupOf } from './utils/groups.js';
@@ -414,6 +415,7 @@ const PREFERENCES_FALLBACK = {
   workspaceWindow: 'current', workspaceJoin: 'join', workspaceLeave: 'keep', workspaceLazy: true, workspaceFollow: true, showWorkspaceTags: true,
   pageKeys: true, pageToolKeys: {}, browserMenus: true, jsonViewer: true, animations: true, showNumbers: true, showPlayer: true, showWeather: true, weatherPlace: null, weatherUnits: 'auto', showWindowList: true,
   pictureInPictureOnSwitch: false, pictureInPictureCloseOnReturn: true, pictureInPictureEverywhere: false, pictureInPictureSkipButtons: true,
+  updateCheck: true, updateDaily: false,
   cardButtons: 'hover', cardPicture: 'shot', pictureHeight: 'tall', cardSpacing: 'comfortable', textSize: 'normal', showHost: 'auto',
   showFavicons: true, showTags: true, showNotePreview: true, showUsedTime: false, showGroupEdge: true, dimAsleep: true,
   paletteTheme: 'match', palettePosition: 'top', paletteWidth: 'normal', paletteDensity: 'comfortable', paletteIcons: true, paletteSubtitles: true, paletteFooter: true,
@@ -17980,6 +17982,7 @@ function showDialog(kind, nodes) {
   elements.dialog.classList.toggle('manual', kind === 'tour');
   elements.dialog.classList.toggle('bookmark-dialog', kind === 'bookmark' || kind === 'bookmark-edit');
   elements.dialog.classList.toggle('whats-new-dialog', kind === 'whats-new');
+  elements.dialog.classList.toggle('update-dialog', kind === 'update');
   if (kind !== 'tour') { elements.modal.querySelectorAll('.tour-spotlight').forEach((spotlight) => spotlight.remove()); elements.dialog.removeAttribute('style'); elements.dialog.removeAttribute('data-side'); }
   updateInert();
   const first = elements.dialog.querySelector('textarea, .primary') || elements.dialog.querySelector('button');
@@ -18239,16 +18242,17 @@ const releaseDay = (date) => {
  * Show the notes. `since`: the version whose notes showed last (by itself, after an update: the versions after it);
  * without it, the latest versions. The version running counts as seen from then on. Resolves to whether it showed.
  */
-async function showWhatsNew({ since = '' } = {}) {
+async function showWhatsNew({ since = '', updated = false } = {}) {
   const notes = await loadReleases();
   if (state.done || (since && userBusy())) return false; // (by itself: never over what was begun meanwhile; it shows at the next open)
   const { releases, more } = releasesToShow(notes, { current: VERSION, since, max: WHATS_NEW_MAX });
   updateOnboard((onboard) => (compareVersions(VERSION, onboard.seen) > 0 ? { seen: VERSION } : {})).catch(() => {}); // (an older version run again doesn't make newer notes new)
   notesShown = true;
   paintWhatsNewDot(false);
+  if (!releases.length && updated) { toast(translate('updateUpdatedTitle', { version: VERSION })); return false; }
   if (!releases.length) { if (!since) openUrl(CHANGELOG_URL); return false; } // (no notes here: every version's, on GitHub)
   closePops();
-  const title = makeElement('h3', '', translate('whatsNewTitle'), 'dialog-title');
+  const title = makeElement('h3', '', updated ? translate('updateUpdatedTitle', { version: VERSION }) : translate('whatsNewTitle'), 'dialog-title');
   title.id = 'dlg-title';
   const body = makeElement('div', 'whats-new-body', null, 'whats-new-body');
   // It can take the focus, so the keyboard scrolls it (scrollNotes too, from the buttons).
@@ -18325,11 +18329,558 @@ function scrollNotes(event) {
   return true;
 }
 
+// ---- the updater (utils/updater.js; the background's side: utils/update-check.js). Settings -> Version says which version
+// runs, how it was installed and whether a newer one is out (looked for as the category shows). The first open since the
+// browser started looks too and, a newer one out (not skipped, not put off), says so in a notice in the corner, which leaves
+// the focus in the search box. "Update now" (in either) opens the progress dialog. How it updates goes by how it was
+// installed: a store's copy through its store; an unpacked one through the helper (native-host/: git pull), else (Chrome)
+// the folder it was loaded from, written from GitHub's zip, else the steps by hand.
+const IS_WINDOWS = /win/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+const UPDATE_ARCHIVE_URL = `https://github.com/${REPOSITORY}/archive/refs/heads/${BRANCH}.zip`;
+const INSTALL_TYPES = ['development', 'normal', 'admin', 'sideload'];
+// The failures said in plain words (updateError); any other is "failed".
+const UPDATE_ERRORS = [
+  'not-installed', 'not-allowed', 'forbidden', 'reload-needed', 'not-git-repo', 'local-changes', 'diverged', 'offline', 'git-missing', 'auth', 'build-failed',
+  'not-extension', 'other-version', 'folder-missing', 'folder-denied', 'cancelled', 'write-failed', 'rollback-failed', 'not-updated', 'download-failed',
+  'check-failed', 'backup-failed', 'store-slow', 'throttled', 'unsupported',
+];
+let updateInfo = null; // what the background said last: { installType, store, version, state, helperAllowed, waiting }
+const askUpdate = (action, details = {}) => chrome.runtime.sendMessage({ type: MESSAGE.UPDATE, action, ...details })
+  .then((answer) => (answer && typeof answer === 'object' ? answer : { ok: false, error: 'failed' }), () => ({ ok: false, error: 'failed' }));
+let folderModule = null;
+const loadFolderModule = async () => (folderModule = folderModule || await import('./utils/folder-update.js'));
+// Writing the folder: Chrome's (Firefox has no folder picker), from the switcher's own window (a frame in a web page can't open it).
+const folderWritable = () => !IS_FIREFOX && typeof window.showDirectoryPicker === 'function';
+const updateFailure = (code, detail = '') => Object.assign(new Error(code), { code, detail: String(detail || '') });
+const updateErrorText = (code) => translate('updateError', { error: UPDATE_ERRORS.includes(code) ? code : 'failed' });
+// The name in this copy's manifest.json as written ("__MSG_extensionName__"): a folder chosen must have the same.
+async function manifestName() {
+  try { return (await (await fetch(chrome.runtime.getURL('manifest.json'))).json()).name || ''; } catch { return ''; }
+}
+// A command to copy (the helper's install, `git pull`): as written, left to right, with its Copy button.
+function commandLine(text, testid) {
+  const line = makeElement('div', 'update-command', null, testid);
+  const code = makeElement('code', '', text, testid + '-text');
+  code.dir = 'ltr';
+  line.append(code, button(testid + '-copy', translate('updateCopyCommand'), 'small', async () => toast(translate((await copyText(text)) ? 'updateCopied' : 'copyFailed'))));
+  return line;
+}
+// Settings opened on a category (a launch's "update": the notice's own window, the toolbar's dot).
+async function openSettingsAt(id) {
+  await updateView({ settingsTab: id }).catch(() => {});
+  if (!settingsOpen()) await openSettings(elements.menuButton);
+  if (settingsOpen()) settingsSelect(id);
+}
+
+// ---- Settings -> Version: the version, how it was installed, when it last looked, the look ("Check for updates") and
+// "Update now" (a newer one known), with what is new in it; whether to look by itself; for an unpacked copy the helper's
+// setup and (Chrome) the folder to write.
+let versionLook = null; // the drawn category's look, as it shows (settingsSelect)
+function versionSettings(preferences, { check, fine, section, aside }) {
+  const installed = fine(translate('updateInstalled', { version: VERSION }), 'settings-version-installed');
+  const kind = fine('', 'settings-version-install-type');
+  const checked = fine('', 'settings-version-checked');
+  kind.hidden = true;
+  checked.hidden = true;
+  const status = makeElement('p', 'update-status-line', null, 'settings-version-status');
+  status.setAttribute('role', 'status');
+  const checkButton = button('settings-version-check', translate('updateCheck'), 'settings-button', () => look());
+  const updateButton = button('settings-version-update', translate('updateNow'), 'settings-button primary', () => { closeSettings(); startUpdate().catch(() => {}); });
+  updateButton.disabled = true;
+  const buttons = makeElement('div', 'update-buttons', null, 'settings-version-buttons');
+  buttons.append(checkButton, updateButton);
+  const notes = makeElement('div', 'update-notes', null, 'settings-version-notes');
+  notes.hidden = true;
+  const main = section('settings-version', translate('settingsVersion'), installed, kind, checked, status, buttons, notes);
+  const automatic = section('settings-version-automatic', translate('settingsUpdateAutomatic'),
+    check('updateCheck', translate('settingsUpdateCheck'), 'update-check'), fine(translate('settingsUpdateCheckNote'), 'settings-update-check-note'),
+    check('updateDaily', translate('settingsUpdateDaily'), 'update-daily'), fine(translate('settingsUpdateDailyNote'), 'settings-update-daily-note'));
+  if (aside) return [main, automatic]; // (the palette's list of the settings: nothing asked)
+  let looking = false, ready = false, wanted = false, notesFor = '';
+  const paint = () => {
+    const info = updateInfo || {}, kept = info.state || {};
+    kind.textContent = translate('updateInstallType', { type: INSTALL_TYPES.includes(info.installType) ? info.installType : 'other' });
+    kind.hidden = !info.installType;
+    checked.textContent = kept.checked ? translate('updateLastChecked', { when: fullTime(kept.checked) }) : translate('updateNeverChecked');
+    checked.hidden = !ready;
+    status.textContent = looking ? translate('updateChecking')
+      : kept.error ? translate('updateCheckFailed', { error: kept.error })
+      : info.waiting ? translate('updateAvailable', { version: info.waiting })
+      : kept.checked ? translate('updateUpToDate', { version: VERSION }) : '';
+    status.classList.toggle('error', !looking && !!kept.error);
+    checkButton.disabled = looking || !ready;
+    updateButton.disabled = looking || !info.waiting;
+    notes.hidden = !info.waiting;
+    if (info.waiting && info.waiting !== notesFor) { notesFor = info.waiting; drawUpdateNotes(notes, info.waiting).catch(() => {}); }
+  };
+  // `auto`: as the category shows (a store's copy: not again within minutes, the store would say to wait).
+  const look = async ({ auto = false } = {}) => {
+    const kept = (updateInfo && updateInfo.state) || {};
+    if (looking || !status.isConnected || (auto && updateInfo && updateInfo.store && Date.now() - (kept.checked || 0) < 10 * 60 * 1000)) return;
+    looking = true;
+    paint();
+    const answer = await askUpdate('check');
+    looking = false;
+    updateInfo = answer.ok ? { ...updateInfo, state: answer.state, waiting: answer.waiting } : { ...updateInfo, state: { ...kept, error: 'failed' } };
+    if (status.isConnected) paint();
+  };
+  versionLook = () => { if (ready) look({ auto: true }); else wanted = true; };
+  askUpdate('state').then((answer) => {
+    if (!status.isConnected) return;
+    ready = true;
+    if (answer.ok) {
+      updateInfo = { ...answer };
+      if (!answer.store) automatic.after(helperSection(section, fine), ...(folderWritable() ? [folderSection(section, fine)] : []));
+    }
+    paint();
+    if (wanted) look({ auto: true });
+  });
+  return [main, automatic];
+}
+// What is new in the versions after this one, from the newest changelog (a store's copy: the link to it on GitHub).
+async function drawUpdateNotes(container, version) {
+  if (updateInfo && updateInfo.store) { container.replaceChildren(button('settings-version-changelog', translate('whatsNewAll'), 'settings-button', () => openUrl(CHANGELOG_URL))); return; }
+  container.replaceChildren(makeElement('p', 'popover-fine-print', translate('updateNotesLoading'), 'settings-version-notes-loading'));
+  const answer = await askUpdate('changelog', { latest: version });
+  if (container.isConnected) container.replaceChildren(makeElement('p', 'popover-fine-print', translate('updateNotesTitle', { version }), 'settings-version-notes-title'), ...remoteNotes(answer));
+}
+function remoteNotes(answer) {
+  if (answer.ok && Array.isArray(answer.releases) && answer.releases.length) return answer.releases.map((release) => releaseBlock(release));
+  return [makeElement('p', 'popover-fine-print', translate('updateNotesFailed'), 'update-notes-failed'), button('update-notes-all', translate('whatsNewAll'), 'quiet', () => openUrl(CHANGELOG_URL))];
+}
+// The helper (native-host/): what to run to install it (this copy's id in it), the browser's permission to talk to it
+// (nativeMessaging, optional: asked for here), whether it answers, and how to remove it.
+function helperSection(section, fine) {
+  const platform = IS_WINDOWS ? 'win' : 'unix';
+  const status = fine('', 'settings-update-helper-status');
+  status.setAttribute('role', 'status');
+  const test = async () => {
+    status.textContent = translate('updateHelperTesting');
+    status.classList.remove('error');
+    const answer = await askUpdate('helper', { command: 'status' });
+    if (!status.isConnected) return;
+    status.textContent = answer.ok ? translate('updateHelperReady', { version: answer.version || VERSION, branch: answer.branch || BRANCH }) : updateErrorText(answer.error);
+    status.classList.toggle('error', !answer.ok);
+  };
+  const allow = button('settings-update-helper-allow', translate('updateHelperAllow'), 'settings-button', async () => {
+    // (Firefox asks only from a click in a page of its own: the overlay's frame passes the question on, which it refuses)
+    if (IS_FIREFOX && CONTEXT.mode !== 'window') { await askUpdate('open-window'); return finish('switch'); }
+    if (await allowHelper()) { paintHelper(); test(); } else { paintHelper(); toast(translate('updateHelperDenied')); }
+  });
+  const testButton = button('settings-update-helper-test', translate('updateHelperTest'), 'settings-button', () => test());
+  const paintHelper = () => {
+    const allowed = !!(updateInfo && updateInfo.helperAllowed);
+    allow.hidden = allowed;
+    testButton.hidden = !allowed;
+    if (!allowed) status.textContent = translate('updateHelperNotAllowed');
+  };
+  const row = makeElement('div', 'update-buttons', null, 'settings-update-helper-buttons');
+  row.append(allow, testButton);
+  paintHelper();
+  if (updateInfo && updateInfo.helperAllowed) test();
+  return section('settings-update-helper', translate('settingsUpdateHelper'),
+    fine(translate('settingsUpdateHelperNote'), 'settings-update-helper-note'),
+    fine(translate('settingsUpdateHelperInstall', { platform }), 'settings-update-helper-install'),
+    commandLine(helperInstallCommand({ id: chrome.runtime.id, platform }), 'settings-update-helper-command'),
+    row, status,
+    fine(translate('settingsUpdateHelperUninstall'), 'settings-update-helper-uninstall'),
+    commandLine(helperUninstallCommand(platform), 'settings-update-helper-uninstall-command'));
+}
+// The browser's permission to talk to the helper (asked from the click that wants it).
+async function allowHelper() {
+  asking = true;
+  let granted = false;
+  try { granted = !!(await chrome.permissions.request({ permissions: ['nativeMessaging'] })); } catch {}
+  asking = false;
+  window.focus();
+  updateInfo = { ...updateInfo, helperAllowed: granted };
+  return granted;
+}
+// Chrome: the folder Windowful tabs was loaded from, chosen once (kept in IndexedDB); "Update now" writes GitHub's newest
+// files in it.
+function folderSection(section, fine) {
+  const status = fine('', 'settings-update-folder-status');
+  status.setAttribute('role', 'status');
+  const forget = button('settings-update-folder-forget', translate('updateFolderForget'), 'settings-button', async () => { await (await loadFolderModule()).forgetFolder().catch(() => {}); paintFolder(); });
+  forget.hidden = true;
+  const paintFolder = async () => {
+    const handle = await (await loadFolderModule()).loadFolder();
+    if (!status.isConnected) return;
+    status.textContent = handle ? translate('updateFolderChosen', { name: handle.name }) : translate('updateFolderNone');
+    forget.hidden = !handle;
+  };
+  const choose = button('settings-update-folder-choose', translate('updateFolderChoose'), 'settings-button', async () => { if (await chooseUpdateFolder()) paintFolder(); });
+  const row = makeElement('div', 'update-buttons', null, 'settings-update-folder-buttons');
+  row.append(choose, forget);
+  paintFolder().catch(() => {});
+  return section('settings-update-folder', translate('settingsUpdateFolder'), fine(translate('settingsUpdateFolderNote'), 'settings-update-folder-note'), status, row,
+    ...(CONTEXT.mode === 'window' ? [] : [fine(translate('settingsUpdateFolderWindow'), 'settings-update-folder-window')]));
+}
+// The folder picker (the switcher's own window: from the overlay, that window opens on Settings -> Version). Kept when it
+// is this copy's folder (its manifest.json's name and version); a git checkout is said (the helper is the better way).
+async function chooseUpdateFolder() {
+  if (CONTEXT.mode !== 'window') { await askUpdate('open-window'); finish('switch'); return null; }
+  const module = await loadFolderModule();
+  asking = true;
+  let handle = null;
+  try { handle = await window.showDirectoryPicker({ id: 'windowful-tabs', mode: 'readwrite' }); } catch (error) { if (!error || error.name !== 'AbortError') toast(translate('actionFailed'), error); }
+  asking = false;
+  window.focus();
+  if (!handle) return null;
+  const verdict = await module.verifyFolder(handle, { name: await manifestName(), version: VERSION }).catch(() => ({ ok: false, error: 'not-extension' }));
+  if (!verdict.ok) { toast(updateErrorText(verdict.error)); return null; }
+  await module.saveFolder(handle);
+  toast(verdict.git ? translate('updateFolderGit') : translate('updateFolderSaved', { name: handle.name }));
+  return handle;
+}
+
+// ---- the notice: the first open since the browser started looked (the background, utils/update-check.js firstOpen) and a
+// newer version is out. In the top corner (the end side), over the switcher, the focus left where it is (the search box):
+// Tab reaches it, ← → move along its buttons, Esc closes it; it is read out politely. Shown once Alt is let go; the
+// switcher gone first (a quick Alt+Q flick), the next open says it.
+async function offerUpdate() {
+  const answer = await askUpdate('first-open');
+  if (!answer.ok || !answer.notify || !answer.version) return;
+  updateInfo = { ...updateInfo, installType: answer.installType, store: answer.store, state: answer.state, waiting: answer.version };
+  const startTime = performance.now();
+  const tick = () => {
+    if (state.done || (state.holding && performance.now() - startTime > 10000)) return askUpdate('missed');
+    if (state.holding) return setTimeout(tick, 150);
+    showUpdateNotice(answer.version);
+  };
+  tick();
+}
+function showUpdateNotice(version) {
+  closeUpdateNotice();
+  const notice = makeElement('div', 'update-notice', null, 'update-notice');
+  notice.setAttribute('role', 'region'); // (a landmark of its own, named by its title: it sits outside the others)
+  const title = makeElement('p', 'update-notice-title', translate('updateNoticeTitle', { version }), 'update-notice-title');
+  title.id = 'update-notice-title';
+  notice.setAttribute('aria-labelledby', title.id);
+  const x = makeElement('button', 'update-notice-close', null, 'update-notice-close');
+  x.type = 'button';
+  x.title = translate('updateNoticeClose');
+  x.setAttribute('aria-label', translate('updateNoticeClose'));
+  x.append(svgOf(ICON.close));
+  x.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) closeUpdateNotice(); });
+  const buttons = makeElement('div', 'update-notice-buttons', null, 'update-notice-buttons');
+  buttons.append(
+    button('update-notice-update', translate('updateNow'), 'primary small', () => { closeUpdateNotice(); startUpdate().catch(() => {}); }),
+    button('update-notice-whats-new', translate('updateWhatsNew'), 'small', () => showRemoteNotes(version).catch((error) => toast(translate('actionFailed'), error))),
+    button('update-notice-later', translate('updateLater'), 'quiet small', () => { closeUpdateNotice(); askUpdate('snooze'); toast(translate('updateSnoozed')); }),
+    button('update-notice-skip', translate('updateSkip'), 'quiet small', () => { closeUpdateNotice(); askUpdate('skip', { version }); toast(translate('updateSkipped', { version })); }));
+  notice.append(x, title, makeElement('p', 'update-notice-text', translate('updateNoticeText'), 'update-notice-text'), buttons);
+  notice.addEventListener('click', (event) => event.stopPropagation()); // (not a click on the switcher's backdrop)
+  rovingFocus(buttons, { wrap: true });
+  elements.app.append(notice);
+  updateInert();
+  elements.live.textContent = translate('updateNoticeAnnounce', { version });
+}
+function closeUpdateNotice() {
+  const notice = document.querySelector('#app > .update-notice');
+  if (!notice) return;
+  const focused = notice.contains(document.activeElement);
+  notice.remove();
+  if (focused && !state.modal) elements.search.focus({ preventScroll: true });
+}
+// "What’s new" from the notice: the newest changelog's notes for the versions after this one, with "Update now".
+async function showRemoteNotes(version) {
+  if (updateInfo && updateInfo.store) return openUrl(CHANGELOG_URL);
+  const answer = await askUpdate('changelog', { latest: version });
+  if (state.done) return;
+  closePops();
+  const title = makeElement('h3', '', translate('updateNotesTitle', { version }), 'dialog-title');
+  title.id = 'dlg-title';
+  const body = makeElement('div', 'whats-new-body', null, 'whats-new-body');
+  body.tabIndex = 0;
+  body.setAttribute('role', 'region');
+  body.setAttribute('aria-labelledby', 'dlg-title');
+  body.append(...remoteNotes(answer));
+  const row = makeElement('div', 'row', null, 'update-notes-buttons');
+  row.append(button('update-notes-close', translate('actionClose'), 'quiet', closeDialog), makeElement('span', 'grow', null, 'update-notes-spacer'),
+    button('update-notes-update', translate('updateNow'), 'primary', () => { closeDialog(); closeUpdateNotice(); startUpdate().catch(() => {}); }));
+  const english = uiLang() === 'en' ? [] : [makeElement('p', 'note', translate('whatsNewEnglish'), 'whats-new-english')];
+  showDialog('whats-new', [title, ...english, body, row]);
+}
+// "Updated to vX": the new version, started by the updater (the background opens this window), with its notes.
+async function showUpdatedNotes() {
+  const onboard = await getOnboard().catch(() => ({}));
+  return showWhatsNew({ since: (onboard && onboard.seen) || '', updated: true });
+}
+
+// ---- the progress dialog ("Update now"): the route's steps (utils/updater.js ROUTE_STEPS), each waiting, running, done,
+// failed or for you to do; what goes on said politely, a failure in plain words (an alert) with Retry and "Copy details"
+// (what was done, for an issue), and the steps by hand where the helper or the folder can't. The data is backed up first.
+let updateRun = null;
+async function startUpdate() {
+  if (updateRun && updateRun.busy) return;
+  const run = updateRun = { busy: true, log: [], step: '', route: '', version: '', installType: '', helperProblem: '', writing: false, waitingOn: null };
+  drawUpdateDialog(run);
+  try { await runUpdate(run); } catch (error) { if (run.list.isConnected) updateFailed(run, error); } finally { run.busy = false; }
+}
+function drawUpdateDialog(run) {
+  closePops();
+  if (settingsOpen()) closeSettings();
+  closeUpdateNotice();
+  const title = makeElement('h3', '', translate('updateDialogTitle'), 'dialog-title');
+  title.id = 'dlg-title';
+  run.versions = makeElement('p', 'note update-versions', null, 'update-versions');
+  run.versions.hidden = true;
+  run.list = makeElement('ol', 'update-steps', null, 'update-steps');
+  run.list.setAttribute('aria-label', translate('updateStepsLabel'));
+  run.status = makeElement('p', 'update-status', null, 'update-status');
+  run.status.setAttribute('role', 'status');
+  run.error = makeElement('p', 'update-error', null, 'update-error');
+  run.error.setAttribute('role', 'alert');
+  run.error.hidden = true;
+  run.action = makeElement('div', 'update-action', null, 'update-action');
+  run.action.hidden = true;
+  run.manual = makeElement('div', 'update-manual', null, 'update-manual');
+  run.manual.hidden = true;
+  const log = makeElement('details', 'update-log', null, 'update-log');
+  run.logText = makeElement('pre', 'update-log-text', null, 'update-log-text');
+  run.logText.dir = 'ltr';
+  log.append(makeElement('summary', '', translate('updateLog'), 'update-log-summary'), run.logText);
+  run.retry = button('update-retry', translate('updateRetry'), 'primary', () => { startUpdate().catch(() => {}); });
+  run.retry.hidden = true;
+  run.copy = button('update-copy', translate('updateCopyDetails'), 'quiet', async () => toast(translate((await copyText(updateDetails(run))) ? 'updateCopied' : 'copyFailed')));
+  run.close = button('update-close', translate('actionClose'), 'quiet', closeUpdateDialog);
+  const row = makeElement('div', 'row', null, 'update-buttons');
+  row.append(run.copy, makeElement('span', 'grow', null, 'update-spacer'), run.retry, run.close);
+  showDialog('update', [title, run.versions, run.list, run.status, run.error, run.action, run.manual, log, row]);
+  run.close.focus({ preventScroll: true });
+}
+// Closed: not while the files are being written (half an update would not start); a question waiting is a "no".
+function closeUpdateDialog() {
+  const run = updateRun;
+  if (run && run.writing) return;
+  if (run && run.waitingOn) run.waitingOn();
+  closeDialog();
+}
+function paintSteps(run, steps) {
+  run.items = new Map();
+  run.list.replaceChildren(...steps.map((step) => {
+    const item = makeElement('li', 'update-step', null, 'update-step');
+    item.dataset.step = step;
+    item.dataset.status = 'pending';
+    item.append(makeElement('span', 'update-step-icon', null, 'update-step-icon'), makeElement('span', 'update-step-label', translate('updateStep', { step }), 'update-step-label'),
+      makeElement('span', 'update-step-state', translate('updateStepState', { state: 'pending' }), 'update-step-state'));
+    item.firstChild.setAttribute('aria-hidden', 'true');
+    run.items.set(step, item);
+    return item;
+  }));
+}
+function setStep(run, step, status) {
+  const item = run.items && run.items.get(step);
+  if (!item) return;
+  if (status === 'running') run.step = step;
+  item.dataset.status = status;
+  if (status === 'running') item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+  item.querySelector('.update-step-state').textContent = translate('updateStepState', { state: status });
+}
+const say = (run, text) => { run.status.textContent = text; note(run, text); };
+function note(run, text) {
+  run.log.push(`${new Date().toISOString().slice(11, 19)} ${text}`);
+  run.logText.textContent = run.log.join('\n');
+}
+// What "Copy details" copies: what runs, how, and what happened.
+const updateDetails = (run) => [`Windowful tabs ${VERSION} (${run.installType || '?'}, ${IS_FIREFOX ? 'Firefox' : 'Chrome'})`, `route: ${run.route || '?'}, to: ${run.version || '?'}`, navigator.userAgent, '', ...run.log].join('\n');
+function updateFailed(run, error) {
+  const code = (error && error.code) || 'failed';
+  if (run.step) setStep(run, run.step, 'failed');
+  run.error.textContent = updateErrorText(code);
+  run.error.hidden = false;
+  say(run, translate('updateSayFailed'));
+  note(run, `error: ${code}${error && error.detail ? ' (' + error.detail + ')' : error && !error.code && error.message ? ' (' + error.message + ')' : ''}`);
+  run.retry.hidden = false;
+  if (run.route === 'helper' || run.route === 'folder') showManualSteps(run); // (a way on all the same)
+  run.retry.focus({ preventScroll: true });
+}
+async function runUpdate(run) {
+  paintSteps(run, ['check']);
+  setStep(run, 'check', 'running');
+  say(run, translate('updateSayChecking'));
+  const info = await askUpdate('state');
+  if (!info.ok) throw updateFailure('failed', info.error);
+  updateInfo = { ...info };
+  run.installType = info.installType;
+  const checked = await askUpdate('check');
+  if (!checked.ok) throw updateFailure('check-failed', checked.error);
+  updateInfo = { ...updateInfo, state: checked.state, waiting: checked.waiting };
+  const problem = checked.state && checked.state.error;
+  if (problem) throw updateFailure(['offline', 'throttled', 'unsupported'].includes(problem) ? problem : 'check-failed', problem);
+  if (!checked.waiting) { setStep(run, 'check', 'done'); say(run, translate('updateUpToDate', { version: VERSION })); return; }
+  run.version = checked.waiting;
+  run.versions.textContent = translate('updateFromTo', { from: VERSION, to: run.version });
+  run.versions.hidden = false;
+  const route = info.store ? 'store' : await pickRoute(run);
+  run.route = route;
+  note(run, `route: ${route}`);
+  if (route === 'folder' && CONTEXT.mode !== 'window') { // (the folder needs a page of its own: the switcher's window goes on from here)
+    say(run, translate('updateSayOwnWindow'));
+    await askUpdate('open-window', { run: true });
+    run.busy = false;
+    return finish('switch');
+  }
+  paintSteps(run, ROUTE_STEPS[route]);
+  setStep(run, 'check', 'done');
+  await backupStep(run);
+  if (route === 'manual') return manualStep(run);
+  if (route === 'store') await storeSteps(run);
+  else if (route === 'helper') await helperSteps(run);
+  else await folderSteps(run);
+  await reloadStep(run);
+}
+// The helper when it answers, else (Chrome) the folder when one is chosen, else by hand (`helperProblem`: why not the helper).
+async function pickRoute(run) {
+  let helper = false;
+  if (updateInfo.helperAllowed) {
+    say(run, translate('updateSayHelper'));
+    const answer = await askUpdate('helper', { command: 'status' });
+    helper = !!answer.ok;
+    if (!helper) { run.helperProblem = answer.error || 'failed'; note(run, `helper: ${run.helperProblem}${answer.detail ? ' (' + answer.detail + ')' : ''}`); }
+  } else run.helperProblem = 'not-allowed';
+  const folder = !helper && folderWritable() && !!(await (await loadFolderModule()).loadFolder().catch(() => null));
+  return installRoute({ installType: run.installType, firefox: IS_FIREFOX, helper, folder });
+}
+// Your data first (Notes, stars, workspaces...: the backup's zip, downloaded), as Settings -> Backup saves it.
+async function backupStep(run) {
+  setStep(run, 'backup', 'running');
+  say(run, translate('updateSayBackup'));
+  try {
+    backupModule = backupModule || await import('./utils/backup.js');
+    const { makeBackup, backupName, zipFiles } = backupModule;
+    const { files } = await makeBackup({ version: VERSION });
+    const name = backupName() + '.zip';
+    saveFile(new Blob([zipFiles(files)], { type: 'application/zip' }), name);
+    note(run, `backup: ${name}`);
+  } catch (error) { throw updateFailure('backup-failed', error && error.message); }
+  setStep(run, 'backup', 'done');
+}
+function manualStep(run) {
+  setStep(run, 'manual', 'waiting');
+  run.error.textContent = updateErrorText(run.helperProblem || 'not-allowed');
+  run.error.hidden = false;
+  say(run, translate('updateSayManual'));
+  showManualSteps(run);
+}
+// By hand: git pull in the folder (or GitHub's zip over it), then the reload on the browser's extensions page.
+function showManualSteps(run) {
+  const links = makeElement('div', 'update-buttons', null, 'update-manual-buttons');
+  links.append(button('update-manual-zip', translate('updateManualDownload'), '', () => openUrl(UPDATE_ARCHIVE_URL)),
+    button('update-manual-setup', translate('updateManualSetup'), 'quiet', () => { closeUpdateDialog(); openSettingsAt('version').catch(() => {}); }));
+  if (browserPage('extension')) links.append(button('update-manual-extensions', translate('updateManualExtensions'), 'quiet', chromePage(browserPage('extension'))));
+  run.manual.replaceChildren(makeElement('h4', 'update-manual-title', translate('updateManualTitle'), 'update-manual-title'),
+    paragraph(translate('updateManualGit')), commandLine('git pull --ff-only', 'update-manual-git'),
+    ...(IS_FIREFOX ? [paragraph(translate('updateManualBuild')), commandLine('npm run firefox', 'update-manual-build')] : []),
+    paragraph(translate('updateManualZip')), links, paragraph(translate('updateManualReload')));
+  run.manual.hidden = false;
+}
+async function storeSteps(run) {
+  setStep(run, 'download', 'running');
+  say(run, translate('updateSayStore'));
+  const answer = await askUpdate('store-update');
+  if (!answer.ok) throw updateFailure(answer.error || 'failed');
+  run.version = answer.version || run.version;
+  setStep(run, 'download', 'done');
+}
+async function helperSteps(run) {
+  setStep(run, 'pull', 'running');
+  say(run, translate('updateSayPull'));
+  const answer = await askUpdate('helper', { command: 'pull', build: IS_FIREFOX }); // (Firefox runs dist/firefox: built again)
+  if (answer.detail) note(run, answer.detail);
+  if (!answer.ok) throw updateFailure(answer.error || 'failed', answer.detail);
+  note(run, `git: ${answer.before || '?'} -> ${answer.after || '?'}, ${(answer.changed || []).length} files`);
+  setStep(run, 'pull', 'done');
+  setStep(run, 'verify', 'running');
+  say(run, translate('updateSayVerify'));
+  if (!isNewer(answer.version, VERSION)) throw updateFailure('not-updated', answer.version);
+  run.version = answer.version;
+  setStep(run, 'verify', 'done');
+}
+// GitHub's zip of the branch, written over the folder chosen (utils/folder-update.js): the folder checked to be this copy's,
+// the browser's leave to write it asked for from a click when it is needed, a git checkout said first; what changed
+// written (copies kept, put back on a failure), what went from the repository removed; then its manifest read again.
+async function folderSteps(run) {
+  const module = await loadFolderModule();
+  const handle = await module.loadFolder();
+  if (!handle) throw updateFailure('folder-missing');
+  setStep(run, 'download', 'running');
+  say(run, translate('updateSayDownload'));
+  const stored = await chrome.storage.local.get(KEY.UPDATE_SOURCE).catch(() => ({}));
+  let files = null;
+  try {
+    const response = await fetch(updateSources(stored[KEY.UPDATE_SOURCE]).archive, { cache: 'no-store', credentials: 'omit' });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const { unzipFiles } = await import('./utils/zip.js');
+    files = module.stripTop(await unzipFiles(new Uint8Array(await response.arrayBuffer()), { text: false }));
+  } catch (error) { throw updateFailure(navigator.onLine === false ? 'offline' : 'download-failed', error && error.message); }
+  let remoteVersion = '';
+  try { remoteVersion = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))).version || ''; } catch {}
+  if (!isNewer(remoteVersion, VERSION)) throw updateFailure('download-failed', `manifest.json: ${remoteVersion || '?'}`);
+  note(run, `zip: ${files.size} files, ${remoteVersion}`);
+  setStep(run, 'download', 'done');
+  setStep(run, 'write', 'running');
+  say(run, translate('updateSayWrite'));
+  if ((await module.folderPermission(handle)) !== 'granted') {
+    const allowed = await askInDialog(run, { text: translate('updateFolderAsk', { name: handle.name }), testid: 'update-folder-allow', label: translate('updateFolderAllow'),
+      act: () => module.folderPermission(handle, { ask: true }).then((permission) => permission === 'granted') });
+    if (!allowed) throw updateFailure('folder-denied');
+  }
+  const verdict = await module.verifyFolder(handle, { name: await manifestName(), version: VERSION });
+  if (!verdict.ok) throw updateFailure(verdict.error, `${handle.name} ${verdict.version || ''}`);
+  if (verdict.git && !(await askInDialog(run, { text: translate('updateFolderGitWarning'), testid: 'update-folder-continue', label: translate('updateFolderContinue') }))) throw updateFailure('cancelled');
+  const plan = await module.planUpdate(handle, files);
+  note(run, `write ${plan.write.length}, remove ${plan.remove.length}, unchanged ${plan.same}`);
+  run.writing = true;
+  run.close.disabled = true;
+  try {
+    await module.applyUpdate(handle, files, plan, { rollback: await module.rollbackFolder(), onProgress: (done, total) => { run.status.textContent = translate('updateSayWriting', { done, total }); } });
+  } catch (error) {
+    throw updateFailure(error && error.rolledBack === false ? 'rollback-failed' : 'write-failed', error && error.message);
+  } finally { run.writing = false; run.close.disabled = false; }
+  setStep(run, 'write', 'done');
+  setStep(run, 'verify', 'running');
+  say(run, translate('updateSayVerify'));
+  const written = await module.folderVersion(handle);
+  if (written !== remoteVersion) throw updateFailure('not-updated', written);
+  run.version = written;
+  setStep(run, 'verify', 'done');
+}
+// A question in the dialog, answered by its buttons (`act`: what the yes does, from its click: the browser's permission).
+function askInDialog(run, { text, testid, label, act = async () => true }) {
+  return new Promise((resolve) => {
+    const done = (answer) => { run.waitingOn = null; run.action.hidden = true; run.action.replaceChildren(); resolve(answer); };
+    const yes = button(testid, label, 'primary', async () => { yes.disabled = true; done(await act().catch(() => false)); });
+    const row = makeElement('div', 'row', null, testid + '-buttons');
+    row.append(yes, button(testid + '-cancel', translate('cancel'), 'quiet', () => done(false)));
+    run.action.replaceChildren(paragraph(text), row);
+    run.action.hidden = false;
+    run.waitingOn = () => done(false);
+    yes.focus({ preventScroll: true });
+  });
+}
+// The reload into the new version (the background's, a moment after it answered). A copy still here a while later did
+// not restart by itself (Firefox's temporary add-on, a folder the browser no longer reads): what to do is said.
+async function reloadStep(run) {
+  setStep(run, 'reload', 'running');
+  say(run, translate('updateSayReload', { version: run.version }));
+  const answer = await askUpdate('reload', { to: run.version, route: run.route });
+  if (!answer.ok) throw updateFailure('failed', answer.error);
+  setTimeout(() => {
+    if (!run.list.isConnected || updateRun !== run) return;
+    setStep(run, 'reload', 'waiting');
+    run.error.textContent = translate('updateReloadStuck');
+    run.error.hidden = false;
+  }, 8000);
+}
+
 // What a launch can ask to show at once (launch show: the toolbar button's menu, a page's, Alt+Shift+J on a page), an open
 // switcher too (MESSAGE.CYCLE), and one still loading (READY's answer: asked for meanwhile). Shown once the cards are
 // current. `detail`: what follows its name (a workspace's id).
 const SHOWN_AT_LAUNCH = {
-  'whats-new': () => showWhatsNew().catch((error) => toast(translate('actionFailed'), error)),
+  'whats-new': (detail) => (detail === 'updated' ? showUpdatedNotes() : showWhatsNew()).catch((error) => toast(translate('actionFailed'), error)),
+  update: (detail) => (detail === 'run' ? startUpdate() : openSettingsAt('version')).catch((error) => toast(translate('actionFailed'), error)),
   settings: () => { if (!settingsOpen()) openSettings(elements.menuButton); },
   jump: () => startJump(),
   duplicates: () => showDuplicates(),
@@ -18671,6 +19222,7 @@ const SETTINGS_CATEGORIES = [ // the ids are utils/store.js SETTINGS_TABS
   { id: 'look', label: 'settingsGroupLook', icon: 'brush' }, { id: 'cards', label: 'settingsGroupCards', icon: 'cards' },
   { id: 'search', label: 'settingsGroupSearch', icon: 'zoom' }, { id: 'palette', label: 'keysGroupPalette', icon: 'bolt' }, { id: 'behave', label: 'settingsGroupBehave', icon: 'gear' },
   { id: 'workspaces', label: 'settingsGroupWorkspaces', icon: 'windows' }, { id: 'usage', label: 'usageTitle', icon: 'chart' }, { id: 'downloads', label: 'settingsGroupDownloads', icon: 'download' }, { id: 'preview', label: 'settingsGroupPreview', icon: 'peek' }, { id: 'storage', label: 'settingsGroupStorage', icon: 'database' }, { id: 'keys', label: 'settingsGroupKeys', icon: 'keyboard' },
+    { id: 'version', label: 'settingsGroupVersion', icon: 'reload' },
 ];
 // Windowful tabs' commands (manifest.json), as Settings -> Shortcuts lists them; `key`: the letter the in-page
 // fallback (hotkey.js) answers to with Alt when Chrome has no shortcut for the command (none: only the browser's page sets
@@ -18821,6 +19373,7 @@ function settingsSelect(id, { focus = true, save = true } = {}) {
   const body = document.querySelector('.settings-back .settings-body');
   if (body) body.scrollTop = 0;
   if (save) updateView({ settingsTab: id }).catch(() => {});
+  if (id === 'version' && versionLook) versionLook(); // (Settings -> Version looks for a newer version as it shows)
 }
 // The tab list's keys: ↑/↓ (and ←/→ when the tabs are a row), Home and End move and show at once.
 function settingsTabKey(event) {
@@ -18876,6 +19429,7 @@ const SETTINGS_KEYWORD_LABELS = {
   'settings-download-turbo-label': 'settingsKeywordsTurbo', 'settings-downloads-folders': 'settingsKeywordsDownloadFolders', 'settings-downloads-resume': 'settingsKeywordsResume',
   'settings-downloads-queue': 'settingsKeywordsSchedule', 'settings-downloads-notes': 'settingsKeywordsDownloadNotes', 'settings-downloads-streams': 'settingsKeywordsStreams',
   'settings-panel-storage': 'settingsKeywordsStorage', 'settings-storage-usage': 'settingsKeywordsStorage', 'settings-picture-side-label': 'settingsKeywordsPictures',
+  'settings-panel-version': 'settingsKeywordsUpdate', 'settings-update-helper': 'settingsKeywordsUpdateHelper',
 };
 const settingsFold = (text) => fold(String(text || '')).replace(/ς/g, 'σ'); // (Greek's last sigma is a sigma)
 const settingsWords = (query) => settingsFold(query).split(/\s+/).filter(Boolean);
@@ -19513,6 +20067,7 @@ function settingsPanes(preferences, anchor, { aside = false } = {}) {
     storage: pane('storage', ...storageSettings(preferences, { select, field, fine, section, aside })),
     keys: pane('keys', check('pageKeys', translate('settingsPageKeys'), 'page-keys', () => drawPageToolKeys()), fine(translate('settingsPageKeysNote'), 'settings-page-keys-note'),
       pageToolKeySettings(section, fine), chromeSection, inside),
+    version: pane('version', ...versionSettings(preferences, { check, fine, section, aside })),
   };
 }
 
@@ -20769,6 +21324,7 @@ async function firstRun() {
   } catch { return; }
   const unread = !notesShown && !!onboard.seen && compareVersions(VERSION, onboard.seen) > 0; // updated since the notes last showed (not shown here meanwhile)
   paintWhatsNewDot(unread);
+  if (!CONTEXT.show) offerUpdate().catch(() => {}); // (the first open since the browser started: a newer version said)
   if (CONTEXT.show) return; // opened to show something (the toolbar button's menu): nothing else comes over it
   if (!onboard.tour) return whenTapMode(() => tourStep(0));
   // Updated: the new versions' notes (read while Alt may still be held; the tour came first on a fresh install, where
@@ -20804,7 +21360,7 @@ function viewKey(event) {
 }
 function dialogKey(event) {
   if (event.target instanceof Element && event.target.closest('.menu')) return; // a select's list over the dialog: its own keys
-  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); return state.modal === 'tour' ? endTour() : askLater(); }
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); return state.modal === 'tour' ? endTour() : state.modal === 'update' ? closeUpdateDialog() : askLater(); }
   if (state.modal === 'whats-new') return scrollNotes(event);
   if (state.modal === 'tour' && !event.altKey && !event.ctrlKey && !event.metaKey) {
     // Enter goes on too, but a focused button presses itself (Back, Skip) and a switch on the last step is left alone.
@@ -20873,6 +21429,7 @@ function onKeyDown(event) {
   // In a group with arrow keys of its own (chips, a toolbar, swatches, a list's rows), reached from the keyboard: the key
   // moves there (utils/arrow-keys.js), not the cards or the selected row of a view behind it.
   if (event.target instanceof Element && event.target !== elements.search && event.target.matches(':focus-visible') && arrowKeys.handles(event)) return;
+  if (event.key === 'Escape' && event.target instanceof Element && event.target.closest('.update-notice')) { event.preventDefault(); event.stopPropagation(); return closeUpdateNotice(); }
   if (state.modal) return dialogKey(event);
   if (watchOpen() && !drawerOpen() && !settingsOpen() && !backupOpen()) return watchKey(event);
   if (viewKey(event)) return;
@@ -21798,6 +22355,7 @@ async function boot(resume) {
 // For the unit tests (tests/): everything above, by name. Nothing in the extension imports this file.
 export {
   CONTEXT, byId, elements, IS_MAC, state, ICON, urlOf, favicon, hostOf, makeElement, load, loadExtras, loadStarPreviews, hashOf,
+  askUpdate, versionSettings, offerUpdate, showUpdateNotice, closeUpdateNotice, showRemoteNotes, showUpdatedNotes, startUpdate, closeUpdateDialog, openSettingsAt, chooseUpdateFolder,
   loadClosed, closedFor, fieldIndex, fieldOf, typoDistance, typoMemo, typoNear, inOrder, wordScore, scoreWord,
   searchScore, matches, queryWords, fieldHit, matchTier, highlight, highlightSpan, isStarred, siteOf, byTitle,
   windowRank, FILTERS, SORTERS, STATUS, statusText, tabStatus, pageStatus, sectionsFor, deriveSearch, derive, GRID_GAP, CARD_SIZES, cardWidth, renderWindows,

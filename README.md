@@ -1426,6 +1426,45 @@ The command palette's **Open links…** opens a box to paste any text into (a ma
 - Afterwards the dialog says, for each kind, how many were added, updated and skipped. Restoring the same backup again changes nothing.
 - The backup never leaves your computer by itself: it is a file you keep, like any download.
 
+### Updates
+
+**Settings** → **Version** shows the version you run, how it was installed (from a store, or **unpacked** from a folder) and when Windowful tabs last looked for a newer one. It looks each time you open the category; **Check for updates** looks again. When a newer version is out, it says so, shows what is new in it (every release between yours and the newest, from the [changelog](CHANGELOG.md)) and turns on **Update now**.
+
+- **Check for a new version when the switcher first opens after the browser starts** (on by default): the first time you open the switcher after starting the browser, Windowful tabs looks for a newer version. If there is one, a small notice in the switcher's top corner says so, with **Update now**, **What’s new**, **Remind me later** (a day later) and **Skip this version** (said again only for a newer one). It never takes the keyboard from the search box: **Tab** reaches it, **←** / **→** move along its buttons and **Esc** closes it. A screen reader hears it politely.
+- **Also check once a day in the background** (off by default).
+- While a newer version waits, the toolbar icon has a dot after its tab count.
+
+**Update now** (in Settings or in the notice) opens a dialog that shows each step as it happens: the check, a backup of your data (the same zip as [Backup & Restore](#backup--restore), saved to Downloads first), the download or `git pull`, writing the files, checking the new version, and the reload. A step that fails is said in plain words, with **Retry** and **Copy details** (what was done, to paste into an issue). After the reload, the switcher says **Updated to** the new version and shows its notes ([What’s new](#opening-windowful-tabs)).
+
+How it updates depends on how Windowful tabs was installed:
+
+- **From the Chrome Web Store or Firefox Add-ons:** the store updates it. **Update now** asks the store for the newest version and reloads into it; nothing is downloaded from GitHub.
+- **Unpacked from a git clone (Chrome or Firefox):** through the **update helper** below, which runs `git pull --ff-only` in the folder (and, for Firefox, builds `dist/firefox/` again, as `npm run firefox` does).
+- **Unpacked from a downloaded zip (Chrome):** Windowful tabs writes the newest files into its folder itself. In **Settings** → **Version** → **Folder to update**, click **Choose the folder…** and pick the folder you loaded (the one with `manifest.json`); Chrome asks whether Windowful tabs may change it. It checks that the folder holds this extension (its name and version), then on **Update now** downloads the newest code from GitHub (`codeload.github.com`), writes what changed, deletes what was removed, keeps a copy of every file it replaces (in the browser's private storage) and puts them all back if anything fails part-way. It leaves `.git`, `node_modules` and the other files that aren't part of the extension alone, and warns you first if the folder is a git checkout (the helper is the better way there). The folder is chosen in the switcher's own window: from the overlay over a page, that window opens for you.
+- **Otherwise** the dialog shows the steps by hand: `git pull --ff-only` in the folder, or the zip from GitHub unpacked over it, then the reload button on Windowful tabs' card at `chrome://extensions` (Firefox: `about:debugging`).
+
+#### The update helper
+
+A small program that lets Windowful tabs run `git pull` in the folder it was loaded from (the browser's [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)). It is set up once, for your user only, from a terminal in the extension's folder; **Settings** → **Version** → **Update helper** shows the command with your copy's id filled in, with a **Copy** button:
+
+- **Windows** (Chrome, Edge and Firefox; nothing to install, it runs on the Windows PowerShell that comes with Windows): `powershell -NoProfile -ExecutionPolicy Bypass -File native-host\install.ps1 -ExtensionId <id>`. It copies the helper to `%LOCALAPPDATA%\WindowfulTabs` and registers it under `HKEY_CURRENT_USER` (no administrator rights).
+- **macOS and Linux** (Chrome, Chromium, Edge, Brave and Firefox; needs `python3`: on macOS `xcode-select --install`, on Linux the `python3` package): `sh native-host/install.sh <id>`. It writes the browsers' native messaging manifests in your home folder.
+- Then click **Allow talking to the helper** in **Settings** → **Version**: the browser asks whether Windowful tabs may talk to programs on your computer (the optional `nativeMessaging` permission; Firefox asks from the switcher's own window). **Test the helper** says whether it answers, with the folder's branch and version. If Chrome says to reload the extension after allowing it, reload it once at `chrome://extensions`.
+- To remove it: `powershell -NoProfile -ExecutionPolicy Bypass -File native-host\uninstall.ps1` (Windows) or `sh native-host/uninstall.sh` (macOS, Linux), and turn the permission off in the browser's extension details if you like.
+
+What the helper does, and doesn't:
+
+- It knows one folder, the one it was installed from, written into its settings at install. It answers only three requests (`status`, `version` and `pull`) and runs only `git` (and, for Firefox's build, `node scripts/firefox.js`) in that folder, never a command sent to it, and never through a shell.
+- Only Windowful tabs may talk to it: the browsers start it only for the extension ids it was installed for.
+- `pull` is `git pull --ff-only` and stops, changing nothing, when the folder has changes of yours (`local-changes`), its branch has commits of its own (`diverged`), it isn't a git checkout, git isn't installed, there is no network, or the remote asks for a password (`auth`: git never prompts). The dialog says which, and shows the steps by hand.
+
+Limits:
+
+- A store's copy updates only through its store: the GitHub updater, the helper and the folder writing never apply to it (the stores' rules).
+- Firefox has no folder picker: an unpacked Firefox copy updates through the helper or by hand. A temporary add-on (`about:debugging` → **Load Temporary Add-on…**) may not come back after the reload; if the dialog says the reload seems stuck, click **Reload** on its card in `about:debugging`.
+- Chrome forgets the folder's permission when the browser restarts and asks again at the next **Update now**.
+- The update comes from the `master` branch on GitHub (`maxiikk/tabazing`); looking for one reads `raw.githubusercontent.com` (its `manifest.json`, sending only the ETag of the last answer, and its `CHANGELOG.md`).
+
 ### Settings
 
 Choose **Settings** in the menu (☰, at the top left). Settings opens as a dialog over the dimmed switcher, with its title and a **×** at the top, the categories down the left and the chosen category's settings on the right (they scroll inside on a short window). In a window narrower than about 640 px the categories become a row of tabs above the settings. **↑** / **↓** (and **←** / **→** when they are a row), **Home** and **End** move between the categories; **Tab** goes on into the settings. Windowful tabs opens Settings on the category you last used. **Esc**, the **×** or a click outside the dialog closes it, and the keyboard focus goes back to the menu button (☰). Every change is saved at once; a new language redraws Settings in it straight away.
@@ -1638,6 +1677,7 @@ The extension itself has no build step and no runtime dependencies. Load the fol
 - `styles/`: their stylesheets, in the manner of today's Material UI (neutral surfaces with thin borders and soft shadows, the accent for what is primary or selected, a translucent accent halo for the keyboard focus; menus and small cards drop down from what opened them, `switcher.js` dropFrom), and `styles/fonts/` with Roboto (bundled, SIL Open Font License: extension pages load nothing from the web).
 - `utils/`: the shared modules (storage, translations, capture, media, workspaces, window names, the right-click menus…), imported by the scripts above. `utils/background-messages.js` (the background's texts) and `utils/changelog.js` (the release notes What's new shows) are generated, never edited by hand.
 - `dictionaries/`: every string, one file per language; `_locales/` is generated from it.
+- `native-host/`: the update helper ([The update helper](#the-update-helper)): the native messaging host for Windows (`host.ps1`, PowerShell) and for macOS and Linux (`host.py`, Python 3), with their install and uninstall scripts. Never packed into the extension (`npm run chrome`, `npm run firefox`).
 - `icons/` (the PNGs Chrome shows, drawn from `icon.svg` by `npm run icons`: `scripts/icons.js`), `scripts/` (dev tooling), `tests/`.
 - `store/`: what the Chrome Web Store and Firefox Add-ons are given (the privacy policy, the permissions’ reasons, the listings in every language, the screenshots), never packed into the extension; [store/README.md](store/README.md) says how to publish. `npm run chrome` and `npm run firefox` make the zips to upload.
 

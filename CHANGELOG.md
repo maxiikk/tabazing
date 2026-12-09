@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.59.0] - 2026-12-09
+
+### Added
+
+- **Updates, from inside Windowful tabs**: **Settings** → **Version** (a new category) shows the version you run, how it was installed and when it last looked for a newer one. It looks each time you open it, or on **Check for updates**.
+  - When a newer version is out, it shows what is new in every release since yours, and **Update now** turns on.
+  - **Update now** opens a dialog that shows each step as it happens: the check, a backup of your data (the same zip as **Backup & Restore**, saved to Downloads first), the download, writing the files, checking the new version and the reload. A step that fails says why in plain words, with **Retry** and **Copy details**. After the reload, Windowful tabs says it was updated and shows the new version’s notes.
+  - Installed from the Chrome Web Store or Firefox Add-ons, it updates through the store: **Update now** asks the store for the newest version at once.
+- **The update notice**: the first time you open the switcher after starting the browser, Windowful tabs looks for a newer version. If there is one, a small notice in the top corner says so, with **Update now**, **What’s new**, **Remind me later** (tomorrow) and **Skip this version**.
+  - It never takes the keyboard from the search box: **Tab** reaches it, **Esc** closes it, and screen readers announce it politely.
+  - While a newer version waits, the toolbar icon shows a dot after its tab count.
+  - Turn the look off, or add a daily one in the background, in **Settings** → **Version** → **Automatic checks**.
+- **The update helper**, for a copy loaded unpacked from a git clone: once set up, **Update now** runs `git pull --ff-only` in its folder for you (and builds the Firefox copy again).
+  - Set it up from a terminal in the extension’s folder. **Settings** → **Version** → **Update helper** shows the command with your copy’s id filled in, and a **Copy** button: `powershell -NoProfile -ExecutionPolicy Bypass -File native-host\install.ps1 -ExtensionId <id>` on Windows (Chrome, Edge, Firefox), `sh native-host/install.sh <id>` on macOS and Linux (needs `python3`).
+  - Then click **Allow talking to the helper**: the browser asks for the optional permission to talk to programs on your computer. **Test the helper** says whether it answers.
+  - It updates only the folder it was installed from, answers only Windowful tabs, and runs nothing but `git` there. It stops and says why when the folder has changes of yours, its branch has commits of its own, or git or the network is missing.
+  - Remove it with `native-host\uninstall.ps1` (Windows) or `native-host/uninstall.sh` (macOS, Linux).
+- **Updating the folder itself** (Chrome, a copy loaded unpacked from a downloaded zip): choose the extension’s folder once in **Settings** → **Version** → **Folder to update**. **Update now** then downloads the newest version from GitHub and writes what changed into the folder, keeping a copy of every file it replaces and putting them all back if anything fails part-way.
+- Without the helper or a folder, the dialog shows the steps to update by hand.
+
 ## [6.58.0] - 2026-12-09
 
 ### Added
@@ -1688,7 +1708,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.58.0]: https://github.com/maxiikk/tabazing/compare/ac74f0a...HEAD
+[6.59.0]: https://github.com/maxiikk/tabazing/compare/5f7169b...HEAD
+[6.58.0]: https://github.com/maxiikk/tabazing/compare/ac74f0a...5f7169b
 [6.57.3]: https://github.com/maxiikk/tabazing/compare/9ea0e4f...ac74f0a
 [6.57.2]: https://github.com/maxiikk/tabazing/compare/e92adfa...9ea0e4f
 [6.57.1]: https://github.com/maxiikk/tabazing/compare/0689aae...e92adfa

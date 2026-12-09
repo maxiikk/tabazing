@@ -48,7 +48,13 @@ describe('message and storage names', () => {
     for (const name of names) expect(name).toMatch(/^tabazing:[a-z]+$/);
   });
   it('lists what a launch can show at once', () => {
-    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
+    expect(C.LAUNCH_SHOWS).toEqual(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters', 'update']);
+  });
+  it('launchShow: the updater: "What’s new" just updated, Settings -> Version, or its progress dialog', () => {
+    expect(C.launchShow('whats-new:updated')).toEqual({ kind: 'whats-new', detail: 'updated' });
+    expect(C.launchShow('update')).toEqual({ kind: 'update', detail: '' });
+    expect(C.launchShow('update:run')).toEqual({ kind: 'update', detail: 'run' });
+    for (const show of ['whats-new:', 'whats-new:other', 'update:', 'update:pull']) expect(C.launchShow(show), show).toBe(null);
   });
   it('launchShow: the QR code dialog on the page or on a text; the colour dialog with nothing or a colour', () => {
     expect(C.launchShow('qr')).toEqual({ kind: 'qr', detail: '' });

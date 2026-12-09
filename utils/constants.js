@@ -116,6 +116,9 @@ export const MESSAGE = Object.freeze({
   // photo editor page -> background: the picture it was opened for, fetched by the background ({ action: 'take', key }),
   // answered { ok, file: the studio-handoff key } or { ok: false, reason: 'too-large' | 'unreadable' | 'gone' }
   PHOTO_EDITOR: 'tabazing:photo-editor',
+  // switcher -> background: the updater (utils/update-check.js): { action: 'state' | 'check' | 'first-open' | 'skip' | 'snooze' |
+  // 'changelog' | 'helper' | 'store-update' | 'reload' | 'open-window', ... }
+  UPDATE: 'tabazing:update',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -226,6 +229,9 @@ export const KEY = Object.freeze({
   DOWNLOAD_PLAN: 'downloadPlan', // storage.local: { entries: [{ id, url, filename, referrer, turbo, idle, enabled, repeat, at, time, days, nextRun, queued, ... }] } planned, repeating and queued downloads (utils/download-schedule.js)
   DOWNLOAD_RETRIES: 'downloadRetries', // storage.local: { [download id]: { attempts, at, error, waiting } } the interrupted downloads auto-resume is looking after (utils/download-resume.js)
   DOWNLOAD_TABS: 'downloadTabs', // storage.session: { [download id or url]: tabId } the tab each of the extension's own downloads was started from (its notes go there)
+  UPDATE: 'update',           // storage.local: { etag, latest, checked, error, skipped, snoozedUntil, storeReady, applying } the updater's checks (utils/updater.js cleanUpdateState)
+  UPDATE_OPENED: 'updateOpened', // storage.session: true once the switcher opened since the browser started (the update notice shows at that first open only)
+  UPDATE_SOURCE: 'updateSource', // storage.local, tests only: a base address on this computer the updater reads instead of GitHub (utils/updater.js updateSources)
 });
 
 export const SNOOZE_ALARM = 'tabazing:snooze'; // chrome.alarms name: the next snoozed tab's wake-up time
@@ -239,6 +245,7 @@ export const WATCH_ALARM = 'tabazing:watch'; // chrome.alarms name: when the nex
 export const TURBO_ALARM = 'tabazing:turbo'; // chrome.alarms name: every minute while turbo downloads are unfinished, those that stopped (the browser restarted, the page that ran them closed) go on
 export const DOWNLOAD_RETRY_ALARM = 'tabazing:download-retry'; // chrome.alarms name: the next interrupted download's try to resume
 export const DOWNLOAD_PLAN_ALARM = 'tabazing:download-plan'; // chrome.alarms name: the next planned download's start (or the quiet hours' end)
+export const UPDATE_ALARM = 'tabazing:update'; // chrome.alarms name: once a day, a look for a newer version (Settings -> Version: Check every day)
 export const previewKey = (url) => 'pv:' + url; // storage.local, `url` already normalized
 export const sharpKey = (url) => 'pvhd:' + url; // storage.local: the sharp copy of the same capture (big preview)
 export const tabMetaKey = (tabId) => 'm:' + tabId; // storage.session: { u, ti, f } last known url/title/icon of an open tab
@@ -263,8 +270,9 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // pages: 'watch', or the form of a watch to add ('watch:draft', KEY.WATCH_DRAFT); the snippets,
 // on one of them ('snippets:abc', just saved from a page's menu) or not; the page tools' Live reload, Switch environment,
 // Site data, Page errors, Broken links and URL parameters dialogs ('live-reload', 'environments', 'site-data', 'page-errors',
-// 'broken-links', 'url-parameters').
-export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
+// 'broken-links', 'url-parameters'). The updater: 'whats-new:updated' (just updated: "Updated to vX" over the notes), and
+// 'update' (Settings -> Version) or 'update:run' (its progress dialog, in the switcher's own window, where a folder can be chosen).
+export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters', 'update']);
 /** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
 const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
@@ -279,6 +287,8 @@ export function launchShow(show) {
     : kind === 'watch' ? at < 0 || detail === 'draft'
     : kind === 'snippets' ? at < 0 || /^[a-z0-9]{1,24}$/.test(detail) // (a snippet's id: utils/snippets.js)
     : kind === 'color' ? at < 0 || /^[0-9a-f]{6}$/i.test(detail)
+    : kind === 'whats-new' ? at < 0 || detail === 'updated'
+    : kind === 'update' ? at < 0 || detail === 'run'
     : at < 0;
   return valid ? { kind, detail } : null;
 }

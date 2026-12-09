@@ -133,8 +133,11 @@ export async function zipBlobs(files, { onProgress = () => {}, when = new Date()
   end.push(last.buffer);
   return new Blob([...parts, ...central, ...end], { type: 'application/zip' });
 }
-/** The files of a zip: Map(name -> text). Stored and deflated entries (a zip made again by the system's own tool). */
-export async function unzipFiles(bytes) {
+/**
+ * The files of a zip: Map(name -> text). Stored and deflated entries (a zip made again by the system's own tool).
+ * `text: false`: Map(name -> bytes), an entry too big (or of another method) there as null, so it isn't taken for missing.
+ */
+export async function unzipFiles(bytes, { text = true } = {}) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) if (view.getUint32(i, true) === 0x06054b50) { end = i; break; }
@@ -149,11 +152,13 @@ export async function unzipFiles(bytes) {
     const extraLength = view.getUint16(at + 30, true), commentLength = view.getUint16(at + 32, true), local = view.getUint32(at + 42, true);
     const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + extraLength + commentLength;
-    if (name.endsWith('/') || size > MAX_ENTRY) continue;
+    if (name.endsWith('/')) continue;
+    if (size > MAX_ENTRY) { if (!text) out.set(name, null); continue; }
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const raw = bytes.subarray(start, start + size);
     const data = method === 0 ? raw : method === 8 ? await inflateRaw(raw) : null;
-    if (data) out.set(name, decoder.decode(data));
+    if (data) out.set(name, text ? decoder.decode(data) : data);
+    else if (!text) out.set(name, null);
   }
   return out;
 }

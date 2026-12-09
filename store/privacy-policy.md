@@ -1,6 +1,6 @@
 # Windowful tabs: privacy policy
 
-_Last updated: 8 December 2026 (version 6.57.3)_
+_Last updated: 9 December 2026 (version 6.59.0)_
 
 Windowful tabs is a browser extension for Chrome and Firefox: a tab switcher with a command palette, page tools, a media downloader, a download manager, a photo editor and developer tools. This policy says what it reads, what it keeps, and what it sends anywhere. In short:
 
@@ -55,9 +55,11 @@ The extension sends nothing on its own. These are the only requests it makes, ea
 | Photo editor, **Edit image** and scanning a picture for QR codes | The site of the picture | A request for that picture. |
 | Network inspector (**Replay**, **Fetch the response again**) and live reload | The page’s own site | The request again, as the page made it. |
 | Downloads and the download manager | The sites you download from | The download, as the browser would make it. |
+| Updates, only in a copy loaded unpacked (from GitHub, not from a store): the look for a newer version at the first switcher open after the browser starts (and once a day if you turn that on), **Check for updates** in Settings ? Version, and **What?s new** before updating | GitHub (`raw.githubusercontent.com`) | A request for the newest `manifest.json` (its version) and, for What?s new, `CHANGELOG.md`, without cookies. Turn the automatic look off in Settings ? Version. A copy installed from a store updates through the store and makes none of these requests. |
+| **Update now** in a copy loaded unpacked, writing the folder it was loaded from | GitHub (`codeload.github.com`) | A request for the extension?s newest source code as a zip, without cookies. |
 | Selection: **Ask**, **Search the web**, **Open in Google Translate** | The assistant you pick (ChatGPT, Claude or Perplexity), your search engine, or Google Translate | The selected text (for Ask, with the page’s title and address), only when you click it, by opening that site in a new tab. |
 
-The requests to Open-Meteo and er-api carry no cookies and no identifier. The extension’s fonts, icons, translations and libraries (axe-core, Faker, Mediabunny, gifenc, acorn) all come with it: nothing is loaded from a CDN, and no remote code is run. The JavaScript of your own Site CSS & JS rules runs only on the pages you chose for it.
+The requests to Open-Meteo, er-api and GitHub carry no cookies and no identifier. The extension’s fonts, icons, translations and libraries (axe-core, Faker, Mediabunny, gifenc, acorn) all come with it: nothing is loaded from a CDN, and no remote code is run. The JavaScript of your own Site CSS & JS rules runs only on the pages you chose for it.
 
 Links the extension shows (its website, this repository, the store page to leave a review) open only when you click them.
 
@@ -87,6 +89,7 @@ Each permission the extension asks for, and what it is used for. The optional on
 - `notifications` (optional): system notifications for watched pages and finished downloads, only if you turn them on.
 - `clipboardRead` (optional): fill in a snippet’s `{clipboard}` placeholder, only after you click **Allow reading the clipboard**.
 - `userScripts` (optional): run your own Site CSS & JS rules’ JavaScript, only after you click **Allow scripts**.
+- `nativeMessaging` (optional): talk to the update helper, a small program you install yourself on your computer (from the `native-host/` folder) so a copy loaded unpacked from a git clone updates itself with `git pull`. Asked for only when you click **Allow talking to the helper** in Settings ? Version; the extension sends it only the commands `status`, `pull` and `version`.
 - `debugger` (optional, Chrome only): slow a tab’s network (throttling) in Request rules or the network inspector, only while you throttle it. Chrome shows a bar while it is in use.
 
 ## Deleting your data

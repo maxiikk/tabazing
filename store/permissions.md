@@ -43,6 +43,7 @@ One per permission in `manifest.json`. The store shows a box for each one it fin
 | `notifications` | System notifications when a watched page changes or a download finishes, only if the user turns them on. |
 | `clipboardRead` | Fills a snippet’s `{clipboard}` placeholder, only after the user clicks “Allow reading the clipboard” in the Snippets settings. |
 | `userScripts` | Runs the JavaScript of the user’s own Site CSS & JS rules on the pages they chose, only after the user clicks “Allow scripts”. |
+| `nativeMessaging` | Talks to the optional update helper (`native-host/` in the repository), which the user installs themselves so that a copy loaded unpacked from a git clone can update itself with `git pull --ff-only`. Asked for only when the user clicks ?Allow talking to the helper? in Settings ? Version; never used by a store install (the updater for GitHub copies doesn?t show there). The helper takes only `status`, `pull` and `version`, for the folder it was installed for. |
 | `debugger` | Throttles a tab’s network (and optionally CPU and cache) from Request rules or the network inspector, only while the user throttles it. Chrome shows its “started debugging” bar meanwhile. |
 
 ### Remote code
@@ -86,7 +87,8 @@ If a reviewer counts the weather as location collection, the fix is to declare i
 Paste these in “Notes to reviewer” on upload:
 
 - The package is the same code as the Chrome version; only the manifest differs (`scripts/firefox.js`). No minified code of ours; the vendored libraries in `utils/vendor/` are built by `npm run vendor` from the versions in `package.json` (axe-core, Faker, Mediabunny, gifenc, acorn).
-- Network requests: Open-Meteo (weather the user asks for), open.er-api.com (exchange rates), and the sites the user works with (media downloads, watched pages, link checks, link previews). No analytics or telemetry.
+- Network requests: Open-Meteo (weather the user asks for), open.er-api.com (exchange rates), and the sites the user works with (media downloads, watched pages, link checks, link previews). A copy loaded unpacked (not one installed from AMO) also looks for a newer version on GitHub (`raw.githubusercontent.com`, and `codeload.github.com` when the user updates it). No analytics or telemetry.
+- `nativeMessaging` (optional) talks only to the update helper the user installs themselves for a copy loaded from a git clone; an AMO install never uses it.
 - `menus` is Firefox’s name for Chrome’s `contextMenus` (the build renames it): the extension’s right-click menus on pages, links, pictures and the tab strip.
 - `webRequestBlocking` is used only to answer requests matched by a mock rule the user made in Request rules, while such a rule is on.
 - The link preview and responsive views remove `X-Frame-Options` and `Content-Security-Policy: frame-ancestors` only for the frames the extension itself loads, in that one tab, while they are open, so the user’s chosen page can show inside them. AMO’s policies say add-ons must not relax pages’ security headers: be ready to explain that this touches no page the user visits, only the extension’s own preview frame.

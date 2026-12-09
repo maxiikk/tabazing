@@ -162,8 +162,13 @@ const chrome = {
     setUninstallURL: vi.fn(async () => {}),
     getContexts: vi.fn(async () => []),
     reload: vi.fn(),
-    onMessage: event(), onInstalled: event(), onStartup: event(), onConnect: event(), onUserScriptMessage: event(),
+    requestUpdateCheck: vi.fn(async () => ({ status: 'no_update' })),
+    // No native helper is installed: Chrome's own words for it.
+    sendNativeMessage: vi.fn(async () => { throw new Error('Specified native messaging host not found.'); }),
+    onMessage: event(), onInstalled: event(), onStartup: event(), onConnect: event(), onUserScriptMessage: event(), onUpdateAvailable: event(),
   },
+  // Loaded unpacked, as the tests' copy is.
+  management: { getSelf: vi.fn(async () => ({ id: EXTENSION_ID, name: MANIFEST.name, version: MANIFEST.version, installType: 'development' })) },
   extension: { isAllowedFileSchemeAccess: vi.fn(async () => false), isAllowedIncognitoAccess: vi.fn(async () => false) }, // ("Allow access to file URLs", "Allow in Incognito": off, as Chrome installs it)
   storage: { local: area('local'), session: area('session'), sync: area('sync'), onChanged },
   tabs: {

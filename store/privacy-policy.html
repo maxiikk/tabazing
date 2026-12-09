@@ -26,7 +26,7 @@ th { background: var(--code); }
 <body>
 <main>
 <h1>Windowful tabs: privacy policy</h1>
-<p><em>Last updated: 8 December 2026 (version 6.57.3)</em></p>
+<p><em>Last updated: 9 December 2026 (version 6.59.0)</em></p>
 <p>Windowful tabs is a browser extension for Chrome and Firefox: a tab switcher with a command palette, page tools, a media downloader, a download manager, a photo editor and developer tools. This policy says what it reads, what it keeps, and what it sends anywhere. In short:</p>
 <ul>
 <li><strong>Everything it keeps stays on your computer</strong>, in the browser’s own storage for the extension. There is no account, no server of ours and no cloud copy.</li>
@@ -75,10 +75,12 @@ th { background: var(--code); }
 <tr><td>Photo editor, <strong>Edit image</strong> and scanning a picture for QR codes</td><td>The site of the picture</td><td>A request for that picture.</td></tr>
 <tr><td>Network inspector (<strong>Replay</strong>, <strong>Fetch the response again</strong>) and live reload</td><td>The page’s own site</td><td>The request again, as the page made it.</td></tr>
 <tr><td>Downloads and the download manager</td><td>The sites you download from</td><td>The download, as the browser would make it.</td></tr>
+<tr><td>Updates, only in a copy loaded unpacked (from GitHub, not from a store): the look for a newer version at the first switcher open after the browser starts (and once a day if you turn that on), <strong>Check for updates</strong> in Settings ? Version, and <strong>What?s new</strong> before updating</td><td>GitHub (<code>raw.githubusercontent.com</code>)</td><td>A request for the newest <code>manifest.json</code> (its version) and, for What?s new, <code>CHANGELOG.md</code>, without cookies. Turn the automatic look off in Settings ? Version. A copy installed from a store updates through the store and makes none of these requests.</td></tr>
+<tr><td><strong>Update now</strong> in a copy loaded unpacked, writing the folder it was loaded from</td><td>GitHub (<code>codeload.github.com</code>)</td><td>A request for the extension?s newest source code as a zip, without cookies.</td></tr>
 <tr><td>Selection: <strong>Ask</strong>, <strong>Search the web</strong>, <strong>Open in Google Translate</strong></td><td>The assistant you pick (ChatGPT, Claude or Perplexity), your search engine, or Google Translate</td><td>The selected text (for Ask, with the page’s title and address), only when you click it, by opening that site in a new tab.</td></tr>
 </tbody>
 </table></div>
-<p>The requests to Open-Meteo and er-api carry no cookies and no identifier. The extension’s fonts, icons, translations and libraries (axe-core, Faker, Mediabunny, gifenc, acorn) all come with it: nothing is loaded from a CDN, and no remote code is run. The JavaScript of your own Site CSS &amp; JS rules runs only on the pages you chose for it.</p>
+<p>The requests to Open-Meteo, er-api and GitHub carry no cookies and no identifier. The extension’s fonts, icons, translations and libraries (axe-core, Faker, Mediabunny, gifenc, acorn) all come with it: nothing is loaded from a CDN, and no remote code is run. The JavaScript of your own Site CSS &amp; JS rules runs only on the pages you chose for it.</p>
 <p>Links the extension shows (its website, this repository, the store page to leave a review) open only when you click them.</p>
 <h2>Permissions</h2>
 <p>Each permission the extension asks for, and what it is used for. The optional ones are asked for only when you turn on the feature that needs them, and you can refuse.</p>
@@ -105,6 +107,7 @@ th { background: var(--code); }
 <li><code>notifications</code> (optional): system notifications for watched pages and finished downloads, only if you turn them on.</li>
 <li><code>clipboardRead</code> (optional): fill in a snippet’s <code>{clipboard}</code> placeholder, only after you click <strong>Allow reading the clipboard</strong>.</li>
 <li><code>userScripts</code> (optional): run your own Site CSS &amp; JS rules’ JavaScript, only after you click <strong>Allow scripts</strong>.</li>
+<li><code>nativeMessaging</code> (optional): talk to the update helper, a small program you install yourself on your computer (from the <code>native-host/</code> folder) so a copy loaded unpacked from a git clone updates itself with <code>git pull</code>. Asked for only when you click <strong>Allow talking to the helper</strong> in Settings ? Version; the extension sends it only the commands <code>status</code>, <code>pull</code> and <code>version</code>.</li>
 <li><code>debugger</code> (optional, Chrome only): slow a tab’s network (throttling) in Request rules or the network inspector, only while you throttle it. Chrome shows a bar while it is in use.</li>
 </ul>
 <h2>Deleting your data</h2>

@@ -1,5 +1,6 @@
 // axe-core (the copy the Accessibility check uses, utils/vendor/) over the switcher itself in real Chrome: the cards, a
-// search, the command palette, Settings, the history view and a dialog, in the dark theme, the light one and right to left
+// search, the command palette, Settings, the history view, a dialog and the updater (its notice, Settings -> Version, its
+// progress dialog: a newer version served from this computer), in the dark theme, the light one and right to left
 // (Hebrew). Anything moderate, serious or critical fails, listed as "<rule> (<impact>): <where>". What is left out, on purpose:
 // - nested-interactive on a card or a row whose own buttons are the mouse's only (switcher.js mouseOnly: tabindex -1 and
 //   aria-hidden, so the keyboard and screen readers meet only the card, with its menu and shortcuts for the same actions);
@@ -7,24 +8,36 @@
 // - region in what pops up over everything (the search's dropdown and its sources, menus): put next to the page's landmarks
 //   so nothing clips them, each opened from and tied to the control that opens it (aria-controls, aria-haspopup).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startServers, launch, sleep } from './helpers/harness.js';
 import { Scenario, waitFor, chord, still, closeShown, runAction, clickFor } from './helpers/scenario.js';
 
 const AXE = readFileSync(new URL('../../utils/vendor/axe.min.js', import.meta.url), 'utf8');
+const MANIFEST = JSON.parse(readFileSync(new URL('../../manifest.json', import.meta.url), 'utf8'));
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa', 'best-practice'];
 const IMPACTS = ['moderate', 'serious', 'critical'];
 
-let servers, browser, extension, scenario;
+let servers, browser, extension, scenario, downloads;
 beforeAll(async () => {
   servers = await startServers();
-  ({ browser, extension } = await launch());
+  downloads = mkdtempSync(join(tmpdir(), 'windowful-tabs-axe-')); // (the update's backup is saved there)
+  ({ browser, extension } = await launch({ downloads }));
   scenario = new Scenario({ browser, extension, server: servers });
   await scenario.skipFirstRun();
   for (const name of ['Alpha', 'Bravo', 'Charlie']) await scenario.open(name);
   await extension.run((base) => Promise.all(['One', 'Two'].map((name) => chrome.history.addUrl({ url: `${base}/p/${name}` }))), servers.main);
+  // A newer version out (GitHub's files, served here); the update notice only where it is looked at (its first open).
+  servers.serve('/update/manifest.json', JSON.stringify({ ...MANIFEST, version: '99.0.0' }), 'application/json');
+  servers.serve('/update/CHANGELOG.md', `# Changelog\n\n## [99.0.0] - 2026-12-10\n\n### Added\n\n- A brand new thing\n`, 'text/markdown');
+  await extension.run((base) => Promise.all([chrome.storage.local.set({ updateSource: base + '/update' }), chrome.storage.session.set({ updateOpened: true })]), servers.main);
 }, 120_000);
-afterAll(async () => { await browser?.close(); await servers?.close(); });
+afterAll(async () => {
+  await browser?.close();
+  await servers?.close();
+  for (const folder of [downloads, downloads && `${downloads}-profile`]) if (folder) rmSync(folder, { recursive: true, force: true });
+});
 
 /** What axe finds in the switcher as it is now, less what is left out on purpose (above). */
 async function violations(frame) {
@@ -62,6 +75,19 @@ async function openView(frame, view, shown) {
   expect(await shows(frame, shown)).toBe(true);
 }
 
+// The surfaces that need something before the switcher opens: the update notice shows at the first open since the browser
+// started (as if it had just started).
+const BEFORE_OPEN = {
+  'the update notice': () => extension.run(() => chrome.storage.session.remove('updateOpened')),
+};
+async function openVersion(frame) {
+  await openView(frame, 'settings', 'settings-search');
+  await click(frame, 'settings-tab-version');
+  expect(await shows(frame, 'settings-version-notes')).toBe(true);
+  expect(await shows(frame, 'whats-new-item')).toBe(true);
+  // (its look, as the category shows, done: "Update now" is off meanwhile)
+  expect(await waitFor(() => frame.evaluate(() => !document.querySelector('[data-testid="settings-version-update"]').disabled))).toBe(true);
+}
 const SURFACES = {
   'the cards': async () => {},
   // (as showAlert puts it up: a screenshot that failed, say; hidden again after)
@@ -99,6 +125,19 @@ const SURFACES = {
     await runAction(frame, page, 'open links', 'open-links');
     expect(await shows(frame, 'links-form')).toBe(true);
   },
+  'the update notice': async (frame) => { expect(await shows(frame, 'update-notice')).toBe(true); },
+  'Settings -> Version': (frame) => openVersion(frame),
+  // (no helper allowed, no folder chosen: the steps by hand)
+  'the update?s progress dialog': async (frame) => {
+    await openVersion(frame);
+    await click(frame, 'settings-version-update');
+    expect(await shows(frame, 'update-manual')).toBe(true);
+    // (its backup's download gone after, finished or not: the header's download ring stays out of the next surfaces)
+    return () => extension.run(async () => {
+      for (const item of await chrome.downloads.search({ state: 'in_progress' })) await chrome.downloads.cancel(item.id).catch(() => {});
+      await chrome.downloads.erase({});
+    });
+  },
 };
 
 const LOOKS = [
@@ -116,6 +155,7 @@ for (const [look, preferences] of LOOKS) {
     afterAll(async () => { await page?.close(); });
     for (const [surface, show] of Object.entries(SURFACES)) {
       it(`${surface}: nothing axe finds`, async () => {
+        if (BEFORE_OPEN[surface]) await BEFORE_OPEN[surface]();
         const frame = await scenario.openSwitcher(page);
         let undo;
         try {

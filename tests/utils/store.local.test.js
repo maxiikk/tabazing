@@ -350,7 +350,7 @@ describe('view', () => {
   });
 
   it('SETTINGS_TABS lists the categories of Settings', () => {
-    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'storage', 'keys']);
+    expect(store.SETTINGS_TABS).toEqual(['look', 'cards', 'search', 'palette', 'behave', 'workspaces', 'usage', 'downloads', 'preview', 'storage', 'keys', 'version']);
     expect(Object.isFrozen(store.SETTINGS_TABS)).toBe(true);
   });
 
@@ -412,11 +412,11 @@ describe('prefs', () => {
     downloadAudioLanguage: '', downloadSubtitleLanguages: [], downloadMaxHeight: 0, downloadRecordStart: 'now', downloadRecordMinutes: 0, downloadRecordSize: 0,
     linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center',
     linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
-    pictureSide: 2048,
+    pictureSide: 2048, updateCheck: true, updateDaily: false,
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'jsonViewer', 'animations', 'showNumbers', 'showPlayer', 'showWeather', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
     'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords', 'highlightToolbar', 'selectionInsights',
-    'pictureInPictureCloseOnReturn', 'pictureInPictureSkipButtons', 'usageTracking', 'usageAudible']; // on unless set to false
+    'pictureInPictureCloseOnReturn', 'pictureInPictureSkipButtons', 'usageTracking', 'usageAudible', 'updateCheck']; // on unless set to false
   // Settings -> Cards: each choice list, its first the default.
   const CARD_CHOICES = { cardSize: 'CARD_SIZE_CHOICES', cardButtons: 'CARD_BUTTON_CHOICES', cardPicture: 'CARD_PICTURE_CHOICES', pictureHeight: 'PICTURE_HEIGHT_CHOICES', cardSpacing: 'CARD_SPACING_CHOICES', textSize: 'TEXT_SIZE_CHOICES', showHost: 'SHOW_HOST_CHOICES' };
 
@@ -445,14 +445,14 @@ describe('prefs', () => {
     for (const workspaceJoin of store.WORKSPACE_JOIN_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceJoin }); expect((await store.getPreferences()).workspaceJoin).toBe(workspaceJoin); }
     for (const workspaceLeave of store.WORKSPACE_LEAVE_CHOICES) { localArea._data.set(KEY.PREFERENCES, { workspaceLeave }); expect((await store.getPreferences()).workspaceLeave).toBe(workspaceLeave); }
     expect([store.WORKSPACE_WINDOW_CHOICES, store.WORKSPACE_JOIN_CHOICES, store.WORKSPACE_LEAVE_CHOICES]).toEqual([['current', 'new'], ['join', 'keep', 'off'], ['keep', 'sleep', 'close']]); // (the first: the default)
-    localArea._data.set(KEY.PREFERENCES, { startup: true, allWindows: true, accent: '#abcdef', groupWrap: true, lite: true, showUsedTime: true, pictureInPictureOnSwitch: true, pictureInPictureEverywhere: true });
-    expect(await store.getPreferences()).toEqual({ ...defaults, startup: true, allWindows: true, accent: '#ABCDEF', groupWrap: true, lite: true, showUsedTime: true, pictureInPictureOnSwitch: true, pictureInPictureEverywhere: true });
+    localArea._data.set(KEY.PREFERENCES, { startup: true, allWindows: true, accent: '#abcdef', groupWrap: true, lite: true, showUsedTime: true, pictureInPictureOnSwitch: true, pictureInPictureEverywhere: true, updateDaily: true });
+    expect(await store.getPreferences()).toEqual({ ...defaults, startup: true, allWindows: true, accent: '#ABCDEF', groupWrap: true, lite: true, showUsedTime: true, pictureInPictureOnSwitch: true, pictureInPictureEverywhere: true, updateDaily: true });
     localArea._data.set(KEY.PREFERENCES, { ...Object.fromEntries(SWITCHES.map((switchName) => [switchName, false])), ownWindow: true, titleLines: 1, iconTips: 3 });
     expect(await store.getPreferences()).toEqual({ ...defaults, ...Object.fromEntries(SWITCHES.map((switchName) => [switchName, false])), ownWindow: true, titleLines: 1, iconTips: 3 });
   });
 
   it('replaces every invalid field with its default', async () => {
-    localArea._data.set(KEY.PREFERENCES, { lang: 'pt', startup: 'true', cardSize: 'huge', accent: 'red', allWindows: 1, theme: 'neon', lite: 'yes', junk: 1, pictureInPictureOnSwitch: 'yes', pictureInPictureEverywhere: 1 });
+    localArea._data.set(KEY.PREFERENCES, { lang: 'pt', startup: 'true', cardSize: 'huge', accent: 'red', allWindows: 1, theme: 'neon', lite: 'yes', junk: 1, pictureInPictureOnSwitch: 'yes', pictureInPictureEverywhere: 1, updateDaily: 'yes' });
     expect(await store.getPreferences()).toEqual(defaults);
     localArea._data.set(KEY.PREFERENCES, { accent: '#abc' });
     expect((await store.getPreferences()).accent).toBe(DEFAULT_ACCENT);

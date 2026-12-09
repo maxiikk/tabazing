@@ -147,7 +147,8 @@
     "notifications",
     "clipboardRead",
     "userScripts",
-    "debugger"
+    "debugger",
+    "nativeMessaging"
   ],
   "permissions": [
     "tabs",
@@ -172,7 +173,7 @@
     "search"
   ],
   "short_name": "__MSG_extensionShortName__",
-  "version": "6.58.0",
+  "version": "6.59.0",
   "web_accessible_resources": [
     {
       "matches": [

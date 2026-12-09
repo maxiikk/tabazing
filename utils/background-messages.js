@@ -812,6 +812,7 @@ export default {
     "storageFull": "Storage is full, so that wasn’t saved. Free some room in Settings → Storage.",
     "storageWriteFailed": "That couldn’t be saved. Try again.",
     "undo": "Undo",
+    "updateActionTitle": "{title} · Update available: {version}",
     "usageLimitWarning": "1 minute left on {site} today",
     "usageTitle": "Time on sites",
     "watchActionTitle": "{title} · {count, plural, one {# change on a watched page} other {# changes on watched pages}}",

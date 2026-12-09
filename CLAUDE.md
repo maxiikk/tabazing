@@ -4,7 +4,7 @@ Chrome extension (Manifest V3) tab switcher. The canonical version lives in `man
 
 ## Layout
 
-Keep the root tidy: HTML goes in `markup/`, CSS in `styles/`, shared modules in `utils/` (tests for them in `tests/utils/`). Only `manifest.json`, the service worker, the content scripts and the page scripts stay in the root. Pages in `markup/` reference their files with `../` (`../styles/x.css`, `../x.js`); code that names a page uses `SWITCHER_PAGE` / `SWEEP_PAGE` from `utils/constants.js`.
+Keep the root tidy: HTML goes in `markup/`, CSS in `styles/`, shared modules in `utils/` (tests for them in `tests/utils/`). Only `manifest.json`, the service worker, the content scripts and the page scripts stay in the root. `native-host/` holds the update helper (the native messaging host and its install / uninstall scripts, tests in `tests/native-host/`); it runs on the user's computer, never in the browser, and is left out of the Chrome and Firefox packages. Pages in `markup/` reference their files with `../` (`../styles/x.css`, `../x.js`); code that names a page uses `SWITCHER_PAGE` / `SWEEP_PAGE` from `utils/constants.js`.
 
 ## Naming
 

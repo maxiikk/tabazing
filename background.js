@@ -105,6 +105,8 @@ import { syncSiteCode, siteCodeStatus, siteCodeErrors, clearSiteCodeError, noteS
 import { forgetTabRules, cleanRule as cleanRequestRule } from './utils/request-rules.js';
 import { syncRequestRules, requestRuleErrors, checkRequestRule, requestRuleHits, clearRequestRuleHits, countRequest, listenForMocksAtStart } from './utils/request-rules-sync.js';
 import { throttleTab, unthrottleTab, forgetThrottled, throttledTabs, canThrottle } from './utils/throttling.js';
+import { UPDATE_ALARM } from './utils/constants.js';
+import { updateAction, checkForUpdate, noteStoreUpdate, afterUpdate, scheduleDailyCheck, badgeVersion } from './utils/update-check.js';
 // The texts this worker shows, in every language (it can't read the dictionaries: Chrome can't start a service worker
 // again after it was idle if it imports JSON).
 addDictionaries(BACKGROUND_MESSAGES);
@@ -140,7 +142,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     downloadPreferencesChanged().catch(() => {}); // (the toolbar icon while downloads run, the browser's bubble...)
     turboPreferencesChanged().catch(() => {}); // (the turbo downloads' speed limit)
     planTick().catch(() => {}); // (the queue's size, the quiet hours)
+    Promise.resolve(currentPreferences()).then((preferences) => { scheduleDailyCheck(preferences).catch(() => {}); refreshUpdateWaiting(); }).catch(() => {});
   }
+  if (area === 'local' && changes[KEY.UPDATE]) refreshUpdateWaiting();
   if (area === 'local' && changes[KEY.WORKSPACES]) { workspacesChanged(); updateActionTitle(); updateBadgeColor(); }
   if (area === 'session' && changes[KEY.MRU]) mruKnown = Array.isArray(changes[KEY.MRU].newValue) ? changes[KEY.MRU].newValue : null;
 });
@@ -153,6 +157,8 @@ chrome.storage.session.get(KEY.MRU).then((stored) => { if (!mruKnown && Array.is
 let watchUnseen = 0;
 // Downloads running come before those: how many (Settings -> Downloads: "Count downloads on the toolbar icon"): "↓3".
 const downloadsOnBadge = async () => activeDownloads().count > 0 && (await currentPreferences()).downloadBadge !== false;
+// A newer version waiting (utils/update-check.js badgeVersion): its number, else ''. The badge's dot and the tooltip say so.
+let updateWaiting = '';
 let badgeTimer = null;
 function updateBadge() {
   clearTimeout(badgeTimer);
@@ -167,11 +173,21 @@ function updateBadge() {
       }
       if (watchUnseen > 0) { await chrome.action.setBadgeText({ text: watchUnseen > 99 ? '99+' : String(watchUnseen) }); return; }
       const tabCount = (await chrome.tabs.query({ windowType: 'normal' })).length;
-      await chrome.action.setBadgeText({ text: tabCount > 999 ? '999+' : String(tabCount) });
+      const text = tabCount > 999 ? '999+' : String(tabCount);
+      await chrome.action.setBadgeText({ text: updateWaiting && text.length <= 3 ? text + '•' : text }); // (a newer version waits: a dot after the count)
     } catch {}
   }, 300);
 }
 updateBadge();
+async function refreshUpdateWaiting() {
+  const version = await badgeVersion(await currentPreferences()).catch(() => '');
+  if (version === updateWaiting) return;
+  updateWaiting = version;
+  updateBadge();
+  updateActionTitle();
+}
+refreshUpdateWaiting();
+Promise.resolve(currentPreferences()).then(scheduleDailyCheck).catch(() => {});
 // Its colour is that of the workspace in use (the tab group colours, as Chrome shows them on a light toolbar, with white or
 // near-black text, whichever reads better on it), so the tabs you open are seen to join it; its own on All tabs. Read once
 // the workspaces are (they are big), and set only when it changes (the browser keeps it while this worker sleeps).
@@ -209,7 +225,8 @@ function updateActionTitle() {
       const { list, current } = await knownWorkspaces();
       const workspace = list.find((x) => x.id === current);
       const title = workspace ? translate('actionTitleWorkspace', { name: (workspace.icon ? workspace.icon + ' ' : '') + workspace.name }) : translate('actionTitle');
-      await chrome.action.setTitle({ title: watchUnseen > 0 ? translate('watchActionTitle', { title, count: watchUnseen }) : title });
+      const watched = watchUnseen > 0 ? translate('watchActionTitle', { title, count: watchUnseen }) : title;
+      await chrome.action.setTitle({ title: updateWaiting ? translate('updateActionTitle', { title: watched, version: updateWaiting }) : watched });
     } catch {}
   }, 300);
 }
@@ -842,6 +859,23 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
   await injectPageScripts(await chrome.tabs.query({ url: ['http://*/*', 'https://*/*', 'file://*/*'] }));
 });
+// Updated by Windowful tabs itself (Settings → Version, or the notice): "Updated to vX" with its notes, in its own window.
+chrome.runtime.onInstalled.addListener(async (details) => {
+  if (details.reason === 'update' && await afterUpdate().catch(() => false)) openUpdateWindow('whats-new:updated').catch(() => {});
+});
+if (chrome.runtime.onUpdateAvailable) chrome.runtime.onUpdateAvailable.addListener((details) => { noteStoreUpdate(details).catch(() => {}); });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === UPDATE_ALARM) Promise.resolve(currentPreferences()).then((preferences) => (preferences.updateDaily ? checkForUpdate() : null)).then(refreshUpdateWaiting).catch(() => {});
+});
+// The switcher in its own window, showing `show` (the updater: Settings → Version, its progress, "Updated to vX"): a
+// folder can only be chosen there (a page's frame may not ask), and it is what opens after the reload.
+async function openUpdateWindow(show) {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+  if (!tab) return false;
+  const windowRead = chrome.windows.get(tab.windowId).catch(() => ({}));
+  await openPopupWindow(windowRead, await storeLaunch({ sourceTab: tab.id, window: tab.windowId, direction: 0, via: 'icon', hold: false, state: stateOf(await windowRead), mode: 'window', show }));
+  return true;
+}
 
 const mediaResync = new Map(); // tabId -> Promise<whether it had media>: tabs to ask again once they finish loading
 
@@ -4292,6 +4326,13 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       return;
     case MESSAGE.SNIPPET:
       return snippetMessage(message, sender, respond);
+    case MESSAGE.UPDATE:
+      // The updater (Settings → Version, the notice, the progress): utils/update-check.js.
+      if (!fromSwitcher(sender) || typeof message.action !== 'string') return;
+      Promise.resolve(currentPreferences())
+        .then((preferences) => updateAction(message, { openWindow: openUpdateWindow, preferences }))
+        .then((answer) => { if (['check', 'first-open', 'skip', 'snooze'].includes(message.action)) refreshUpdateWaiting(); respond(answer); }, () => respond({ ok: false, error: 'failed' }));
+      return true;
   }
 });
 
@@ -4525,4 +4566,5 @@ export {
   networkFromPage,
   watchUnseen, BADGE_WATCH_COLORS, WATCH_NOTIFICATION, scheduleWatchesSoon, noteWatchUnseen, runDueWatches, watchesLooked, alertWatch, watchNotificationClicked, showWatchedPage,
   listenToNotifications, cleanDraft, openWatchDraft, watchFromPage, pickInPage, watchPicked, pageForPicking, tabLoaded, watchFromSwitcher, menuSnippets, snippetLook, snippetJob, callSnippetInsert, snippetInsertInPage, runSnippet, insertSnippet, expandInPage, showSnippetPicker, claimSnippetFrame, claimSnippetField, snippetPickerFromKey, snippetFromMenu, snippetPickerFromMenu, saveSnippetFromPage, selectedPageText, snippetFromPalette, snippetSwitcherClosed, snippetMessage, SNIPPET_REPEAT_MILLISECONDS, SNIPPET_PENDING_MILLISECONDS, SNIPPET_AFTER_CLOSE_MILLISECONDS,
+  refreshUpdateWaiting, openUpdateWindow,
 };

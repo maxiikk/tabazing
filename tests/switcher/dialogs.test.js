@@ -501,8 +501,8 @@ describe('Settings', () => {
     const list = byTestId('settings-tabs');
     expect(list.getAttribute('role')).toBe('tablist');
     expect(list.getAttribute('aria-orientation')).toBe('vertical');
-    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('keysGroupPalette'), translate('settingsGroupBehave'), translate('settingsGroupWorkspaces'), translate('usageTitle'), translate('settingsGroupDownloads'), translate('settingsGroupPreview'), translate('settingsGroupStorage'), translate('settingsGroupKeys')]);
-    expect(allByTestId('settings-tab-icon')).toHaveLength(11);
+    expect(allByTestId('settings-tab-label').map((x) => x.textContent)).toEqual([translate('settingsGroupLook'), translate('settingsGroupCards'), translate('settingsGroupSearch'), translate('keysGroupPalette'), translate('settingsGroupBehave'), translate('settingsGroupWorkspaces'), translate('usageTitle'), translate('settingsGroupDownloads'), translate('settingsGroupPreview'), translate('settingsGroupStorage'), translate('settingsGroupKeys'), translate('settingsGroupVersion')]);
+    expect(allByTestId('settings-tab-icon')).toHaveLength(12);
     for (const id of SETTINGS_TABS) {
       expect(tab(id).getAttribute('role')).toBe('tab');
       expect(document.getElementById(tab(id).getAttribute('aria-controls'))).toBe(panel(id));
@@ -564,14 +564,14 @@ describe('Settings', () => {
     key('ArrowUp');
     expect(document.activeElement).toBe(tab('look'));
     key('ArrowUp'); // wraps around
-    expect(document.activeElement).toBe(tab('keys'));
+    expect(document.activeElement).toBe(tab('version'));
     key('Home');
     expect(shownPanels()).toEqual(['look']);
     key('ArrowRight'); // ←/→ only when the tabs are a row
     expect(shownPanels()).toEqual(['look']);
     key('End');
-    expect(shownPanels()).toEqual(['keys']);
-    await vi.waitFor(async () => expect((await view()).settingsTab).toBe('keys'));
+    expect(shownPanels()).toEqual(['version']);
+    await vi.waitFor(async () => expect((await view()).settingsTab).toBe('version'));
     tab('search').click();
     expect(shownPanels()).toEqual(['search']);
     await vi.waitFor(async () => expect((await view()).settingsTab).toBe('search'));

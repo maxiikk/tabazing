@@ -108,12 +108,13 @@ describe('the screenshots (npm run store:screenshots)', () => {
 });
 
 describe('packaging', () => {
-  it('packs only what the extension loads: not store/, the tests or the scripts', () => {
+  it('packs only what the extension loads: not store/, the tests, the scripts or the helper', () => {
     expect(PARTS).not.toContain('store');
+    expect(PARTS).not.toContain('native-host');
     const names = packageFiles().map(({ name }) => name);
     expect(names).toContain('manifest.json');
     expect(names).toContain('_locales/en/messages.json');
-    expect(names.filter((name) => /^(store|tests|scripts|node_modules|dist)\//.test(name))).toEqual([]);
+    expect(names.filter((name) => /^(store|tests|scripts|native-host|node_modules|dist)\//.test(name))).toEqual([]);
   });
 
   it('packs every file the manifest names', () => {
