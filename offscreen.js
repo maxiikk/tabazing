@@ -1,6 +1,7 @@
 // Chrome's offscreen document (markup/offscreen.html, opened by utils/offscreen.js): the background's service worker has no
 // DOMParser and can't play sound, so it asks this page, unseen, to read the HTML of the watched pages it fetched (what the
-// whole page, or the part a selector finds, says: pageText, the same reading as in an open tab), to play the chime of a
+// whole page, or the part a selector finds, says: pageText, the same reading as in an open tab) and of the gallery pages it
+// crawls (Download gallery…: utils/gallery.js), to play the chime of a
 // finished download, and to run turbo downloads (a worker, blob: addresses). Firefox's background does all of it itself. An
 // offscreen document has only chrome.runtime, so this imports nothing that touches more: the MESSAGE types are repeated as
 // literals.
@@ -8,8 +9,10 @@ import { pageText } from './utils/page-watch.js';
 import { playChime } from './utils/chime.js';
 import { createTurboHost } from './utils/turbo-host.js';
 import { createRecordHost, recordCommand } from './utils/record-host.js';
+import { readGalleryPage } from './utils/gallery.js';
 
 const WATCH_PARSE = 'tabazing:watch-parse'; // MESSAGE.WATCH_PARSE (utils/constants.js)
+const GALLERY_PARSE = 'tabazing:gallery-parse'; // MESSAGE.GALLERY_PARSE (utils/constants.js)
 const OFFSCREEN_CHIME = 'tabazing:offscreen-chime'; // MESSAGE.OFFSCREEN_CHIME (utils/constants.js)
 const TURBO_HOST = 'tabazing:turbo-host'; // MESSAGE.TURBO_HOST (utils/constants.js)
 const TURBO_REPORT = 'tabazing:turbo-report'; // MESSAGE.TURBO_REPORT (utils/constants.js)
@@ -31,6 +34,11 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (!message || sender.id !== chrome.runtime.id) return false;
   if (message.type === WATCH_PARSE) {
     try { respond(parsePage(message.html, message.selector)); } catch { respond({ text: null, title: '' }); }
+    return false;
+  }
+  if (message.type === GALLERY_PARSE) {
+    // (a page of a gallery: its pictures and its next page, utils/gallery-crawl.js)
+    try { respond(readGalleryPage(new DOMParser().parseFromString(String(message.html || ''), 'text/html'), String(message.url || ''), message.options || {})); } catch { respond(null); }
     return false;
   }
   if (message.type === OFFSCREEN_CHIME) {

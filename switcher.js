@@ -55,6 +55,9 @@ import { getDrawingIndex, drawingCounts, getDrawingThumbnails, getPicturePreview
 import { getSiteCode, siteCodeMatcher, hasCss, hasJs } from './utils/site-code.js';
 import { getRequestRules, pageRulesMatcher } from './utils/request-rules.js';
 import { getHiddenElements, hiddenMatcher } from './utils/hidden-elements.js';
+import { GALLERY_LIMITS, filterGallery, galleryNames } from './utils/gallery.js';
+import { PATTERN_LIMITS, patternPreview } from './utils/url-pattern.js';
+import { cleanAutoRules, rulesForPage } from './utils/auto-rules.js';
 import { snoozeTimes, whenLabel } from './utils/snooze.js';
 import { WINDOW_NAMES, getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, setWindowName } from './utils/window-names.js';
 import { siteInfo, siteScope, SITE_ADDRESSES } from './utils/sites.js';
@@ -66,7 +69,7 @@ import { createDownloadIndicator } from './utils/download-indicator.js';
 import { DOWNLOAD_SETTINGS, STREAM_LANGUAGES, RECORD_STARTS, RECORD_MINUTES, RECORD_SIZES } from './utils/download-manager.js';
 import { pickTracks, chosenSize, containerFor, sameLanguage } from './utils/stream-tracks.js';
 import { localMinute } from './utils/download-schedule.js';
-import { SETTING_LABELS as DOWNLOAD_SETTING_LABELS, SETTING_NOTE_LABELS as DOWNLOAD_SETTING_NOTES, SECTION_LABELS as DOWNLOAD_SECTION_LABELS, choiceText as downloadChoiceText, languageName } from './utils/download-texts.js';
+import { SETTING_LABELS as DOWNLOAD_SETTING_LABELS, SETTING_NOTE_LABELS as DOWNLOAD_SETTING_NOTES, SECTION_LABELS as DOWNLOAD_SECTION_LABELS, choiceText as downloadChoiceText, languageName, galleryProgressText } from './utils/download-texts.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
 import { ASK_ASSISTANT_CHOICES, TRANSLATE_LANGUAGES, CONVERT_CURRENCIES } from './utils/store.js';
@@ -1502,10 +1505,32 @@ function drawingMark(url) {
 // read, and their expressions compiled, once for each change (readSiteCodeMarks); what applies to a page is kept until then.
 const NO_SITE_CODE = Object.freeze({ css: 0, js: 0, rules: 0, requests: 0, hidden: 0, failed: [] });
 async function readSiteCodeMarks() {
-  const [siteCode, requestRules, stored, hidden] = await Promise.all([getSiteCode().catch(() => ({ rules: [] })), getRequestRules().catch(() => null),
-    chrome.storage.session.get(KEY.SITE_CODE_ERRORS).catch(() => ({})), getHiddenElements().catch(() => ({ rules: [] }))]);
+  const [siteCode, requestRules, stored, hidden, autoRules] = await Promise.all([getSiteCode().catch(() => ({ rules: [] })), getRequestRules().catch(() => null),
+    chrome.storage.session.get(KEY.SITE_CODE_ERRORS).catch(() => ({})), getHiddenElements().catch(() => ({ rules: [] })), chrome.storage.local.get(KEY.AUTO_RULES).catch(() => ({}))]);
   const errors = stored && stored[KEY.SITE_CODE_ERRORS];
-  return { rulesOf: siteCodeMatcher(siteCode.rules), requestRulesOf: pageRulesMatcher(requestRules), hiddenOf: hiddenMatcher(hidden.rules), errors: errors && typeof errors === 'object' && !Array.isArray(errors) ? errors : {}, pages: new Map() };
+  return {
+    rulesOf: siteCodeMatcher(siteCode.rules), requestRulesOf: pageRulesMatcher(requestRules), hiddenOf: hiddenMatcher(hidden.rules), errors: errors && typeof errors === 'object' && !Array.isArray(errors) ? errors : {}, pages: new Map(),
+    autoRules: cleanAutoRules(autoRules && autoRules[KEY.AUTO_RULES]),
+  };
+}
+// The automatic download rules on for a tab's page (in a private window, only those that run there): its card's mark.
+function autoRulesOn(tab, url) {
+  const marks = state.siteCodeMarks;
+  if (!marks || !marks.autoRules || !marks.autoRules.length || !/^https?:/i.test(url || '')) return [];
+  return rulesForPage(marks.autoRules, url, { incognito: !!tab.incognito, button: true });
+}
+const autoRulesSignature = (tab, url) => autoRulesOn(tab, url).map((rule) => rule.id).join(',');
+function autoRulesMark(tab, url) {
+  const rules = autoRulesOn(tab, url);
+  if (!rules.length) return null;
+  const mark = makeElement('button', 'highlight-mark auto-rules-mark', null, 'card-auto-rules');
+  mark.type = 'button';
+  mark.tabIndex = -1; // (the media downloader's ⋯ menu has the site's rules, the download manager all of them)
+  mark.append(svgOf(ICON.bolt), makeElement('span', '', String(rules.length), 'card-auto-rules-count'));
+  mark.title = translate('cardAutoRules', { count: rules.length, names: listOf(rules.map((rule) => rule.name)) });
+  mark.setAttribute('aria-label', mark.title);
+  mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDownloadManager().catch((error) => toast(translate('actionFailed'), error)); });
+  return mark;
 }
 function siteCodeOf(url, tabId) {
   const marks = state.siteCodeMarks;
@@ -1571,7 +1596,7 @@ function cardSignature(entry, index) {
     getLocale(), isLite(), isUpdated(tab), state.related ? state.related.why.get(tab.id) || '' : '',
     isUnseen(tab), customTitle(url), workspaceTagSignature(tab), pictureInPictureCard(tab.id),
     preference('cardButtons'), preference('cardPicture'), preference('showHost'), preference('showFavicons'), preference('showTags'), preference('showNotePreview'), usedTime(tab), groupEdge(tab), preference('dimAsleep'),
-    highlightCountOf(url), stickyCountOf(url), drawingCountOf(url), siteCodeSignature(url, tab.id), throttleOf(tab.id) ? throttleOf(tab.id).preset : ''].join('\u0001');
+    highlightCountOf(url), stickyCountOf(url), drawingCountOf(url), siteCodeSignature(url, tab.id), autoRulesSignature(tab, url), throttleOf(tab.id) ? throttleOf(tab.id).preset : ''].join('\u0001');
 }
 // The same for a workspace's closed tab's card.
 function memberSignature(entry) {
@@ -1639,6 +1664,8 @@ function buildCard(entry, index) {
     if (drawings) head.append(drawings);
     const siteCode = siteCodeMark(tab, entry.url);
     if (siteCode) head.append(siteCode);
+    const autoRules = autoRulesMark(tab, entry.url);
+    if (autoRules) head.append(autoRules);
     // Its tags (days since it was used, its window, pinned, back from snooze) sit on the picture, top left, as
     // small pills; in a list, compact in the row. The header keeps its room for the title. (Settings -> Cards: none at all.)
     const flags = makeElement('span', 'flags', null, 'card-flags');
@@ -6640,6 +6667,7 @@ const downloader = {
   settings: { ...DOWNLOAD_DEFAULTS }, poll: 0, sitesPoll: 0, sitesPolls: 0, lookingUp: false, pendingLink: '', hidden: new Set(),
   // the Links, Archives, SVGs and Icons rows: read once a kind of them is opened ('loading', then 'done')
   resources: [], resourcesState: '', resourceAnswer: null, inspecting: false, inspected: new Set(), shownMax: DOWNLOAD_ROWS_STEP,
+  siteRules: [], // the automatic download rules of the page's site (loadSiteRules)
 };
 const mediaFiles = (message) => chrome.runtime.sendMessage({ type: MESSAGE.MEDIA_FILES, tabId: CONTEXT.sourceTab, ...message });
 // The download manager page (download.html), in front, beside the page the switcher was opened over; the switcher closes.
@@ -6742,7 +6770,7 @@ function openDownloads() {
   Object.assign(downloader, {
     items: [], answer: null, kind: 'all', kindChosen: false, query: '', filters: emptyDownloadFilters(), filtersOpen: false,
     selected: new Set(), lastTicked: null, variants: new Map(), probing: new Set(), probed: new Set(), rows: new Map(), sitesPolls: 0, lookingUp: false, pendingLink: '', hidden: new Set(),
-    resources: [], resourcesState: '', resourceAnswer: null, inspecting: false, inspected: new Set(), shownMax: DOWNLOAD_ROWS_STEP,
+    resources: [], resourcesState: '', resourceAnswer: null, inspecting: false, inspected: new Set(), shownMax: DOWNLOAD_ROWS_STEP, siteRules: [],
   });
   const popover = makeElement('div', 'popover downloads-popover', null, 'downloads-popover');
   popover.id = 'downloads-popover';
@@ -6781,7 +6809,20 @@ function openDownloads() {
     downloader.parts.sort.value = downloader.sort;
     downloader.parts.sort._fancy.sync();
     loadDownloads();
+    loadSiteRules();
   });
+}
+// The automatic download rules of the page's site (the ⋯ menu: on or off together, a "Run" for those that wait for it).
+async function loadSiteRules() {
+  const url = pageAddress();
+  const answer = url ? await chrome.runtime.sendMessage({ type: MESSAGE.AUTO_RULES, action: 'site', url }).catch(() => null) : null;
+  downloader.siteRules = answer && answer.ok ? answer.rules : [];
+}
+// The page the media downloader is about ('' when it isn't a web page).
+function pageAddress() {
+  const tab = sourceTab();
+  const url = (downloader.answer && downloader.answer.url) || (tab ? urlOf(tab) : '');
+  return /^https?:/i.test(url || '') ? url : '';
 }
 
 // A small square button with only an icon (its name for screen readers and as its tooltip).
@@ -6956,7 +6997,7 @@ function buildDownloads(popover) {
   popover.append(listView);
   fancySelect(sort, { inPop: true });
   return {
-    popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, showMore, empty, all, selection, copy, convert, options, zip, download,
+    popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, showMore, empty, all, selection, copy, convert, options, zip, download, more,
     optionsView: null, previewView: null, convertView: null, streamView: null,
   };
 }
@@ -7108,6 +7149,10 @@ function downloadsMenu(anchor) {
   const links = downloader.kind === 'link' || downloader.kind === 'archive';
   const unchecked = downloader.kind === 'archive' ? Math.min(LINK_CHECK_MAX, uncheckedLinks().length) : 0;
   const hidden = downloader.hidden.size;
+  const page = pageAddress();
+  const ruleItems = listed.filter((item) => ['image', 'video', 'audio'].includes(item.kind) && /^https?:/i.test(item.url));
+  const siteRules = downloader.siteRules || [];
+  const siteOn = siteRules.some((rule) => rule.enabled && !rule.paused);
   menu(anchor, menuGroups([
     { label: translate('downloadsSelectNew'), icon: 'check', disabled: !shown.some((item) => !item.downloaded), run: () => selectDownloads(shown.filter((item) => !item.downloaded)) },
     { label: translate('downloadsInvert'), icon: 'duplicate', hint: 'Control+I', disabled: !shown.length, run: invertDownloads },
@@ -7126,6 +7171,12 @@ function downloadsMenu(anchor) {
     unchecked > 0 && { label: translate('downloadsCheckLinks', { count: unchecked }), icon: 'radar', disabled: downloader.inspecting, run: checkLinks },
     { label: translate('downloadsSavePlaylist'), icon: 'mediaAudio', disabled: !listed.some((item) => /^https?:/i.test(chosenFile(item).url) && (item.kind === 'video' || item.kind === 'audio')), run: () => saveDownloadList(listed, 'm3u') },
     { label: translate('downloadsSaveTable'), icon: 'title', disabled: !listed.length, run: () => saveDownloadList(listed, 'csv') },
+  ], [
+    { label: translate('galleryOpen'), icon: 'mediaImage', disabled: !page, run: () => openGalleryView(anchor).catch((error) => toast(translate('actionFailed'), error)) },
+    { label: translate('autoRuleFromItems'), icon: 'bolt', disabled: !page || !ruleItems.length, run: () => draftAutoRule(page, ruleItems).catch((error) => toast(translate('actionFailed'), error)) },
+    siteRules.length > 0 && { label: translate('autoRulesOnSite', { count: siteRules.length }), checked: siteOn, run: () => toggleSiteRules(page, !siteOn).catch((error) => toast(translate('actionFailed'), error)) },
+    ...siteRules.filter((rule) => rule.enabled && rule.when === 'button').slice(0, 5)
+      .map((rule) => ({ label: translate('autoRuleRun', { name: rule.name }), icon: 'play', run: () => runAutoRule(rule).catch((error) => toast(translate('actionFailed'), error)) })),
   ], [
     hidden > 0 && { label: translate('downloadsShowHidden', { count: hidden }), icon: 'reload', run: () => { downloader.hidden.clear(); renderDownloads(); } },
     { label: translate('downloadsManager'), icon: 'download', run: openDownloadManager },
@@ -8449,6 +8500,302 @@ function closeStreamView(refocus = true) {
   renderDownloads();
   const back = downloader.streamFrom;
   (back && back.isConnected && !back.disabled ? back : parts.search).focus({ preventScroll: true });
+}
+
+// ---- Download gallery… (⋯): the pictures (and videos) of a gallery's pages, its Next pages followed, or of numbered addresses
+// ("From a pattern"), collected in the background (utils/gallery-crawl.js: it goes on while the switcher is closed, the download
+// manager shows it), then reviewed here: filtered, ticked, downloaded through the download manager's queue or as one ZIP.
+const GALLERY_POLL_MILLISECONDS = 700;
+const GALLERY_ROWS_STEP = 200;
+const galleryMessage = (message) => chrome.runtime.sendMessage({ type: MESSAGE.GALLERY, tabId: CONTEXT.sourceTab, ...message });
+const galleryCheck = (label, testid, checked) => {
+  const field = makeElement('label', 'check downloads-toggle', null, testid + '-field');
+  const box = makeElement('input', '', null, testid);
+  box.type = 'checkbox';
+  box.checked = !!checked;
+  field.append(box, makeElement('span', '', label, testid + '-label'));
+  return { field, box };
+};
+// The running crawl's review, else the form (a draft: the form as it was left, with the Next button picked in the page).
+async function openGalleryView(from = document.activeElement, draft = null) {
+  if (!downloadsOpen()) return;
+  const answer = await galleryMessage({ action: 'get' }).catch(() => null);
+  if (!downloadsOpen()) return;
+  const job = answer && answer.ok ? answer.job : null;
+  if (!draft && job && job.status === 'running') showGalleryJob(job, from);
+  else galleryForm(from, draft || {}, job);
+}
+// Opened by a launch ('downloads:gallery': the Next button picked, or a finished crawl's Review): the draft's form, else the
+// latest crawl's review.
+async function showGalleryAtLaunch() {
+  const stored = (await chrome.storage.session.get(KEY.GALLERY_DRAFT).catch(() => ({})))[KEY.GALLERY_DRAFT];
+  if (stored && !stored.picking) await chrome.storage.session.remove(KEY.GALLERY_DRAFT).catch(() => {});
+  if (!downloadsOpen()) return;
+  const draft = stored && !stored.picking && stored.draft && typeof stored.draft === 'object' ? stored.draft : null;
+  if (draft) return openGalleryView(downloader.parts.more, draft);
+  const answer = await galleryMessage({ action: 'get' }).catch(() => null);
+  if (!downloadsOpen()) return;
+  if (answer && answer.ok && answer.job) showGalleryJob(answer.job, downloader.parts.more);
+  else galleryForm(downloader.parts.more, {}, null);
+}
+function galleryForm(from, draft, last) {
+  const { view, body, foot } = streamViewShell('gallery-view', translate('galleryHeading'), translate('galleryIntro'));
+  const mode = downloadsSelect(translate('galleryMode'), 'gallery-mode', [['pages', translate('galleryModePages')], ['pattern', translate('galleryModePattern')]], draft.mode === 'pattern' ? 'pattern' : 'pages', () => paint());
+  const start = streamInput(translate('galleryStart'), 'gallery-start', draft.start || pageAddress(), 'url');
+  const maxPages = streamInput(translate('galleryMaxPages'), 'gallery-max-pages', String(draft.maxPages || GALLERY_LIMITS.PAGES), 'number');
+  Object.assign(maxPages.box, { min: '1', max: String(GALLERY_LIMITS.MAX_PAGES), step: '1' });
+  const delay = streamInput(translate('galleryDelay'), 'gallery-delay', String(Number.isFinite(Number(draft.delay)) && draft.delay !== '' ? draft.delay : GALLERY_LIMITS.DELAY / 1000), 'number');
+  Object.assign(delay.box, { min: '0', max: String(GALLERY_LIMITS.MAX_DELAY / 1000), step: '0.5' });
+  const numbers = makeElement('div', 'downloads-grid', null, 'gallery-numbers');
+  numbers.append(maxPages.field, delay.field);
+  const selector = streamInput(translate('gallerySelector'), 'gallery-selector', draft.selector || '');
+  selector.box.placeholder = translate('gallerySelectorAuto');
+  const pick = streamButton(translate('galleryPick'), 'button small', 'gallery-pick', async () => {
+    const answer = await galleryMessage({ action: 'pick', draft: draftOf() }).catch(() => null);
+    if (answer && answer.ok) finish('cancel'); else toast(translate('galleryPickFailed'));
+  });
+  pick.disabled = !pageAddress() || !!(sourceTab() && sourceTab().incognito);
+  const sameSite = galleryCheck(translate('gallerySameSite'), 'gallery-same-site', draft.sameSite !== false);
+  const videos = galleryCheck(translate('galleryVideos'), 'gallery-videos', draft.videos === true);
+  const pages = streamSection(translate('galleryPagesSection'), 'gallery-pages', [
+    start.field, numbers, selector.field, pick, sameSite.field, videos.field,
+    makeElement('p', 'popover-fine-print', translate('galleryPagesNote', { pages: GALLERY_LIMITS.MAX_PAGES, items: GALLERY_LIMITS.MAX_ITEMS }), 'gallery-pages-note'),
+  ]);
+  const pattern = streamInput(translate('galleryPattern'), 'gallery-pattern', draft.pattern || '');
+  pattern.box.placeholder = 'https://example.com/photos/img[001-120].jpg';
+  const preview = makeElement('div', 'gallery-preview', null, 'gallery-preview');
+  preview.setAttribute('aria-live', 'polite');
+  const check = galleryCheck(translate('galleryCheck'), 'gallery-check', draft.check !== false);
+  const patterns = streamSection(translate('galleryPatternSection'), 'gallery-pattern-section', [
+    pattern.field, makeElement('p', 'popover-fine-print', translate('galleryPatternHelp', { numbers: '[001-120]', letters: '[a-z]', step: '[0-100:5]', list: '{a,b,c}' }), 'gallery-pattern-help'), preview, check.field,
+  ]);
+  const error = makeElement('p', 'downloads-option-error', null, 'gallery-error');
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  body.append(mode.field, pages, patterns, error);
+  const cancel = streamButton(translate('cancel'), 'button small', 'gallery-cancel', () => closeStreamView());
+  const go = makeElement('button', 'button primary small', translate('galleryStartButton'), 'gallery-go');
+  go.type = 'submit';
+  const lastButton = last ? streamButton(translate('galleryLast'), 'button quiet small', 'gallery-last', () => showGalleryJob(last, from)) : null;
+  foot.append(...[lastButton, makeElement('span', 'downloads-selection', null, 'gallery-spacer'), cancel, go].filter(Boolean));
+  const draftOf = () => ({
+    mode: mode.select.value, start: start.box.value.trim(), maxPages: Number(maxPages.box.value) || GALLERY_LIMITS.PAGES, delay: delay.box.value === '' ? GALLERY_LIMITS.DELAY / 1000 : Number(delay.box.value),
+    selector: selector.box.value.trim(), sameSite: sameSite.box.checked, videos: videos.box.checked, pattern: pattern.box.value.trim(), check: check.box.checked,
+  });
+  // The live preview: how many addresses, the first and last few, too many (only the first MAX_URLS are taken).
+  const paintPreview = () => {
+    const text = pattern.box.value.trim();
+    preview.replaceChildren();
+    if (!text) return;
+    const shown = patternPreview(text);
+    if (shown.error) { preview.append(makeElement('p', 'downloads-option-error', translate('galleryPatternError', { reason: shown.error }), 'gallery-preview-error')); return; }
+    preview.append(makeElement('p', 'gallery-preview-count', translate('galleryPatternCount', { count: shown.total }), 'gallery-preview-count'));
+    if (shown.capped) preview.append(makeElement('p', 'downloads-option-error', translate('galleryPatternCapped', { count: PATTERN_LIMITS.MAX_URLS }), 'gallery-preview-capped'));
+    const list = makeElement('ol', 'gallery-preview-list', null, 'gallery-preview-list');
+    const line = (url) => makeElement('li', '', url, 'gallery-preview-url');
+    list.append(...shown.first.map(line));
+    if (shown.last.length && Math.min(shown.total, PATTERN_LIMITS.MAX_URLS) > shown.first.length + shown.last.length) list.append(makeElement('li', 'gallery-preview-gap', '…', 'gallery-preview-gap'));
+    list.append(...shown.last.map(line));
+    preview.append(list);
+  };
+  const paint = () => {
+    const byPattern = mode.select.value === 'pattern';
+    pages.hidden = byPattern;
+    patterns.hidden = !byPattern;
+    error.hidden = true;
+    paintPreview();
+  };
+  pattern.box.addEventListener('input', paintPreview);
+  view.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (go.disabled) return;
+    const chosen = draftOf();
+    const byPattern = chosen.mode === 'pattern';
+    const address = linkIn(chosen.start);
+    if (!byPattern && !address) { error.textContent = translate('galleryStartFailed', { reason: 'url' }); error.hidden = false; start.box.focus(); return; }
+    go.disabled = true;
+    const answer = await galleryMessage({
+      action: 'start', mode: chosen.mode, start: address, pattern: chosen.pattern,
+      options: { maxPages: chosen.maxPages, delay: chosen.delay, selector: chosen.selector, sameSite: chosen.sameSite, videos: chosen.videos, check: chosen.check },
+    }).catch(() => null);
+    if (downloader.parts.streamView !== view) return;
+    go.disabled = false;
+    if (!answer || !answer.ok) {
+      error.textContent = translate('galleryStartFailed', { reason: (answer && answer.error) || 'other' });
+      error.hidden = false;
+      return;
+    }
+    const fresh = await galleryMessage({ action: 'get', id: answer.id }).catch(() => null);
+    if (downloader.parts.streamView !== view) return;
+    showGalleryJob((fresh && fresh.job) || { id: answer.id, mode: chosen.mode, status: 'running', items: [], pages: 0, errors: 0, checked: 0, total: 0, start: address, pattern: chosen.pattern, title: '' }, from);
+  });
+  showStreamView(view, from, draft.mode === 'pattern' ? pattern.box : start.box);
+  paint();
+}
+// The review: what a crawl found (as it finds it), filtered, ticked (all at first), downloaded or saved as one ZIP.
+function showGalleryJob(first, from) {
+  let job = first;
+  const filters = { minWidth: 0, minHeight: 0, kind: '', minSize: 0, text: '' };
+  const unticked = new Set(), measured = new Map(), rows = new Map();
+  let shownMax = GALLERY_ROWS_STEP;
+  const { view, body, foot } = streamViewShell('gallery-review', translate('galleryReviewHeading'), job.title || job.start || job.pattern || '');
+  const progress = makeElement('p', 'downloads-stream-status', null, 'gallery-progress');
+  progress.setAttribute('role', 'status');
+  const capped = makeElement('p', 'popover-fine-print', translate('galleryPatternCapped', { count: PATTERN_LIMITS.MAX_URLS }), 'gallery-capped');
+  const number = (label, testid) => {
+    const input = streamInput(label, testid, '', 'number');
+    Object.assign(input.box, { min: '0', step: '1' });
+    input.field.classList.remove('wide');
+    return input;
+  };
+  const minWidth = number(translate('galleryMinWidth'), 'gallery-min-width');
+  const minHeight = number(translate('galleryMinHeight'), 'gallery-min-height');
+  const minSize = number(translate('galleryMinSize'), 'gallery-min-size');
+  const kind = downloadsSelect(translate('galleryType'), 'gallery-type', [['', translate('galleryTypeAll')], ['image', translate('galleryTypeImages')], ['video', translate('galleryTypeVideos')]], '', (value) => { filters.kind = value; paint(true); });
+  const text = streamInput(translate('galleryText'), 'gallery-text', '');
+  const grid = makeElement('div', 'downloads-grid', null, 'gallery-filter-grid');
+  grid.append(minWidth.field, minHeight.field, minSize.field, kind.field);
+  const readFilters = () => {
+    Object.assign(filters, { minWidth: Number(minWidth.box.value) || 0, minHeight: Number(minHeight.box.value) || 0, minSize: (Number(minSize.box.value) || 0) * 1024, text: text.box.value });
+    shownMax = GALLERY_ROWS_STEP;
+    paint(true);
+  };
+  for (const input of [minWidth, minHeight, minSize, text]) input.box.addEventListener('input', readFilters);
+  const tools = makeElement('div', 'gallery-tools', null, 'gallery-tools');
+  const all = streamButton(translate('downloadsSelectAll'), 'button quiet small', 'gallery-select-all', () => { for (const item of shown()) unticked.delete(item.key); paint(false); });
+  const invert = streamButton(translate('downloadsInvert'), 'button quiet small', 'gallery-invert', () => {
+    for (const item of shown()) { if (unticked.has(item.key)) unticked.delete(item.key); else unticked.add(item.key); }
+    paint(false);
+  });
+  const count = makeElement('span', 'downloads-selection', null, 'gallery-count');
+  tools.append(all, invert, count);
+  const list = makeElement('ul', 'downloads-list gallery-list', null, 'gallery-list');
+  const more = streamButton('', 'button quiet small downloads-show-more', 'gallery-show-more', () => { shownMax += GALLERY_ROWS_STEP; paint(false); });
+  body.append(progress, capped, streamSection(translate('galleryFilters'), 'gallery-filters', [grid, text.field]), tools, list, more);
+  const stop = streamButton(translate('galleryStop'), 'button small', 'gallery-stop', async () => {
+    stop.disabled = true;
+    await galleryMessage({ action: 'cancel', id: job.id }).catch(() => null);
+  });
+  const again = streamButton(translate('galleryNew'), 'button quiet small', 'gallery-new', () => galleryForm(from, job.mode === 'pattern' ? { mode: 'pattern', pattern: job.pattern, check: !!(job.options && job.options.check) } : { ...(job.options || {}), start: job.start }, job));
+  const zip = streamButton(translate('downloadsZipButton'), 'button small', 'gallery-zip', () => download(true));
+  const go = streamButton('', 'button primary small', 'gallery-download', () => download(false));
+  foot.append(stop, again, makeElement('span', 'downloads-selection', null, 'gallery-foot-spacer'), zip, go);
+  const shown = () => filterGallery(job.items || [], filters);
+  const chosen = () => shown().filter((item) => !unticked.has(item.key));
+  const meta = (item) => [item.width && item.height ? `${item.width} × ${item.height}` : '', item.size ? formatBytes(item.size, uiLang()) : '', item.page ? translate('galleryRowPage', { page: item.page }) : ''].filter(Boolean).join(' · ');
+  const rowOf = (item) => {
+    const known = rows.get(item.key);
+    if (known) { known.box.checked = !unticked.has(item.key); known.meta.textContent = meta(item); return known.row; }
+    const row = makeElement('li', 'downloads-row gallery-row', null, 'gallery-row');
+    row.dataset.key = item.key;
+    const label = makeElement('label', 'check downloads-pick', null, 'gallery-row-pick');
+    const box = makeElement('input', 'downloads-check', null, 'gallery-row-check');
+    box.type = 'checkbox';
+    box.checked = !unticked.has(item.key);
+    box.addEventListener('change', () => { if (box.checked) unticked.delete(item.key); else unticked.add(item.key); paintCount(); });
+    const thumb = makeElement('span', 'downloads-thumb', null, 'gallery-row-thumb');
+    if (item.kind === 'video' && !item.thumb) thumb.append(svgOf(ICON.mediaVideo));
+    else {
+      const image = makeElement('img', '', null, 'gallery-row-image');
+      image.alt = '';
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.referrerPolicy = 'no-referrer';
+      // The picture itself shown: its size known from it (what the page didn't say).
+      image.addEventListener('load', () => {
+        if (item.kind !== 'image' || (item.thumb && item.thumb !== item.url) || item.width || !image.naturalWidth) return;
+        measured.set(item.key, { width: image.naturalWidth, height: image.naturalHeight });
+        Object.assign(item, measured.get(item.key));
+        metaText.textContent = meta(item);
+      }, { once: true });
+      image.addEventListener('error', () => image.remove(), { once: true });
+      image.src = item.thumb || item.url;
+      thumb.append(image);
+    }
+    const words = makeElement('span', 'downloads-text', null, 'gallery-row-text');
+    const name = makeElement('span', 'downloads-name', item.name || fileNameOf(item.url), 'gallery-row-name');
+    name.title = item.url;
+    const metaText = makeElement('span', 'downloads-meta', meta(item), 'gallery-row-meta');
+    if (item.pageUrl) metaText.title = item.pageUrl;
+    words.append(name, metaText);
+    label.append(box, thumb, words);
+    row.append(label);
+    rows.set(item.key, { row, box, meta: metaText });
+    return row;
+  };
+  const paintCount = () => {
+    const picked = chosen().length;
+    count.textContent = translate('downloadsSelected', { count: picked });
+    go.textContent = translate('downloadsDownloadCount', { count: picked });
+    go.disabled = !picked;
+    zip.disabled = picked < 2;
+  };
+  // `again`: the filters changed (the rows drawn again); else the new rows added below the ones there.
+  const paint = (again) => {
+    const items = shown();
+    const wanted = items.slice(0, shownMax);
+    const drawn = [...list.children].map((row) => row.dataset.key);
+    if (!again && drawn.every((key, index) => wanted[index] && wanted[index].key === key)) list.append(...wanted.slice(drawn.length).map(rowOf));
+    else list.replaceChildren(...wanted.map(rowOf));
+    for (const item of wanted.slice(0, drawn.length)) rowOf(item);
+    more.hidden = items.length <= shownMax;
+    more.textContent = translate('downloadsShowMore', { count: Math.min(GALLERY_ROWS_STEP, items.length - shownMax) });
+    progress.textContent = galleryProgressText(job);
+    capped.hidden = !job.capped;
+    stop.hidden = job.status !== 'running';
+    paintCount();
+  };
+  const download = async (asZip) => {
+    const items = chosen();
+    if (!items.length || (asZip && items.length < 2)) return;
+    const { folder, names } = galleryNames(items, { start: job.start, title: job.title });
+    const step = LIMITS.MEDIA_DOWNLOAD_MAX;
+    if (asZip) {
+      await sendDownloads(items.slice(0, step), { ...DOWNLOAD_DEFAULTS, zip: true }, names.slice(0, step));
+      if (items.length > step) toast(translate('downloadsZipCapped', { count: step }));
+      return;
+    }
+    for (let index = 0; index < items.length; index += step) await sendDownloads(items.slice(index, index + step), { ...DOWNLOAD_DEFAULTS, folder }, names.slice(index, index + step));
+  };
+  const poll = async () => {
+    if (!downloadsOpen() || downloader.parts.streamView !== view || job.status !== 'running') return;
+    const answer = await galleryMessage({ action: 'get', id: job.id }).catch(() => null);
+    if (!downloadsOpen() || downloader.parts.streamView !== view) return;
+    if (answer && answer.ok && answer.job) {
+      job = answer.job;
+      for (const item of job.items || []) if (measured.has(item.key)) Object.assign(item, measured.get(item.key));
+      paint(false);
+    }
+    if (job.status === 'running') setTimeout(poll, GALLERY_POLL_MILLISECONDS);
+  };
+  paint(true);
+  showStreamView(view, from, job.status === 'running' ? stop : go.disabled ? all : go);
+  if (job.status === 'running') setTimeout(poll, GALLERY_POLL_MILLISECONDS);
+}
+// A file's name from its address ("photo 12.jpg").
+function fileNameOf(url) {
+  try { return decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || url); } catch { return url; }
+}
+
+// ---- Automatic download rules, from the media downloader's ⋯ menu: a new one made from what is picked (the download manager's
+// editor opens with it), this site's rules on or off together, a rule that waits for its button run now.
+async function draftAutoRule(url, items) {
+  const answer = await chrome.runtime.sendMessage({
+    type: MESSAGE.AUTO_RULES, action: 'draft', url, items: items.slice(0, 500).map((item) => ({ url: item.url, kind: item.kind, format: item.format, width: item.width || 0, height: item.height || 0 })),
+  }).catch(() => null);
+  if (!answer || !answer.ok) return toast(translate('actionFailed'));
+  return openDownloadManager();
+}
+async function toggleSiteRules(url, enabled) {
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.AUTO_RULES, action: 'site-toggle', url, enabled }).catch(() => null);
+  if (!answer || !answer.ok) return toast(translate('actionFailed'));
+  await loadSiteRules();
+  toast(translate('autoRulesSiteToggled', { enabled: String(enabled) }));
+}
+async function runAutoRule(rule) {
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.AUTO_RULES, action: 'run', id: rule.id, tabId: CONTEXT.sourceTab }).catch(() => null);
+  if (!answer || !answer.ok) return toast(translate('autoRuleRunFailed'));
+  toast(translate('autoRuleRanCount', { name: rule.name, count: answer.started || 0 }));
 }
 
 // Choose tracks: the picture (one), the sound tracks and the subtitles (any number), chosen at first by the preferences
@@ -11781,7 +12128,7 @@ async function refreshDrawings() {
 async function refreshSiteCodeMarks() {
   const marks = await readSiteCodeMarks();
   if (state.done) return;
-  const markOf = (entry) => (entry.kind === 'tab' && entry.tab ? siteCodeSignature(urlOf(entry.tab), entry.tab.id) : '');
+  const markOf = (entry) => (entry.kind === 'tab' && entry.tab ? siteCodeSignature(urlOf(entry.tab), entry.tab.id) + '\u0001' + autoRulesSignature(entry.tab, urlOf(entry.tab)) : '');
   const before = new Map(state.entries.map((entry) => [entry, markOf(entry)]));
   state.siteCodeMarks = marks;
   const changed = new Set(state.entries.filter((entry) => markOf(entry) !== before.get(entry)));
@@ -11848,6 +12195,7 @@ const BACKUP_KINDS = [
   { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' }, { key: 'formSets', label: 'backupKindFormSets' },
   { key: 'siteCode', label: 'backupKindSiteCode' }, { key: 'hiddenElements', label: 'backupKindHiddenElements' }, { key: 'requestRules', label: 'backupKindRequestRules' },
   { key: 'environments', label: 'backupKindEnvironments' }, { key: 'watches', label: 'backupKindWatches' }, { key: 'downloadRules', label: 'backupKindDownloadRules' }, { key: 'downloadPlan', label: 'backupKindDownloadPlan' },
+  { key: 'autoRules', label: 'backupKindAutoRules' },
 ];
 // A kind of the backup (its file's name, utils/backup.js RESTORE_KINDS) as the report's key ('sticky-notes' -> 'stickyNotes').
 const reportKeyOf = (kind) => kind.replace(/-(\w)/g, (match, letter) => letter.toUpperCase());
@@ -12045,6 +12393,7 @@ async function restoreChosen(backup, data, kinds) {
     if (done.siteCode && done.siteCode.scriptsOff) lines.push(makeElement('li', '', translate('backupSiteCodeScriptsOff', { count: done.siteCode.scriptsOff }), 'backup-report-site-code-scripts'));
     if (done.requestRules && done.requestRules.added) lines.push(makeElement('li', '', translate('backupRequestRulesOff', { count: done.requestRules.added }), 'backup-report-request-rules-off'));
     if (done.downloadPlan && done.downloadPlan.turnedOff) lines.push(makeElement('li', '', translate('backupDownloadPlanOff', { count: done.downloadPlan.turnedOff }), 'backup-report-download-plan-off'));
+    if (done.autoRules && done.autoRules.turnedOff) lines.push(makeElement('li', '', translate('backupAutoRulesOff', { count: done.autoRules.turnedOff }), 'backup-report-auto-rules-off'));
     const reportList = makeElement('ul', '', null, 'backup-report-list');
     reportList.append(...lines);
     backup.report.replaceChildren(makeElement('p', 'backup-done', translate('backupDone'), 'backup-done'), reportList);
@@ -18937,6 +19286,8 @@ function showDownloadsAtLaunch(detail) {
   if (/^link:/i.test(detail)) {
     downloader.pendingLink = detail.slice(5);
     if (downloader.answer && !downloader.loading) runPendingLink();
+  } else if (detail === 'gallery') {
+    showGalleryAtLaunch().catch((error) => toast(translate('actionFailed'), error));
   } else if (detail) {
     downloader.kind = detail.toLowerCase();
     downloader.kindChosen = true;
@@ -21990,7 +22341,7 @@ function listen() {
     if (changes[KEY.HIGHLIGHTS]) refreshHighlights().catch(() => {}); // a page highlighted, or a restore: the cards' marks, the dialog
     if (changes[KEY.STICKY_NOTES]) refreshStickyNotes().catch(() => {}); // a note stuck, changed or taken off, or a restore: the same
     if (changes[KEY.DRAWINGS]) refreshDrawings().catch(() => {}); // a page drawn on, its drawings deleted, or a restore: the same
-    if (changes[KEY.SITE_CODE] || changes[KEY.REQUEST_RULES] || changes[KEY.HIDDEN_ELEMENTS]) refreshSiteCodeMarks().catch(() => {}); // a rule saved, turned on or off, deleted: the cards' marks
+    if (changes[KEY.SITE_CODE] || changes[KEY.REQUEST_RULES] || changes[KEY.HIDDEN_ELEMENTS] || changes[KEY.AUTO_RULES]) refreshSiteCodeMarks().catch(() => {}); // a rule saved, turned on or off, deleted: the cards' marks
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
     if (changes[KEY.FORM_SETS]) getFormSets().then(({ sets }) => { state.formSets = sets; if (state.palette) renderPalette(); }).catch(() => {});
@@ -22489,4 +22840,6 @@ export {
     canEditInStudio, editInStudio, editImages, editInPhotoEditor,
     isResourceKind, isPicture, isRasterPicture, downloadOf, chooseDownloadKind, loadResources, uncheckedLinks, checkLinks, resourceDetails, previewTag, canPreview,
     openDownloadLinks, svgMarkup, copySvgCode, pictureBlob, zipDownloads, convertFailure, openConvert, closeConvert, convertChoices,
+    autoRulesOn, autoRulesSignature, autoRulesMark, loadSiteRules, pageAddress, openGalleryView, showGalleryAtLaunch, galleryForm,
+    showGalleryJob, fileNameOf, draftAutoRule, toggleSiteRules, runAutoRule,
 };

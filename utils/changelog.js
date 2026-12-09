@@ -2,6 +2,44 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.61.0",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Download a whole gallery, page after page.** The media downloader’s **⋯** → **Download gallery…** collects the pictures (and, with **Videos too**, the videos) of a gallery or listing across its pages, or of numbered addresses, and lets you review them before downloading.",
+            "items": [
+              "**Follow “Next” pages**: the next page is found by itself, from the page’s `rel=\"next\"` links, a link or button labelled “Next”, “›”, “»”, “Older posts” and so on (in every language of the extension), the next number of a pagination block, or a page number in the address (`?page=2`, `/page/2/`). If it guesses wrong, **Point at the Next button…** and pick it on the page.",
+              "The pages are read in the background with the site’s cookies, never opened in tabs, the way the page scan reads a page: the largest picture of a `srcset`, lazy-loaded pictures, and the full-size picture a thumbnail links to instead of the thumbnail.",
+              "Limits you can set: how many pages (20 unless you say otherwise, up to 500), the pause between pages (1 second) and **Stay on this site**. A server asking to slow down is waited for; the crawl stops at a page already seen, a page with nothing new, or the last page.",
+              "**From a pattern**: one address with ranges, such as `img[001-120].jpg`: numbers (zero-padded as written), letters (`[a-z]`), steps (`[0-100:5]`) and lists (`{small,large}`), several at once, up to 5000 addresses. A preview shows how many and the first and last few; **Check first which exist** leaves out the missing ones.",
+              "**Review** the files as they come in, with their picture, size, dimensions and the page they were on; filter by width, height, type, size or text in the address; copies of one picture in other sizes are shown once, the largest. **Select all**, **Invert**, then **Download** (numbered by page and order, into a folder named after the site and the gallery) or **Download as ZIP**.",
+              "It goes on after Windowful tabs closes: the download manager shows its progress (pages, files, errors) with **Cancel**, and the page says when it is done, with **Review**."
+            ]
+          },
+          {
+            "text": "**Automatic download rules per site.** **Auto rules**, in the download manager page, download what you want from the sites you name by themselves, for example every new picture wider than 1500 px on one site.",
+            "items": [
+              "A rule has a site (`*.example.com` takes its subdomains too) and optionally a path; what to collect (pictures, videos, sounds, archives, documents, or links matching a pattern); conditions (minimum width and height, minimum and maximum size, file types, text or a regular expression in the address); when (as the page loads, also what appears later, as in an endless feed, or only when you press **Run**); and a folder (`{site}`, `{rule}` and `{kind}` can be used).",
+              "**Try on the open page** shows what a rule would download now, without downloading. Each rule shows how many files it downloaded and when it last did, with an on/off switch.",
+              "In the media downloader’s **⋯**: **Always download files like these on this site…** makes a rule from the ticked files, **Automatic download rules on this site** turns the site’s rules off or on, and a rule that waits for its button can be run there. A tab whose site has rules running shows a small mark on its card.",
+              "Each file is downloaded once per rule, through the download manager’s queue, and the page tells you (“Auto rule ‘Photos’ downloaded 5 images”). A rule downloads at most 30 files a minute (you can change it) and 200 per visit; one that tries far more at once is paused, and you are told.",
+              "Rules run only on the sites they name, and in private windows only if the extension is allowed there and the rule’s **Also in private windows** is ticked. They are part of **Backup & Restore** and of **Settings** → **Storage**."
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "A file its server says isn’t there (not found) is no longer asked for a second time to learn its size."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.60.0",
     "date": "2026-12-09",
     "sections": [
@@ -694,37 +732,6 @@ export const RELEASES = [
         "items": [
           "Texts that showed question marks instead of letters are readable again: the download errors “The server sent a web page instead of the file” and “The server refused the file” in French, Spanish, Greek, Romanian, Russian, Hebrew and Arabic, and the quotes and apostrophes of Time on sites in English.",
           "The notes of earlier versions in “What’s new” show their arrows, quotes and menu signs again."
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.44.0",
-    "date": "2026-12-04",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Request rules** (**Ctrl+Alt+X**, or right-click ▸ **Page tools ▸ Request rules**): change what pages ask for, as the browser asks for it. Block a script that breaks a page or an analytics call, swap a production file for your dev server’s, answer a request with your own JSON, or add the CORS headers an API forgot. Opened on a page, it shows that page’s rules, its recent requests (each with **Block…** to start a rule for it) and **Throttle this tab**.",
-            "items": [
-              "**Block**, **Redirect** (with a regular expression, `\\1`, `\\2`… put in its groups, so `https://cdn.example.com/app.*.js` can go to `http://localhost:5173/app.js`), **Mock** (answer with your own body and content type; the dialog explains what a mock can’t do), **Headers** (set, append or remove request and response headers, with presets: **Allow CORS**, **Remove CSP**, **User-Agent**, **Cookie**, **Authorization**) and **Allow** (an exception to the rules below it).",
-              "**Which requests**: a URL filter (with its syntax explained) or a regular expression, the kinds of request (scripts, stylesheets, images, XHR & fetch, fonts, media, pages, frames, WebSockets, other), the methods, the sites that make them, and every tab or **only this tab**.",
-              "**Order**: the first rule in the list that applies wins; drag a rule, or **Move up** / **Move down**. Header rules above it all add their changes.",
-              "**See what they do**: each rule counts how often it applied, and **Test a URL** says which rule would apply to an address and what it would do.",
-              "**Checked before they apply**: a regular expression the browser can’t read, an address that would redirect again and again, or a header that can’t be changed is said next to its field, in words.",
-              "**Pause all** turns every rule off at once. Export the rules to a `.json` file and import them (they come in turned off). Rules are part of **Backup & Restore** (`request-rules.json`; restored rules come in turned off, so nothing surprising happens).",
-              "**All your rules on one page**: the menu ☰, **Request rules…** in the command palette, **Settings ▸ Behaviour** or the network inspector’s **Request rules** button. All from the keyboard, in light and dark, left to right and right to left."
-            ]
-          },
-          {
-            "text": "**Throttle a tab** (Chrome): **Offline**, **Slow 3G**, **Fast 3G**, **Slow 4G** or your own latency and speeds, with the cache turned off and a slower processor if you like, from Request rules or the network inspector’s new gauge.",
-            "items": [
-              "Windowful tabs asks for the optional `debugger` permission the first time you throttle a tab. While a tab is throttled, Chrome shows a bar saying that Windowful tabs started debugging the browser; closing that bar, closing the tab or **Stop throttling** ends it.",
-              "A throttled tab’s card shows a gauge (click it to stop), as does the Request rules tile, and the command palette has **Stop throttling this tab**.",
-              "Firefox doesn’t let extensions throttle a tab, so it isn’t offered there."
-            ]
-          }
         ]
       }
     ]

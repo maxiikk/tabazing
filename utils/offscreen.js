@@ -8,7 +8,7 @@ import { OFFSCREEN_PAGE } from './constants.js';
 
 export const OFFSCREEN_LINGER_MILLISECONDS = 1000; // kept open this long after the last use (another may come right after)
 const REASONS = ['DOM_PARSER', 'AUDIO_PLAYBACK', 'WORKERS', 'BLOBS'];
-const JUSTIFICATION = 'Reads the text of the pages the user watches for changes, plays the sound of a finished download, and runs turbo downloads and live stream recordings (the file is written as it comes, a blob hands it to the downloads).';
+const JUSTIFICATION = 'Reads the text of the pages the user watches for changes and the pages of the galleries the user downloads, plays the sound of a finished download, and runs turbo downloads and live stream recordings (the file is written as it comes, a blob hands it to the downloads).';
 
 let users = 0;
 let opening = null;

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.61.0] - 2026-12-09
+
+### Added
+
+- **Download a whole gallery, page after page.** The media downloader’s **⋯** → **Download gallery…** collects the pictures (and, with **Videos too**, the videos) of a gallery or listing across its pages, or of numbered addresses, and lets you review them before downloading.
+  - **Follow “Next” pages**: the next page is found by itself, from the page’s `rel="next"` links, a link or button labelled “Next”, “›”, “»”, “Older posts” and so on (in every language of the extension), the next number of a pagination block, or a page number in the address (`?page=2`, `/page/2/`). If it guesses wrong, **Point at the Next button…** and pick it on the page.
+  - The pages are read in the background with the site’s cookies, never opened in tabs, the way the page scan reads a page: the largest picture of a `srcset`, lazy-loaded pictures, and the full-size picture a thumbnail links to instead of the thumbnail.
+  - Limits you can set: how many pages (20 unless you say otherwise, up to 500), the pause between pages (1 second) and **Stay on this site**. A server asking to slow down is waited for; the crawl stops at a page already seen, a page with nothing new, or the last page.
+  - **From a pattern**: one address with ranges, such as `img[001-120].jpg`: numbers (zero-padded as written), letters (`[a-z]`), steps (`[0-100:5]`) and lists (`{small,large}`), several at once, up to 5000 addresses. A preview shows how many and the first and last few; **Check first which exist** leaves out the missing ones.
+  - **Review** the files as they come in, with their picture, size, dimensions and the page they were on; filter by width, height, type, size or text in the address; copies of one picture in other sizes are shown once, the largest. **Select all**, **Invert**, then **Download** (numbered by page and order, into a folder named after the site and the gallery) or **Download as ZIP**.
+  - It goes on after Windowful tabs closes: the download manager shows its progress (pages, files, errors) with **Cancel**, and the page says when it is done, with **Review**.
+- **Automatic download rules per site.** **Auto rules**, in the download manager page, download what you want from the sites you name by themselves, for example every new picture wider than 1500 px on one site.
+  - A rule has a site (`*.example.com` takes its subdomains too) and optionally a path; what to collect (pictures, videos, sounds, archives, documents, or links matching a pattern); conditions (minimum width and height, minimum and maximum size, file types, text or a regular expression in the address); when (as the page loads, also what appears later, as in an endless feed, or only when you press **Run**); and a folder (`{site}`, `{rule}` and `{kind}` can be used).
+  - **Try on the open page** shows what a rule would download now, without downloading. Each rule shows how many files it downloaded and when it last did, with an on/off switch.
+  - In the media downloader’s **⋯**: **Always download files like these on this site…** makes a rule from the ticked files, **Automatic download rules on this site** turns the site’s rules off or on, and a rule that waits for its button can be run there. A tab whose site has rules running shows a small mark on its card.
+  - Each file is downloaded once per rule, through the download manager’s queue, and the page tells you (“Auto rule ‘Photos’ downloaded 5 images”). A rule downloads at most 30 files a minute (you can change it) and 200 per visit; one that tries far more at once is paused, and you are told.
+  - Rules run only on the sites they name, and in private windows only if the extension is allowed there and the rule’s **Also in private windows** is ticked. They are part of **Backup & Restore** and of **Settings** → **Storage**.
+
+### Fixed
+
+- A file its server says isn’t there (not found) is no longer asked for a second time to learn its size.
+
 ## [6.60.0] - 2026-12-09
 
 ### Added
@@ -1734,7 +1756,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.60.0]: https://github.com/maxiikk/tabazing/compare/19f3895...HEAD
+[6.61.0]: https://github.com/maxiikk/tabazing/compare/335fb6c...HEAD
+[6.60.0]: https://github.com/maxiikk/tabazing/compare/19f3895...335fb6c
 [6.59.0]: https://github.com/maxiikk/tabazing/compare/5f7169b...19f3895
 [6.58.0]: https://github.com/maxiikk/tabazing/compare/ac74f0a...5f7169b
 [6.57.3]: https://github.com/maxiikk/tabazing/compare/9ea0e4f...ac74f0a

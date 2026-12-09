@@ -17,7 +17,7 @@ One per permission in `manifest.json`. The store shows a box for each one it fin
 | `tabs` | The extension is a tab switcher: it lists the tabs with their titles and addresses, and switches, closes, moves, sorts, pins, mutes, reloads, duplicates and unloads them when the user asks. |
 | `storage` | Keeps the user’s settings, page previews, notes, stars, highlights, sticky notes, drawings, workspaces, snippets and rules on this device. Nothing is synced or sent. |
 | `unlimitedStorage` | Page previews (screenshots of tabs) and drawings with pictures need more than the 10 MB default. Previews are still capped (300) and expire after 7 days unused. |
-| `scripting` | Shows the switcher as an overlay on the page, and runs the page tools (colour picker, inspector, measuring, accessibility check, form filler, Draw, sticky notes, highlights, media downloader) in the page the user opens them on. |
+| `scripting` | Shows the switcher as an overlay on the page, and runs the page tools (colour picker, inspector, measuring, accessibility check, form filler, Draw, sticky notes, highlights, media downloader) in the page the user opens them on, and registers the small watcher of the user’s automatic download rules on the sites those rules list, and only there. |
 | `favicon` | Shows each site’s icon on its tab card and in search results. |
 | `sessions` | Lists recently closed tabs and windows in the switcher and restores them with their history. |
 | `alarms` | Wakes the background at the right time: reopening snoozed tabs, starting planned downloads, checking the pages the user chose to watch, counting time on sites, and tidying tabs when the user asked for it. |
@@ -29,12 +29,12 @@ One per permission in `manifest.json`. The store shows a box for each one it fin
 | `downloads` | Saves the media the user picks in the media downloader, and lets the download manager list, pause, resume, retry, cancel and sort the user’s downloads. |
 | `downloads.open` | Opens a finished download from the download manager. |
 | `downloads.ui` | Hides the browser’s own download bubble when the user turns on that setting, as the download manager replaces it. |
-| `offscreen` | A hidden document for what the service worker can’t do: read the text of a watched page, play the download-finished sound, and run multi-connection (turbo) downloads and live stream recordings. |
+| `offscreen` | A hidden document for what the service worker can’t do: read the text of a watched page, play the download-finished sound, run multi-connection (turbo) downloads and live stream recordings, and read the pages of a gallery the user asked to download (Download gallery…). |
 | `webRequest` | Observes (never changes) which media files a tab loads, so the media downloader can list them, and lists a tab’s requests in the network inspector while it is open. |
 | `declarativeNetRequestWithHostAccess` | Applies the user’s own Request rules (block, redirect, mock, change headers); sends the page as referrer when the media downloader fetches a file that needs it; and lets a page load inside the extension’s own link preview and responsive views frames (frame-blocking headers removed only for those frames, only while they are open). |
 | `cookies` | Shows, edits and deletes the current site’s cookies in the page tools’ Site data panel, only when the user opens it. |
 | `search` | Searches the selected text with the user’s default search engine (the selection’s “Search the web”). |
-| Host permission `<all_urls>` | The switcher and page tools work on whatever page the user is on: the overlay, tab preview screenshots, the page tools, media detection for the downloader, search inside pages’ text (kept in memory only), Site CSS & JS rules and link previews. No page content is sent anywhere. |
+| Host permission `<all_urls>` | The switcher and page tools work on whatever page the user is on: the overlay, tab preview screenshots, the page tools, media detection for the downloader, search inside pages’ text (kept in memory only), Site CSS & JS rules, link previews, the pages of a gallery the user asked to download (fetched with the site’s cookies, one at a time) and the automatic download rules on the sites the user listed in them. No page content is sent anywhere. |
 
 ### Optional (asked for at the moment the user turns the feature on)
 

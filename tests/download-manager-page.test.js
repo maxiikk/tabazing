@@ -441,3 +441,155 @@ describe('download manager: the queue and the plan', () => {
     expect(byTestId('manager-toast-text').textContent).toBe('Resuming 2 downloads');
   });
 });
+
+describe('download manager: Download gallery… crawls in the queue', () => {
+  it('shows each crawl with what it found; Stop and Remove ask the background', async () => {
+    let jobs = [
+      { id: 'g1', mode: 'pages', status: 'running', start: 'https://pictures.test/album', title: 'Holiday', pages: 3, errors: 1, found: 42, options: {} },
+      { id: 'g2', mode: 'pattern', status: 'done', reason: 'end', pattern: 'https://pictures.test/img[1-9].jpg', pages: 0, checked: 9, total: 9, found: 7, options: { check: true } },
+    ];
+    chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (message.type === MESSAGE.GALLERY && message.action === 'list') return { ok: true, jobs: structuredClone(jobs) };
+      return { ok: true };
+    });
+    await open();
+    await waitFor(() => allByTestId('manager-queue-gallery').length === 2);
+    const [running, ended] = allByTestId('manager-queue-gallery');
+    expect(byTestId('manager-queue-name', running).textContent).toBe(translate('managerGalleryName', { name: 'Holiday' }));
+    expect(byTestId('manager-queue-status', running).textContent).toBe(translate('galleryProgress', { pages: 3, count: 42, errors: 1 }));
+    expect(byTestId('manager-queue-status', ended).textContent).toBe(`${translate('galleryChecked', { checked: 9, total: 9, count: 7 })} · ${translate('galleryStatus', { status: 'end' })}`);
+    byTestId('manager-queue-gallery-cancel', running).click();
+    byTestId('manager-queue-gallery-remove', ended).click();
+    await waitFor(() => chrome.runtime.sendMessage.mock.calls.some(([message]) => message.action === 'remove'));
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.GALLERY, action: 'cancel', id: 'g1' });
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.GALLERY, action: 'remove', id: 'g2' });
+    // (the crawls change in the session: read again)
+    jobs = [];
+    await chrome.storage.session.set({ [KEY.GALLERY_JOBS]: {} });
+    await waitFor(() => allByTestId('manager-queue-gallery').length === 0);
+  });
+});
+
+describe('download manager: automatic download rules', () => {
+  const RULE = {
+    id: 'wide', name: 'Wide pictures', enabled: true, paused: false, host: '*.example.com', path: '', collect: ['images'], linkPattern: '',
+    conditions: { minWidth: 1500, minHeight: 0, minSize: 0, maxSize: 0, extensions: [], urlContains: '', urlRegex: '' }, when: 'new', folder: '{site}', privateWindows: false, perMinute: 30, created: 1,
+  };
+  let rules, sent, answers;
+  beforeEach(() => {
+    rules = [structuredClone(RULE), { ...structuredClone(RULE), id: 'held', name: 'Held', paused: true }];
+    sent = [];
+    answers = {};
+    chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      if (message.type !== MESSAGE.AUTO_RULES) return { ok: true, jobs: [] };
+      sent.push(message);
+      if (answers[message.action]) return answers[message.action](message);
+      if (message.action === 'list') return { ok: true, rules: structuredClone(rules), stats: { wide: { count: 12, last: Date.UTC(2026, 0, 2, 10) } }, private: false };
+      if (message.action === 'save') { const rule = { ...message.rule, id: message.rule.id || 'new1' }; rules = [...rules.filter((x) => x.id !== rule.id), rule]; return { ok: true, id: rule.id }; }
+      if (message.action === 'remove') { rules = rules.filter((x) => x.id !== message.id); return { ok: true }; }
+      if (message.action === 'run') return { ok: true, started: 3 };
+      return { ok: true };
+    });
+  });
+  const ruleRow = (id) => allByTestId('manager-auto-rule').find((row) => row.dataset.key === id);
+  async function openRules() {
+    await open();
+    byTestId('manager-auto-rules-button').click();
+    await waitFor(() => allByTestId('manager-auto-rule').length === rules.length);
+  }
+
+  it('lists the rules: on or paused, where and what, how many downloaded; the switch, Run, Forget and Delete ask the background', async () => {
+    await openRules();
+    const wide = ruleRow('wide');
+    expect(byTestId('manager-auto-rule-name', wide).textContent).toBe('Wide pictures');
+    expect(byTestId('manager-auto-rule-enabled', wide).checked).toBe(true);
+    expect(byTestId('manager-auto-rule-paused', wide).hidden).toBe(true);
+    expect(byTestId('manager-auto-rule-paused', ruleRow('held')).hidden).toBe(false);
+    expect(byTestId('manager-auto-rule-enabled', ruleRow('held')).checked).toBe(false);
+    expect(byTestId('manager-auto-rule-where', wide).textContent).toContain('*.example.com');
+    expect(byTestId('manager-auto-rule-stats', wide).textContent).toContain(translate('managerAutoRuleCount', { count: 12 }));
+    byTestId('manager-auto-rule-enabled', ruleRow('held')).click();
+    byTestId('manager-auto-rule-run', wide).click();
+    await waitFor(() => sent.some((message) => message.action === 'run'));
+    expect(sent).toContainEqual({ type: MESSAGE.AUTO_RULES, action: 'toggle', id: 'held', enabled: true });
+    expect(sent).toContainEqual({ type: MESSAGE.AUTO_RULES, action: 'run', id: 'wide' });
+    await waitFor(() => byTestId('manager-toast-text')?.textContent === translate('autoRuleRanCount', { name: 'Wide pictures', count: 3 }));
+    byTestId('manager-auto-rule-forget', ruleRow('wide')).click();
+    await waitFor(() => sent.some((message) => message.action === 'forget'));
+    // (Delete asks once more, on the button itself)
+    byTestId('manager-auto-rule-delete', ruleRow('held')).click();
+    expect(byTestId('manager-auto-rule-delete-sure', ruleRow('held'))).toBeTruthy();
+    expect(sent.some((message) => message.action === 'remove')).toBe(false);
+    byTestId('manager-auto-rule-delete', ruleRow('held')).click();
+    await waitFor(() => allByTestId('manager-auto-rule').length === 1);
+    expect(sent).toContainEqual({ type: MESSAGE.AUTO_RULES, action: 'remove', id: 'held' });
+  });
+
+  it('the editor: checks the site, the kinds and the expression, then saves what was filled in', async () => {
+    rules = [];
+    await openRules();
+    expect(byTestId('manager-auto-rules-empty')).toBeTruthy();
+    byTestId('manager-auto-rule-add').click();
+    const editor = byTestId('manager-auto-rule-editor');
+    expect(editor.hidden).toBe(false);
+    expect(byTestId('manager-auto-rule-editor-title').textContent).toBe(translate('managerAutoRuleNewTitle'));
+    expect(byTestId('manager-auto-rule-private-label').hidden).toBe(true); // (the extension isn't allowed in private windows)
+    byTestId('manager-auto-rule-save').click();
+    await waitFor(() => byTestId('manager-auto-rule-problem').textContent);
+    expect(byTestId('manager-auto-rule-problem').textContent).toBe(translate('managerAutoRuleError', { error: 'host' }));
+    type(byTestId('manager-auto-rule-host'), 'https://*.photos.example.com/feed');
+    byTestId('manager-auto-rule-collect-images').click();
+    byTestId('manager-auto-rule-save').click();
+    await waitFor(() => byTestId('manager-auto-rule-problem').textContent === translate('managerAutoRuleError', { error: 'collect' }));
+    byTestId('manager-auto-rule-collect-images').click();
+    expect(byTestId('manager-auto-rule-links-label').hidden).toBe(true);
+    byTestId('manager-auto-rule-collect-links').click();
+    byTestId('manager-auto-rule-collect-links').dispatchEvent(new Event('change', { bubbles: true }));
+    expect(byTestId('manager-auto-rule-links-label').hidden).toBe(false);
+    type(byTestId('manager-auto-rule-regex'), '(');
+    expect(byTestId('manager-auto-rule-regex').getAttribute('aria-invalid')).toBe('true');
+    byTestId('manager-auto-rule-save').click();
+    await waitFor(() => byTestId('manager-auto-rule-problem').textContent === translate('managerAutoRuleError', { error: 'regex' }));
+    type(byTestId('manager-auto-rule-regex'), '');
+    type(byTestId('manager-auto-rule-name'), 'Big');
+    type(byTestId('manager-auto-rule-links'), '*/download/*');
+    type(byTestId('manager-auto-rule-min-width'), '1500');
+    type(byTestId('manager-auto-rule-min-size'), '200');
+    choose(byTestId('manager-auto-rule-when'), 'load');
+    type(byTestId('manager-auto-rule-folder'), '{site}/{rule}');
+    byTestId('manager-auto-rule-save').click();
+    await waitFor(() => allByTestId('manager-auto-rule').length === 1);
+    const saved = sent.find((message) => message.action === 'save').rule;
+    expect(saved).toMatchObject({
+      name: 'Big', host: '*.photos.example.com', collect: ['images', 'links'], linkPattern: '*/download/*', when: 'load', folder: '{site}/{rule}', perMinute: 30, privateWindows: false,
+      conditions: { minWidth: 1500, minSize: 200 * 1024, urlRegex: '' },
+    });
+    expect(editor.hidden).toBe(true);
+  });
+
+  it('Test lists what would download in the open page now; a failure says why', async () => {
+    answers.test = async () => ({ ok: true, page: { title: 'Feed', url: 'https://www.example.com/feed' }, total: 9, count: 2, items: [
+      { url: 'https://cdn.example.com/a.jpg', kind: 'image', width: 2000, height: 1000 }, { url: 'https://cdn.example.com/b.jpg', kind: 'image', width: 0, height: 0 },
+    ] });
+    await openRules();
+    byTestId('manager-auto-rule-try', ruleRow('wide')).click();
+    await waitFor(() => allByTestId('manager-auto-rule-found-item').length === 2);
+    expect(byTestId('manager-auto-rule-test-result').textContent).toBe(translate('managerAutoRuleTestResult', { count: 2, total: 9, title: 'Feed' }));
+    expect(allByTestId('manager-auto-rule-found-dimensions').map((dimensions) => dimensions.textContent.trim())).toEqual(['2000×1000']);
+    expect(sent.find((message) => message.action === 'test').rule).toMatchObject({ id: 'wide' });
+    answers.test = async () => ({ ok: false, error: 'no-tab' });
+    byTestId('manager-auto-rule-try', ruleRow('wide')).click();
+    await waitFor(() => byTestId('manager-auto-rule-test-result').textContent === translate('managerAutoRuleTestFailed', { error: 'no-tab' }));
+  });
+
+  it('opens a rule made in the media downloader in the editor, once', async () => {
+    chrome._clearListeners();
+    await chrome.storage.session.set({ [KEY.AUTO_RULE_DRAFT]: { rule: { ...structuredClone(RULE), id: undefined, name: 'example.com', conditions: { ...RULE.conditions, minWidth: 1600 } }, at: Date.now() } });
+    await open();
+    await waitFor(() => byTestId('manager-auto-rule-editor') && !byTestId('manager-auto-rule-editor').hidden);
+    expect(byTestId('manager-auto-rule-editor-title').textContent).toBe(translate('managerAutoRuleNewTitle'));
+    expect(byTestId('manager-auto-rule-min-width').value).toBe('1600');
+    expect(byTestId('manager-auto-rule-host').value).toBe('*.example.com');
+    expect(await chrome.storage.session.get(KEY.AUTO_RULE_DRAFT)).toEqual({});
+  });
+});

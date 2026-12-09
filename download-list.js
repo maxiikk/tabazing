@@ -5,7 +5,7 @@
 // its folder, deleted, taken off the list, copied, or downloaded again; several at once (Shift / Ctrl, the bar above the
 // list), from its buttons, its menu (right-click, ⋯, Shift+F10) or the keyboard. Settings (the page's dialog, or the
 // switcher's Settings -> Downloads) are the shared prefs; the rules that route new downloads into folders are edited here
-// and applied by the background (utils/download-watch.js).
+// and applied by the background (utils/download-watch.js), and so are the automatic download rules (utils/auto-rules-runner.js).
 import { MESSAGE, KEY, downloadJobKey } from './utils/constants.js';
 import { localizePage, loadLang, uiLang, isRtl } from './utils/i18n.js';
 import { translate } from './utils/translations.js';
@@ -19,7 +19,8 @@ import {
   summarize, cleanRules, regexOf, routeDownload, downloadPreferences, extensionOf, startOfDay,
 } from './utils/download-manager.js';
 import { keptFile, openInStudio, openStudioPage } from './utils/studio-handoff.js';
-import { formatSize, statusLine, SETTING_LABELS, SETTING_NOTE_LABELS, SECTION_LABELS, choiceText } from './utils/download-texts.js';
+import { formatSize, statusLine, SETTING_LABELS, SETTING_NOTE_LABELS, SECTION_LABELS, choiceText, galleryProgressText } from './utils/download-texts.js';
+import { AUTO_COLLECT, AUTO_WHEN, AUTO_RULE_LIMITS, isValidRegex, cleanHost } from './utils/auto-rules.js';
 import { cleanPlan, timeOfDay, localMinute } from './utils/download-schedule.js';
 import { formatDuration } from './utils/media-files.js';
 import './utils/arrow-keys.js';
@@ -51,7 +52,7 @@ const elements = {
   emptyClear: byId('manager-empty-clear'), search: byId('search'), state: byId('filter-state'), type: byId('filter-type'), date: byId('filter-date'), dateRange: byId('date-range'),
   dateFrom: byId('date-from'), dateTo: byId('date-to'), site: byId('filter-site'), clearFilters: byId('clear-filters'), sort: byId('sort'), direction: byId('direction'), group: byId('group'),
   viewList: byId('view-list'), viewGrid: byId('view-grid'), display: byId('display-button'), bulk: byId('bulk'), bulkCount: byId('bulk-count'), bulkButtons: byId('bulk-buttons'),
-  bulkClear: byId('bulk-clear'), clearFinished: byId('clear-finished'), rules: byId('rules-button'), settings: byId('settings-button'), live: byId('live'), toasts: byId('toasts'),
+  bulkClear: byId('bulk-clear'), clearFinished: byId('clear-finished'), rules: byId('rules-button'), autoRules: byId('auto-rules-button'), settings: byId('settings-button'), live: byId('live'), toasts: byId('toasts'),
   statActive: byId('stat-active'), statActiveDetail: byId('stat-active-detail'), statActiveBar: byId('stat-active-bar'), statToday: byId('stat-today'),
   statTodayDetail: byId('stat-today-detail'), statDisk: byId('stat-disk'), statDiskDetail: byId('stat-disk-detail'),
 };
@@ -1382,11 +1383,295 @@ function ruleTester() {
   return { box, run };
 }
 
+// ---------------------------------------------------------------------------------------------------- Auto rules
+// Per site, what to download by itself (utils/auto-rules.js; the background runs them: utils/auto-rules-runner.js). Each rule
+// on or off, what it downloaded and when last, changed, tried on its open page (nothing downloaded), run now, what it
+// downloaded forgotten (so it may download it again), or deleted. The media downloader's "Always download files like these
+// on this site…" leaves a draft (KEY.AUTO_RULE_DRAFT) that opens here in the editor.
+const askAutoRules = (message) => chrome.runtime.sendMessage({ type: MESSAGE.AUTO_RULES, ...message }).catch(() => null);
+const KILOBYTE = 1024;
+let autoRulesView = null; // the open dialog's { draw, edit }
+elements.autoRules.addEventListener('click', () => openAutoRules());
+function openAutoRules(draft = null) {
+  if (autoRulesView) { if (draft) autoRulesView.edit(draft); return; }
+  openDialog({
+    title: translate('managerAutoRules'), testid: 'manager-auto-rules', wide: true,
+    onClose: () => { autoRulesView = null; },
+    build: (body) => {
+      body.append(makeElement('p', 'dialog-text', translate('managerAutoRulesIntro'), 'manager-auto-rules-intro'));
+      const list = makeElement('ol', 'rules auto-rules', '', 'manager-auto-rules-list');
+      const add = makeButton('manager-auto-rule-add', translate('managerRuleAdd'), { icon: 'plus', className: 'button', run: () => edit({ collect: ['images'], when: 'new' }) });
+      const editor = makeElement('form', 'auto-rule-editor', '', 'manager-auto-rule-editor');
+      editor.hidden = true;
+      const result = makeElement('section', 'rule-test', '', 'manager-auto-rule-test');
+      result.hidden = true;
+      result.setAttribute('aria-live', 'polite');
+      let listed = { rules: [], stats: {}, private: false };
+      const draw = async () => {
+        const answer = await askAutoRules({ action: 'list' });
+        if (!list.isConnected) return;
+        listed = answer && answer.ok ? answer : listed;
+        const focused = list.contains(document.activeElement) ? { key: document.activeElement.closest('li')?.dataset.key, testid: document.activeElement.dataset.testid } : null;
+        list.replaceChildren(...listed.rules.map((rule) => autoRuleRow(rule, listed.stats[rule.id] || { count: 0, last: 0 }, { draw, edit, test: (each) => testAutoRule(each, result) })));
+        if (!listed.rules.length) list.append(makeElement('li', 'rules-empty', translate('managerAutoRulesEmpty'), 'manager-auto-rules-empty'));
+        add.disabled = listed.rules.length >= AUTO_RULE_LIMITS.RULES;
+        if (focused) {
+          const row = [...list.children].find((item) => item.dataset.key === focused.key);
+          (row?.querySelector(`[data-testid="${focused.testid}"]`) || list.querySelector('button, input') || add).focus();
+        }
+      };
+      const edit = (rule) => {
+        autoRuleEditor(editor, rule, { privateAllowed: listed.private, saved: draw, test: (each) => testAutoRule(each, result) });
+        editor.hidden = false;
+        editor.querySelector('[data-testid="manager-auto-rule-name"]').focus();
+        editor.scrollIntoView({ block: 'nearest' });
+      };
+      autoRulesView = { draw, edit };
+      arrowKeys.arrowRows(list, { rows: ':scope > li[data-key]', keyOf: (row) => row.dataset.key });
+      body.append(list, add, editor, result);
+      draw().then(() => { if (draft) edit(draft); });
+    },
+  });
+}
+// A rule in the list: on / off, its name, where and what, what it downloaded, and its buttons.
+function autoRuleRow(rule, stats, { draw, edit, test }) {
+  const item = makeElement('li', 'rule auto-rule', '', 'manager-auto-rule');
+  item.dataset.key = rule.id;
+  item.classList.toggle('off', !rule.enabled || rule.paused);
+  const enabled = makeElement('input', '', '', 'manager-auto-rule-enabled');
+  enabled.type = 'checkbox';
+  enabled.setAttribute('role', 'switch');
+  enabled.checked = rule.enabled && !rule.paused;
+  enabled.setAttribute('aria-label', translate('managerRuleEnabled'));
+  enabled.title = translate('managerRuleEnabled');
+  enabled.addEventListener('change', async () => {
+    const answer = await askAutoRules({ action: 'toggle', id: rule.id, enabled: enabled.checked });
+    if (!answer || !answer.ok) toast(translate('actionFailed'));
+    draw();
+  });
+  const name = makeElement('span', 'auto-rule-name', rule.name, 'manager-auto-rule-name');
+  const paused = makeElement('span', 'badge', translate('managerAutoRulePaused'), 'manager-auto-rule-paused');
+  paused.hidden = !rule.paused;
+  const kinds = listText(rule.collect.map((kind) => translate('managerAutoCollect', { kind })));
+  const where = makeElement('span', 'auto-rule-where', `${rule.host}${rule.path || ''} · ${kinds} · ${translate('managerAutoRuleWhen', { when: rule.when })}`, 'manager-auto-rule-where');
+  const done = [translate('managerAutoRuleCount', { count: stats.count })];
+  if (stats.last) done.push(translate('managerAutoRuleLast', { when: momentText(stats.last) }));
+  const statsText = makeElement('span', 'auto-rule-stats', done.join(' · '), 'manager-auto-rule-stats');
+  const tools = makeElement('div', 'auto-rule-tools', '', 'manager-auto-rule-tools');
+  const ask = (action, then) => async () => {
+    const answer = await askAutoRules({ action, id: rule.id });
+    if (!answer || !answer.ok) {
+      toast(action === 'run' ? translate('autoRuleRunFailed') : translate('actionFailed'));
+      return;
+    }
+    then(answer);
+    draw();
+  };
+  const remove = makeButton('manager-auto-rule-delete', translate('managerRuleDelete'), { icon: 'delete', className: 'button ghost danger', iconOnly: true });
+  // (deleting asks once more on the button itself: a second click deletes, leaving it puts it back)
+  remove.addEventListener('click', () => {
+    if (remove.dataset.sure !== 'true') {
+      remove.dataset.sure = 'true';
+      remove.classList.remove('icon');
+      remove.replaceChildren(makeElement('span', '', translate('managerAutoRuleDeleteSure'), 'manager-auto-rule-delete-sure'));
+      return;
+    }
+    ask('remove', () => announce(translate('managerAutoRuleDeleted', { name: rule.name })))();
+  });
+  remove.addEventListener('blur', () => {
+    if (remove.dataset.sure !== 'true') return;
+    delete remove.dataset.sure;
+    remove.classList.add('icon');
+    remove.replaceChildren(svgIcon('delete'));
+  });
+  tools.append(
+    enabled,
+    makeButton('manager-auto-rule-edit', translate('managerAutoRuleEdit'), { icon: 'source', className: 'button ghost', iconOnly: true, run: () => edit(rule) }),
+    makeButton('manager-auto-rule-try', translate('managerAutoRuleTest'), { icon: 'check', className: 'button ghost', iconOnly: true, run: () => test(rule) }),
+    makeButton('manager-auto-rule-run', translate('managerAutoRuleRun'), { icon: 'again', className: 'button ghost', iconOnly: true,
+      run: ask('run', (answer) => toast(translate('autoRuleRanCount', { name: rule.name, count: answer.started || 0 }))) }),
+    makeButton('manager-auto-rule-forget', translate('managerAutoRuleForget'), { icon: 'remove', className: 'button ghost', iconOnly: true,
+      run: ask('forget', () => announce(translate('managerAutoRuleForgotten', { name: rule.name }))) }),
+    remove,
+  );
+  const title = makeElement('div', 'auto-rule-title', '', 'manager-auto-rule-title');
+  title.append(name, paused);
+  item.append(tools, title, where, statsText);
+  return item;
+}
+// The editor (a new rule, a draft, or one to change): saved through the background, which checks it again.
+function autoRuleEditor(form, rule, { privateAllowed, saved, test }) {
+  const conditions = rule.conditions || {};
+  const field = (labelText, control, testid) => {
+    const label = makeElement('label', 'rule-field', '', `${testid}-label`);
+    label.append(makeElement('span', '', labelText, `${testid}-text`), control);
+    return label;
+  };
+  const input = (testid, value, { type = 'text', placeholder = '', min = '' } = {}) => {
+    const element = makeElement('input', 'input', '', testid);
+    element.type = type;
+    element.value = value === undefined || value === null ? '' : String(value);
+    element.spellcheck = false;
+    if (placeholder) element.placeholder = placeholder;
+    if (min !== '') element.min = String(min);
+    return element;
+  };
+  const check = (testid, text, checked) => {
+    const box = makeElement('input', '', '', testid);
+    box.type = 'checkbox';
+    box.checked = checked;
+    const label = makeElement('label', 'check', '', `${testid}-label`);
+    label.append(box, makeElement('span', '', text, `${testid}-text`));
+    return { box, label };
+  };
+  const numberOf = (element, scale = 1) => (Number(element.value) > 0 ? Math.round(Number(element.value) * scale) : 0);
+  const kilobytes = (bytes) => (bytes ? Math.round(bytes / KILOBYTE) : '');
+  form.noValidate = true;
+  const heading = makeElement('h3', '', translate(rule.id ? 'managerAutoRuleEditTitle' : 'managerAutoRuleNewTitle'), 'manager-auto-rule-editor-title');
+  const name = input('manager-auto-rule-name', rule.name || '');
+  const host = input('manager-auto-rule-host', rule.host || '', { placeholder: '*.example.com' });
+  const path = input('manager-auto-rule-path', rule.path || '', { placeholder: '/photos/*' });
+  const collect = makeElement('fieldset', 'choices', '', 'manager-auto-rule-collect');
+  collect.append(makeElement('legend', '', translate('managerAutoRuleCollect'), 'manager-auto-rule-collect-label'));
+  const chosen = Array.isArray(rule.collect) && rule.collect.length ? rule.collect : ['images'];
+  const kindBoxes = AUTO_COLLECT.map((kind) => {
+    const { box, label } = check(`manager-auto-rule-collect-${kind}`, translate('managerAutoCollect', { kind }), chosen.includes(kind));
+    box.value = kind;
+    collect.append(label);
+    return box;
+  });
+  const linkPattern = input('manager-auto-rule-links', rule.linkPattern || '', { placeholder: '*/download/*' });
+  const linkField = field(translate('managerAutoRuleLinks'), linkPattern, 'manager-auto-rule-links');
+  const showLinks = () => { linkField.hidden = !kindBoxes[AUTO_COLLECT.indexOf('links')].checked; };
+  collect.addEventListener('change', showLinks);
+  showLinks();
+  const minWidth = input('manager-auto-rule-min-width', conditions.minWidth || '', { type: 'number', min: 0, placeholder: '1500' });
+  const minHeight = input('manager-auto-rule-min-height', conditions.minHeight || '', { type: 'number', min: 0 });
+  const minSize = input('manager-auto-rule-min-size', kilobytes(conditions.minSize), { type: 'number', min: 0 });
+  const maxSize = input('manager-auto-rule-max-size', kilobytes(conditions.maxSize), { type: 'number', min: 0 });
+  const extensions = input('manager-auto-rule-extensions', (conditions.extensions || []).join(', '), { placeholder: 'jpg, png' });
+  const contains = input('manager-auto-rule-contains', conditions.urlContains || '');
+  const regex = input('manager-auto-rule-regex', conditions.urlRegex || '');
+  const checkRegex = () => {
+    const invalid = !isValidRegex(regex.value.trim());
+    regex.setAttribute('aria-invalid', String(invalid));
+    regex.title = invalid ? translate('managerRuleInvalid') : '';
+    return !invalid;
+  };
+  regex.addEventListener('input', checkRegex);
+  checkRegex();
+  const when = makeElement('select', 'select', '', 'manager-auto-rule-when');
+  fillSelect(when, AUTO_WHEN, (value) => translate('managerAutoRuleWhen', { when: value }));
+  when.value = AUTO_WHEN.includes(rule.when) ? rule.when : 'new';
+  const folder = input('manager-auto-rule-folder', rule.folder || '', { placeholder: '{site}/{rule}' });
+  const perMinute = input('manager-auto-rule-per-minute', rule.perMinute || AUTO_RULE_LIMITS.PER_MINUTE, { type: 'number', min: 1 });
+  perMinute.max = String(AUTO_RULE_LIMITS.MAX_PER_MINUTE);
+  const privateWindows = check('manager-auto-rule-private', translate('managerAutoRulePrivate'), rule.privateWindows === true);
+  privateWindows.label.hidden = !privateAllowed;
+  const tokens = makeElement('p', 'tokens', '', 'manager-auto-rule-tokens');
+  tokens.append(makeElement('span', '', translate('managerRuleTokens'), 'manager-auto-rule-tokens-label'), ...['site', 'rule', 'kind'].map((token) => makeElement('code', '', `{${token}}`, 'manager-auto-rule-token')));
+  const problem = makeElement('p', 'plan-problem', '', 'manager-auto-rule-problem');
+  problem.setAttribute('role', 'alert');
+  const line = (testid, ...fields) => {
+    const row = makeElement('div', 'rule-line', '', testid);
+    row.append(...fields);
+    return row;
+  };
+  const read = () => ({
+    ...rule, name: name.value.trim(), host: cleanHost(host.value), path: path.value.trim(), collect: kindBoxes.filter((box) => box.checked).map((box) => box.value),
+    linkPattern: linkPattern.value.trim(), when: when.value, folder: folder.value.trim(), perMinute: numberOf(perMinute), privateWindows: privateAllowed && privateWindows.box.checked,
+    conditions: {
+      minWidth: numberOf(minWidth), minHeight: numberOf(minHeight), minSize: numberOf(minSize, KILOBYTE), maxSize: numberOf(maxSize, KILOBYTE),
+      extensions: extensions.value, urlContains: contains.value.trim(), urlRegex: regex.value.trim(),
+    },
+  });
+  const valid = () => {
+    let error = '';
+    if (!cleanHost(host.value)) error = 'host';
+    else if (!kindBoxes.some((box) => box.checked)) error = 'collect';
+    else if (!checkRegex()) error = 'regex';
+    host.setAttribute('aria-invalid', String(error === 'host'));
+    problem.textContent = error ? translate('managerAutoRuleError', { error }) : '';
+    return !error;
+  };
+  const buttons = makeElement('div', 'dialog-buttons', '', 'manager-auto-rule-buttons');
+  buttons.append(
+    makeButton('manager-auto-rule-cancel', translate('cancel'), { className: 'button', run: () => { form.hidden = true; form.replaceChildren(); document.querySelector('[data-testid="manager-auto-rule-add"]')?.focus(); } }),
+    makeButton('manager-auto-rule-test-button', translate('managerAutoRuleTest'), { className: 'button', run: () => { if (valid()) test(read()); } }),
+  );
+  const save = makeButton('manager-auto-rule-save', translate('managerAutoRuleSave'), { className: 'button text' });
+  save.type = 'submit';
+  buttons.append(save);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!valid()) { form.querySelector('[aria-invalid="true"]')?.focus(); return; }
+    const answer = await askAutoRules({ action: 'save', rule: read() });
+    if (!answer || !answer.ok) { problem.textContent = translate('managerAutoRuleError', { error: answer && answer.error === 'full' ? 'full' : 'host' }); return; }
+    form.hidden = true;
+    form.replaceChildren();
+    announce(translate('managerAutoRuleSaved'));
+    await saved();
+    const row = [...document.querySelectorAll('[data-testid="manager-auto-rules-list"] li')].find((item) => item.dataset.key === answer.id);
+    row?.querySelector('[data-testid="manager-auto-rule-edit"]')?.focus();
+  };
+  form.replaceChildren(
+    heading,
+    line('manager-auto-rule-where-line', field(translate('managerAutoRuleName'), name, 'manager-auto-rule-name'), field(translate('managerAutoRuleHost'), host, 'manager-auto-rule-host'),
+      field(translate('managerAutoRulePath'), path, 'manager-auto-rule-path')),
+    collect, linkField,
+    line('manager-auto-rule-size-line', field(translate('managerAutoRuleMinWidth'), minWidth, 'manager-auto-rule-min-width'), field(translate('managerAutoRuleMinHeight'), minHeight, 'manager-auto-rule-min-height'),
+      field(translate('managerAutoRuleMinSize'), minSize, 'manager-auto-rule-min-size'), field(translate('managerAutoRuleMaxSize'), maxSize, 'manager-auto-rule-max-size')),
+    line('manager-auto-rule-address-line', field(translate('managerAutoRuleExtensions'), extensions, 'manager-auto-rule-extensions'), field(translate('managerAutoRuleContains'), contains, 'manager-auto-rule-contains'),
+      field(translate('managerAutoRuleRegex'), regex, 'manager-auto-rule-regex')),
+    line('manager-auto-rule-when-line', field(translate('managerAutoRuleWhenLabel'), when, 'manager-auto-rule-when'), field(translate('managerAutoRuleFolder'), folder, 'manager-auto-rule-folder'),
+      field(translate('managerAutoRulePerMinute'), perMinute, 'manager-auto-rule-per-minute')),
+    tokens, privateWindows.label, problem, buttons,
+  );
+}
+// "Try": what the rule would download in its site's open page now (nothing is downloaded).
+async function testAutoRule(rule, box) {
+  const heading = makeElement('h3', '', translate('managerAutoRuleTest'), 'manager-auto-rule-test-title');
+  box.hidden = false;
+  box.replaceChildren(heading, makeElement('p', 'rule-result none', translate('managerAutoRuleTesting'), 'manager-auto-rule-test-result'));
+  const answer = await askAutoRules({ action: 'test', rule });
+  const output = makeElement('p', 'rule-result', '', 'manager-auto-rule-test-result');
+  if (!answer || !answer.ok) {
+    output.textContent = translate('managerAutoRuleTestFailed', { error: answer && ['no-tab', 'page'].includes(answer.error) ? answer.error : 'other' });
+    output.classList.add('none');
+    box.replaceChildren(heading, output);
+    return;
+  }
+  output.textContent = translate('managerAutoRuleTestResult', { count: answer.count, total: answer.total, title: answer.page.title || answer.page.url });
+  output.classList.toggle('none', !answer.count);
+  const found = makeElement('ul', 'auto-rule-found', '', 'manager-auto-rule-found');
+  found.replaceChildren(...answer.items.slice(0, 20).map((item) => {
+    const row = makeElement('li', '', nameOfUrl(item.url), 'manager-auto-rule-found-item');
+    row.title = item.url;
+    if (item.width && item.height) row.append(makeElement('span', 'auto-rule-found-size', ` ${item.width}×${item.height}`, 'manager-auto-rule-found-dimensions'));
+    return row;
+  }));
+  box.replaceChildren(heading, output, found);
+}
+// The media downloader's draft: opened in the editor once, then forgotten.
+async function openAutoRuleDraft(draft) {
+  if (!draft || !draft.rule || Date.now() - (draft.at || 0) > 10 * 60 * 1000) return;
+  await chrome.storage.session.remove(KEY.AUTO_RULE_DRAFT).catch(() => {});
+  openAutoRules(draft.rule);
+}
+let autoRulesReading = 0;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session' && changes[KEY.AUTO_RULE_DRAFT] && changes[KEY.AUTO_RULE_DRAFT].newValue) openAutoRuleDraft(changes[KEY.AUTO_RULE_DRAFT].newValue);
+  if (area === 'local' && autoRulesView && (changes[KEY.AUTO_RULES] || changes[KEY.AUTO_RULES_SEEN])) {
+    clearTimeout(autoRulesReading);
+    autoRulesReading = setTimeout(() => autoRulesView && autoRulesView.draw(), 200);
+  }
+});
+
 // ----------------------------------------------------------------------------- planned, in turbo, resuming by themselves
 // The plan (KEY.DOWNLOAD_PLAN: utils/download-planner.js), the turbo downloads (KEY.TURBO_JOBS: utils/turbo.js) and the
 // downloads auto-resume will take up again (KEY.DOWNLOAD_RETRIES: utils/download-resume.js), drawn as they change, their
 // times counting down; their buttons ask the background (MESSAGE.DOWNLOADS). ↑ ↓ go through them, ← → through a row's buttons.
-const queue = { plan: [], turbo: [], recordings: [], retries: {}, nodes: new Map(), timer: 0 };
+const queue = { plan: [], turbo: [], recordings: [], galleries: [], retries: {}, nodes: new Map(), timer: 0 };
 const queueElements = { section: byId('queue'), list: byId('queue-list'), summary: byId('queue-summary'), add: byId('add-download'), resumeAll: byId('resume-all'), retryFailed: byId('retry-failed') };
 const askBackground = (message) => chrome.runtime.sendMessage({ type: MESSAGE.DOWNLOADS, ...message }).catch(() => null);
 const WEB_ADDRESS = /^(https?|ftp):\/\/\S+$/i;
@@ -1401,8 +1686,15 @@ async function readQueue() {
   queue.retries = retries && typeof retries === 'object' ? retries : {};
   drawQueue();
 }
-let queueReading = 0;
+// The Download gallery… crawls (KEY.GALLERY_JOBS, in the session: utils/gallery-crawl.js), asked of the background.
+async function readGalleries() {
+  const answer = await chrome.runtime.sendMessage({ type: MESSAGE.GALLERY, action: 'list' }).catch(() => null);
+  queue.galleries = answer && Array.isArray(answer.jobs) ? answer.jobs : [];
+  drawQueue();
+}
+let queueReading = 0, galleriesReading = 0;
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session' && changes[KEY.GALLERY_JOBS]) { clearTimeout(galleriesReading); galleriesReading = setTimeout(readGalleries, 250); }
   if (area === 'local' && changes[KEY.PREFERENCES]) setTimeout(drawQueue, 0); // (the summary says the limit and the quiet hours: after readPreferences)
   if (area !== 'local' || !(changes[KEY.DOWNLOAD_PLAN] || changes[KEY.TURBO_JOBS] || changes[KEY.DOWNLOAD_RETRIES] || changes[KEY.RECORDINGS])) return;
   clearTimeout(queueReading);
@@ -1427,7 +1719,7 @@ const nameOfUrl = (url) => { try { return decodeURIComponent(new URL(url).pathna
 // Each line: what it is (its key), its name, a badge, the words under it, the bar, and its buttons (drawn again only as
 // what they can do changes, so the focus stays on one while the time counts down).
 function queueLines() {
-  const lines = recordingLines();
+  const lines = [...recordingLines(), ...galleryLines()];
   for (const job of queue.turbo) {
     const progress = job.size ? translate('downloadProgress', { loaded: size(job.done || 0), total: size(job.size) }) : size(job.done || 0);
     let status;
@@ -1483,20 +1775,35 @@ function recordingLines() {
     return { key: `record:${job.id}`, kind: 'record', id: job.id, look: RECORD_LOOK[job.state] || 'running', name: job.title || nameOfUrl(job.url), live: true, status, actions };
   });
 }
+// The gallery crawls: what each found so far (or in the end); a running one can be stopped, an ended one taken off.
+const GALLERY_LOOK = { running: 'running', done: 'done', cancelled: 'paused', error: 'failed', interrupted: 'failed' };
+function galleryLines() {
+  return queue.galleries.map((job) => {
+    let name = job.title || job.pattern || job.start;
+    try { if (!job.title && job.mode === 'pages') name = new URL(job.start).host + new URL(job.start).pathname; } catch {}
+    return {
+      key: `gallery:${job.id}`, kind: 'gallery', id: job.id, look: GALLERY_LOOK[job.status] || 'running', name: translate('managerGalleryName', { name }),
+      status: galleryProgressText(job), actions: job.status === 'running' ? ['gallery-cancel'] : ['gallery-remove'],
+    };
+  });
+}
 const QUEUE_ACTION_LABELS = {
-  'record-stop': 'recordStop', 'record-cancel': 'cancel', 'record-remove': 'recordRemove',
+  'record-stop': 'recordStop', 'record-cancel': 'cancel', 'record-remove': 'recordRemove', 'gallery-cancel': 'galleryStop', 'gallery-remove': 'recordRemove',
   'turbo-pause': 'downloadPause', 'turbo-resume': 'downloadResume', 'turbo-cancel': 'cancel', 'retry-now': 'managerResumeNow', 'plan-start': 'managerStartNow',
   'plan-pause': 'downloadPause', 'plan-resume': 'downloadResume', 'plan-edit': 'managerPlanEdit', 'plan-remove': 'managerPlanRemove',
 };
 const QUEUE_ACTION_ICONS = {
-  'record-stop': 'stop', 'record-cancel': 'cancel', 'record-remove': 'delete',
+  'record-stop': 'stop', 'record-cancel': 'cancel', 'record-remove': 'delete', 'gallery-cancel': 'stop', 'gallery-remove': 'remove',
   'turbo-pause': 'pause', 'turbo-resume': 'resume', 'turbo-cancel': 'cancel', 'retry-now': 'resume', 'plan-start': 'again', 'plan-pause': 'pause', 'plan-resume': 'resume',
   'plan-edit': 'source', 'plan-remove': 'delete',
 };
 async function queueAction(line, action) {
   let answer;
   if (action === 'plan-edit') { openPlanDialog(line.entry); return; }
-  if (action === 'retry-now') answer = await askBackground({ action: 'retry', id: line.id });
+  if (action === 'gallery-cancel' || action === 'gallery-remove') {
+    answer = await chrome.runtime.sendMessage({ type: MESSAGE.GALLERY, action: action === 'gallery-cancel' ? 'cancel' : 'remove', id: line.id }).catch(() => null);
+    if (answer && answer.ok) readGalleries();
+  } else if (action === 'retry-now') answer = await askBackground({ action: 'retry', id: line.id });
   else if (action === 'plan-pause' || action === 'plan-resume') answer = await askBackground({ action: 'plan-pause', id: line.id, paused: action === 'plan-pause' });
   else answer = await askBackground({ action, id: line.id });
   if (!answer || !answer.ok) toast(translate('actionFailed'));
@@ -1715,3 +2022,5 @@ await readPreferences();
 await loadDownloads();
 render();
 await readQueue();
+readGalleries();
+openAutoRuleDraft((await chrome.storage.session.get(KEY.AUTO_RULE_DRAFT).catch(() => ({})))[KEY.AUTO_RULE_DRAFT]);

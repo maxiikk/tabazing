@@ -34,7 +34,7 @@ export const STORAGE_FEATURES = Object.freeze([
   { id: 'siteCode', keys: named(KEY.SITE_CODE, KEY.SITE_CSS, KEY.HIDDEN_ELEMENTS) },
   { id: 'requestRules', keys: named(KEY.REQUEST_RULES) },
   { id: 'closedTabs', keys: named(KEY.CLOSED_LOG, KEY.CLOSED_HIDDEN, KEY.SNOOZED) },
-  { id: 'downloads', keys: named(KEY.DOWNLOADED, KEY.DOWNLOAD_SOURCES, KEY.TURBO_JOBS, KEY.DOWNLOAD_PLAN, KEY.DOWNLOAD_RETRIES, KEY.DOWNLOAD_RULES, KEY.DOWNLOAD_SETTINGS, KEY.DOWNLOADS_AT_ONCE) },
+  { id: 'downloads', keys: named(KEY.DOWNLOADED, KEY.DOWNLOAD_SOURCES, KEY.TURBO_JOBS, KEY.DOWNLOAD_PLAN, KEY.DOWNLOAD_RETRIES, KEY.DOWNLOAD_RULES, KEY.DOWNLOAD_SETTINGS, KEY.DOWNLOADS_AT_ONCE, KEY.AUTO_RULES, KEY.AUTO_RULES_SEEN) },
   { id: 'photoEditor', keys: () => false },
   { id: 'caches', keys: (key) => /^(?:pv(?:hd)?|dwp):/.test(key) || [KEY.PREVIEW_INDEX, KEY.SHARP_INDEX, KEY.PREVIEW_CLEANUP, KEY.FAVICONS, KEY.RATES, KEY.WEATHER].includes(key) },
   { id: 'usage', keys: (key) => key.startsWith(USAGE_DAY_PREFIX) || key === KEY.USAGE_DAYS || key === KEY.USAGE_LIMIT_DAY },

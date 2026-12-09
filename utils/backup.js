@@ -29,6 +29,8 @@
 //   backup/watches.json         watched pages: [{ url, title, name, selector, label, condition, interval, notify, paused, text, history, values, … }] (utils/watch-store.js)
 //   backup/download-rules.json  where downloads are saved: [{ enabled, when, value, folder, rename, conflict }] (utils/download-manager.js cleanRules)
 //   backup/download-plan.json   planned and repeating downloads: [{ url, filename, referrer, turbo, idle, repeat, at, time, days }] (utils/download-schedule.js)
+//   (from schema 3, 6.61:)
+//   backup/auto-rules.json      automatic download rules: [{ name, enabled, host, path, collect, linkPattern, conditions, when, folder, privateWindows, perMinute, created }] (utils/auto-rules.js)
 //   backup/download-settings.json  the media downloader's options: { folder, conflict, saveAs, … } (restored with the settings)
 //   backup/responsive-devices.json the screen sizes Responsive views shows: [{ device, rotated, width?, height? }] (restored with the settings)
 //
@@ -60,6 +62,8 @@
 //   - watched pages: added unless one here watches the same part of the same page (each starts looking afresh);
 //   - download rules: added at the end unless one here is the same;
 //   - planned downloads: added unless one here is the same, each turned off (nothing downloads until it is turned on here);
+//   - automatic download rules: added unless one here does the same on the same site, each turned off (nothing downloads by
+//     itself until it is turned on here: `turnedOff` counts those that were on);
 //   - settings, the downloader's options and Responsive views' sizes: only with `settings: true`, and only the valid ones.
 // The caps on stars, notes, names and snoozed tabs never drop anything that is there: what doesn't fit is left out. An entry
 // that isn't one (no address, a note that isn't text) is counted as left out.
@@ -84,15 +88,16 @@ import { getWatches, updateWatches, makeWatch, watchId } from './watch-store.js'
 import { cleanRules, RULES_MAX } from './download-manager.js';
 import { cleanPlan, PLAN_MAX } from './download-schedule.js';
 import { cleanViews } from './responsive-devices.js';
+import { cleanAutoRules, AUTO_RULE_LIMITS } from './auto-rules.js';
 import { withLock } from './store.js';
 import { KEY } from './constants.js';
 
 export const BACKUP_DIRECTORY = 'backup';
-export const BACKUP_SCHEMA = 2;
-export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets', 'site-code', 'hidden-elements', 'request-rules', 'environments', 'watches', 'download-rules', 'download-plan', 'download-settings', 'responsive-devices'];
+export const BACKUP_SCHEMA = 3;
+export const BACKUP_FILES = ['info', 'settings', 'notes', 'titles', 'bookmark-notes', 'stars', 'bookmarks', 'archive', 'snoozed', 'workspaces', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets', 'site-code', 'hidden-elements', 'request-rules', 'environments', 'watches', 'download-rules', 'download-plan', 'auto-rules', 'download-settings', 'responsive-devices'];
 /** The kinds a restore offers, in this order (each a file's name); those in REPLACEABLE can also replace what is here. */
-export const RESTORE_KINDS = Object.freeze(['bookmarks', 'archive', 'notes', 'titles', 'bookmark-notes', 'stars', 'snoozed', 'workspaces', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets', 'site-code', 'hidden-elements', 'request-rules', 'environments', 'watches', 'download-rules', 'download-plan']);
-export const REPLACEABLE = Object.freeze(['notes', 'titles', 'bookmark-notes', 'stars', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets', 'site-code', 'hidden-elements', 'request-rules', 'environments', 'watches', 'download-rules', 'download-plan']);
+export const RESTORE_KINDS = Object.freeze(['bookmarks', 'archive', 'notes', 'titles', 'bookmark-notes', 'stars', 'snoozed', 'workspaces', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets', 'site-code', 'hidden-elements', 'request-rules', 'environments', 'watches', 'download-rules', 'download-plan', 'auto-rules']);
+export const REPLACEABLE = Object.freeze(['notes', 'titles', 'bookmark-notes', 'stars', 'highlights', 'sticky-notes', 'drawings', 'snippets', 'form-sets', 'site-code', 'hidden-elements', 'request-rules', 'environments', 'watches', 'download-rules', 'download-plan', 'auto-rules']);
 /** The downloader's options a backup can set (switcher.js readDownloadSettings keeps only its own anyway). */
 const DOWNLOAD_SETTING_KEYS = ['folder', 'conflict', 'saveAs', 'connections', 'speedLimit', 'retries', 'showWhenDone', 'audio', 'pattern', 'sort', 'convert', 'tags', 'subtitles', 'zip'];
 const MAX_FILE = 50 * 1024 * 1024; // a backup file bigger than this isn't one of ours
@@ -123,8 +128,9 @@ export function schemaOf(backup) {
 }
 /**
  * A backup (readBackup's output) as this version reads it: an older one's data brought up to BACKUP_SCHEMA. Schema 1 may
- * hold a workspace made before 6.25, with `pages` (its addresses) where there are now `tabs`. A newer one's is read as it
- * is: what this version doesn't know is left out.
+ * hold a workspace made before 6.25, with `pages` (its addresses) where there are now `tabs`; one before schema 3 (6.61) has
+ * no automatic download rules, which needs nothing more. A newer one's is read as it is: what this version doesn't know is
+ * left out.
  */
 export function migrateBackup(backup) {
   const out = { ...(backup || {}) };
@@ -164,6 +170,7 @@ const STORAGE_OF = {
   notes: [KEY.NOTES], titles: [KEY.TITLES], 'bookmark-notes': [KEY.BOOKMARK_NOTES], stars: [KEY.STARS], highlights: [KEY.HIGHLIGHTS], 'sticky-notes': [KEY.STICKY_NOTES],
   snippets: [KEY.SNIPPETS, KEY.SNIPPET_KEYS], 'form-sets': [KEY.FORM_SETS], 'site-code': [KEY.SITE_CODE], 'hidden-elements': [KEY.HIDDEN_ELEMENTS], 'request-rules': [KEY.REQUEST_RULES],
   environments: [KEY.ENVIRONMENTS], watches: [KEY.WATCHES], 'download-rules': [KEY.DOWNLOAD_RULES], 'download-plan': [KEY.DOWNLOAD_PLAN],
+  'auto-rules': [KEY.AUTO_RULES, KEY.AUTO_RULES_SEEN],
 };
 async function keysOf(kind) {
   if (kind !== 'drawings') return STORAGE_OF[kind];
@@ -236,7 +243,7 @@ export async function makeBackup({ version = '' } = {}) {
     getPreferences(), getNotes(), getBookmarkNotes(), getStars(), getSnoozed(), chrome.bookmarks ? getArchived().catch(() => []) : [],
     chrome.bookmarks ? chrome.bookmarks.getTree().catch(() => []) : [], getWorkspaces().catch(() => ({ list: [] })), getTitles(), getHighlights(), getStickyNotes().catch(() => ({})), getAllDrawings().catch(() => []), getSnippets().catch(() => ({ list: [] })), getFormSets().catch(() => ({ sets: [] })), getSiteCode().catch(() => ({ rules: [] })), getHiddenElements().catch(() => ({ rules: [] })), getRequestRules().catch(() => ({ rules: [] })),
     getEnvironments().catch(() => []), getWatches().catch(() => []),
-    chrome.storage.local.get([KEY.DOWNLOAD_RULES, KEY.DOWNLOAD_PLAN, KEY.DOWNLOAD_SETTINGS, KEY.RESPONSIVE_DEVICES]).catch(() => ({})),
+    chrome.storage.local.get([KEY.DOWNLOAD_RULES, KEY.DOWNLOAD_PLAN, KEY.AUTO_RULES, KEY.DOWNLOAD_SETTINGS, KEY.RESPONSIVE_DEVICES]).catch(() => ({})),
   ]);
   const { iconTips, ...settings } = preferences; // (a counter, not a setting)
   // bookmarks as a tree of titles (ids are this computer's own); the notes on them by their address and folders
@@ -272,13 +279,14 @@ export async function makeBackup({ version = '' } = {}) {
     watches: watches.map(({ id, next, status, error, failures, unseen, ...watch }) => watch),
     'download-rules': cleanRules(extra[KEY.DOWNLOAD_RULES]).map(({ id, ...rule }) => rule),
     'download-plan': cleanPlan(extra[KEY.DOWNLOAD_PLAN]).map(({ url, filename, referrer, turbo, idle, enabled, repeat, at, time, days }) => ({ url, filename, referrer, turbo, idle, enabled, repeat, at, time, days })),
+    'auto-rules': cleanAutoRules(extra[KEY.AUTO_RULES]).map(({ id, paused, ...rule }) => rule), // (ids are this computer's own)
     'download-settings': downloadSettingsOf(extra[KEY.DOWNLOAD_SETTINGS]),
     'responsive-devices': cleanViews(extra[KEY.RESPONSIVE_DEVICES]),
   };
   const info = { app: 'Windowful tabs', version, made: new Date().toISOString(), schema: BACKUP_SCHEMA, files: Object.keys(data).map((key) => key + '.json') };
   const files = [{ name: `${BACKUP_DIRECTORY}/info.json`, data: JSON.stringify(info, null, 2) }];
   for (const [key, value] of Object.entries(data)) files.push({ name: `${BACKUP_DIRECTORY}/${key}.json`, data: JSON.stringify(value, null, 2) });
-  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, highlights: data.highlights.reduce((total, page) => total + page.items.length, 0), stickyNotes: data['sticky-notes'].reduce((total, page) => total + page.items.length, 0), drawings: drawings.reduce((total, page) => total + page.items.length, 0), snippets: data.snippets.length, formSets: data['form-sets'].length, siteCode: data['site-code'].length, hiddenElements: data['hidden-elements'].length, requestRules: data['request-rules'].length, environments: data.environments.length, watches: data.watches.length, downloadRules: data['download-rules'].length, downloadPlan: data['download-plan'].length, bookmarks: 0 };
+  const counts = { notes: data.notes.length, titles: data.titles.length, bookmarkNotes: bookmarkNoteList.length, stars: data.stars.length, archive: data.archive.length, snoozed: data.snoozed.length, workspaces: data.workspaces.length, highlights: data.highlights.reduce((total, page) => total + page.items.length, 0), stickyNotes: data['sticky-notes'].reduce((total, page) => total + page.items.length, 0), drawings: drawings.reduce((total, page) => total + page.items.length, 0), snippets: data.snippets.length, formSets: data['form-sets'].length, siteCode: data['site-code'].length, hiddenElements: data['hidden-elements'].length, requestRules: data['request-rules'].length, environments: data.environments.length, watches: data.watches.length, downloadRules: data['download-rules'].length, downloadPlan: data['download-plan'].length, autoRules: data['auto-rules'].length, bookmarks: 0 };
   const count = (node) => { for (const child of node.children || []) { if (child.url) counts.bookmarks++; else count(child); } };
   marks.forEach(count);
   return { files, counts };
@@ -316,7 +324,7 @@ async function restore(raw, { settings = false, now = Date.now(), kinds = {} } =
   }
 }
 async function mergeBackup(backup, { settings, now }) {
-  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), highlights: empty(), stickyNotes: empty(), drawings: empty(), snippets: empty(), formSets: empty(), siteCode: { ...empty(), scriptsOff: 0 }, hiddenElements: empty(), requestRules: { ...empty(), turnedOff: 0 }, environments: empty(), watches: empty(), downloadRules: empty(), downloadPlan: { ...empty(), turnedOff: 0 }, settings: false };
+  const report = { bookmarks: empty(), folders: empty(), archive: empty(), notes: empty(), titles: empty(), bookmarkNotes: empty(), stars: empty(), snoozed: empty(), workspaces: empty(), highlights: empty(), stickyNotes: empty(), drawings: empty(), snippets: empty(), formSets: empty(), siteCode: { ...empty(), scriptsOff: 0 }, hiddenElements: empty(), requestRules: { ...empty(), turnedOff: 0 }, environments: empty(), watches: empty(), downloadRules: empty(), downloadPlan: { ...empty(), turnedOff: 0 }, autoRules: { ...empty(), turnedOff: 0 }, settings: false };
   const list = (key) => (Array.isArray(backup[key]) ? backup[key] : []);
   // ---- bookmarks and folders
   // Every bookmark here and each one made, by its address as Chrome keeps it (so "#inbox" and "#sent" are two):
@@ -465,6 +473,8 @@ async function mergeBackup(backup, { settings, now }) {
   Object.assign(report.watches, await mergeWatches(list('watches'), now));
   Object.assign(report.downloadRules, await mergeDownloadRules(list('download-rules')));
   Object.assign(report.downloadPlan, await mergeDownloadPlan(list('download-plan'), now));
+  // ---- automatic download rules: those not here yet, turned off (the background registers them once one is turned on)
+  Object.assign(report.autoRules, await mergeAutoRules(list('auto-rules'), now));
   // ---- settings, only when asked: the ones the backup has a valid value for (another is left as it is); the downloader's
   // options and Responsive views' sizes with them
   if (settings && backup.settings && typeof backup.settings === 'object' && !Array.isArray(backup.settings)) {
@@ -552,6 +562,24 @@ async function mergeDownloadPlan(items, now) {
     added.push(entry);
   }
   if (added.length) await chrome.storage.local.set({ [KEY.DOWNLOAD_PLAN]: { entries: [...here, ...added] } });
+  report.added = added.length;
+  return report;
+}
+
+// ---------------------------------------------------------------- merging the kinds added in schema 3
+async function mergeAutoRules(items, now) {
+  const report = { ...empty(), turnedOff: 0 };
+  const here = cleanAutoRules((await chrome.storage.local.get(KEY.AUTO_RULES))[KEY.AUTO_RULES], now);
+  const sameAs = ({ host, path, collect, linkPattern, conditions, when }) => JSON.stringify([host, path, [...collect].sort(), linkPattern, conditions, when]);
+  const seen = new Set(here.map(sameAs)), added = [];
+  for (const item of items) {
+    const [rule] = item && typeof item === 'object' ? cleanAutoRules([{ ...item, id: `auto-r${now.toString(36)}-${added.length}`, enabled: false, paused: false }], now) : [];
+    if (!rule || seen.has(sameAs(rule)) || here.length + added.length >= AUTO_RULE_LIMITS.RULES) { report.skipped++; continue; }
+    if (item.enabled !== false) report.turnedOff++;
+    seen.add(sameAs(rule));
+    added.push(rule);
+  }
+  if (added.length) await chrome.storage.local.set({ [KEY.AUTO_RULES]: [...here, ...added] });
   report.added = added.length;
   return report;
 }

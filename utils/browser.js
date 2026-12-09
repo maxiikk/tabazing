@@ -16,6 +16,9 @@ export const MOCKS_FROM_WEB_REQUEST = IS_FIREFOX;
 /** Whether turbo downloads run in the background itself: Firefox's is a page (workers, blob: addresses); Chrome's service
  * worker has neither for long, so they run in its offscreen document. */
 export const TURBO_IN_BACKGROUND = IS_FIREFOX || (typeof chrome !== 'undefined' && !chrome.offscreen);
+/** Whether the background reads HTML itself (Download gallery…'s pages): Firefox's background page has a DOMParser; Chrome's
+ * service worker hasn't, so there they are read in its offscreen document. */
+export const PARSES_IN_BACKGROUND = typeof DOMParser !== 'undefined';
 /** The origin the extension's frames run in: in Chrome its real id (getURL may give the per-session one of
  * use_dynamic_url); in Firefox its moz-extension://<uuid>, which is not the add-on's id. */
 export const EXTENSION_ORIGIN = IS_FIREFOX ? chrome.runtime.getURL('').replace(/\/+$/, '') // (moz-extension://<uuid>: a URL object may not say)

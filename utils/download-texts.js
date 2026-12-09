@@ -1,5 +1,5 @@
 // What the download manager says, shared by its page (download-list.js) and the switcher (utils/download-indicator.js):
-// a download's status line, and the names of its settings and their choices.
+// a download's status line, a gallery crawl's, and the names of its settings and their choices.
 import { translate } from './translations.js';
 import { uiLang } from './i18n.js';
 import { formatBytes, formatDuration } from './media-files.js';
@@ -7,6 +7,18 @@ import { secondsLeft, reasonOf } from './download-manager.js';
 
 /** Bytes as people read them ("3.2 MB"; "3.2 MB/s" `perSecond`), in `lang`. */
 export const formatSize = (count, lang, perSecond = false) => formatBytes(count, lang, perSecond);
+
+/**
+ * What a Download gallery… crawl (utils/gallery-crawl.js) has done so far, as one line: the pages read and the files found
+ * (a pattern: the addresses checked or listed), then once it ended why. `found`: how many files (a job listed without them).
+ */
+export function galleryProgressText(job) {
+  const count = Number.isFinite(job.found) ? job.found : (job.items || []).length;
+  const done = job.mode === 'pattern'
+    ? (job.options && job.options.check ? translate('galleryChecked', { checked: job.checked || 0, total: job.total || 0, count }) : translate('galleryListed', { count }))
+    : translate('galleryProgress', { pages: job.pages || 0, count, errors: job.errors || 0 });
+  return job.status === 'running' ? done : `${done} · ${translate('galleryStatus', { status: job.status === 'done' ? job.reason || 'end' : job.status })}`;
+}
 
 /**
  * A download's status line: while it runs how much of how much, how fast and how long it has left; paused, held back as

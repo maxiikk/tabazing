@@ -563,6 +563,33 @@ The **download** button beside the search box (in the overlay on a page) lists e
 - **DRM**: a stream protected by copy protection (`SAMPLE-AES`, `SAMPLE-AES-CTR` or a Widevine, PlayReady or FairPlay key format in HLS; DASH `ContentProtection`; a page asking the browser for a key system) shows a **lock**. Its **Download** and **Record** are turned off, and say why (in their tooltip and for screen readers); pressing them explains what DRM is and which system was detected, and lists what can still be saved (subtitles and sound tracks that aren't encrypted). Windowful tabs never decrypts or saves DRM-protected content, and never will.
 - **Limits:** recording needs the stream's playlist and segments to stay reachable from the extension (a stream whose signed addresses expire may stop, and is saved up to there); a recording interrupted by the browser closing is lost (it doesn't resume); MP4 files get no embedded subtitles (`tx3g`), only `.srt` files beside them.
 
+#### Galleries across pages
+
+The header's **⋯** → **Download gallery…** collects the pictures (and, if you tick it, the videos) of a whole gallery or listing, page after page, or of numbered addresses.
+
+- **Follow “Next” pages**, from the page you are on (or another address):
+  - The next page is found by itself: `<link rel="next">` and `rel="next"` links; a link or button whose label says “Next”, “›”, “»”, “Older posts” and so on, in any of the extension's languages (“Weiter”, “Suivant”, “Siguiente”, “Επόμενη”, “Далее”…); the number after the current one in a pagination block; or an address with a page number (`?page=2`, `&p=2`, `/page/2/`), one higher.
+  - **Point at the Next button…** shows the page with a picker: point at its Next button, and its selector is used instead.
+  - The pages are fetched in the background with the site's cookies (never opened in tabs) and read like the page scan reads a page: the largest picture of a `srcset`, lazy-loading attributes (`data-src`, `data-srcset`, `data-original`…), and the full-size picture a thumbnail links to rather than the thumbnail.
+  - **Limits:** at most 20 pages unless you say otherwise (up to 500), 1 second between pages (0 to 60), this site only unless you untick it, and 5000 files at most. A server that answers “too many requests” is waited for (its `Retry-After`, else longer each time); the crawl stops at a page already seen, a page with nothing new, or the last page.
+- **From a pattern**: one address with ranges, such as `https://example.com/photos/img[001-120].jpg`:
+  - Numbers (zero-padded as written: `[001-120]`), letters (`[a-z]`), a step (`[0-100:5]`) and lists (`{small,large}`); several in one address give every combination, up to 5000 addresses (a warning says when there are more).
+  - A live preview shows how many, and the first and last few.
+  - **Check first which exist** asks each server (HEAD requests, a few at a time) and leaves out the missing ones.
+- **Review**: the files appear as they are found, each with its picture, its size and dimensions when known and the page it was on. Filter by minimum width or height, type, minimum size or text in the address; copies of one picture in other sizes (`photo-300x200.jpg`, `photo.jpg?w=800`…) are shown once, the largest. **Select all** and **Invert**, then **Download** (through the download manager's queue, into a folder named after the site and the gallery, numbered by page and order: `p01-001.jpg`) or **Download as ZIP**.
+- It runs in the background, so it goes on after the switcher closes: the [download manager](#download-manager) shows it (pages, files found, errors) with **Cancel**, and the page says when it is done, with **Review**.
+- Infinite scrolling and “Load more” buttons are not followed: a gallery has to have pages with addresses, or a pattern.
+
+#### Automatic download rules
+
+**Auto rules** (in the [download manager](#download-manager) page) download what you want from the sites you name by themselves, such as every new picture wider than 1500 px on one site.
+
+- A rule has a **site** (`*.example.com` takes its subdomains too) and optionally a **path** (`/gallery/*`); **what** to collect (pictures, videos, sounds, archives, documents, or links matching a pattern); **conditions** (minimum width and height, minimum and maximum size, file types, text or a regular expression in the address); **when** (as the page loads, also what appears later, such as an endless feed, or only when you press its **Run**); and a **folder** inside Downloads (`{site}`, `{rule}` and `{kind}` can be used; left empty, your folder rules decide).
+- **Try on the open page** shows what it would download on its site's open page now, without downloading anything. Each rule shows how many files it downloaded and when it last did, with an on/off switch.
+- From the media downloader's **⋯**: **Always download files like these on this site…** opens a new rule made from the ticked files (their site, kinds, file types and smallest width and height) in the download manager's editor; **Automatic download rules on this site** turns its rules off or on; a rule that waits for its button has **Run** there. A card whose site has rules running shows a small mark.
+- Each file is downloaded once per rule (it remembers the last 2000 per rule, 20000 in all), through the download manager's queue. A rule downloads at most 30 files a minute (you can change it) and 200 on one visit of a page; one that tries far more at once is paused, and the page says so. The page says what each rule downloaded (“Auto rule ‘Photos’ downloaded 5 images”).
+- Rules run only on the sites they name, and in private windows only when the extension is allowed there and the rule's **Also in private windows** is ticked. They are in backups.
+
 **Keys:** with the arrows alone: **↓** (or **Enter**) on the downloader’s button opens it in its search box; **↓ ↑** go from part to part (the header’s buttons, the search and the order, the kinds, the filters, the rows, the bar under them) and between the rows, **← →** along the kinds and along a row (its tick box, its name, its buttons; in Arabic and Hebrew the way they point), **Home End** to the first and last, and **↓ ↑** keep to the same button from row to row. Each part is one **Tab** stop. **Enter** downloads the row, **Space** ticks its box, **Ctrl+A** ticks every row, **Ctrl+I** turns the ticks round, **Ctrl+Enter** downloads the ticked rows, **Delete** hides the row (with Undo), **Shift+F10** or the Menu key opens its **⋯**, **Ctrl+F** or **/** goes to the search, **Esc** empties the search, then leaves Options or Preview, then closes the list, back on its button. In **Options…** the arrows go through each section’s choices the same way.
 
 ### Media studio

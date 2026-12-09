@@ -319,6 +319,20 @@ input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var
 .rule-result { display: block; margin-top: 8px; min-height: 20px; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; color: var(--done); overflow-wrap: anywhere; }
 .rule-result.none { color: var(--on-surface-variant); font-family: inherit; }
 
+/* The automatic download rules: each rule's line (on / off and its buttons, its name, where and what, what it downloaded), the editor. */
+.auto-rule { grid-template-columns: 1fr auto; gap: 4px 8px; }
+.auto-rule-tools { grid-column: 2; grid-row: 1 / span 3; display: flex; align-items: center; gap: 4px; }
+.auto-rule-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.auto-rule-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auto-rule-where, .auto-rule-stats { font-size: 12px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.auto-rule-tools button[data-sure='true'] { width: auto; padding: 0 10px; color: var(--error); }
+.auto-rule-editor { display: grid; gap: 10px; margin: 12px 0; padding: 12px; border-radius: 12px; border: 1px solid var(--line); }
+.auto-rule-editor h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.auto-rule-editor .tokens { margin: 0; }
+.auto-rule-editor [hidden], .auto-rule-editor[hidden] { display: none; }
+.auto-rule-found { margin: 8px 0 0; padding-inline-start: 20px; max-height: 180px; overflow: auto; font-size: 12px; overflow-wrap: anywhere; }
+.auto-rule-found-size { color: var(--on-surface-variant); }
+
 .toasts { position: fixed; inset-inline-start: 50%; bottom: 20px; z-index: 40; display: grid; gap: 8px; transform: translateX(-50%); width: min(480px, calc(100% - 32px)); }
 [dir='rtl'] .toasts { transform: translateX(50%); }
 .toast {

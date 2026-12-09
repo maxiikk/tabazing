@@ -1567,6 +1567,11 @@ html.light :is(.snippets-row-abbreviation, .snippets-chip.field) { color: color-
 .site-code-mark.failed::after {
   content: ''; position: absolute; top: -2px; inset-inline-end: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--md-error);
 }
+/* a tab's card: how many automatic download rules watch its site (a click opens the download manager) */
+.auto-rules-mark { border-color: color-mix(in srgb, #0ea5a4 50%, transparent); background: color-mix(in srgb, #0ea5a4 14%, transparent); }
+.auto-rules-mark svg { color: #0b8f8e; }
+.auto-rules-mark:hover { background: color-mix(in srgb, #0ea5a4 26%, transparent); }
+@media (forced-colors: active) { .auto-rules-mark { border-color: CanvasText; } .auto-rules-mark svg { color: CanvasText; } }
 
 /* ---------- the search's results: a paper that drops down from the search field ---------- */
 .dropdown .dropdown-row + .dropdown-row, .palette-list .dropdown-row + .dropdown-row { margin-top: 2px; }
@@ -2558,6 +2563,21 @@ img.downloads-preview-media.whole { min-width: 96px; min-height: 96px; }
 .downloads-drm-never { padding-block: 8px; padding-inline: 10px; border-inline-start: 3px solid var(--md-primary); border-radius: var(--radius-extra-small); background: color-mix(in srgb, var(--md-primary) 8%, transparent); }
 .downloads-drm-still { display: flex; flex-wrap: wrap; gap: 6px; }
 .downloads-drm-still .popover-fine-print { margin: 0; }
+/* Download gallery…: the form's two sections (one shown), the pattern's preview, the review's list */
+.downloads-section[hidden] { display: none; }
+.gallery-preview { display: grid; gap: 4px; min-width: 0; }
+.gallery-preview:empty { display: none; }
+.gallery-preview p { margin: 0; }
+.gallery-preview-count { font-size: 13px; font-weight: 600; color: var(--md-on-surface); font-variant-numeric: tabular-nums; }
+.gallery-preview-list {
+  display: grid; gap: 2px; margin: 0; padding-block: 6px; padding-inline: 10px; list-style: none; border-radius: var(--radius-extra-small); background: var(--fill);
+  font-family: ui-monospace, 'SF Mono', Consolas, monospace; font-size: 12px; color: var(--md-on-surface-variant); overflow-wrap: anywhere; direction: ltr; text-align: start;
+}
+.gallery-preview-gap { color: var(--foreground-3); }
+.gallery-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gallery-tools .downloads-selection { margin-inline-start: auto; }
+.gallery-list { max-height: min(46vh, 380px); overflow-y: auto; overscroll-behavior: contain; }
+.popover .gallery-review .popover-fine-print[hidden], .gallery-review [hidden] { display: none; }
 @media (max-width: 520px) {
   .downloads-tools { flex-wrap: wrap; }
   .downloads-search { flex-basis: 100%; }
@@ -2572,6 +2592,7 @@ img.downloads-preview-media.whole { min-width: 96px; min-height: 96px; }
   .downloads-thumb.whole, .downloads-preview-media.whole, .downloads-convert-stage { background-image: none; border: 1px solid CanvasText; }
   .downloads-convert-failures li { border: 1px solid Mark; }
   .downloads-drm-never { border: 1px solid CanvasText; border-inline-start-width: 3px; }
+  .gallery-preview-list { border: 1px solid CanvasText; }
 }
 
 /* ---------- Settings -> Lite mode (html.lite): nothing animates, and only the rings mark hover and selection ---------- */

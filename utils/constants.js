@@ -119,6 +119,17 @@ export const MESSAGE = Object.freeze({
   // switcher -> background: the updater (utils/update-check.js): { action: 'state' | 'check' | 'first-open' | 'skip' | 'snooze' |
   // 'changelog' | 'helper' | 'store-update' | 'reload' | 'open-window', ... }
   UPDATE: 'tabazing:update',
+  // switcher / download manager page -> background: galleries across pages (utils/gallery-crawl.js): { action: 'start' | 'cancel' |
+  // 'get' | 'list' | 'remove' | 'pick' | 'draft', ... }
+  GALLERY: 'tabazing:gallery',
+  // background -> offscreen.js (Chrome): a gallery's page read ({ html, url, selector, videos }), answered { items, next }
+  GALLERY_PARSE: 'tabazing:gallery-parse',
+  // the element picker in a page (utils/watch-picker.js) -> background: the Next button picked for a gallery ({ selector } or { cancel: true })
+  GALLERY_PICKED: 'tabazing:gallery-picked',
+  // auto-rules-watch.js -> background: { action: 'hello' } (answered { rules }) | { action: 'candidates', items };
+  // switcher / download manager page -> background: { action: 'test' | 'run' | 'toggle-site' | 'draft' | 'site', ... };
+  // background -> auto-rules-watch.js: { action: 'scan' } (answered { items })
+  AUTO_RULES: 'tabazing:auto-rules',
 });
 
 // Messages between the overlay iframe and the content-script code that hosts it.
@@ -230,6 +241,11 @@ export const KEY = Object.freeze({
   RECORDINGS: 'recordings', // storage.local: [{ id, format, url, title, tracks, start, limits, state, elapsed, bytes, segments, gaps, bitrate, ... }] live stream recordings not yet saved (utils/recordings.js)
   DOWNLOAD_PLAN: 'downloadPlan', // storage.local: { entries: [{ id, url, filename, referrer, turbo, idle, enabled, repeat, at, time, days, nextRun, queued, ... }] } planned, repeating and queued downloads (utils/download-schedule.js)
   DOWNLOAD_RETRIES: 'downloadRetries', // storage.local: { [download id]: { attempts, at, error, waiting } } the interrupted downloads auto-resume is looking after (utils/download-resume.js)
+  GALLERY_JOBS: 'galleryJobs', // storage.session: { [id]: { id, tabId, mode, start, title, site, state, reason, pages, found, errors, items: [...], ... } } galleries collected across pages (utils/gallery-crawl.js)
+  GALLERY_DRAFT: 'galleryDraft', // storage.session: { tabId, options, t } the gallery form, kept while the Next button is picked in the page
+  AUTO_RULES: 'autoRules',     // storage.local: [{ id, name, enabled, paused, host, path, collect, linkPattern, conditions, when, folder, privateWindows, perMinute, created }] (utils/auto-rules.js)
+  AUTO_RULES_SEEN: 'autoRulesSeen', // storage.local: { [rule id]: { count, last, urls: { [key]: time } } } what each auto rule downloaded (utils/auto-rules.js: capped, pruned)
+  AUTO_RULE_DRAFT: 'autoRuleDraft', // storage.session: a rule to add, made in the media downloader, for the download manager page's editor
   DOWNLOAD_TABS: 'downloadTabs', // storage.session: { [download id or url]: tabId } the tab each of the extension's own downloads was started from (its notes go there)
   UPDATE: 'update',           // storage.local: { etag, latest, checked, error, skipped, snoozedUntil, storeReady, applying } the updater's checks (utils/updater.js cleanUpdateState)
   UPDATE_OPENED: 'updateOpened', // storage.session: true once the switcher opened since the browser started (the update notice shows at that first open only)
@@ -266,7 +282,7 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 // What a launch can ask the switcher to show at once (its `show`): “What’s new”, Settings, the jump letters, the duplicate
 // tabs (before they close), a new workspace of the window's tabs to name (the toolbar button's menu), one workspace's
 // card in Settings -> Workspaces, open: 'workspace' and its id ('workspace:abc', made by a page's menu), and the media
-// downloader: 'downloads', on a kind ('downloads:video') or looking up a link ('downloads:link:https://…'); the page tools'
+// downloader: 'downloads', on a kind ('downloads:video'), on Download gallery… ('downloads:gallery') or looking up a link ('downloads:link:https://…'); the page tools'
 // QR code dialog, of the page ('qr') or of a text ('qr:https://…', a link or a selected text, up to LAUNCH_LINK_MAX), and
 // their colour dialog ('color', on a colour just picked: 'color:ff8800'); Time on sites ('usage'); the watched
 // pages: 'watch', or the form of a watch to add ('watch:draft', KEY.WATCH_DRAFT); the snippets,
@@ -277,7 +293,7 @@ export const CLOSE_REASONS = Object.freeze(['cancel', 'switch', 'restore', 'blur
 export const LAUNCH_SHOWS = Object.freeze(['whats-new', 'settings', 'jump', 'duplicates', 'save-window', 'workspace', 'downloads', 'highlights', 'qr', 'color', 'usage', 'watch', 'snippets', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters', 'update']);
 /** The longest link a launch may ask the downloader to look up (and the longest text the QR code dialog opens on). */
 export const LAUNCH_LINK_MAX = 4096;
-const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|link:https?:\/\/\S+)$/i;
+const LAUNCH_DOWNLOADS = /^(?:video|audio|image|subtitle|gallery|link:https?:\/\/\S+)$/i;
 /** A launch's `show` as { kind, detail } (one of LAUNCH_SHOWS; 'workspace' only with a workspace's id after it; 'downloads' with nothing, a kind or a link; 'qr' with nothing or a text; 'color' with nothing or a colour), else null. */
 export function launchShow(show) {
   if (typeof show !== 'string') return null;

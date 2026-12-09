@@ -132,6 +132,20 @@ describe('probe', () => {
     expect(again.map((item) => item.key)).toEqual(items.map((item) => item.key));
     expect(new Set(again.map((item) => item.key)).size).toBe(2);
   });
+
+  it('a file its server says isn’t there (404 to the HEAD) is not asked for again with a GET', async () => {
+    const { tab } = seed('https://site.test/');
+    const fetched = vi.fn(async (url, init = {}) => (url.includes('gone') ? new Response(null, { status: 404 })
+      : new Response(null, { status: init.method === 'HEAD' ? 405 : 206, headers: { 'Content-Range': 'bytes 0-0/7777', 'Content-Type': 'video/mp4' } })));
+    vi.stubGlobal('fetch', fetched);
+    const { results } = await ask({ action: 'probe', tabId: tab.id, items: [
+      { key: 'gone', url: 'https://cdn.test/gone.mp4', format: 'mp4' },
+      { key: 'refused', url: 'https://cdn.test/refused.mp4', format: 'mp4' },
+    ] }, tab);
+    expect(results.map((result) => result.key)).toEqual(['refused']);
+    expect(results[0]).toMatchObject({ size: 7777 });
+    expect(fetched.mock.calls.filter(([url]) => url.includes('gone')).map(([, init = {}]) => init.method || 'GET')).toEqual(['HEAD']);
+  });
 });
 
 describe('download', () => {

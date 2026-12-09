@@ -80,6 +80,8 @@ import {
 import { WATCH_ALARM } from './utils/constants.js';
 import { PAGE_TOOL_IDS } from './utils/page-tool-keys.js';
 import { watchPicker } from './utils/watch-picker.js';
+import { galleryAction, onGalleryFinished } from './utils/gallery-crawl.js';
+import { watchAutoRules, syncAutoRules, autoRulesAction, autoRulesFromPage, autoRulesChanged, autoRulesTabRemoved } from './utils/auto-rules-runner.js';
 import { getWatches, markWatchesSeen, unseenCount, watchName } from './utils/watch-store.js';
 import { normalizeText, changeSummary, samePage as samePageWatched } from './utils/page-watch.js';
 import { readWatched, readTab, checkWatches, checkDueWatches, scheduleWatches } from './utils/watch-checks.js';
@@ -601,6 +603,10 @@ async function recordingNote(kind, details) {
 async function downloadNoteAction(message, tab) {
   const ids = (Array.isArray(message.ids) ? message.ids : []).map(String).filter((id) => toastedDownloads.has(id)).slice(0, 50);
   if (message.action === 'manager') return openDownloadPage(tab, true);
+  if (message.action === 'gallery-review') {
+    if (ids.some((id) => id.startsWith('gallery:'))) trigger(0, tab, 'icon', false, false, '', 'downloads:gallery');
+    return null;
+  }
   for (const id of ids) {
     const number = /^\d+$/.test(id) ? Number(id) : null;
     const turbo = id.startsWith('turbo:') ? id.slice(6) : '';
@@ -4455,6 +4461,28 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       // The element picker in a page (utils/watch-picker.js): only about the page's own tab, which it was put in for.
       if (fromContentScript(sender) && sender.frameId === 0 && !sender.tab.incognito) watchPicked(sender.tab, message).catch(() => {});
       return;
+    case MESSAGE.GALLERY:
+      // The media downloader's Download gallery…: crawls and patterns (utils/gallery-crawl.js), the Next button picked in its
+      // page; the download manager page shows the crawls and stops them.
+      if (typeof message.action !== 'string') return;
+      if (!fromSwitcher(sender) && !(isOwnUrl(sender.url, DOWNLOAD_PAGE) && ['list', 'cancel', 'remove'].includes(message.action))) return;
+      galleryFromSwitcher(message).then(respond, () => respond({ ok: false }));
+      return true;
+    case MESSAGE.GALLERY_PICKED:
+      // The picker put in a page for Download gallery…'s Next button: only about the page's own tab.
+      if (fromContentScript(sender) && sender.frameId === 0 && !sender.tab.incognito) galleryPicked(sender.tab, message).catch(() => {});
+      return;
+    case MESSAGE.AUTO_RULES:
+      // Automatic download rules (utils/auto-rules-runner.js): a page's watcher (auto-rules-watch.js), else the switcher's
+      // media downloader and the download manager page.
+      if (typeof message.action !== 'string') return;
+      if (fromSwitcher(sender) || isOwnUrl(sender.url, DOWNLOAD_PAGE)) {
+        autoRulesAction(message).then(respond, () => respond({ ok: false }));
+        return true;
+      }
+      if (!fromContentScript(sender) || sender.frameId !== 0) return;
+      autoRulesFromPage(sender.tab, message).then(respond, () => respond(null));
+      return true;
     case MESSAGE.SNIPPET:
       return snippetMessage(message, sender, respond);
     case MESSAGE.UPDATE:
@@ -4660,6 +4688,73 @@ async function watchFromSwitcher(message) {
     default: return { ok: false };
   }
 }
+
+// ---------------------------------------------------------------- Download gallery… (utils/gallery.js, utils/gallery-crawl.js)
+// Crawls run here (the switcher may close meanwhile); one that ends says so on its page with a Review button, which opens the
+// switcher's review. The Next button can be picked in the page (the watched pages' picker): the switcher opens again with it.
+const GALLERY_TOAST = 'gallery:';
+onGalleryFinished((job) => { galleryNote(job).catch(() => {}); });
+async function galleryNote(job) {
+  await loadLang();
+  const tab = await noteTab(job.tabId, job.incognito);
+  if (!tab) return;
+  const id = GALLERY_TOAST + job.id;
+  toastedDownloads.add(id);
+  const count = (job.items || []).length;
+  const text = job.mode === 'pattern' ? translate('galleryToastPattern', { count }) : translate('galleryToastPages', { count, pages: job.pages || 0 });
+  await showDownloadNotes(tab, [{ key: id, kind: 'finished', tone: count ? 'success' : 'info', text, actions: count ? [{ action: 'gallery-review', label: translate('galleryToastReview'), ids: [id] }] : [] }]);
+}
+async function galleryFromSwitcher(message) {
+  const tab = Number.isInteger(message.tabId) ? await chrome.tabs.get(message.tabId).catch(() => null) : null;
+  if (message.action === 'pick') {
+    if (!tab || tab.incognito || !INJECTABLE.test(tab.url || '')) return { ok: false };
+    const draft = message.draft && typeof message.draft === 'object' ? JSON.parse(JSON.stringify(message.draft)) : {};
+    await chrome.storage.session.set({ [KEY.GALLERY_DRAFT]: { draft, tabId: tab.id, picking: true, t: Date.now() } });
+    setTimeout(() => pageForPicking(tab.id).then((page) => (page ? pickGalleryNext(page) : false)).catch(() => {}), PICK_DELAY_MILLISECONDS);
+    return { ok: true };
+  }
+  return galleryAction(message, tab);
+}
+async function pickGalleryNext(tab) {
+  await loadLang();
+  await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  const texts = {
+    title: translate('galleryPickerTitle'), hint: translate('watchPickerHint', { up: '{up}', down: '{down}', escape: '{escape}' }),
+    watch: translate('galleryPickerUse'), again: translate('watchPickerAgain'), cancel: translate('cancel'), empty: translate('watchPickerEmpty'), ...pageDirection(),
+  };
+  const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: watchPicker, args: [texts, MESSAGE.GALLERY_PICKED] }).catch(() => []);
+  return !!injection;
+}
+// The Next button picked (or the picker given up): the switcher's gallery form again, with its selector.
+async function galleryPicked(tab, message) {
+  const stored = (await chrome.storage.session.get(KEY.GALLERY_DRAFT).catch(() => ({})))[KEY.GALLERY_DRAFT];
+  if (!stored || !stored.picking || stored.tabId !== tab.id || !(Date.now() - stored.t < PICK_MILLISECONDS)) return;
+  const draft = { ...stored.draft };
+  if (message.cancel !== true && typeof message.selector === 'string' && message.selector && message.selector.length <= 2000) draft.selector = message.selector;
+  await chrome.storage.session.set({ [KEY.GALLERY_DRAFT]: { draft, tabId: tab.id, t: Date.now() } });
+  trigger(0, tab, 'icon', false, false, '', 'downloads:gallery');
+}
+
+// ---------------------------------------------------------------- automatic download rules (utils/auto-rules-runner.js)
+// Their watcher follows the rules (registered for their sites); what they download is said on the page, a rule's files
+// together ("Auto rule ‘X’ downloaded 5 images"), and so is a rule paused for firing too often.
+watchAutoRules({
+  downloaded: ({ tab, rule, count, images }) => autoRuleNote(tab, () => (images ? translate('autoRuleToastImages', { name: rule.name, count }) : translate('autoRuleToastFiles', { name: rule.name, count })), 'success').catch(() => {}),
+  paused: ({ tab, rule }) => autoRuleNote(tab, () => translate('autoRulePausedToast', { name: rule.name }), 'error').catch(() => {}),
+});
+async function autoRuleNote(tab, text, tone) {
+  await loadLang();
+  const shown = await noteTab(tab.id, tab.incognito);
+  if (!shown) return;
+  await showDownloadNotes(shown, [{ key: `auto:${Date.now()}`, kind: tone === 'error' ? 'failed' : 'finished', tone, text: text(), actions: [{ action: 'manager', label: translate('downloadToastManager'), ids: [] }] }]);
+}
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.AUTO_RULES]) autoRulesChanged(); });
+chrome.runtime.onStartup.addListener(() => { syncAutoRules().catch(() => {}); });
+chrome.runtime.onInstalled.addListener(() => { syncAutoRules({ inject: true }).catch(() => {}); });
+chrome.tabs.onRemoved.addListener((tabId) => autoRulesTabRemoved(tabId));
+syncAutoRules().catch(() => {});
+
 scheduleWatchesSoon();
 // How long this worker took to start: from its start to here, every module read and run (tests/e2e/performance.e2e.js).
 performance.mark('tabazing:background');
@@ -4696,6 +4791,6 @@ export {
   startFocus, endFocus, scheduleFocus, advanceFocus, usageAction, usageMessage, usageTick, usageStarted, syncUsageAlarm, FOCUS_BADGE_COLORS,
   networkFromPage,
   watchUnseen, BADGE_WATCH_COLORS, WATCH_NOTIFICATION, scheduleWatchesSoon, noteWatchUnseen, runDueWatches, watchesLooked, alertWatch, watchNotificationClicked, showWatchedPage,
-  listenToNotifications, cleanDraft, openWatchDraft, watchFromPage, pickInPage, watchPicked, pageForPicking, tabLoaded, watchFromSwitcher, menuSnippets, snippetLook, snippetJob, callSnippetInsert, snippetInsertInPage, runSnippet, insertSnippet, expandInPage, showSnippetPicker, claimSnippetFrame, claimSnippetField, snippetPickerFromKey, snippetFromMenu, snippetPickerFromMenu, saveSnippetFromPage, selectedPageText, snippetFromPalette, snippetSwitcherClosed, snippetMessage, SNIPPET_REPEAT_MILLISECONDS, SNIPPET_PENDING_MILLISECONDS, SNIPPET_AFTER_CLOSE_MILLISECONDS,
+  listenToNotifications, cleanDraft, openWatchDraft, watchFromPage, pickInPage, watchPicked, pageForPicking, tabLoaded, watchFromSwitcher, GALLERY_TOAST, galleryNote, galleryFromSwitcher, pickGalleryNext, galleryPicked, autoRuleNote, menuSnippets, snippetLook, snippetJob, callSnippetInsert, snippetInsertInPage, runSnippet, insertSnippet, expandInPage, showSnippetPicker, claimSnippetFrame, claimSnippetField, snippetPickerFromKey, snippetFromMenu, snippetPickerFromMenu, saveSnippetFromPage, selectedPageText, snippetFromPalette, snippetSwitcherClosed, snippetMessage, SNIPPET_REPEAT_MILLISECONDS, SNIPPET_PENDING_MILLISECONDS, SNIPPET_AFTER_CLOSE_MILLISECONDS,
   refreshUpdateWaiting, openUpdateWindow,
 };

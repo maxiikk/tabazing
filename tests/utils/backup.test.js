@@ -57,7 +57,7 @@ describe('making a backup', () => {
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
       'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json',
       'backup/drawings.json', 'backup/snippets.json', 'backup/form-sets.json', 'backup/site-code.json', 'backup/hidden-elements.json', 'backup/request-rules.json',
-      'backup/environments.json', 'backup/watches.json', 'backup/download-rules.json', 'backup/download-plan.json', 'backup/download-settings.json', 'backup/responsive-devices.json']);
+      'backup/environments.json', 'backup/watches.json', 'backup/download-rules.json', 'backup/download-plan.json', 'backup/auto-rules.json', 'backup/download-settings.json', 'backup/responsive-devices.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9', schema: backup.BACKUP_SCHEMA });
   });
@@ -591,6 +591,35 @@ describe('schema 2: the kinds added, the preview, choosing kinds, replacing', ()
     expect(old).toMatchObject({ hiddenElements: { added: 0, updated: 0, skipped: 0 }, notes: { added: 1 }, replaced: [] });
     expect(backup.backupPreview(backup.readBackup(asFiles(OLD_BACKUP))).counts['hidden-elements']).toBe(0);
     expect((await getHiddenElements()).rules).toHaveLength(1);
+  });
+
+  it('schema 3: automatic download rules go round (without ids or what they downloaded), once, turned off; an older backup restores without them', async () => {
+    await localArea.set({
+      autoRules: [{ id: 'auto1', name: 'Big pictures', enabled: true, host: '*.photos.example', path: '/albums/*', collect: ['images'], conditions: { minWidth: 1500 }, when: 'new', folder: 'Photos/{site}', created: NOW },
+        { id: 'auto2', name: 'Papers', enabled: false, host: 'papers.example', collect: ['documents'], when: 'button', created: NOW }],
+      autoRulesSeen: { auto1: { count: 3, last: NOW, urls: { 'https://photos.example/a.jpg': NOW } } },
+    });
+    const { files, counts } = await backup.makeBackup({ version: '9.9.9' });
+    expect(counts.autoRules).toBe(2);
+    const data = backup.readBackup(asFiles(files));
+    expect(JSON.parse(files[0].data).schema).toBe(3);
+    expect(data['auto-rules'][0]).toMatchObject({ name: 'Big pictures', enabled: true, host: '*.photos.example', path: '/albums/*', when: 'new', conditions: { minWidth: 1500 } });
+    expect(data['auto-rules'][0]).not.toHaveProperty('id');
+    expect(backup.backupPreview(data).counts['auto-rules']).toBe(2);
+    freshProfile();
+    expect((await backup.restoreBackup(data)).autoRules).toEqual({ added: 2, updated: 0, skipped: 0, turnedOff: 1 });
+    const stored = (await localArea.get('autoRules')).autoRules;
+    expect(stored.map((rule) => [rule.name, rule.enabled])).toEqual([['Big pictures', false], ['Papers', false]]);
+    expect((await localArea.get('autoRulesSeen')).autoRulesSeen).toBe(undefined);
+    expect((await backup.restoreBackup(data)).autoRules).toEqual({ added: 0, updated: 0, skipped: 2, turnedOff: 0 });
+    const replaced = await backup.restoreBackup({ 'auto-rules': data['auto-rules'].slice(1) }, { kinds: { 'auto-rules': 'replace' } });
+    expect(replaced.replaced).toEqual(['auto-rules']);
+    expect((await localArea.get('autoRules')).autoRules.map((rule) => rule.name)).toEqual(['Papers']);
+    // a schema 2 backup (6.56–6.60) has no auto-rules.json: it migrates to 3 and the rest restores, the rules here stay
+    const old = backup.readBackup(asFiles([{ name: 'backup/info.json', data: JSON.stringify({ app: 'Windowful tabs', version: '6.60.0', schema: 2 }) }, ...OLD_BACKUP.slice(1)]));
+    expect(backup.migrateBackup(old).info.schema).toBe(3);
+    expect(await backup.restoreBackup(old, { kinds: { 'auto-rules': 'replace' } })).toMatchObject({ autoRules: { added: 0, skipped: 0 }, notes: { added: 1 }, replaced: [] });
+    expect((await localArea.get('autoRules')).autoRules).toHaveLength(1);
   });
 
   it('a kind left out is not touched; a kind replaced: what is here goes, the backup’s takes its place; the rest is merged', async () => {

@@ -520,16 +520,18 @@ export async function probeMedia(tabId, requests) {
 }
 const withoutKey = ({ key, ...rest }) => rest;
 
-async function timedFetch(url, init = {}, milliseconds = LIMITS.MEDIA_PROBE_MILLISECONDS) {
+export async function timedFetch(url, init = {}, milliseconds = LIMITS.MEDIA_PROBE_MILLISECONDS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), milliseconds);
   try { return await fetch(url, { credentials: 'include', cache: 'no-store', ...init, signal: controller.signal }); }
   finally { clearTimeout(timer); }
 }
 
-async function probeFile(url) {
+export async function probeFile(url) {
   let response = await timedFetch(url, { method: 'HEAD' }).catch(() => null);
   let size = response && response.ok ? sizeFromHeaders(response.headers) : 0;
+  // (a HEAD a server refuses or doesn't size: one byte asked for instead; a file it says isn't there is not)
+  if (response && (response.status === 404 || response.status === 410)) return null;
   if (!size) {
     response = await timedFetch(url, { headers: { Range: 'bytes=0-0' } }).catch(() => null);
     if (response && response.ok) size = sizeFromHeaders(response.headers);

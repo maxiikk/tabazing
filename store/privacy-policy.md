@@ -1,6 +1,6 @@
 # Windowful tabs: privacy policy
 
-_Last updated: 9 December 2026 (version 6.59.0)_
+_Last updated: 9 December 2026 (version 6.61.0)_
 
 Windowful tabs is a browser extension for Chrome and Firefox: a tab switcher with a command palette, page tools, a media downloader, a download manager, a photo editor and developer tools. This policy says what it reads, what it keeps, and what it sends anywhere. In short:
 
@@ -20,6 +20,7 @@ The extension works on your tabs and the pages in them, so it can read a lot. It
 - **The text a page shows**: its first 15,000 characters, kept in memory only, so the search can find a tab by what it says (Settings can turn this off).
 - **Page content, when you use a page tool on it**: the colour picker, the inspector, measuring, the QR scanner, highlights, sticky notes, Draw, the **accessibility check** (run on your computer with the bundled axe-core library), the **form filler** (it reads a form’s fields to fill them, or to save them when you ask), the **JSON viewer**, **broken links**, **page errors** and **Site data** (the site’s cookies and storage, shown only while you have it open).
 - **The media on a page**, for the media player (what is playing) and the **media downloader** (which files and streams the page and its players load).
+- **Pages on the sites your automatic download rules name**, and only there: the addresses and sizes of their pictures, videos, sounds and links, read on your computer as the page loads (and as new ones appear), so the files a rule wants can be downloaded. Nothing else of the page is read.
 - **The network requests of a tab**, only while the **network inspector** is open on it. They stay in that page’s memory and are gone when it closes.
 - **Your downloads**, for the **download manager**: the browser’s own download list.
 - **The clipboard**, only if you allow it (see `clipboardRead` below), at the moment a snippet with the `{clipboard}` placeholder goes in.
@@ -31,14 +32,14 @@ All of it is kept in the browser’s local storage for the extension (and, for b
 
 - **Page previews** (screenshots of tabs), by page address: deleted 7 days after they were last used, 300 at most (plus 80 sharp copies).
 - **Closed tabs log**: the address, title and icon of tabs you closed, kept 7 days (200 at most).
-- **What you create**: stars, notes, tab and window names, snoozed tabs, highlights, sticky notes, drawings (with their pictures), workspaces, snippets, the form filler’s saved forms (with passwords only if you tick **Include passwords**), Site CSS & JS rules, Request rules, watched pages (with the text they last showed and their recent changes), download rules and planned downloads, environments and responsive-view sizes. They stay until you delete them.
+- **What you create**: stars, notes, tab and window names, snoozed tabs, highlights, sticky notes, drawings (with their pictures), workspaces, snippets, the form filler’s saved forms (with passwords only if you tick **Include passwords**), Site CSS & JS rules, Request rules, watched pages (with the text they last showed and their recent changes), download rules and planned downloads, automatic download rules (with the addresses each one downloaded, the last 2,000 per rule), environments and responsive-view sizes. They stay until you delete them.
 - **Time on sites**: time and visits per site name (never a page’s address), per day, kept 90 days by default (30 to 365 in Settings).
 - **Settings**, and small helpers: recent command-palette actions and searches, recent colours, what the search learned from your choices, and the media downloader’s list of files you downloaded (the last 3,000).
 - **Caches**: the last exchange rates (6 hours) and the header weather’s last forecast.
 - **The photo editor’s current picture** and its layers, until you **Discard** it, and **turbo downloads** and **live stream recordings** in progress, until they are saved or cancelled.
 - **Archived tabs** are ordinary browser bookmarks (a “Tabs Archive” folder), so they sync with your browser account if you turned bookmark sync on.
 
-Some things are kept only in memory and are gone when the browser closes: the order you used tabs in, what each tab is playing, the pages’ text, the media a tab loaded, link previews, throttled tabs, and the errors of your scripts and rules.
+Some things are kept only in memory and are gone when the browser closes: the order you used tabs in, what each tab is playing, the pages’ text, the media a tab loaded, the galleries being collected (Download gallery…), link previews, throttled tabs, and the errors of your scripts and rules.
 
 ## What is sent over the network
 
@@ -49,6 +50,8 @@ The extension sends nothing on its own. These are the only requests it makes, ea
 | Command palette: money conversion, and the money line for selected text | `open.er-api.com` | Only the request for today’s exchange rates. Nothing about you. |
 | Command palette: weather, and the header’s weather once you choose a place | Open-Meteo (`geocoding-api.open-meteo.com`, `api.open-meteo.com`) | The place name you type in the search, then the chosen place’s coordinates (rounded to about 10 m) and your units. The header’s weather reads the forecast again when it is shown and the last one is more than 15 minutes old. |
 | Media downloader, when you open it on a page | That page’s site and the video or audio players it embeds | The requests the page itself would make for its media, with your cookies for those sites, and the downloads you choose. For a song from a music service, when you download it, a search of YouTube Music for its title and artist. Converting, joining and zipping happen on your computer. |
+| Media downloader: **Download gallery…**, when you start it | The gallery’s own site (another one only if you untick **Stay on this site**), and the sites of its files | A request for each of its pages, with your cookies for that site, one at a time with the pause you set (1 second unless you change it), at most the number of pages you set; for **From a pattern** with **Check first which exist**, a HEAD request for each address. Then the files you choose to download. |
+| Automatic download rules, only on the sites you list in them | The sites of the files a rule wants | The downloads of those files, as the browser would make them, and a request for a file’s size when a rule has a size condition. |
 | Watched pages, only the ones you chose to watch | Each watched page’s own site | A normal request for the page, with your cookies for that site, at the interval you set. |
 | Broken links (page tool) | The sites the page links to | A request for each link’s address, without cookies, to see whether it answers. |
 | Link preview | The site of the link you preview | The page, loaded as opening the link would. |
