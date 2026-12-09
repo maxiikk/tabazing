@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { KEY, MESSAGE } from '../utils/constants.js';
+import { translate } from '../utils/translations.js';
 
 // The download manager's part of the download page (download-list.js): every browser download, against markup/download.html's
 // own markup and the fake chrome.downloads (chrome._addDownloadItem). Elements are found by data-testid only.
@@ -372,6 +373,26 @@ describe('download manager: the queue and the plan', () => {
     await waitFor(() => chrome.runtime.sendMessage.mock.calls.length >= 2);
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.DOWNLOADS, action: 'plan-remove', id: 'p1' });
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.DOWNLOADS, action: 'turbo-pause', id: 't1' });
+  });
+
+  it('a live recording: how long, how large, how many segments, its bit rate and gaps; Stop asks the background', async () => {
+    await chrome.storage.local.set({ [KEY.RECORDINGS]: [
+      { id: 'r1', url: 'https://live.test/channel.m3u8', title: 'Channel', state: 'recording', elapsed: 95000, bytes: 3e6, segments: 19, bitrate: 2.5e5, gaps: 1 },
+      { id: 'r2', url: 'https://live.test/other.m3u8', title: 'Other', state: 'failed', error: 'interrupted' },
+    ] });
+    chrome.runtime.sendMessage.mockResolvedValue({ ok: true });
+    await open();
+    await waitFor(() => allByTestId('manager-queue-record').length === 2);
+    const [live, failed] = allByTestId('manager-queue-record');
+    expect(byTestId('manager-queue-name', live).textContent).toBe('Channel');
+    const status = byTestId('manager-queue-status', live).textContent;
+    expect(status).toContain('19 segments');
+    expect(status).toContain(translate('recordBitrate', { kilobits: 250 }));
+    expect(status).toContain(translate('recordGaps', { count: 1 }));
+    expect(byTestId('manager-queue-status', failed).textContent).toBe(translate('recordFailedStatus', { error: 'interrupted' }));
+    byTestId('manager-queue-record-stop', live).click();
+    await waitFor(() => chrome.runtime.sendMessage.mock.calls.length);
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.DOWNLOADS, action: 'record-stop', id: 'r1' });
   });
 
   it('Add download: checks the address and the time, then plans it', async () => {

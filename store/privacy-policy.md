@@ -35,7 +35,7 @@ All of it is kept in the browser’s local storage for the extension (and, for b
 - **Time on sites**: time and visits per site name (never a page’s address), per day, kept 90 days by default (30 to 365 in Settings).
 - **Settings**, and small helpers: recent command-palette actions and searches, recent colours, what the search learned from your choices, and the media downloader’s list of files you downloaded (the last 3,000).
 - **Caches**: the last exchange rates (6 hours) and the header weather’s last forecast.
-- **The photo editor’s current picture** and its layers, until you **Discard** it, and **turbo downloads** in progress, until they are saved or cancelled.
+- **The photo editor’s current picture** and its layers, until you **Discard** it, and **turbo downloads** and **live stream recordings** in progress, until they are saved or cancelled.
 - **Archived tabs** are ordinary browser bookmarks (a “Tabs Archive” folder), so they sync with your browser account if you turned bookmark sync on.
 
 Some things are kept only in memory and are gone when the browser closes: the order you used tabs in, what each tab is playing, the pages’ text, the media a tab loaded, link previews, throttled tabs, and the errors of your scripts and rules.
@@ -78,7 +78,7 @@ Each permission the extension asks for, and what it is used for. The optional on
 - `tabGroups`: show tab groups, and group tabs when you ask.
 - `contextMenus` (Firefox: `menus`): the extension’s items in right-click menus.
 - `downloads`, `downloads.open` and `downloads.ui`: save the media you choose, manage your downloads in the download manager, open finished ones, and hide the browser’s download bubble if you ask (Chrome).
-- `offscreen`: a hidden page for what the background can’t do itself: read a watched page’s text, play the download-finished sound, and run turbo downloads (Chrome).
+- `offscreen`: a hidden page for what the background can’t do itself: read a watched page’s text, play the download-finished sound, and run turbo downloads and live stream recordings (Chrome).
 - `webRequest`: see which media a tab loads (media downloader), and list a tab’s requests in the network inspector. It only watches.
 - `webRequestBlocking` (Firefox only): answer a request with one of your own Request rules’ mock responses, only while such a rule is on.
 - `declarativeNetRequestWithHostAccess`: apply your own Request rules; send the page’s address as the referrer when the media downloader needs it; and, only inside the extension’s own link preview and responsive views frames, let a page show there although its site forbids framing.

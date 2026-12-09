@@ -85,7 +85,7 @@ describe('reports', () => {
     settle();
     expect(reports).toHaveLength(1);
     expect(typeof reports[0]).toBe('string');
-    expect(last()).toEqual({ v: 5, media: true, playing: true, kind: 'video', title: 'Page title', artist: '', canPrevious: false, canNext: false, muted: false });
+    expect(last()).toEqual({ v: 6, media: true, playing: true, kind: 'video', title: 'Page title', artist: '', canPrevious: false, canNext: false, muted: false });
   });
 
   it('injected into a page that is already playing (install, update), it says so without waiting for an event', () => {
@@ -129,7 +129,7 @@ describe('reports', () => {
     video.remove();
     video.pause();
     settle();
-    expect(last()).toEqual({ v: 5, media: false });
+    expect(last()).toEqual({ v: 6, media: false });
     expect(reports).toHaveLength(2);
   });
 
@@ -138,7 +138,7 @@ describe('reports', () => {
     video.play();
     settle();
     window.dispatchEvent(new Event('pagehide'));
-    expect(last()).toEqual({ v: 5, media: false });
+    expect(last()).toEqual({ v: 6, media: false });
     window.dispatchEvent(new Event('pagehide'));
     expect(reports).toHaveLength(2); // said once
     const back = new Event('pageshow');
@@ -482,7 +482,7 @@ describe('keeping the background up to date', () => {
     document.dispatchEvent(new CustomEvent('tabazing:media-sync'));
     settle();
     expect(reports).toHaveLength(count + 1);
-    expect(last()).toMatchObject({ v: 5, media: true, playing: true });
+    expect(last()).toMatchObject({ v: 6, media: true, playing: true });
     window[KEY].sync(); // the background's way in, after a tab loaded
     settle();
     expect(reports).toHaveLength(count + 2);
@@ -505,7 +505,7 @@ describe('keeping the background up to date', () => {
     Object.defineProperty(window, KEY, { value: old, configurable: true, enumerable: false, writable: false });
     load();
     expect(window[KEY]).not.toBe(old);
-    expect(window[KEY].version).toBe(5);
+    expect(window[KEY].version).toBe(6);
     const current = window[KEY];
     load();
     expect(window[KEY]).toBe(current);
@@ -548,7 +548,7 @@ describe('edge cases', () => {
     video.remove();
     fire(video, 'pause'); // Chrome pauses media taken out of the page
     settle();
-    expect(last()).toEqual({ v: 5, media: false });
+    expect(last()).toEqual({ v: 6, media: false });
     box.append(video); // put back (a page restoring its player)
     fire(video, 'loadedmetadata');
     fire(video, 'pause');
@@ -639,9 +639,9 @@ describe('edge cases', () => {
   });
 
   it('state() says what this frame plays now, for the background to check', () => {
-    expect(JSON.parse(window[KEY].state())).toEqual({ v: 5, media: false });
+    expect(JSON.parse(window[KEY].state())).toEqual({ v: 6, media: false });
     media('audio').play();
-    expect(JSON.parse(window[KEY].state())).toMatchObject({ v: 5, media: true, playing: true, kind: 'audio' });
+    expect(JSON.parse(window[KEY].state())).toMatchObject({ v: 6, media: true, playing: true, kind: 'audio' });
   });
 });
 
@@ -741,5 +741,46 @@ describe('picture in picture', () => {
     configure({ skipButtons: true, everywhere: true });
     expect(requests).toBe(0);
     expect(handlerSet('seekforward')).toEqual([]);
+  });
+});
+
+describe('for the media downloader: copy protection and subtitles', () => {
+  let pages;
+  const onPage = (event) => pages.push(JSON.parse(event.detail));
+  const reload = () => { window[KEY].retire(); delete window[KEY]; load(); };
+  beforeEach(() => { pages = []; document.addEventListener('tabazing:media-page', onPage); });
+  afterEach(() => { document.removeEventListener('tabazing:media-page', onPage); delete Navigator.prototype.requestMediaKeySystemAccess; });
+
+  it('names the key system the browser gave the page, once, and not one it refused', async () => {
+    Navigator.prototype.requestMediaKeySystemAccess = vi.fn((system) => (system === 'com.widevine.alpha' ? Promise.resolve({}) : Promise.reject(new Error('unsupported'))));
+    reload();
+    await navigator.requestMediaKeySystemAccess('com.widevine.alpha', []);
+    await navigator.requestMediaKeySystemAccess('com.widevine.alpha', []);
+    await navigator.requestMediaKeySystemAccess('com.microsoft.playready', []).catch(() => {});
+    await Promise.resolve();
+    expect(pages).toEqual([{ v: 6, drm: ['com.widevine.alpha'] }]);
+  });
+
+  it('an encrypted video says it uses common encryption', () => {
+    fire(media('video'), 'encrypted');
+    expect(pages).toEqual([{ v: 6, drm: ['cenc'] }]);
+  });
+
+  it('the cues of the subtitles a video shows, as WebVTT, again only once there are more', () => {
+    const video = media('video');
+    const cues = [{ startTime: 1, endTime: 2.5, text: 'Hello' }, { startTime: 3, endTime: 4, text: 'World' }];
+    const tracks = [{ kind: 'subtitles', language: 'en', label: 'English (auto-generated)', id: 't1', cues }, { kind: 'metadata', language: '', label: '', id: 'm', cues: [{ startTime: 0, endTime: 1, text: 'x' }] }];
+    Object.defineProperty(video, 'textTracks', { value: tracks, configurable: true });
+    video.play();
+    vi.advanceTimersByTime(3000);
+    expect(pages).toEqual([{ v: 6, cues: [{ id: '1:t1:en', language: 'en', label: 'English (auto-generated)', kind: 'subtitles', auto: true, text: 'WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nHello\n\n00:00:03.000 --> 00:00:04.000\nWorld\n' }] }]);
+    fire(video, 'timeupdate');
+    vi.advanceTimersByTime(3000);
+    expect(pages).toHaveLength(1);
+    cues.push({ startTime: 5, endTime: 6, text: 'Again' });
+    fire(video, 'timeupdate');
+    vi.advanceTimersByTime(3000);
+    expect(pages).toHaveLength(2);
+    expect(pages[1].cues[0].text).toMatch(/Again\n$/);
   });
 });

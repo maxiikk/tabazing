@@ -41,16 +41,24 @@ export const SETTING_LABELS = {
   downloadWindowFrom: 'downloadSettingWindowFrom', downloadWindowTo: 'downloadSettingWindowTo', downloadTurbo: 'downloadSettingTurbo',
   downloadTurboConnections: 'downloadSettingTurboConnections', downloadTurboMinSize: 'downloadSettingTurboMinSize', downloadSpeedLimit: 'downloadSettingSpeedLimit',
   downloadFolders: 'downloadSettingFolders', downloadAfter: 'downloadSettingAfter', downloadQueueDone: 'downloadSettingQueueDone',
+  downloadAudioLanguage: 'downloadSettingAudioLanguage', downloadSubtitleLanguages: 'downloadSettingSubtitleLanguages', downloadMaxHeight: 'downloadSettingMaxHeight',
+  downloadRecordStart: 'downloadSettingRecordStart', downloadRecordMinutes: 'downloadSettingRecordMinutes', downloadRecordSize: 'downloadSettingRecordSize',
 };
 export const SETTING_NOTE_LABELS = {
   downloadPreviews: 'downloadSettingPreviewsNote', downloadAutoOpen: 'downloadSettingAutoOpenNote', downloadForgetDays: 'downloadSettingForgetNote', downloadHideBrowserBar: 'downloadSettingHideBarNote',
   downloadAutoResume: 'downloadSettingAutoResumeNote', downloadQueueLimit: 'downloadSettingQueueNote', downloadTurbo: 'downloadSettingTurboNote',
-  downloadFolders: 'downloadSettingFoldersNote', downloadAfter: 'downloadSettingAfterNote',
+  downloadFolders: 'downloadSettingFoldersNote', downloadAfter: 'downloadSettingAfterNote', downloadMaxHeight: 'downloadSettingStreamsNote',
+  downloadRecordSize: 'downloadSettingRecordNote',
 };
 export const SECTION_LABELS = {
   display: 'downloadSettingsDisplay', toolbar: 'downloadSettingsToolbar', notes: 'downloadSettingsNotes', finished: 'downloadSettingsFinished',
-  resume: 'downloadSettingsResume', queue: 'downloadSettingsQueue', turbo: 'downloadSettingsTurbo', folders: 'downloadSettingsFolders', list: 'downloadSettingsList',
+  resume: 'downloadSettingsResume', queue: 'downloadSettingsQueue', turbo: 'downloadSettingsTurbo', folders: 'downloadSettingsFolders', streams: 'downloadSettingsStreams', list: 'downloadSettingsList',
 };
+
+/** A language's name in the interface's language ("German"; "Deutsch" when it is German). */
+export function languageName(code) {
+  try { return new Intl.DisplayNames([uiLang()], { type: 'language' }).of(code) || code; } catch { return code; }
+}
 
 /** One choice of a setting, in words. */
 export function choiceText(key, value) {
@@ -68,5 +76,10 @@ export function choiceText(key, value) {
   if (key === 'downloadFolders') return translate('downloadFoldersChoice', { mode: value });
   if (key === 'downloadAfter') return translate('downloadAfterChoice', { action: value });
   if (key === 'downloadQueueDone') return translate('downloadQueueDoneChoice', { action: value });
+  if (key === 'downloadAudioLanguage' || key === 'downloadSubtitleLanguages') return value === '' || value === 'ui' ? translate('downloadLanguageChoice', { choice: value || 'stream' }) : languageName(value);
+  if (key === 'downloadMaxHeight') return value ? `${value}p` : translate('downloadsQualityBest');
+  if (key === 'downloadRecordStart') return translate('downloadRecordStartChoice', { start: value });
+  if (key === 'downloadRecordMinutes') return value ? new Intl.NumberFormat(uiLang(), { style: 'unit', unit: value < 60 ? 'minute' : 'hour', unitDisplay: 'long' }).format(value < 60 ? value : value / 60) : translate('downloadUntilStopped');
+  if (key === 'downloadRecordSize') return value ? formatSize(value * 1000 * 1000, uiLang()) : translate('downloadNoLimit');
   return translate('managerChoice', { choice: value }); // the view, the density, the direction
 }

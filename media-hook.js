@@ -12,7 +12,7 @@
 // copies from before versions existed can't be retired, so media-relay.js ignores reports without a version.
 (() => {
   const KEY = Symbol.for('tabazing.media');
-  const VERSION = 5; // in every report as "v"; media-relay.js passes on reports from VERSION 2 on
+  const VERSION = 6; // in every report as "v"; media-relay.js passes on reports from VERSION 2 on
   const previousHook = window[KEY];
   if (previousHook && previousHook.version >= VERSION) return;
   if (previousHook && typeof previousHook.retire === 'function') previousHook.retire();
@@ -126,6 +126,7 @@
     const element = event.target;
     if (!(element instanceof HTMLMediaElement) || retired) return;
     watch(element);
+    if (element.textTracks && element.textTracks.length) scheduleCues();
     // timeupdate (a few times a second while playing) only matters until the element has joined: its sound
     // may be decoded, or its duration known, only a moment after it starts.
     if (event.type === 'timeupdate') { if (join(element)) { lastPlayed = element; schedule(); } return; }
@@ -325,12 +326,78 @@
     schedule();
     return true;
   }
+  // ---- for the media downloader (utils/media-downloads.js notePageMedia): the copy protection the page's player is given
+  // by the browser (EME: only a name is told, nothing of its keys), and the subtitles its videos show (their cues, as
+  // WebVTT), as a "tabazing:media-page" event that media-relay.js passes on.
+  const PAGE = 'tabazing:media-page';
+  const CUE_MILLISECONDS = 3000;
+  const CUES_MAX = 5000;
+  const CUE_TEXT_MAX = 280000;
+  const keySystems = new Set();
+  const tellPage = (payload) => { if (!retired) document.dispatchEvent(new CustomEvent(PAGE, { detail: JSON.stringify({ v: VERSION, ...payload }) })); };
+  function noteKeySystem(name) {
+    if (typeof name !== 'string' || !name || keySystems.has(name) || keySystems.size >= 10) return;
+    keySystems.add(name);
+    tellPage({ drm: [...keySystems] });
+  }
+  if (window.Navigator && typeof Navigator.prototype.requestMediaKeySystemAccess === 'function') {
+    const request = Navigator.prototype.requestMediaKeySystemAccess;
+    Navigator.prototype.requestMediaKeySystemAccess = function (keySystem) {
+      const granted = request.apply(this, arguments);
+      Promise.resolve(granted).then(() => noteKeySystem(String(keySystem)), () => {}); // (asked for isn't used: noted once given)
+      return granted;
+    };
+  }
+  // An encrypted video's own event: the system isn't named there, only that it uses common encryption.
+  window.addEventListener('encrypted', () => noteKeySystem('cenc'), true);
+
+  let cueTimer = 0;
+  const cueSent = new Map(); // track id -> what was sent of it (cue count and last end)
+  const clock = (seconds) => {
+    const total = Math.max(0, Math.round(seconds * 1000));
+    const pad = (value, length = 2) => String(value).padStart(length, '0');
+    return `${pad(Math.floor(total / 3600000))}:${pad(Math.floor(total / 60000) % 60)}:${pad(Math.floor(total / 1000) % 60)}.${pad(total % 1000, 3)}`;
+  };
+  function scheduleCues() {
+    if (cueTimer || retired) return;
+    cueTimer = setTimeout(sendCues, CUE_MILLISECONDS);
+  }
+  // The subtitles and captions the videos have cues for (a track turned off has none), each once it has more.
+  function sendCues() {
+    cueTimer = 0;
+    if (retired) return;
+    const videos = new Set([...active, ...document.querySelectorAll('video')].filter((element) => element instanceof HTMLVideoElement));
+    const tracks = [];
+    let videoIndex = 0;
+    for (const video of videos) {
+      videoIndex++;
+      const list = video.textTracks ? [...video.textTracks] : [];
+      for (const [index, track] of list.entries()) {
+        if (tracks.length >= 4 || (track.kind !== 'subtitles' && track.kind !== 'captions') || !track.cues || !track.cues.length) continue;
+        const cues = [...track.cues].filter((cue) => typeof cue.text === 'string' && cue.text).slice(0, CUES_MAX);
+        if (!cues.length) continue;
+        const id = `${videoIndex}:${track.id || index}:${track.language}`.slice(0, 40);
+        const mark = `${cues.length}:${cues[cues.length - 1].endTime}`;
+        if (cueSent.get(id) === mark) continue;
+        let text = 'WEBVTT\n';
+        for (const cue of cues) {
+          const next = `\n${clock(cue.startTime)} --> ${clock(cue.endTime)}\n${cue.text.replace(/\n{2,}/g, '\n').replace(/-->/g, '->')}\n`;
+          if (text.length + next.length > CUE_TEXT_MAX) break;
+          text += next;
+        }
+        cueSent.set(id, mark);
+        tracks.push({ id, language: track.language || '', label: track.label || '', kind: track.kind, auto: /auto/i.test(track.label || ''), text });
+      }
+    }
+    if (tracks.length) tellPage({ cues: tracks });
+  }
+
   // A newer copy takes over (see the top): this one stops reporting and acting.
   performAction.version = VERSION;
   performAction.sync = sync;
   performAction.state = () => JSON.stringify(current()); // what this frame plays now (the background checks with it)
   performAction.videos = () => [...active].filter(isVideo); // utils/picture-in-picture.js: videos in closed shadow roots too
-  performAction.retire = () => { retired = true; clearTimeout(timer); document.removeEventListener(SYNC, sync); document.removeEventListener(CONFIG, onConfig); };
+  performAction.retire = () => { retired = true; clearTimeout(timer); clearTimeout(cueTimer); document.removeEventListener(SYNC, sync); document.removeEventListener(CONFIG, onConfig); };
   // what a newer copy takes over (see below)
   performAction.handoff = () => ({ handlers, active, lastPlayed, pageActions, pageActionsKnown, installed, config, configAsked });
   Object.defineProperty(window, KEY, { value: performAction, configurable: true, enumerable: false, writable: false });

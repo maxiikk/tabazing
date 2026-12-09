@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.58.0] - 2026-12-09
+
+### Added
+
+- **Record live streams**: a live HLS or DASH stream in the media list is marked **Live**, and its **⋯** has **Record the live stream…**.
+  - Start from now, or from as far back as the stream keeps (rewind).
+  - Stop it yourself, or after a time (15 minutes to 4 hours) or at a size (500 MB to 8 GB), whichever comes first. Your defaults are in Settings → **Downloads** → **Streams and recordings**.
+  - It records in the background, so it goes on after Windowful tabs and the page close. The download manager shows how long it has run, its size, its segments and its bitrate, with **Stop recording**, and the page says when it starts and when it is saved.
+  - Each new piece of the stream is fetched once and in order, and written to disk as it comes, so recording for hours uses no more memory than a minute. A piece that keeps failing is skipped and counted as a gap; a break in the stream doesn’t stop the recording.
+  - When it stops, the recording is saved as one MP4 (MKV when MP4 can’t hold its codecs) in Downloads, following your folder rules.
+- **Choose quality and tracks…**: for an HLS or DASH stream (and a site video with separate qualities), a row’s **⋯** lists every picture (size, bitrate, codec, frame rate and the estimated file size), sound track (language, name, channels) and subtitle track.
+  - Tick several sound tracks and subtitles: they are joined into one file. **MKV** holds them all, with their languages and names; **MP4** works when the codecs allow it, with its subtitles saved beside it as `.srt` files.
+  - Your sound language, subtitle languages and largest picture are remembered and picked first next time (also in Settings → **Downloads**). The row’s download button still saves the best in one click.
+- **Subtitles**: the media list now also finds the subtitles a video player shows as it plays (its text tracks and their lines), and those in HLS and DASH streams, besides subtitle files.
+  - Each shows its language, its label and whether it was made automatically.
+  - **Save as SRT or VTT…** converts it on your computer (WebVTT, SRT, TTML and DFXP in), merging overlapping lines, keeping or removing the styling, and shifting the timing by as many milliseconds as you like.
+- **Why a stream can’t be downloaded**: a stream protected by DRM (Widevine, PlayReady or FairPlay, found in the stream itself or in the page) now shows a lock.
+  - Its download and record buttons are off, saying why, and pressing them explains what DRM is, which system the site uses, and what can still be saved (unprotected subtitles and sound).
+  - Windowful tabs never bypasses DRM: protected streams are never decrypted or saved.
+- **AES-128 encrypted streams**, a common HLS encryption that isn’t DRM, are now decrypted as they download or record, so they save as files that play.
+
+### Fixed
+
+- **Download manager**: HLS and DASH streams downloaded through the download page no longer fail as they are saved.
 ## [6.57.3] - 2026-12-08
 
 ### Added
@@ -480,7 +504,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The page tools? shortcuts now work on Windows with a keyboard layout that has an **AltGr** key (Greek, German, Polish?), where the browser reports Ctrl+Alt as AltGr. In a text field, an AltGr key that types a character there (?, @, ?) still types it.
+- The page tools’ shortcuts now work on Windows with a keyboard layout that has an **AltGr** key (Greek, German, Polish…), where the browser reports Ctrl+Alt as AltGr. In a text field, an AltGr key that types a character there (€, @, ń) still types it.
 
 ## [6.33.1] - 2026-12-03
 
@@ -561,7 +585,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pornhub and other Aylo sites:** downloads no longer fail with “File wasn’t available on site”. Their servers only hand a video to a request that names the page it plays on, which the browser’s own downloads can’t do, so these files are now fetched by the extension’s download manager, which does.
 - A direct download a site’s server refuses is taken over by the download manager automatically, with the page as its referrer, instead of being left failed in the browser’s list.
 - The media list no longer shows advertisements’ videos, player streams that only play inside the site’s own player, or the page itself listed as a video.
-- An expired or refused link now says so (?HTTP 410?, with a hint to reload the page and try again), and a web page sent in place of the file fails clearly instead of being saved or converted as if it were media.
+- An expired or refused link now says so (“HTTP 410”, with a hint to reload the page and try again), and a web page sent in place of the file fails clearly instead of being saved or converted as if it were media.
 - Converting to MP3, M4A and the like no longer fails over the title, artist and cover tags: when those can’t be written, the file is converted without them.
 ## [6.29.1] - 2026-12-01
 
@@ -1664,7 +1688,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.57.3]: https://github.com/maxiikk/tabazing/compare/9ea0e4f...HEAD
+[6.58.0]: https://github.com/maxiikk/tabazing/compare/ac74f0a...HEAD
+[6.57.3]: https://github.com/maxiikk/tabazing/compare/9ea0e4f...ac74f0a
 [6.57.2]: https://github.com/maxiikk/tabazing/compare/e92adfa...9ea0e4f
 [6.57.1]: https://github.com/maxiikk/tabazing/compare/0689aae...e92adfa
 [6.57.0]: https://github.com/maxiikk/tabazing/compare/3910e8d...0689aae

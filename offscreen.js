@@ -7,14 +7,19 @@
 import { pageText } from './utils/page-watch.js';
 import { playChime } from './utils/chime.js';
 import { createTurboHost } from './utils/turbo-host.js';
+import { createRecordHost, recordCommand } from './utils/record-host.js';
 
 const WATCH_PARSE = 'tabazing:watch-parse'; // MESSAGE.WATCH_PARSE (utils/constants.js)
 const OFFSCREEN_CHIME = 'tabazing:offscreen-chime'; // MESSAGE.OFFSCREEN_CHIME (utils/constants.js)
 const TURBO_HOST = 'tabazing:turbo-host'; // MESSAGE.TURBO_HOST (utils/constants.js)
 const TURBO_REPORT = 'tabazing:turbo-report'; // MESSAGE.TURBO_REPORT (utils/constants.js)
+const RECORD_HOST = 'tabazing:record-host'; // MESSAGE.RECORD_HOST (utils/constants.js)
+const RECORD_REPORT = 'tabazing:record-report'; // MESSAGE.RECORD_REPORT (utils/constants.js)
 
 // Turbo downloads run here (utils/turbo-host.js): the service worker may be stopped while they do; what they tell wakes it.
 const turbo = createTurboHost({ report: (report) => chrome.runtime.sendMessage({ type: TURBO_REPORT, report }).catch(() => {}) });
+// ...and live stream recordings (utils/record-host.js), the same way.
+const recorder = createRecordHost({ report: (report) => chrome.runtime.sendMessage({ type: RECORD_REPORT, report }).catch(() => {}) });
 
 /** The text of `html` (`selector`: of the part it finds, '' for the whole page; null when there is no such part) and its title. */
 export function parsePage(html, selector) {
@@ -34,6 +39,10 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   if (message.type === TURBO_HOST) {
     respond(turboCommand(turbo, message));
+    return false;
+  }
+  if (message.type === RECORD_HOST) {
+    respond(recordCommand(recorder, message));
     return false;
   }
   return false;

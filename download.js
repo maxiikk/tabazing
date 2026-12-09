@@ -9,7 +9,9 @@ import { localizePage, loadLang, uiLang } from './utils/i18n.js';
 import { translate } from './utils/translations.js';
 import { applyAccent } from './utils/accent.js';
 import { getPreferences } from './utils/store.js';
-import { Transfer, createLimiter, planStream, CANCELLED } from './utils/downloader.js';
+import { Transfer, createLimiter, planStream, planChosen, CANCELLED } from './utils/downloader.js';
+import { readSubtitleTrack } from './utils/stream-tracks.js';
+import { convertSubtitles } from './utils/subtitles.js';
 import { formatBytes, formatDuration, isStream, googleVideo, extensionFor, blobOfDataUrl } from './utils/media-files.js';
 import { joinTracks } from './utils/mux.js';
 import { zipBlobs } from './utils/zip.js';
@@ -83,7 +85,7 @@ async function takeJobs() {
   const fresh = keys.map((key) => stored[key]).filter((job) => job && typeof job.url === 'string' && !jobs.some((known) => known.id === job.id))
     .sort((a, b) => (a.created || 0) - (b.created || 0));
   for (const job of fresh) {
-    jobs.unshift({ ...job, original: job, state: 'waiting', error: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], saved: [], live: false });
+    jobs.unshift({ ...job, original: job, state: 'waiting', error: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], saved: [] });
   }
   render();
   startWaiting();
@@ -120,6 +122,11 @@ async function resolveJob(job) {
 
 /** What to fetch: a stream's tracks, or the file (and its separate sound). */
 async function tracksOf(job) {
+  if (isStream(job.format) && job.choice) {
+    const plan = await planChosen(job.url, job.choice, { fetch: fetchFile, container: job.container });
+    Object.assign(job, { container: plan.container, streamFormat: plan.format });
+    return plan.tracks;
+  }
   if (isStream(job.format)) return planStream(job.url, { fetch: fetchFile, variant: job.variant, audio: job.audio !== false });
   const tracks = [{ role: job.kind === 'audio' ? 'audio' : 'video', type: 'file', url: job.url, extension: job.extension, mime: '' }];
   if (job.sound) tracks.push({ role: 'audio', type: 'file', url: job.sound.url, extension: job.sound.format === 'webm' ? 'weba' : job.sound.format, mime: '' });
@@ -128,6 +135,7 @@ async function tracksOf(job) {
 
 /** Picture and sound fetched apart, as one file when they can be joined (else both, the sound named so). */
 async function joined(job, results) {
+  if (job.choice) return chosenFile(job, results);
   const video = results.find((result) => result.track.role === 'video'), audio = results.find((result) => result.track.role === 'audio');
   if (results.length === 2 && video && audio) {
     job.state = 'joining';
@@ -138,6 +146,39 @@ async function joined(job, results) {
     } catch {}
   }
   return results.map(({ track, data }) => ({ data, extension: track.extension || job.extension, role: track.role }));
+}
+
+/**
+ * The picker's tracks as one file (utils/mux-tracks.js): MKV, or MP4 when the codecs allow (its subtitles WebVTT inside, and
+ * beside it as SRT files, which more players read). When they can't be joined, each is saved as it came.
+ */
+async function chosenFile(job, results) {
+  job.state = 'joining';
+  render();
+  const media = results.filter((result) => result.track.role !== 'subtitle');
+  const subtitles = results.filter((result) => result.track.role === 'subtitle');
+  const separateAudio = media.some((result) => result.track.role === 'audio');
+  const entries = media.map(({ track, data }) => ({ data, take: track.role === 'audio' ? 'audio' : separateAudio ? 'video' : 'all', language: track.language, name: track.name, default: track.default }));
+  const texts = subtitles.map(({ track, text }) => ({ text, language: track.language, name: track.name, default: false }));
+  const sidecars = () => subtitles.map(({ track, text }, index) => ({
+    data: new Blob([convertSubtitles(text, { to: 'srt' })], { type: 'application/x-subrip' }), extension: `${(track.language || String(index + 1)).replace(/[^\w-]/g, '')}.srt`, role: 'subtitle',
+  }));
+  const { muxTracks } = await import('./utils/mux-tracks.js');
+  let format = job.container === 'mp4' ? 'mp4' : 'mkv';
+  try {
+    let result;
+    try { result = await muxTracks({ media: entries, subtitles: texts, format, signal: job.controller.signal }); } catch (error) {
+      if (format !== 'mp4' || !error || error.message !== 'codecs') throw error;
+      format = 'mkv';
+      result = await muxTracks({ media: entries, subtitles: texts, format, signal: job.controller.signal });
+    }
+    return [{ data: result.blob, extension: format, role: 'video' }, ...(format === 'mp4' ? sidecars() : [])];
+  } catch (error) {
+    if (job.state === 'cancelled') throw new Error(CANCELLED);
+    console.warn('[tabazing] joining the tracks failed', error);
+    job.note = translate('downloadJoinFailed');
+    return [...media.map(({ track, data }) => ({ data, extension: track.extension || job.extension, role: track.role })), ...sidecars()];
+  }
 }
 
 /** The tags written into the file, its cover fetched. */
@@ -164,7 +205,7 @@ async function isTextNotMedia(data) {
 
 /** The file converted, cut or tagged as asked (an MPEG-TS stream made MP4); kept as it came, with a note, when that fails. */
 async function finished(job, files) {
-  if (files.length !== 1) return files;
+  if (files.length !== 1 || job.choice) return files; // (the picker's tracks, muxed: a rewrite would drop its subtitles)
   const [file] = files;
   const fromStream = file.extension === 'ts';
   const media = job.kind === 'video' || job.kind === 'audio'; // (a picture or subtitles is saved as it came)
@@ -244,7 +285,7 @@ function holdResult(job, media) {
 }
 
 async function run(job) {
-  Object.assign(job, { state: 'running', error: '', note: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], live: false, startedAt: Date.now(), held: null });
+  Object.assign(job, { state: 'running', error: '', note: '', loaded: 0, total: 0, done: 0, count: 0, speed: 0, transfers: [], startedAt: Date.now(), held: null });
   job.limiter = createLimiter(currentLimit(job));
   job.controller = new AbortController();
   const { signal } = job.controller; // (this run's: Cancel aborts it, even once Retry has started another)
@@ -258,14 +299,16 @@ async function run(job) {
     else {
       const tracks = await tracksOf(job);
       if (signal.aborted) return; // (cancelled while its address or its stream's parts were being found: nothing is fetched)
-      job.live = tracks.some((track) => track.type === 'live');
       const results = await Promise.all(tracks.map((track) => {
+        if (track.type === 'text') {
+          return readSubtitleTrack(track.track, { fetch: fetchFile, streamUrl: job.url, format: job.streamFormat }).then((text) => ({ track, text }));
+        }
         const transfer = new Transfer({
           fetch: fetchFile, connections: job.connections, retries: job.retries, limiter: job.limiter, mime: track.mime, onProgress: () => progress(job),
           ...(googleVideo(track.url) ? { maxPart: YOUTUBE_PART_BYTES } : {}),
         });
         job.transfers.push(transfer);
-        const blob = track.type === 'segments' ? transfer.segments(track.segments) : track.type === 'live' ? transfer.live(track.url) : transfer.file(track.url);
+        const blob = track.type === 'segments' ? transfer.segments(track.segments).then((parts) => new Blob(parts, { type: track.mime || '' })) : transfer.file(track.url);
         return blob.then((data) => ({ track, data }));
       }));
       if (job.state === 'cancelled') return;
@@ -302,6 +345,7 @@ async function run(job) {
       job.state = 'failed';
       const status = error && error.status;
       job.error = error && error.message === 'protected' ? translate('downloadProtected')
+        : error && error.message === 'live' ? translate('downloadIsLive')
         : error && error.message === 'not found' ? translate('downloadNotFound')
           : error && error.notMedia ? translate('downloadNotMedia')
             : error && error.studioFileGone ? translate('studioFileGone')
@@ -429,7 +473,6 @@ function act(job, action) {
     if (wasHeld || ((job.zip || job.images) && !job.controller)) groupWhenReady(job).then(render);
     startWaiting();
   }
-  else if (action === 'stop' && job.live) job.transfers.forEach((transfer) => transfer.stop());
   else if (action === 'retry' && ['failed', 'cancelled'].includes(job.state)) { job.state = 'waiting'; startWaiting(); }
   else if (action === 'show' && job.saved.length) chrome.downloads.show(job.saved[job.saved.length - 1]);
   else if (action === 'studio' && job.result) openInStudio(job.result.blob, job.result).catch(() => {});
@@ -461,8 +504,7 @@ function statusOf(job) {
   if (job.state === 'failed') return job.error;
   if (job.state === 'cancelled') return translate('downloadCancelled');
   const parts = [];
-  if (job.live) parts.push(translate('downloadLive', { size: bytes(job.loaded) }));
-  else if (!job.transfers.length || (!job.loaded && !job.count)) parts.push(translate('downloadPreparing'));
+  if (!job.transfers.length || (!job.loaded && !job.count)) parts.push(translate('downloadPreparing'));
   else {
     const total = expectedTotal(job);
     parts.push(total ? translate('downloadProgress', { loaded: bytes(job.loaded), total: bytes(total) }) : bytes(job.loaded));
@@ -472,7 +514,7 @@ function statusOf(job) {
   else if (job.speed > 0) {
     parts.push(formatBytes(job.speed, uiLang(), true));
     const total = expectedTotal(job);
-    if (total > job.loaded && !job.live) parts.push(translate('downloadTimeLeft', { time: formatDuration((total - job.loaded) / job.speed) }));
+    if (total > job.loaded) parts.push(translate('downloadTimeLeft', { time: formatDuration((total - job.loaded) / job.speed) }));
   }
   return parts.join(' · ');
 }
@@ -497,7 +539,7 @@ const BUTTONS = {
   done: ['show', 'remove'], failed: ['retry', 'remove'], cancelled: ['retry', 'remove'],
 };
 const BUTTON_LABELS = {
-  pause: 'downloadPause', resume: 'downloadResume', cancel: 'cancel', stop: 'downloadStopSave', retry: 'downloadRetry', show: 'downloadShowFile', remove: 'downloadRemove',
+  pause: 'downloadPause', resume: 'downloadResume', cancel: 'cancel', retry: 'downloadRetry', show: 'downloadShowFile', remove: 'downloadRemove',
   studio: 'studioEditIn',
 };
 
@@ -534,9 +576,9 @@ function render() {
     const bar = row.querySelector('.bar');
     bar.setAttribute('aria-valuenow', String(percent));
     bar.setAttribute('aria-valuetext', statusOf(job));
-    bar.classList.toggle('busy', (job.state === 'running' && !percent && !job.live) || job.state === 'joining');
+    bar.classList.toggle('busy', (job.state === 'running' && !percent) || job.state === 'joining');
     bar.firstChild.style.width = `${percent}%`;
-    const wanted = [...(job.live && ['running', 'paused'].includes(job.state) ? ['stop'] : []), ...BUTTONS[job.state]]
+    const wanted = [...BUTTONS[job.state]]
       .filter((action) => action !== 'show' || job.saved.length);
     if (job.state === 'done' && job.result) wanted.splice(wanted.indexOf('remove'), 0, 'studio');
     const buttons = row.querySelector('.buttons');

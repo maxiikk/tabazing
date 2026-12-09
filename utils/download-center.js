@@ -1,9 +1,10 @@
 // The download manager's own downloads, the background's side: the one way the extension starts a download of a file
 // (the media downloader, the plan, the download page's "Add"): in turbo where asked (utils/turbo.js), else by the browser,
-// either way in the folder Settings choose (utils/download-names.js). And the download page's buttons for turbo, the plan
-// and "Try the failed again" (MESSAGE.DOWNLOADS; 'retry' and 'again' are utils/download-watch.js's).
+// either way in the folder Settings choose (utils/download-names.js). And the download page's buttons for turbo, the plan,
+// live stream recordings (utils/recordings.js) and "Try the failed again" (MESSAGE.DOWNLOADS; 'retry' and 'again' are utils/download-watch.js's).
 import { downloadNamed } from './download-names.js';
 import { startTurbo, turboAction } from './turbo.js';
+import { recordAction } from './recordings.js';
 import { planAction } from './download-planner.js';
 import { retryFailed } from './download-resume.js';
 
@@ -32,6 +33,7 @@ export async function startDownload(options) {
 export async function downloadCenterAction(message) {
   const action = String(message.action || '');
   if (action.startsWith('turbo-')) return turboAction(message);
+  if (action.startsWith('record-')) return recordAction(message);
   if (action.startsWith('plan-')) return planAction(message);
   if (action === 'retry-failed') return { ok: true, count: await retryFailed() };
   if (action === 'add' && message.download && typeof message.download.url === 'string' && /^(https?|ftp):\/\//i.test(message.download.url)) {

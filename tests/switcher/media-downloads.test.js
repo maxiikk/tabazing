@@ -19,11 +19,13 @@ const MEDIA = [
 ];
 
 let sent = [];
+let tracksModel = null; // what the background reads of a stream's tracks
 function answering(items = MEDIA, { resources = [], ...extra } = {}) {
   sent = [];
   chrome.runtime.sendMessage.mockImplementation(async (message) => {
     if (!message || message.type !== MESSAGE.MEDIA_FILES) return undefined;
     sent.push(message);
+    if (message.action === 'tracks') return tracksModel ? { ok: true, model: structuredClone(tracksModel) } : { ok: false };
     if (message.action === 'find') return { ok: true, items: structuredClone(items), blocked: false, search: { deep: false, record: false }, recording: null, ...PAGE, ...extra };
     if (message.action === 'resources') return { ok: true, items: structuredClone(resources), blocked: false, truncated: false, ...PAGE };
     if (message.action === 'probe') return { ok: true, results: message.items.map(({ key: itemKey }) => ({ key: itemKey, size: 7e6, duration: 90 })) };
@@ -538,6 +540,132 @@ describe('a site’s rows, the preview, commands and links', () => {
     expect(names()).toEqual(['linked.mp4']); // (only what the link has: the filter shows its source)
     expect(search.value).toBe('');
     await waitFor(() => toastText() === translate('downloadsLinkFound', { count: 1 }));
+  });
+});
+
+describe('streams: live, protected, their tracks', () => {
+  const menuItem = (label) => allByTestId('menu-item').find((entry) => entry.textContent.includes(label));
+  afterEach(() => { tracksModel = null; });
+
+  it('a live stream: a LIVE badge; its button and ⋯ open Record, which starts it in the background with its limits', async () => {
+    await openWith([item('Concert', { kind: 'video', format: 'hls', live: true, quality: '1080p' })], { preferences: { downloadRecordMinutes: 30 } });
+    expect(byTestId('downloads-row-live').textContent).toBe(translate('downloadsBadgeLive'));
+    const button = byTestId('downloads-row-download');
+    expect(button.getAttribute('aria-label')).toBe(translate('downloadsRecordName', { name: 'Concert' }));
+    byTestId('downloads-row-more').click();
+    expect(await waitFor(() => menuItem(translate('downloadsRecordLive')))).toBeTruthy();
+    document.querySelectorAll('.menu').forEach((menu) => menu.close());
+    button.click();
+    const view = await waitFor(() => byTestId('downloads-record-view'));
+    expect(byTestId('downloads-record-view-heading').textContent).toBe(translate('downloadsRecordHeading'));
+    expect(byTestId('downloads-record-minutes').value).toBe('30');
+    expect(byTestId('downloads-record-note', view).textContent).toBe(translate('downloadsRecordNote'));
+    change(byTestId('downloads-record-start'), 'rewind');
+    change(byTestId('downloads-record-size'), '2000');
+    byTestId('downloads-record-go').click();
+    await waitFor(() => sentOf('record').length);
+    expect(sentOf('record')[0]).toMatchObject({ url: 'https://cdn.example/Concert', start: 'rewind', minutes: 30, megabytes: 2000, name: 'Concert', prefer: { maxHeight: 0 } });
+    await waitFor(() => !byTestId('downloads-record-view'));
+    expect(toastText()).toBe(translate('downloadsRecordStarted'));
+  });
+
+  it('a protected stream: a lock, its button says why (not a download), and opens what DRM is, what was found, what can still be saved', async () => {
+    tracksModel = {
+      format: 'dash', live: false, duration: 60, drm: ['widevine', 'playready'], protected: true,
+      videos: [{ id: 'v0', url: 'https://cdn.example/v.mp4', width: 1920, height: 1080, bandwidth: 5e6, codecs: 'avc1.640028', protected: true }],
+      audios: [{ id: 'a0', url: 'https://cdn.example/a.mp4', language: 'en', name: '', channels: '2', codecs: 'mp4a.40.2', protected: true }],
+      subtitles: [{ id: 's0', url: 'https://cdn.example/en.vtt', language: 'en', name: '', forced: false, format: 'vtt', protected: false }],
+    };
+    await openWith([item('Film', { kind: 'video', format: 'dash', protected: true, drm: ['widevine', 'playready'] })]);
+    const why = translate('downloadsLockedName', { name: 'Film', system: 'Widevine and PlayReady' });
+    expect(byTestId('downloads-row-lock').title).toBe(why);
+    const button = byTestId('downloads-row-download');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('aria-label')).toBe(why);
+    button.click();
+    const view = await waitFor(() => byTestId('downloads-drm-view'));
+    expect(byTestId('downloads-drm-what', view).textContent).toBe(translate('downloadsDrmWhat'));
+    expect(byTestId('downloads-drm-system', view).textContent).toBe(translate('downloadsDrmFound', { systems: 'Widevine and PlayReady' }));
+    expect(byTestId('downloads-drm-never', view).textContent).toBe(translate('downloadsDrmNever'));
+    const subtitle = await waitFor(() => byTestId('downloads-drm-subtitle'));
+    expect(subtitle.textContent).toBe(translate('downloadsDrmSubtitle', { language: 'English' }));
+    expect(byTestId('downloads-drm-sound')).toBe(null); // (its sound is encrypted too)
+    expect(sentOf('download')).toEqual([]);
+    subtitle.click();
+    await waitFor(() => byTestId('downloads-subtitle-view'));
+    change(byTestId('downloads-subtitle-format'), 'vtt');
+    typeIn(byTestId('downloads-subtitle-shift'), '-250');
+    byTestId('downloads-subtitle-styling').click();
+    byTestId('downloads-subtitle-save').click();
+    await waitFor(() => sentOf('subtitle').length);
+    expect(sentOf('subtitle')[0]).toMatchObject({ track: { url: 'https://cdn.example/en.vtt', id: 's0', segmented: false }, streamUrl: 'https://cdn.example/Film', to: 'vtt', shift: -250, keepStyling: false });
+  });
+
+  it('a page whose player uses copy protection says so; its player’s stream is locked and can’t be recorded', async () => {
+    await openWith([item('Player', { kind: 'video', format: 'mse', recordable: true, sources: ['deep'] })], { extra: { keySystems: ['widevine'] } });
+    expect(byTestId('downloads-drm-page').textContent).toBe(translate('downloadsDrmPage', { systems: 'Widevine' }));
+    expect(byTestId('downloads-row-lock')).toBeTruthy();
+    expect(byTestId('downloads-row-download').getAttribute('aria-disabled')).toBe('true');
+    byTestId('downloads-drm-why').click();
+    expect(byTestId('downloads-drm-system', await waitFor(() => byTestId('downloads-drm-view'))).textContent).toBe(translate('downloadsDrmFound', { systems: 'Widevine' }));
+    expect(sentOf('record')).toEqual([]);
+  });
+
+  it('Choose quality and tracks: the preferred ones ticked, several sound tracks and subtitles; MKV with them, an MP4’s subtitles beside it', async () => {
+    tracksModel = {
+      format: 'hls', live: false, duration: 100, drm: [], protected: false,
+      videos: [
+        { id: 'v0', url: 'https://cdn.example/1080.m3u8', width: 1920, height: 1080, bandwidth: 5e6, codecs: 'avc1.640028', frameRate: 25, audioGroup: 'aac', size: 62.5e6 },
+        { id: 'v1', url: 'https://cdn.example/720.m3u8', width: 1280, height: 720, bandwidth: 2.5e6, codecs: 'avc1.4d401f', frameRate: 25, audioGroup: 'aac', size: 31.25e6 },
+      ],
+      audios: [
+        { id: 'a0', url: 'https://cdn.example/en.m3u8', language: 'en', name: 'English', channels: '2', codecs: 'mp4a.40.2', group: 'aac', default: true },
+        { id: 'a1', url: 'https://cdn.example/el.m3u8', language: 'el', name: 'Ελληνικά', channels: '6', codecs: 'mp4a.40.2', group: 'aac', default: false },
+      ],
+      subtitles: [{ id: 's0', url: 'https://cdn.example/subs-el.m3u8', language: 'el', name: 'Ελληνικά', forced: false, format: 'vtt', segmented: true }],
+    };
+    await openWith([item('Show', { kind: 'video', format: 'hls', duration: 100 })], { preferences: { downloadAudioLanguage: 'el', downloadMaxHeight: 720 } });
+    byTestId('downloads-row-more').click();
+    (await waitFor(() => menuItem(translate('downloadsChooseTracks')))).click();
+    const view = await waitFor(() => byTestId('downloads-tracks-view') && allByTestId('downloads-track-video').length && byTestId('downloads-tracks-view'));
+    const ticked = (type) => allByTestId(`downloads-track-${type}-input`, view).filter((box) => box.checked).map((box) => box.value);
+    expect(ticked('video')).toEqual(['v1']); // (no larger than 720p)
+    expect(ticked('audio')).toEqual(['a1']); // (Greek preferred)
+    expect(ticked('subtitle')).toEqual([]);
+    expect(allByTestId('downloads-track-audio-details', view)[1].textContent).toContain(translate('downloadsTrackChannels', { layout: 'other', channels: '5.1' }));
+    expect(allByTestId('downloads-track-video-details', view)[0].textContent).toContain(translate('downloadsFrameRate', { rate: 25 }));
+    allByTestId('downloads-track-video-input', view)[0].click();
+    allByTestId('downloads-track-audio-input', view)[0].click();
+    allByTestId('downloads-track-subtitle-input', view)[0].click();
+    expect(byTestId('downloads-tracks-summary').textContent).toContain(translate('downloadsTracksSummary', { format: 'MKV' }));
+    change(byTestId('downloads-tracks-container'), 'mp4');
+    expect(byTestId('downloads-tracks-summary').textContent).toContain(translate('downloadsTracksSidecars'));
+    change(byTestId('downloads-tracks-container'), 'mkv');
+    byTestId('downloads-tracks-download').click();
+    await waitFor(() => sentOf('download').length);
+    expect(sentOf('download')[0].items[0]).toMatchObject({ format: 'hls', choice: { video: 'v0', audios: ['a1', 'a0'], subtitles: ['s0'] }, container: 'mkv' });
+    expect(sentOf('download')[0].options).not.toHaveProperty('choice');
+    await waitFor(() => !byTestId('downloads-tracks-view'));
+    // the subtitles' language remembered for the next stream
+    await waitFor(async () => ((await chrome.storage.local.get(KEY.PREFERENCES))[KEY.PREFERENCES] || {}).downloadSubtitleLanguages?.includes('el'));
+  });
+
+  it('Best stays one click: the best picture and the default sound', async () => {
+    tracksModel = {
+      format: 'dash', live: false, duration: 0, drm: [], protected: false,
+      videos: [{ id: 'v0', width: 1920, height: 1080, bandwidth: 4e6, codecs: 'av01.0.08M.08' }, { id: 'v1', width: 640, height: 360, bandwidth: 8e5, codecs: 'vp09.00.10.08' }], // (largest first, as read)
+      audios: [{ id: 'a0', language: 'de', name: '', channels: '2', codecs: 'opus', default: false }, { id: 'a1', language: 'fr', name: '', channels: '2', codecs: 'opus', default: true }],
+      subtitles: [],
+    };
+    await openWith([item('Clip', { kind: 'video', format: 'dash' })], { preferences: { downloadMaxHeight: 360, downloadAudioLanguage: 'de' } });
+    byTestId('downloads-row-more').click();
+    (await waitFor(() => menuItem(translate('downloadsChooseTracks')))).click();
+    const view = await waitFor(() => allByTestId('downloads-track-video').length && byTestId('downloads-tracks-view'));
+    const ticked = (type) => allByTestId(`downloads-track-${type}-input`, view).filter((box) => box.checked).map((box) => box.value);
+    expect([ticked('video'), ticked('audio')]).toEqual([['v1'], ['a0']]); // (the preferences: 360p, German)
+    byTestId('downloads-tracks-best', view).click();
+    expect(ticked('video')).toEqual(['v0']);
+    expect(ticked('audio')).toEqual(['a1']);
   });
 });
 

@@ -19,14 +19,17 @@ import {
   classify, sizeFromHeaders, headerValue, googleVideo, mediaKey, mediaName, mergeMedia, wholeFileUrl, isStream, kindOfFormat, extensionOf,
   safeFileName, safeFolder, qualityOf, MEDIA_URL_PATTERN, MEDIA_KINDS, extensionFor, bestMedia, canConvert, isAdMedia, zipName,
 } from './media-files.js';
-import { parseM3u8, parseMpd, isM3u8, isMpd, estimatedSize } from './streams.js';
+import { parseM3u8, parseMpd, isM3u8, isMpd, estimatedSize, keySystemOf, drmSystems } from './streams.js';
+import { readStreamTracks, readSubtitleTrack, pickTracks, recordingTracks } from './stream-tracks.js';
+import { convertSubtitles } from './subtitles.js';
+import { startRecording, recordAction } from './recordings.js';
+import { downloadNamed, folderedName } from './download-names.js';
 import { scanPageMedia, mediaSearchHook, mediaRecorderAction } from './media-scan.js';
 import { scanPageResources } from './resource-scan.js';
 import { siteDomain, collectLinks, collectSvgs, discoverIcons, manifestIcons, archiveFromProbe, RESOURCE_KINDS } from './page-resources.js';
 import { SITES, MUSIC_PAGE, siteTargets, resolveSite, pickSiteItem } from './media-sites.js';
 import { resolveMatch } from './music.js';
 import { EXTENSION_ORIGIN, IS_FIREFOX, opensOutsidePrivate } from './browser.js';
-import { downloadNamed } from './download-names.js';
 import { startDownload } from './download-center.js';
 import { planAction } from './download-planner.js';
 
@@ -35,6 +38,7 @@ const loading = new Map();   // tabId -> the promise of its found media read fro
 const probed = new Map();    // tabId -> Map(key -> what a server said of the file)
 const recordings = new Map(); // tabId -> { tracks, bytes, seconds }
 const protectedSites = new Map(); // tabId -> Set of the providers whose media on the page is DRM-only
+const pageMedia = new Map(); // tabId -> { keySystems: Set, cues: Map(id -> { language, label, kind, text }) } (media-hook.js)
 const asking = new Map();    // tabId -> how many sites are still being asked about its page
 let searches = null;         // tabId -> { origin, record }: deep search on (KEY.MEDIA_SEARCH)
 let downloaded = null;       // the keys of the rows downloaded (KEY.DOWNLOADED)
@@ -122,6 +126,7 @@ export function noteMediaResponse(details) {
     probed.delete(details.tabId);
     recordings.delete(details.tabId);
     protectedSites.delete(details.tabId);
+    pageMedia.delete(details.tabId);
     tabMedia(details.tabId).then((loaded) => { loaded.page = pageOf(details.url); loaded.items.clear(); saveSoon(details.tabId); }).catch(() => {});
   }
   const item = responseItem(details);
@@ -137,6 +142,7 @@ export async function mediaPageChanged(tabId, url) {
   entry.page = pageOf(url);
   probed.delete(tabId);
   protectedSites.delete(tabId);
+  pageMedia.delete(tabId);
   saveSoon(tabId);
 }
 
@@ -145,6 +151,7 @@ export function forgetTabMedia(tabId) {
   probed.delete(tabId);
   recordings.delete(tabId);
   protectedSites.delete(tabId);
+  pageMedia.delete(tabId);
   clearTimeout(saveTimers.get(tabId));
   saveTimers.delete(tabId);
   chrome.storage.session.remove(foundMediaKey(tabId)).catch(() => {});
@@ -215,6 +222,7 @@ export async function findMedia(tabId, { scan = true } = {}) {
   const items = new Map();
   for (const item of entry.items.values()) items.set(item.key, { ...item });
   for (const item of scanned.values()) items.set(item.key, mergeMedia(items.get(item.key), item));
+  for (const item of cueItems(tabId)) items.set(item.key, item);
   const known = probed.get(tabId) || new Map();
   await readDownloaded();
   const list = withoutSiteDuplicates([...items.values()]).slice(0, 800).map((item) => {
@@ -227,7 +235,49 @@ export async function findMedia(tabId, { scan = true } = {}) {
   return {
     ok: true, items: list, title: tab.title || '', url: tab.url || '', blocked, music: MUSIC_PAGE.test(tab.url || ''), pending: asking.get(tabId) || 0,
     protected: [...(protectedSites.get(tabId) || [])], search: { deep: !!search, record: !!(search && search.record) }, recording: recordings.get(tabId) || null,
+    keySystems: drmSystems([...((pageMedia.get(tabId) || {}).keySystems || [])]),
   };
+}
+
+// --------------------------------------------------------------------- what the page's own player tells (media-hook.js)
+const CUE_TRACKS_MAX = 20;
+const CUE_TEXT_MAX = LIMITS.MEDIA_REPORT_MAX;
+/**
+ * What media-hook.js saw in a page's own world (media-relay.js passes it on): { drm: [key systems] } the copy protection its
+ * player asked the browser for (EME), { cues: [{ id, language, label, kind, text (WebVTT) }] } the subtitles a video showed.
+ * The page can say anything: it only changes what the list shows for its own tab, and everything is checked.
+ */
+export async function notePageMedia(tabId, frameId, text) {
+  if (typeof text !== 'string' || text.length > LIMITS.MEDIA_REPORT_MAX) return;
+  let report;
+  try { report = JSON.parse(text); } catch { return; }
+  if (!report || typeof report !== 'object') return;
+  if (!pageMedia.has(tabId)) pageMedia.set(tabId, { keySystems: new Set(), cues: new Map() });
+  const entry = pageMedia.get(tabId);
+  if (Array.isArray(report.drm)) {
+    for (const name of report.drm.slice(0, 10)) {
+      const system = name === 'cenc' ? 'cenc' : typeof name === 'string' ? keySystemOf(name.slice(0, 100)) : '';
+      if (system) entry.keySystems.add(system);
+    }
+  }
+  if (Array.isArray(report.cues)) {
+    const label = (value, max = 100) => (typeof value === 'string' ? value.slice(0, max) : '');
+    for (const track of report.cues.slice(0, CUE_TRACKS_MAX)) {
+      if (!track || typeof track.text !== 'string' || !/^WEBVTT/.test(track.text) || track.text.length > CUE_TEXT_MAX) continue;
+      const id = `${frameId}:${label(track.id, 40)}`;
+      entry.cues.set(id, { language: label(track.language, 20), label: label(track.label), kind: track.kind === 'captions' ? 'captions' : 'subtitles', auto: track.auto === true, text: track.text });
+      while (entry.cues.size > CUE_TRACKS_MAX) entry.cues.delete(entry.cues.keys().next().value);
+    }
+  }
+}
+// The subtitles a video showed, as rows of the list (WebVTT in a data: address; saved through 'subtitle', by their key).
+function cueItems(tabId) {
+  const entry = pageMedia.get(tabId);
+  if (!entry) return [];
+  return [...entry.cues].map(([id, track]) => ({
+    key: `cues:${id}`, url: `data:text/vtt;charset=utf-8,${encodeURIComponent(track.text)}`, kind: 'subtitle', format: 'vtt', size: track.text.length,
+    language: track.language, label: track.label || track.language, quality: track.language, ...(track.auto ? { automatic: true } : {}), sources: ['page'], found: Date.now(), cues: true,
+  }));
 }
 
 /** An item as the list shows it: its name, its quality, whether it was downloaded before. */
@@ -499,6 +549,7 @@ async function probeStream(url) {
   if (isM3u8(text)) {
     let playlist = parseM3u8(text, url);
     let variants = [];
+    const drm = [...(playlist.drm || [])];
     if (playlist.type === 'master') {
       variants = playlist.variants.map((variant) => ({ height: variant.height, width: variant.width, bandwidth: variant.bandwidth }));
       const best = playlist.variants[0];
@@ -507,10 +558,11 @@ async function probeStream(url) {
       if (!media.ok) return null;
       playlist = parseM3u8(await media.text(), best.url);
     }
+    const systems = drmSystems([...drm, ...playlist.drm]);
     const duration = playlist.live ? 0 : playlist.duration;
     const bandwidth = variants.length ? variants[0].bandwidth : 0;
     return {
-      format: 'hls', duration, live: playlist.live, protected: playlist.protected, estimated: true, size: estimatedSize(bandwidth, duration),
+      format: 'hls', duration, live: playlist.live, protected: playlist.protected || systems.length > 0, drm: systems, estimated: true, size: estimatedSize(bandwidth, duration),
       variants: variants.map((variant) => ({ ...variant, size: estimatedSize(variant.bandwidth, duration) })), height: variants.length ? variants[0].height : 0,
       width: variants.length ? variants[0].width : 0,
     };
@@ -522,7 +574,7 @@ async function probeStream(url) {
     const duration = manifest.live ? 0 : manifest.duration;
     const variants = videos.map((video) => ({ height: video.height, width: video.width, bandwidth: video.bandwidth, size: estimatedSize(video.bandwidth + audio, duration) }));
     return {
-      format: 'dash', duration, live: manifest.live, protected: manifest.protected, estimated: true, size: variants.length ? variants[0].size : estimatedSize(audio, duration),
+      format: 'dash', duration, live: manifest.live, protected: manifest.protected, drm: manifest.drm, estimated: true, size: variants.length ? variants[0].size : estimatedSize(audio, duration),
       variants, height: variants.length ? variants[0].height : 0, width: variants.length ? variants[0].width : 0, ...(videos.length ? {} : { kind: 'audio' }),
     };
   }
@@ -698,6 +750,8 @@ export const privateDownload = (from) => (IS_FIREFOX && from && (from.incognito 
 function managedJob(file, { name, extension, options, convert, referer, created, zip = null, images = null }) {
   const variant = file.variant && typeof file.variant === 'object' ? { height: Number(file.variant.height) || 0, bandwidth: Number(file.variant.bandwidth) || 0 } : null;
   const sound = soundOf(file.audio), headers = headersOf(file.headers), tags = options.tags ? tagsOf(file.tags) : null, resolve = resolveOf(file.resolve), match = matchOf(file.match);
+  const choice = isStream(file.format) ? choiceOf(file.choice) : null; // (the picker's tracks, muxed into one file: download.js)
+  const container = choice && ['mkv', 'mp4'].includes(file.container) ? file.container : 'auto';
   // (the page's links, archives, SVGs and icons: pictures or files saved as they came)
   const resource = RESOURCE_KINDS.includes(file.kind) ? (file.kind === 'svg' || file.kind === 'icon' ? 'image' : 'file') : '';
   return {
@@ -705,6 +759,7 @@ function managedJob(file, { name, extension, options, convert, referer, created,
     kind: resource || kindOfFormat(file.format) || (MEDIA_KINDS.includes(file.kind) ? file.kind : 'video'),
     size: Number(file.size) > 0 ? Number(file.size) : 0, variant, ...options, convert, referer, created,
     ...(sound ? { sound } : {}), ...(headers ? { headers } : {}), ...(tags ? { tags } : {}), ...(resolve ? { resolve } : {}), ...(match ? { match } : {}),
+    ...(choice ? { choice, container } : {}),
     zip: zip || undefined, images: images || undefined, // (the group, not the options' yes / no)
   };
 }
@@ -1018,6 +1073,86 @@ export function downloadPageAction(message) {
   return resolveDownload({ resolve: resolveOf(message.resolve), match: matchOf(message.match), prefer: message.prefer && typeof message.prefer === 'object' ? message.prefer : {} });
 }
 
+// ------------------------------------------------------------------------- stream tracks, live recordings, subtitles
+const errorText = (error) => String((error && error.message) || error || '').slice(0, 200);
+const choiceOf = (choice) => {
+  if (!choice || typeof choice !== 'object') return null;
+  const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => typeof id === 'string').slice(0, 20).map((id) => id.slice(0, 100));
+  return { video: typeof choice.video === 'string' ? choice.video.slice(0, 100) : null, audios: ids(choice.audios), subtitles: ids(choice.subtitles) };
+};
+const clampNumber = (value, min, max) => Math.max(min, Math.min(max, Math.round(Number(value) || 0)));
+// The switcher's preferences for a stream's tracks (Settings > Downloads), when it chose none itself.
+const preferOf = (prefer) => {
+  if (!prefer || typeof prefer !== 'object') return {};
+  const language = (value) => (typeof value === 'string' ? value.slice(0, 20) : '');
+  return { audioLanguage: language(prefer.audioLanguage), subtitleLanguages: (Array.isArray(prefer.subtitleLanguages) ? prefer.subtitleLanguages : []).slice(0, 20).map(language).filter(Boolean), maxHeight: clampNumber(prefer.maxHeight, 0, 10000) };
+};
+
+/** A stream's tracks for the picker (readStreamTracks), read with the page as Referer: { ok, model } or { ok: false, error }. */
+async function streamTracks(tabId, url) {
+  if (!isWebUrl(url)) return { ok: false, error: 'address' };
+  const tab = await chrome.tabs.get(tabId);
+  await useReferer([url], isWebUrl(tab.url) ? tab.url : '');
+  try {
+    const model = await readStreamTracks(url, { fetch: timedFetch });
+    await useReferer([...model.videos, ...model.audios, ...model.subtitles].map((track) => track.url).filter(isWebUrl), isWebUrl(tab.url) ? tab.url : '');
+    return { ok: true, model };
+  } catch (error) { return { ok: false, error: errorText(error) }; }
+}
+
+/**
+ * A live stream recorded (utils/recordings.js): { url, choice? (the picker's; by default the best), start: 'now' | 'rewind',
+ * minutes, megabytes (0: no limit), prefer? (the preferred languages and largest picture, when no choice) }. A protected one isn't: { ok: false, error: 'drm', drm }.
+ */
+async function recordStream(tabId, message) {
+  const url = String(message.url || '');
+  if (!isWebUrl(url)) return { ok: false, error: 'address' };
+  const tab = await chrome.tabs.get(tabId);
+  const referrer = isWebUrl(tab.url) ? tab.url : '';
+  await useReferer([url], referrer);
+  let model;
+  try { model = await readStreamTracks(url, { fetch: timedFetch }); } catch (error) { return { ok: false, error: errorText(error) }; }
+  if (!model.live) return { ok: false, error: 'not live' };
+  const tracks = recordingTracks(model, choiceOf(message.choice) || pickTracks(model, preferOf(message.prefer)), url);
+  if (model.protected || !tracks.length) return { ok: false, error: 'drm', drm: model.drm };
+  const id = await startRecording({
+    format: model.format, url, title: typeof message.name === 'string' && message.name ? message.name.slice(0, 200) : tab.title || '', tabId, incognito: !!tab.incognito, referrer,
+    start: message.start === 'rewind' ? 'rewind' : 'now', tracks,
+    limits: { seconds: clampNumber(message.minutes, 0, 24 * 60) * 60, bytes: clampNumber(message.megabytes, 0, 100_000) * 1_000_000 },
+  });
+  return id ? { ok: true, id } : { ok: false, error: 'start' };
+}
+
+const SHIFT_MAX = 600_000;
+/**
+ * A subtitle track saved as SRT or WebVTT: { url (a file, or a page's captured cues), track? ({ url, id, segmented }: a
+ * stream's, `streamUrl` its playlist or manifest, `format` 'hls' | 'dash'), to: 'srt' | 'vtt', shift (milliseconds),
+ * keepStyling, name }. → { ok, id } or { ok: false, error }.
+ */
+async function saveSubtitle(tabId, message) {
+  const tab = await chrome.tabs.get(tabId);
+  const to = message.to === 'vtt' ? 'vtt' : 'srt';
+  const track = message.track && typeof message.track === 'object' ? { url: String(message.track.url || ''), id: String(message.track.id || ''), segmented: message.track.segmented === true } : null;
+  const streamUrl = isWebUrl(message.streamUrl) ? message.streamUrl : '';
+  const url = track ? track.url : String(message.url || '');
+  const captured = /^data:text\/vtt[;,]/.test(url);
+  if (!captured && !isWebUrl(url) && !(track && streamUrl)) return { ok: false, error: 'address' };
+  try {
+    let text;
+    if (captured) text = await (await fetch(url)).text();
+    else {
+      await useReferer([url, streamUrl].filter(isWebUrl), isWebUrl(tab.url) ? tab.url : '');
+      text = await readSubtitleTrack(track || { url }, { fetch: timedFetch, streamUrl, format: message.format === 'dash' ? 'dash' : 'hls' });
+    }
+    const converted = convertSubtitles(text, { to, keepStyling: message.keepStyling !== false, shift: clampNumber(message.shift, -SHIFT_MAX, SHIFT_MAX) });
+    const base = safeFileName(typeof message.name === 'string' ? message.name : '') || mediaName({ url: isWebUrl(url) ? url : tab.url || '', title: tab.title || '' }) || 'subtitles';
+    const fileName = `${base}.${to}`;
+    const filename = (await folderedName(isWebUrl(url) ? url : isWebUrl(tab.url) ? tab.url : '', fileName)) || fileName;
+    const id = await downloadNamed({ url: `data:${to === 'vtt' ? 'text/vtt' : 'application/x-subrip'};charset=utf-8,${encodeURIComponent(converted)}`, filename, conflictAction: 'uniquify', saveAs: false, ...privateDownload(tab) });
+    return { ok: true, id };
+  } catch (error) { return { ok: false, error: errorText(error) }; }
+}
+
 /** The switcher's MESSAGE.MEDIA_FILES: { action, tabId, ... } -> its answer. */
 export function mediaFilesAction(message) {
   const tabId = message.tabId;
@@ -1034,12 +1169,16 @@ export function mediaFilesAction(message) {
     case 'resources': return findResources(tabId);
     case 'inspect-links': return inspectLinks(tabId, message.links);
     case 'fetch-image': return fetchImage(tabId, message.url);
+    case 'tracks': return streamTracks(tabId, message.url);
+    case 'record': return recordStream(tabId, message);
+    case 'record-stop': return recordAction({ action: 'record-stop', id: message.id });
+    case 'subtitle': return saveSubtitle(tabId, message);
     default: return Promise.resolve({ ok: false });
   }
 }
 /** For the tests: everything kept in memory forgotten (a worker starting again). */
 export function forgetAllMedia() {
-  found.clear(); loading.clear(); probed.clear(); recordings.clear(); protectedSites.clear(); asking.clear(); hostTurns.clear(); searches = null; downloaded = null;
+  found.clear(); loading.clear(); probed.clear(); recordings.clear(); protectedSites.clear(); pageMedia.clear(); asking.clear(); hostTurns.clear(); searches = null; downloaded = null;
   for (const timer of saveTimers.values()) clearTimeout(timer);
   saveTimers.clear();
 }

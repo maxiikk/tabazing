@@ -146,4 +146,26 @@ describe('download page', () => {
     await new Promise((done) => setTimeout(done, 50));
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['https://cdn.example.com/cats.m3u8']);
   });
+
+  it('the tracks chosen in the picker are muxed into one file, its subtitles saved beside an MP4 as SRT', async () => {
+    const muxTracks = vi.fn(async () => ({ blob: new Blob(['muxed'], { type: 'video/mp4' }), mimeType: 'video/mp4', tracks: [] }));
+    vi.doMock('../utils/mux-tracks.js', () => ({ muxTracks }));
+    const master = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="de",NAME="Deutsch",URI="de.m3u8"\n'
+      + '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="fr",NAME="Fr",URI="fr.m3u8"\n'
+      + '#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1280x720,CODECS="avc1.640028,mp4a.40.2",AUDIO="a",SUBTITLES="s"\nv.m3u8\n';
+    const playlist = (name) => `#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n${name}\n#EXT-X-ENDLIST\n`;
+    const files = {
+      'https://cdn.example.com/cats.m3u8': master, 'https://cdn.example.com/v.m3u8': playlist('v.ts'), 'https://cdn.example.com/de.m3u8': playlist('de.aac'),
+      'https://cdn.example.com/fr.m3u8': playlist('fr.vtt'), 'https://cdn.example.com/fr.vtt': 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nBonjour\n',
+    };
+    fetch.mockImplementation(async (url) => (files[url] !== undefined ? new Response(files[url], { status: 200 }) : answer()));
+    await open(job({ url: 'https://cdn.example.com/cats.m3u8', format: 'hls', choice: { video: 'v0', audios: ['a0'], subtitles: ['s0'] }, container: 'mp4' }));
+    await waitFor(() => rowState() === 'done');
+    vi.doUnmock('../utils/mux-tracks.js');
+    const [options] = muxTracks.mock.calls[0];
+    expect(options.format).toBe('mp4');
+    expect(options.media.map((entry) => [entry.take, entry.language, entry.default])).toEqual([['video', '', true], ['audio', 'de', true]]);
+    expect(options.subtitles).toEqual([expect.objectContaining({ language: 'fr', text: expect.stringContaining('Bonjour') })]);
+    expect(chrome.downloads.download.mock.calls.map(([options]) => options.filename)).toEqual(['Cats.mp4', 'Cats.fr.srt']);
+  });
 });

@@ -92,10 +92,17 @@ export const MESSAGE = Object.freeze({
   TURBO_HOST: 'tabazing:turbo-host',
   // that page -> background: how a turbo download goes ({ report: { id, kind, ... } }: utils/turbo-host.js)
   TURBO_REPORT: 'tabazing:turbo-report',
+  // background -> the page that records live streams (offscreen.js; Firefox: the background itself): { command: 'start' | 'stop' | 'release' | 'list', job?, id?, reason? }
+  RECORD_HOST: 'tabazing:record-host',
+  // that page -> background: how a recording goes ({ report: { id, kind, ... } }: utils/record-host.js)
+  RECORD_REPORT: 'tabazing:record-report',
+  // media-relay.js -> background: what media-hook.js saw in the page's own world ({ report: JSON }: { v, drm: [key systems] } the copy
+  // protection the page asked for; { v, cues: [{ id, language, label, kind, text }] } the subtitles a video showed)
+  MEDIA_PAGE: 'tabazing:media-page',
   // download-toast.js -> background: a note's button was pressed ({ action: 'open' | 'show' | 'retry' | 'restart' | 'resume' | 'cancel' | 'manager', ids })
   DOWNLOAD_TOAST_ACTION: 'tabazing:download-toast-action',
   // download manager page / switcher -> background: the browser's downloads (utils/download-watch.js): { action: 'retry' | 'again', id }, answered { ok, id? };
-  // and the manager's own (utils/download-center.js): { action: 'add' | 'retry-failed' | 'turbo-pause' | 'turbo-resume' | 'turbo-cancel' | 'plan-add' | 'plan-update' | 'plan-remove' | 'plan-start' | 'plan-pause', ... }
+  // and the manager's own (utils/download-center.js): { action: 'add' | 'retry-failed' | 'turbo-pause' | 'turbo-resume' | 'turbo-cancel' | 'record-stop' | 'record-cancel' | 'record-remove' | 'plan-add' | 'plan-update' | 'plan-remove' | 'plan-start' | 'plan-pause', ... }
   DOWNLOADS: 'tabazing:downloads',
   // content scripts (snippets.js, snippet-insert.js) and the switcher -> background: text snippets (utils/snippets.js):
   // { action: 'expand' | 'picker' | 'insert' | 'target' | 'insert-later', ... }
@@ -215,6 +222,7 @@ export const KEY = Object.freeze({
   PAGE_ERRORS: 'pageErrors', // storage.session: { [tabId]: { url, items: [{ kind, message, source, line, column, stack, status, type, count, first, last }] } } (utils/page-errors.js)
   ACCESSIBILITY_TARGET: 'accessibilityTarget', // storage.local: '2.2-AA' the WCAG version and level the Accessibility check holds a page to (utils/wcag.js TARGETS; accessibility.js writes it)
   TURBO_JOBS: 'turboJobs', // storage.local: [{ id, url, filename, referrer, size, etag, lastModified, segments, state, done, speed, ... }] the turbo downloads not yet saved (utils/turbo.js)
+  RECORDINGS: 'recordings', // storage.local: [{ id, format, url, title, tracks, start, limits, state, elapsed, bytes, segments, gaps, bitrate, ... }] live stream recordings not yet saved (utils/recordings.js)
   DOWNLOAD_PLAN: 'downloadPlan', // storage.local: { entries: [{ id, url, filename, referrer, turbo, idle, enabled, repeat, at, time, days, nextRun, queued, ... }] } planned, repeating and queued downloads (utils/download-schedule.js)
   DOWNLOAD_RETRIES: 'downloadRetries', // storage.local: { [download id]: { attempts, at, error, waiting } } the interrupted downloads auto-resume is looking after (utils/download-resume.js)
   DOWNLOAD_TABS: 'downloadTabs', // storage.session: { [download id or url]: tabId } the tab each of the extension's own downloads was started from (its notes go there)

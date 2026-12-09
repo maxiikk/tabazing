@@ -35,8 +35,25 @@ describe('parseM3u8', () => {
       [1080, 4500000, 'https://cdn.b.com/1080/index.m3u8'],
       [360, 800000, 'https://a.com/v/360/index.m3u8'],
     ]);
-    expect(playlist.audios).toEqual([{ url: 'https://a.com/v/audio/en.m3u8', group: 'aac', name: 'English', language: 'en', default: true }]);
-    expect(playlist.subtitles[0]).toMatchObject({ language: 'el', url: 'https://a.com/v/subs/el.m3u8' });
+    expect(playlist.audios).toEqual([{
+      url: 'https://a.com/v/audio/en.m3u8', group: 'aac', name: 'English', language: 'en', default: true, autoselect: false, channels: 0, characteristics: '',
+    }]);
+    expect(playlist.subtitles[0]).toMatchObject({ language: 'el', url: 'https://a.com/v/subs/el.m3u8', forced: false });
+    expect(playlist.drm).toEqual([]);
+  });
+
+  it('reads audio channels, forced subtitles and a DRM session key from a master playlist', () => {
+    const playlist = parseM3u8(`#EXTM3U
+#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI="data:text/plain;base64,AAAA",KEYFORMAT="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Deutsch 5.1",LANGUAGE="de",AUTOSELECT=YES,CHANNELS="6",URI="de.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="English (forced)",LANGUAGE="en",FORCED=YES,CHARACTERISTICS="public.accessibility.transcribes-spoken-dialog",URI="en.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a",SUBTITLES="s"
+v.m3u8
+`, 'https://a.com/');
+    expect(playlist.audios[0]).toMatchObject({ channels: 6, autoselect: true, language: 'de' });
+    expect(playlist.subtitles[0]).toMatchObject({ forced: true, characteristics: 'public.accessibility.transcribes-spoken-dialog' });
+    expect(playlist.variants[0]).toMatchObject({ audio: 'a', subtitles: 's' });
+    expect(playlist.drm).toEqual(['widevine']);
   });
 
   it('reads a media playlist: parts, byte ranges, init section, keys and length', () => {
@@ -51,6 +68,34 @@ describe('parseM3u8', () => {
   it('knows a live stream and one under DRM', () => {
     expect(parseM3u8('#EXTM3U\n#EXTINF:2,\na.ts\n', 'https://a.com/').live).toBe(true);
     expect(parseM3u8('#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"\n#EXTINF:2,\na.ts\n#EXT-X-ENDLIST', 'https://a.com/').protected).toBe(true);
+  });
+
+  it('names the DRM system of each kind of key, and takes plain AES-128 for no DRM', () => {
+    const drmOf = (key) => parseM3u8(`#EXTM3U\n#EXT-X-KEY:${key}\n#EXTINF:2,\na.ts\n#EXT-X-ENDLIST`, 'https://a.com/');
+    expect(drmOf('METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"').drm).toEqual(['fairplay']);
+    expect(drmOf('METHOD=SAMPLE-AES-CTR,URI="data:x",KEYFORMAT="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"').drm).toEqual(['widevine']);
+    expect(drmOf('METHOD=SAMPLE-AES-CTR,URI="data:x",KEYFORMAT="com.microsoft.playready"').drm).toEqual(['playready']);
+    expect(drmOf('METHOD=ISO-23001-7,URI="data:x",KEYFORMAT="urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95"').drm).toEqual(['playready']);
+    expect(drmOf('METHOD=SAMPLE-AES,URI="https://k/1"')).toMatchObject({ protected: true, drm: ['sample-aes'] });
+    expect(drmOf('METHOD=AES-128,URI="key.bin"')).toMatchObject({ protected: false, drm: [] });
+    expect(drmOf('METHOD=AES-128,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"')).toMatchObject({ protected: true, drm: ['fairplay'] });
+  });
+
+  it('counts discontinuities and keeps the media sequence', () => {
+    const playlist = parseM3u8(`#EXTM3U
+#EXT-X-TARGETDURATION:2
+#EXT-X-MEDIA-SEQUENCE:40
+#EXT-X-DISCONTINUITY-SEQUENCE:3
+#EXTINF:2,
+a.ts
+#EXT-X-DISCONTINUITY
+#EXTINF:2,
+ad.ts
+#EXTINF:2,
+ad2.ts
+`, 'https://a.com/');
+    expect(playlist).toMatchObject({ live: true, mediaSequence: 40, targetDuration: 2 });
+    expect(playlist.segments.map((segment) => [segment.sequence, segment.discontinuity])).toEqual([[40, 3], [41, 4], [42, 4]]);
   });
 
   it('a playlist signed for CloudFront passes its signature on to its parts on the same host', () => {
@@ -139,5 +184,49 @@ describe('parseMpd', () => {
 
   it('knows a live manifest', () => {
     expect(parseMpd('<MPD type="dynamic"><Period/></MPD>', 'https://a.com/').live).toBe(true);
+  });
+
+  it('names the DRM systems of ContentProtection, and reads labels, roles, channels and frame rates', () => {
+    const manifest = parseMpd(`<MPD mediaPresentationDuration="PT4S"><Period>
+      <AdaptationSet contentType="video" mimeType="video/mp4" frameRate="30000/1001">
+        <ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011" value="cenc"/>
+        <ContentProtection schemeIdUri="urn:uuid:EDEF8BA9-79D6-4ACE-A3C8-27DCD51D21ED"/>
+        <ContentProtection schemeIdUri="urn:uuid:9a04f079-9840-4286-ab92-e65be0885f95"/>
+        <Representation id="v" bandwidth="1" height="720"><BaseURL>v.mp4</BaseURL></Representation>
+      </AdaptationSet>
+      <AdaptationSet contentType="audio" mimeType="audio/mp4" lang="fr"><Label>Français</Label><Role schemeIdUri="urn:mpeg:dash:role:2011" value="dub"/>
+        <AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="2"/>
+        <Representation id="a" bandwidth="1"><BaseURL>a.mp4</BaseURL></Representation>
+      </AdaptationSet>
+    </Period></MPD>`, 'https://a.com/');
+    expect(manifest.drm).toEqual(['widevine', 'playready']);
+    const [video, audio] = manifest.representations;
+    expect(video).toMatchObject({ protected: true, frameRate: 29.97 });
+    expect(audio).toMatchObject({ protected: false, drm: [], language: 'fr', label: 'Français', role: 'dub', channels: 2 });
+    const cencOnly = parseMpd('<MPD><Period><AdaptationSet mimeType="video/mp4"><ContentProtection schemeIdUri="urn:mpeg:dash:mp4protection:2011"/><Representation id="v"/></AdaptationSet></Period></MPD>', 'https://a.com/');
+    expect(cencOnly.drm).toEqual(['cenc']);
+  });
+
+  it('lists a live template\'s parts that are out now, as far back as the time shift buffer', () => {
+    const start = Date.parse('2026-01-01T00:00:00Z');
+    const text = `<MPD type="dynamic" availabilityStartTime="2026-01-01T00:00:00Z" timeShiftBufferDepth="PT10S" minimumUpdatePeriod="PT2S"><Period start="PT0S">
+      <AdaptationSet mimeType="video/mp4" contentType="video"><SegmentTemplate media="v/$Number$.m4s" initialization="v/init.mp4" startNumber="1" timescale="1" duration="2"/>
+      <Representation id="v" bandwidth="1"/></AdaptationSet></Period></MPD>`;
+    const manifest = parseMpd(text, 'https://a.com/', { now: start + 61000 });
+    expect(manifest).toMatchObject({ live: true, minimumUpdatePeriod: 2, timeShiftBufferDepth: 10 });
+    const segments = manifest.representations[0].segments;
+    expect(segments[0]).toMatchObject({ init: true });
+    expect(segments.slice(1).map((segment) => segment.number)).toEqual([26, 27, 28, 29, 30]);
+    const later = parseMpd(text, 'https://a.com/', { now: start + 63000 }).representations[0].segments;
+    expect(later[later.length - 1]).toMatchObject({ number: 31, url: 'https://a.com/v/31.m4s' });
+  });
+
+  it('numbers and times a live SegmentTimeline\'s parts', () => {
+    const manifest = parseMpd(`<MPD type="dynamic"><Period><AdaptationSet mimeType="audio/mp4">
+      <SegmentTemplate media="a/$Time$.m4s" timescale="1000" startNumber="100"><SegmentTimeline><S t="5000" d="2000" r="2"/></SegmentTimeline></SegmentTemplate>
+      <Representation id="a" bandwidth="1"/></AdaptationSet></Period></MPD>`, 'https://a.com/');
+    expect(manifest.representations[0].segments.map((segment) => [segment.number, segment.time, segment.url.slice(-9)])).toEqual([
+      [100, 5000, '/5000.m4s'], [101, 7000, '/7000.m4s'], [102, 9000, '/9000.m4s'],
+    ]);
   });
 });

@@ -4,11 +4,12 @@
 //   - A speed limit: every reader takes its bytes from one shared allowance (a token bucket).
 //   - Retries with a growing wait (0.5 s, 1 s, 2 s... up to 8 s) for every request.
 //   - HLS and DASH streams: the parts fetched several at a time and joined in order, the init section (#EXT-X-MAP, DASH's
-//     Initialization) put before them, AES-128 parts decrypted (WebCrypto); a live stream recorded until it is stopped.
+//     Initialization) put before them, AES-128 parts decrypted (WebCrypto). (A live stream is recorded by utils/live-record.js.)
 // Everything is kept in memory and given back as one Blob, which the page saves through the downloads API.
 // No chrome.* here: `fetch` is passed in (the tests give a fake one).
 
 import { parseM3u8, parseMpd, isM3u8, isMpd, segmentIv } from './streams.js';
+import { readStreamTracks, containerFor } from './stream-tracks.js';
 
 export const CANCELLED = 'cancelled';
 const FIRST_PART_BYTES = 1024 * 1024;
@@ -36,8 +37,8 @@ export function createLimiter(bytesPerSecond = 0, now = () => Date.now()) {
 }
 
 /**
- * One download: transfer.file(url) or transfer.segments(list) or transfer.live(url) gives a Blob.
- * pause() / resume() / cancel() / stop() (a live recording ends with what it has). `onProgress({ loaded, total, done, count })`.
+ * One download: transfer.file(url) gives a Blob, transfer.segments(list) the stream's parts' bytes in order.
+ * pause() / resume() / cancel(). `onProgress({ loaded, total, done, count })`.
  * `maxPart`: the largest byte range asked at once (YouTube's servers slow down larger ones to the video's own speed).
  */
 export class Transfer {
@@ -55,7 +56,6 @@ export class Transfer {
     this.count = 0;
     this.paused = false;
     this.cancelled = false;
-    this.stopped = false;
     this.resumable = true;
     this.controller = new AbortController();
     this.resumed = null;
@@ -84,9 +84,6 @@ export class Transfer {
     this.controller.abort();
     if (this.resumed) this.resumed.resolve();
   }
-
-  /** A live recording: stop asking for new parts, keep what was recorded. */
-  stop() { this.stopped = true; }
 
   report() { this.onProgress({ loaded: this.loaded, total: this.total, done: this.done, count: this.count }); }
 
@@ -254,45 +251,29 @@ export class Transfer {
     });
     if (!segment.key || segment.key.method !== 'AES-128') return parts;
     const key = await this.aesKey(segment.key.url);
-    const data = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-    let offset = 0;
-    for (const part of parts) { data.set(part, offset); offset += part.length; }
-    return [new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: segmentIv(segment) }, key, data))];
+    return [await decryptSegment(joinBytes(parts), key, segmentIv(segment))];
   }
 
   aesKey(url) {
     if (!this.keys.has(url)) {
-      this.keys.set(url, this.request(url, {}, (response) => response.arrayBuffer())
-        .then((bytes) => crypto.subtle.importKey('raw', bytes, { name: 'AES-CBC' }, false, ['decrypt'])));
+      this.keys.set(url, this.request(url, {}, (response) => response.arrayBuffer()).then(aesKey));
     }
     return this.keys.get(url);
   }
+}
 
-  /** A live HLS stream, recorded until stop() (or until the stream ends). */
-  async live(playlistUrl) {
-    const out = [];
-    let last = -1, lastMap = '';
-    while (!this.stopped) {
-      await this.waitWhilePaused();
-      const text = await this.request(playlistUrl, {}, (response) => response.text());
-      const playlist = parseM3u8(text, playlistUrl);
-      const fresh = playlist.segments.filter((segment) => segment.sequence > last);
-      if (fresh.length) {
-        last = fresh[fresh.length - 1].sequence;
-        const mapped = fresh.map((segment) => {
-          const key = segment.map ? segment.map.url : '';
-          if (key === lastMap) return { ...segment, map: undefined };
-          lastMap = key;
-          return segment;
-        });
-        out.push(...(await this.segments(mapped, { skipFailed: true })));
-      }
-      if (!playlist.live) break;
-      const wait = Math.max(1, playlist.targetDuration || 4) * 500;
-      for (let waited = 0; waited < wait && !this.stopped; waited += 250) await sleep(250);
-    }
-    return new Blob(out, { type: this.mime });
-  }
+/** Byte arrays as one. */
+export function joinBytes(parts) {
+  const data = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) { data.set(part, offset); offset += part.length; }
+  return data;
+}
+/** An HLS AES-128 key (its 16 bytes) as WebCrypto's AES-CBC key. */
+export const aesKey = (bytes) => crypto.subtle.importKey('raw', bytes, { name: 'AES-CBC' }, false, ['decrypt']);
+/** An AES-128 HLS part decrypted (AES-CBC, PKCS#7 padding: standard HLS encryption, not DRM). */
+export async function decryptSegment(data, key, iv) {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, data));
 }
 
 const EXTENSION_BY_MIME = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/mp4': 'm4a', 'audio/webm': 'weba', 'text/vtt': 'vtt', 'application/mp4': 'mp4' };
@@ -308,9 +289,9 @@ export function pickVariant(variants, wanted) {
 }
 
 /**
- * What to fetch for a stream: its tracks [{ role: 'video' | 'audio', type: 'segments' | 'file' | 'live', segments?, url, extension, mime }]
+ * What to fetch for a stream: its tracks [{ role: 'video' | 'audio', type: 'segments' | 'file', segments?, url, extension, mime }]
  * (a separate audio track is a file of its own: nothing here joins tracks). `variant`: the quality asked for; `audio`: whether
- * to fetch a separate audio track. Throws 'protected' for DRM.
+ * to fetch a separate audio track. Throws 'protected' for DRM, 'live' for a live stream (recorded instead: utils/recordings.js).
  */
 export async function planStream(url, { fetch: fetchImplementation, variant = null, audio = true }) {
   const read = async (address) => {
@@ -341,6 +322,7 @@ export async function planStream(url, { fetch: fetchImplementation, variant = nu
   if (isMpd(text)) {
     const manifest = parseMpd(text, url);
     if (manifest.protected) throw new Error('protected');
+    if (manifest.live) throw new Error('live');
     const videos = manifest.representations.filter((representation) => representation.kind === 'video');
     const audios = manifest.representations.filter((representation) => representation.kind === 'audio').sort((a, b) => b.bandwidth - a.bandwidth);
     const tracks = [];
@@ -357,7 +339,7 @@ function hlsTrack(role, playlist, playlistUrl) {
   if (playlist.protected) throw new Error('protected');
   const extension = playlist.fmp4 ? (role === 'audio' ? 'm4a' : 'mp4') : role === 'audio' && /\.aac(\?|$)/i.test((playlist.segments[0] || {}).url || '') ? 'aac' : 'ts';
   const mime = extension === 'ts' ? 'video/mp2t' : role === 'audio' ? 'audio/mp4' : 'video/mp4';
-  if (playlist.live) return { role, type: 'live', url: playlistUrl, extension, mime };
+  if (playlist.live) throw new Error('live');
   return { role, type: 'segments', segments: playlist.segments, url: playlistUrl, extension, mime };
 }
 
@@ -366,4 +348,43 @@ function dashTrack(role, representation) {
   const mime = representation.mime || (role === 'audio' ? 'audio/mp4' : 'video/mp4');
   if (representation.segments) return { role, type: 'segments', segments: representation.segments, url: representation.segments[0] ? representation.segments[0].url : '', extension, mime };
   return { role, type: 'file', url: representation.url, extension, mime };
+}
+
+/**
+ * What to fetch for the tracks chosen in the picker ({ video, audios: [ids], subtitles: [ids] }: utils/stream-tracks.js):
+ * { tracks: [planStream's, with language, name, default; subtitles { role: 'subtitle', type: 'text', track }], container
+ * ('mkv' | 'mp4', `container` asked for, else what the codecs allow) }. Throws 'protected' when a chosen one is, 'live'.
+ */
+export async function planChosen(url, choice, { fetch: fetchImplementation, container = 'auto' }) {
+  const model = await readStreamTracks(url, { fetch: fetchImplementation });
+  if (model.live) throw new Error('live');
+  const video = model.videos.find((entry) => entry.id === choice.video) || null;
+  const audios = model.audios.filter((entry) => choice.audios.includes(entry.id));
+  const subtitles = model.subtitles.filter((entry) => choice.subtitles.includes(entry.id));
+  if ([video, ...audios, ...subtitles].some((entry) => entry && entry.protected)) throw new Error('protected');
+  const read = async (address) => {
+    const response = await fetchImplementation(address, { credentials: 'include', cache: 'no-store' });
+    if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
+    return response.text();
+  };
+  const about = (entry, isDefault) => ({ language: entry.language || '', name: entry.name || '', default: isDefault });
+  const tracks = [];
+  if (model.format === 'hls') {
+    if (video) tracks.push({ ...hlsTrack('video', parseM3u8(await read(video.url), video.url), video.url), ...about(video, true) });
+    for (const [index, audio] of audios.filter((entry) => !video || entry.url !== video.url).entries()) {
+      tracks.push({ ...hlsTrack('audio', parseM3u8(await read(audio.url), audio.url), audio.url), ...about(audio, index === 0) });
+    }
+  } else {
+    const manifest = parseMpd(await read(url), url);
+    const entryOf = (kind, prefix, id) => manifest.representations.filter((entry) => entry.kind === kind).find((entry, index) => (entry.id || `${prefix}${index}`) === id);
+    const chosenVideo = video && entryOf('video', 'v', video.id);
+    if (chosenVideo) tracks.push({ ...dashTrack('video', chosenVideo), ...about(video, true) });
+    for (const [index, audio] of audios.entries()) {
+      const entry = entryOf('audio', 'a', audio.id);
+      if (entry) tracks.push({ ...dashTrack('audio', entry), ...about(audio, index === 0) });
+    }
+  }
+  for (const subtitle of subtitles) tracks.push({ role: 'subtitle', type: 'text', track: subtitle, url: subtitle.url, ...about(subtitle, false) });
+  if (!tracks.some((track) => track.role !== 'subtitle')) throw new Error('empty manifest');
+  return { tracks, container: containerFor(model, choice, container), format: model.format };
 }

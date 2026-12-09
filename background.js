@@ -64,7 +64,7 @@ import { getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, updateWind
 import { whenLabel, nextSnoozeChange } from './utils/snooze.js';
 import { menuItems, menuStates, menuChoice, menuSnoozeAt, pageMember, applyMenus, menusKnown, forgetMenuStates, forgetMenus, MENU_MEDIA, MENU_PAGE_TOOLS } from './utils/context-menus.js';
 import { openNetworkInspector, isInspectableUrl } from './utils/network-open.js';
-import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage, useReferer, fetchPictureBytes } from './utils/media-downloads.js';
+import { noteMediaResponse, mediaPageChanged, forgetTabMedia, mediaTabLoading, noteFoundReport, notePageMedia, downloadChanged, mediaFilesAction, downloadPageAction, downloadFromPage, downloadElement, openDownloadPage, useReferer, fetchPictureBytes } from './utils/media-downloads.js';
 import { sendToEditor, takePicture, dataUrlPicture } from './utils/photo-editor/handoff.js';
 import { selectionInsights } from './utils/selection-insights.js';
 import { HIGHLIGHT_COLORS, HIGHLIGHT_PAGE_CSS, customHighlightCss, highlightAnchoring, highlightKey, getHighlights, addHighlight, editHighlight, removeHighlights, restoreHighlights } from './utils/highlights.js';
@@ -87,6 +87,7 @@ import { watchDownloads, activeDownloads, downloadWatchChanged, downloadPreferen
 import { downloadNamed } from './utils/download-names.js';
 import { downloadName } from './utils/download-manager.js';
 import { watchTurbo, turboReport, turboDownloadChanged, turboWatch, turboAction, turboPreferencesChanged, turboRunning } from './utils/turbo.js';
+import { watchRecordings, recordReport, recordDownloadChanged, recordWatch, recordAction } from './utils/recordings.js';
 import { watchResume, resumeChanged, resumeDue, resumeOnStartup } from './utils/download-resume.js';
 import { watchPlan, planTick, planAction, readPlan } from './utils/download-planner.js';
 import { watchCenter, startDownload, downloadCenterAction } from './utils/download-center.js';
@@ -364,6 +365,7 @@ chrome.downloads.onChanged.addListener((delta) => {
   downloadWatchChanged(delta).catch(() => {});
   resumeChanged(delta).catch(() => {});
   turboDownloadChanged(delta).catch(() => {});
+  recordDownloadChanged(delta).catch(() => {});
   if (delta && delta.state && delta.state.current !== 'in_progress') { planTick().catch(() => {}); downloadEnded().catch(() => {}); }
 });
 chrome.downloads.onCreated.addListener((item) => { downloadCreated(item).catch(() => {}); });
@@ -378,6 +380,8 @@ watchTurbo({
   fallback: (options, job) => startDownload({ ...options, referrer: job.referrer, tabId: job.tabId >= 0 ? job.tabId : undefined, turbo: false }),
 });
 watchResume({ preferences: currentPreferences, event: (kind, item) => downloadEvent(kind, browserDownloadEvent(item)) });
+// ...and live stream recordings (utils/recordings.js), said on the page as they start and stop.
+watchRecordings({ referer: useReferer, event: (kind, details) => { recordingNote(kind, details).catch(() => {}); } });
 watchPlan({
   preferences: currentPreferences, running: runningDownloads, event: downloadEvent,
   start: (entry) => startDownload({ url: entry.url, filename: entry.filename, referrer: entry.referrer, turbo: entry.turbo, planId: entry.id }),
@@ -387,11 +391,12 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   else if (alarm.name === DOWNLOAD_RETRY_ALARM) resumeDue().catch(() => {});
   else if (alarm.name === DOWNLOAD_PLAN_ALARM) planTick().catch(() => {});
 });
-chrome.runtime.onStartup.addListener(() => { resumeOnStartup().catch(() => {}); turboWatch().catch(() => {}); planTick().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { resumeOnStartup().catch(() => {}); turboWatch().catch(() => {}); recordWatch().catch(() => {}); planTick().catch(() => {}); });
 // The connection back: whatever waits for it goes on at once (the worker hears it while it runs; else the alarms do it).
 if (typeof self !== 'undefined' && self.addEventListener) self.addEventListener('online', () => { resumeDue({ all: true }).catch(() => {}); turboWatch({ now: true }).catch(() => {}); });
 if (chrome.idle) chrome.idle.onStateChanged.addListener(() => { planTick().catch(() => {}); });
 turboWatch().catch(() => {}); // (the worker started again: the turbo downloads that stopped with it go on, what is due starts)
+recordWatch().catch(() => {});
 planTick().catch(() => {});
 const DOWNLOAD_NOTIFICATION = 'tabazing-download:';
 
@@ -556,6 +561,23 @@ async function showDownloadNotes(tab, notes) {
     });
   } catch {} // (a page the browser lets no extension into)
 }
+// A recording started, stopped or failed (utils/recordings.js): said on the page it was started from (else the one on screen),
+// whatever Settings ask of the other downloads' notes: a recording goes on unseen until it is stopped.
+async function recordingNote(kind, details) {
+  await loadLang();
+  const tab = await noteTab(details.tabId >= 0 ? details.tabId : null, details.incognito);
+  if (!tab) return;
+  toastedDownloads.add(details.id);
+  const name = details.name || '';
+  const manager = { action: 'manager', label: translate('downloadToastManager'), ids: [] };
+  let note;
+  if (kind === 'record-started') note = { key: details.id, kind: 'started', tone: 'info', text: translate('recordToastStarted', { name }), actions: [{ action: 'record-stop', label: translate('recordStop'), ids: [details.id] }, manager] };
+  else if (kind === 'record-stopped') {
+    const why = translate('recordReason', { reason: ['time', 'size', 'ended', 'error'].includes(details.reason) ? details.reason : 'manual' });
+    note = { key: details.id, kind: 'finished', tone: details.gaps ? 'error' : 'success', text: translate('recordToastStopped', { name, size: formatBytes(details.size || 0, uiLang()), why, gaps: details.gaps || 0 }), actions: [manager] };
+  } else note = { key: details.id, kind: 'failed', tone: 'error', text: translate('recordToastFailed', { name, protected: details.drm && details.drm.length ? 'yes' : 'no' }), actions: [manager] };
+  await showDownloadNotes(tab, [note]);
+}
 // A note's button (MESSAGE.DOWNLOAD_TOAST_ACTION): only about the downloads a note was shown for.
 async function downloadNoteAction(message, tab) {
   const ids = (Array.isArray(message.ids) ? message.ids : []).map(String).filter((id) => toastedDownloads.has(id)).slice(0, 50);
@@ -564,7 +586,8 @@ async function downloadNoteAction(message, tab) {
     const number = /^\d+$/.test(id) ? Number(id) : null;
     const turbo = id.startsWith('turbo:') ? id.slice(6) : '';
     const plan = id.startsWith('plan:') ? id.slice(5) : '';
-    if (message.action === 'open' && number !== null) await Promise.resolve(chrome.downloads.open(number)).catch(() => chrome.downloads.show(number)); // (it may want a click of the browser's own)
+    if (message.action === 'record-stop' && id.startsWith('record:')) await recordAction({ action: 'record-stop', id: id.slice(7) });
+    else if (message.action === 'open' && number !== null) await Promise.resolve(chrome.downloads.open(number)).catch(() => chrome.downloads.show(number)); // (it may want a click of the browser's own)
     else if (message.action === 'show' && number !== null) chrome.downloads.show(number);
     else if (message.action === 'retry' || message.action === 'resume') {
       if (number !== null) await downloadsAction({ action: 'retry', id: number });
@@ -4125,6 +4148,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     case MESSAGE.TURBO_REPORT:
       // How the turbo downloads go, from the offscreen page running them (utils/turbo.js).
       if (isOwnUrl(sender.url, OFFSCREEN_PAGE) && message.report && typeof message.report === 'object') turboReport(message.report).catch(() => {});
+      return;
+    case MESSAGE.RECORD_REPORT:
+      // How the live stream recordings go, from the offscreen page recording them (utils/recordings.js).
+      if (isOwnUrl(sender.url, OFFSCREEN_PAGE) && message.report && typeof message.report === 'object') recordReport(message.report).catch(() => {});
+      return;
+    case MESSAGE.MEDIA_PAGE:
+      // What a page's own player asked for (copy protection) or showed (subtitles) (media-hook.js, through media-relay.js).
+      if (fromContentScript(sender) && Number.isInteger(sender.frameId)) notePageMedia(sender.tab.id, sender.frameId, message.report).catch(() => {});
       return;
     case MESSAGE.DOWNLOAD_TOAST_ACTION:
       // A button of a note about downloads on a page (download-toast.js).

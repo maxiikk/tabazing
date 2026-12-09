@@ -84,7 +84,7 @@ const ICON_PATHS = {
   open: 'M9 2.5h4.5V7M13.5 2.5l-6 6M12 9.5v4H2.5V4h4', show: 'M2 4.5h4.5L8 6h6v6.5H2z', delete: 'M3 4.5h10M6.4 4.5V3h3.2v1.5M4.5 4.5l.6 9h5.8l.6-9',
   remove: 'M2.5 4h11M2.5 8h6M2.5 12h4.5M10.5 10l3 3M13.5 10l-3 3', copyLink: 'M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9',
   copyName: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7', source: 'M8 1.8a6.2 6.2 0 1 0 0 12.4A6.2 6.2 0 0 0 8 1.8zM1.8 8h12.4M8 1.8c1.8 1.7 2.7 3.8 2.7 6.2S9.8 12.5 8 14.2C6.2 12.5 5.3 10.4 5.3 8S6.2 3.5 8 1.8z',
-  again: 'M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10', keep: 'M8 1.8 13 3.6v4c0 3-2.2 5.4-5 6.6-2.8-1.2-5-3.6-5-6.6v-4zM5.6 8l1.7 1.7 3.2-3.4',
+  stop: 'M4 4h8v8H4z', again: 'M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10', keep: 'M8 1.8 13 3.6v4c0 3-2.2 5.4-5 6.6-2.8-1.2-5-3.6-5-6.6v-4zM5.6 8l1.7 1.7 3.2-3.4',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01', close: 'M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6', up: 'M8 12.5v-9M4.5 7 8 3.5 11.5 7', down: 'M8 3.5v9M4.5 9 8 12.5 11.5 9',
   studio: 'M2.5 4.5h11v7h-11zM5 2.5v2M8 2.5v2M11 2.5v2M5 11.5v2M8 11.5v2M11 11.5v2M7 6.6v2.8L9.4 8z',
   plus: 'M8 3v10M3 8h10', check: 'M3 8.5l3 3 7-7', warning: 'M8 2 14.5 13.5h-13zM8 6.5v3.2M8 11.6v.1',
@@ -1374,15 +1374,16 @@ function ruleTester() {
 // The plan (KEY.DOWNLOAD_PLAN: utils/download-planner.js), the turbo downloads (KEY.TURBO_JOBS: utils/turbo.js) and the
 // downloads auto-resume will take up again (KEY.DOWNLOAD_RETRIES: utils/download-resume.js), drawn as they change, their
 // times counting down; their buttons ask the background (MESSAGE.DOWNLOADS). ↑ ↓ go through them, ← → through a row's buttons.
-const queue = { plan: [], turbo: [], retries: {}, nodes: new Map(), timer: 0 };
+const queue = { plan: [], turbo: [], recordings: [], retries: {}, nodes: new Map(), timer: 0 };
 const queueElements = { section: byId('queue'), list: byId('queue-list'), summary: byId('queue-summary'), add: byId('add-download'), resumeAll: byId('resume-all'), retryFailed: byId('retry-failed') };
 const askBackground = (message) => chrome.runtime.sendMessage({ type: MESSAGE.DOWNLOADS, ...message }).catch(() => null);
 const WEB_ADDRESS = /^(https?|ftp):\/\/\S+$/i;
 const TURBO_LOOK = { running: 'running', saving: 'running', paused: 'paused', waiting: 'paused', failed: 'failed' };
 
 async function readQueue() {
-  const stored = await chrome.storage.local.get([KEY.DOWNLOAD_PLAN, KEY.TURBO_JOBS, KEY.DOWNLOAD_RETRIES]).catch(() => ({}));
+  const stored = await chrome.storage.local.get([KEY.DOWNLOAD_PLAN, KEY.TURBO_JOBS, KEY.DOWNLOAD_RETRIES, KEY.RECORDINGS]).catch(() => ({}));
   queue.plan = cleanPlan(stored[KEY.DOWNLOAD_PLAN]);
+  queue.recordings = Array.isArray(stored[KEY.RECORDINGS]) ? stored[KEY.RECORDINGS].filter((job) => job && typeof job.id === 'string') : [];
   queue.turbo = Array.isArray(stored[KEY.TURBO_JOBS]) ? stored[KEY.TURBO_JOBS].filter((job) => job && typeof job.id === 'string') : [];
   const retries = stored[KEY.DOWNLOAD_RETRIES];
   queue.retries = retries && typeof retries === 'object' ? retries : {};
@@ -1391,7 +1392,7 @@ async function readQueue() {
 let queueReading = 0;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes[KEY.PREFERENCES]) setTimeout(drawQueue, 0); // (the summary says the limit and the quiet hours: after readPreferences)
-  if (area !== 'local' || !(changes[KEY.DOWNLOAD_PLAN] || changes[KEY.TURBO_JOBS] || changes[KEY.DOWNLOAD_RETRIES])) return;
+  if (area !== 'local' || !(changes[KEY.DOWNLOAD_PLAN] || changes[KEY.TURBO_JOBS] || changes[KEY.DOWNLOAD_RETRIES] || changes[KEY.RECORDINGS])) return;
   clearTimeout(queueReading);
   queueReading = setTimeout(readQueue, 100);
 });
@@ -1414,7 +1415,7 @@ const nameOfUrl = (url) => { try { return decodeURIComponent(new URL(url).pathna
 // Each line: what it is (its key), its name, a badge, the words under it, the bar, and its buttons (drawn again only as
 // what they can do changes, so the focus stays on one while the time counts down).
 function queueLines() {
-  const lines = [];
+  const lines = recordingLines();
   for (const job of queue.turbo) {
     const progress = job.size ? translate('downloadProgress', { loaded: size(job.done || 0), total: size(job.size) }) : size(job.done || 0);
     let status;
@@ -1453,11 +1454,30 @@ function queueLines() {
   }
   return lines;
 }
+// The live recordings (KEY.RECORDINGS: utils/recordings.js): how long, how large, how many parts and at what bit rate so far.
+const RECORD_LOOK = { recording: 'running', finishing: 'running', saving: 'running', failed: 'failed' };
+function recordingLines() {
+  return queue.recordings.map((job) => {
+    let status;
+    if (job.state === 'recording') {
+      const parts = [translate('recordProgress', { time: formatDuration((job.elapsed || 0) / 1000), size: size(job.bytes || 0), segments: job.segments || 0 })];
+      if (job.bitrate > 0) parts.push(translate('recordBitrate', { kilobits: Math.round(job.bitrate / 1000) }));
+      if (job.gaps > 0) parts.push(translate('recordGaps', { count: job.gaps }));
+      status = parts.join(' · ');
+    } else if (job.state === 'finishing') status = translate('recordFinishing');
+    else if (job.state === 'saving') status = translate('managerTurboSaving');
+    else status = translate('recordFailedStatus', { error: ['interrupted', 'save', 'drm'].includes(job.error) ? job.error : job.drm && job.drm.length ? 'drm' : 'other' });
+    const actions = job.state === 'recording' ? ['record-stop', 'record-cancel'] : job.state === 'failed' ? ['record-remove'] : [];
+    return { key: `record:${job.id}`, kind: 'record', id: job.id, look: RECORD_LOOK[job.state] || 'running', name: job.title || nameOfUrl(job.url), live: true, status, actions };
+  });
+}
 const QUEUE_ACTION_LABELS = {
+  'record-stop': 'recordStop', 'record-cancel': 'cancel', 'record-remove': 'recordRemove',
   'turbo-pause': 'downloadPause', 'turbo-resume': 'downloadResume', 'turbo-cancel': 'cancel', 'retry-now': 'managerResumeNow', 'plan-start': 'managerStartNow',
   'plan-pause': 'downloadPause', 'plan-resume': 'downloadResume', 'plan-edit': 'managerPlanEdit', 'plan-remove': 'managerPlanRemove',
 };
 const QUEUE_ACTION_ICONS = {
+  'record-stop': 'stop', 'record-cancel': 'cancel', 'record-remove': 'delete',
   'turbo-pause': 'pause', 'turbo-resume': 'resume', 'turbo-cancel': 'cancel', 'retry-now': 'resume', 'plan-start': 'again', 'plan-pause': 'pause', 'plan-resume': 'resume',
   'plan-edit': 'source', 'plan-remove': 'delete',
 };
@@ -1468,6 +1488,7 @@ async function queueAction(line, action) {
   else if (action === 'plan-pause' || action === 'plan-resume') answer = await askBackground({ action: 'plan-pause', id: line.id, paused: action === 'plan-pause' });
   else answer = await askBackground({ action, id: line.id });
   if (!answer || !answer.ok) toast(translate('actionFailed'));
+  else if (action === 'record-stop') announce(translate('recordStopping', { name: line.name }));
   else if (action === 'plan-remove' || action === 'turbo-cancel') announce(translate('managerRemovedFromPlan', { name: line.name }));
 }
 function queueNode(line) {
@@ -1477,7 +1498,8 @@ function queueNode(line) {
   const title = makeElement('span', 'title', '', 'manager-queue-title');
   const name = makeElement('span', 'name', '', 'manager-queue-name');
   const badge = makeElement('span', 'badge', translate('managerTurboBadge'), 'manager-queue-turbo-badge');
-  title.append(name, badge);
+  const live = makeElement('span', 'badge live', translate('downloadsBadgeLive'), 'manager-queue-live-badge');
+  title.append(name, badge, live);
   const status = makeElement('span', 'status', '', 'manager-queue-status');
   text.append(title, status);
   const buttons = makeElement('div', 'buttons', '', 'manager-queue-buttons');
@@ -1486,7 +1508,7 @@ function queueNode(line) {
   bar.setAttribute('aria-valuemin', '0');
   bar.setAttribute('aria-valuemax', '100');
   node.append(text, buttons, bar);
-  return { node, name, badge, status, buttons, bar, actions: '' };
+  return { node, name, badge, live, status, buttons, bar, actions: '' };
 }
 // A turbo download's bar: each of its parts where it lies in the file, filled as far as it has come.
 function drawSegments(bar, job) {
@@ -1528,6 +1550,7 @@ function drawQueue() {
     setText(parts.name, line.name);
     parts.name.title = line.name;
     parts.badge.hidden = !line.turbo;
+    parts.live.hidden = !line.live;
     setText(parts.status, line.status);
     if (line.kind === 'turbo') drawSegments(parts.bar, line.job); else parts.bar.hidden = true;
     const signature = line.actions.join(' ');

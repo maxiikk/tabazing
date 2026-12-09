@@ -2479,6 +2479,21 @@ img.downloads-preview-media.whole { min-width: 96px; min-height: 96px; }
 .downloads-convert-failures li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding-block: 4px; padding-inline: 8px; border-radius: var(--radius-extra-small); background: color-mix(in srgb, var(--md-error) 8%, transparent); }
 .downloads-convert-failures .downloads-name { flex: 1 1 160px; min-width: 0; }
 .downloads-convert-failures .downloads-meta { color: var(--md-error); }
+/* Streams: a live one's badge, a protected one's lock, the tracks to choose, why DRM can't be saved */
+.downloads-badge.live { background: color-mix(in srgb, var(--md-error) 16%, transparent); color: var(--md-error); }
+.downloads-lock { display: inline-flex; align-items: center; gap: 3px; }
+.downloads-lock svg { width: 11px; height: 11px; }
+.downloads-row-button[aria-disabled="true"] { color: var(--md-error); }
+.popover .check.downloads-track { align-items: flex-start; padding-block: 4px; }
+.downloads-track-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.downloads-track-name { font-weight: 500; color: var(--md-on-surface); }
+.downloads-track-details { font-size: 12px; color: var(--foreground-3); font-variant-numeric: tabular-nums; }
+.popover .check.downloads-track:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.downloads-stream-status { margin: 0; font-size: 13px; color: var(--md-on-surface-variant); }
+.downloads-drm-text { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--md-on-surface); }
+.downloads-drm-never { padding-block: 8px; padding-inline: 10px; border-inline-start: 3px solid var(--md-primary); border-radius: var(--radius-extra-small); background: color-mix(in srgb, var(--md-primary) 8%, transparent); }
+.downloads-drm-still { display: flex; flex-wrap: wrap; gap: 6px; }
+.downloads-drm-still .popover-fine-print { margin: 0; }
 @media (max-width: 520px) {
   .downloads-tools { flex-wrap: wrap; }
   .downloads-search { flex-basis: 100%; }
@@ -2492,6 +2507,7 @@ img.downloads-preview-media.whole { min-width: 96px; min-height: 96px; }
   .popover .downloads-field input[aria-invalid="true"] { border: 2px solid Mark; }
   .downloads-thumb.whole, .downloads-preview-media.whole, .downloads-convert-stage { background-image: none; border: 1px solid CanvasText; }
   .downloads-convert-failures li { border: 1px solid Mark; }
+  .downloads-drm-never { border: 1px solid CanvasText; border-inline-start-width: 3px; }
 }
 
 /* ---------- Settings -> Lite mode (html.lite): nothing animates, and only the rings mark hover and selection ---------- */

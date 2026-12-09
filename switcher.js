@@ -61,9 +61,10 @@ import { getChoices, choiceWeights, clearChoices } from './utils/choices.js';
 import { WORKSPACE_LIMITS, getWorkspaces, updateWorkspaces, getWorkspaceTabs, workspaceIndex, memberOf, isMemberUrl, ruleMatches, workspaceId, freeKey, moveMembers, haveWorkspaces } from './utils/workspaces.js';
 import { WORKSPACE_WINDOW_CHOICES, WORKSPACE_JOIN_CHOICES, WORKSPACE_LEAVE_CHOICES } from './utils/store.js';
 import { createDownloadIndicator } from './utils/download-indicator.js';
-import { DOWNLOAD_SETTINGS } from './utils/download-manager.js';
+import { DOWNLOAD_SETTINGS, STREAM_LANGUAGES, RECORD_STARTS, RECORD_MINUTES, RECORD_SIZES } from './utils/download-manager.js';
+import { pickTracks, chosenSize, containerFor, sameLanguage } from './utils/stream-tracks.js';
 import { localMinute } from './utils/download-schedule.js';
-import { SETTING_LABELS as DOWNLOAD_SETTING_LABELS, SETTING_NOTE_LABELS as DOWNLOAD_SETTING_NOTES, SECTION_LABELS as DOWNLOAD_SECTION_LABELS, choiceText as downloadChoiceText } from './utils/download-texts.js';
+import { SETTING_LABELS as DOWNLOAD_SETTING_LABELS, SETTING_NOTE_LABELS as DOWNLOAD_SETTING_NOTES, SECTION_LABELS as DOWNLOAD_SECTION_LABELS, choiceText as downloadChoiceText, languageName } from './utils/download-texts.js';
 import { CARD_BUTTON_CHOICES, CARD_PICTURE_CHOICES, PICTURE_HEIGHT_CHOICES, CARD_SPACING_CHOICES, TEXT_SIZE_CHOICES, SHOW_HOST_CHOICES } from './utils/store.js';
 import { PALETTE_THEME_CHOICES, PALETTE_POSITION_CHOICES, PALETTE_WIDTH_CHOICES, PALETTE_DENSITY_CHOICES, PALETTE_SCOPE_CHOICES, isPaletteCombo, getPaletteQueries, notePaletteQuery, forgetPaletteHistory } from './utils/store.js';
 import { ASK_ASSISTANT_CHOICES, TRANSLATE_LANGUAGES, CONVERT_CURRENCIES } from './utils/store.js';
@@ -309,6 +310,8 @@ const ICON = {
   trash: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.8 4.2h10.4M6.2 4.2V2.8h3.6v1.4M4.2 4.2l.7 9h6.2l.7-9M6.7 6.6v4.4M9.3 6.6v4.4" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   eraser: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M9.6 2.8 13.2 6.4 7.4 12.2H4.6L2.8 10.4zM6.2 6.2l3.6 3.6M7.4 13.2h6" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>',
   key: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="5" cy="8" r="2.8" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M7.8 8H14M11.5 8v2.2M13.5 8v1.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  lock: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.8" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  tracks: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="11.5" cy="11.5" r="1.6" fill="currentColor"/></svg>',
   zoom: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
   zoomIn: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.5 10.5 14 14M7 5v4M5 7h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
   zoomOut: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10.5 10.5 14 14M5 7h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
@@ -6652,6 +6655,18 @@ async function openRequestRulesManager(tab = sourceTab()) {
 }
 const downloadsOpen = () => !!(downloader.parts && downloader.parts.popover.isConnected);
 const isPlayerStream = (item) => item.format === 'mse';
+// A row protected by DRM (its stream's own tags, or the page's player using copy protection for what it plays): never
+// downloaded or recorded, its row says why. A live stream (not protected): recorded, in the background.
+const pageKeySystems = () => (downloader.answer && downloader.answer.keySystems) || [];
+const isLocked = (item) => !!item.protected || (isPlayerStream(item) && pageKeySystems().length > 0);
+const isRecordable = (item) => !!item.live && isStream(item.format) && !isLocked(item);
+const lockSystems = (item) => (item.drm && item.drm.length ? item.drm : pageKeySystems());
+const DRM_NAMES = { widevine: 'Widevine', playready: 'PlayReady', fairplay: 'FairPlay', clearkey: 'Clear Key', cenc: 'Common Encryption (CENC)', 'sample-aes': 'SAMPLE-AES' };
+// The copy protection named ("Widevine and PlayReady"), or said to be one not named.
+const drmNames = (systems) => {
+  const named = [...new Set((systems || []).map((system) => DRM_NAMES[system]).filter(Boolean))];
+  return named.length ? new Intl.ListFormat(uiLang(), { type: 'conjunction' }).format(named) : translate('downloadsDrmUnknown');
+};
 const isSiteRow = (item) => (item.sources || []).some((source) => source === 'site' || source === 'playlist' || source === 'link');
 const isResolved = (item) => !!(item.resolve || item.match); // (its file is found when it is downloaded)
 const shownVariant = (item) => downloader.variants.get(item.key) || null;
@@ -6936,7 +6951,7 @@ function buildDownloads(popover) {
   fancySelect(sort, { inPop: true });
   return {
     popover, listView, status, deep, search, sort, filtersToggle, filters, kinds, notice, list, showMore, empty, all, selection, copy, convert, options, zip, download,
-    optionsView: null, previewView: null, convertView: null,
+    optionsView: null, previewView: null, convertView: null, streamView: null,
   };
 }
 
@@ -7391,6 +7406,14 @@ function renderDownloadsNotice() {
     const matched = downloader.items.some((item) => item.match);
     notice.prepend(makeElement('span', 'downloads-notice-text wide', translate(matched ? 'downloadsProtectedMatched' : 'downloadsProtectedSites', { sites }), 'downloads-protected'));
   }
+  // The page's player asked the browser for copy protection (EME): what it plays can't be saved, said with why.
+  const systems = pageKeySystems();
+  if (systems.length) {
+    const why = makeElement('button', 'button small', translate('downloadsDrmWhy'), 'downloads-drm-why');
+    why.type = 'button';
+    why.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openDrmView(null, why); });
+    notice.prepend(makeElement('span', 'downloads-notice-text', translate('downloadsDrmPage', { systems: drmNames(systems) }), 'downloads-drm-page'), why);
+  }
   notice.hidden = !notice.children.length;
   if (focused) { const control = notice.querySelector(`[data-testid="${focused}"]`); (control || parts.search).focus({ preventScroll: true }); }
 }
@@ -7459,7 +7482,7 @@ function downloadRow(item, index) {
   const file = chosenFile(item);
   const signature = JSON.stringify([item.name, file.format, file.url, item.quality, file.codec, item.duration, sizeText(item), item.thumbnail, item.live, item.protected, file.videoOnly,
     variant && variant.height, (item.variants || []).length, item.downloaded, item.automatic, !!item.match, item.playlist && item.playlist.index,
-    item.text, item.type, item.host, item.width, item.height, item.side, item.largest, item.count, item.external]);
+    item.text, item.type, item.host, item.width, item.height, item.side, item.largest, item.count, item.external, isLocked(item), item.drm]);
   const kept = downloader.rows.get(item.key);
   if (kept && kept.signature === signature) {
     kept.row.querySelector('input').checked = downloader.selected.has(item.key);
@@ -7507,19 +7530,33 @@ function downloadRow(item, index) {
   meta.append(makeElement('span', '', details.filter(Boolean).join(' · '), 'downloads-row-details'));
   const badges = [
     [item.downloaded, translate('downloadsBadgeDownloaded'), ' done'], [item.playlist, item.playlist && translate('downloadsBadgePlaylist', { index: item.playlist.index })],
-    [item.match, translate('downloadsBadgeMatched')], [item.automatic, translate('downloadsBadgeAutomatic')], [item.live, translate('downloadsBadgeLive')],
-    [item.protected, translate('downloadsBadgeProtected'), ' warning'], [file.videoOnly, translate('downloadsBadgeNoSound')], [isPlayerStream(item), translate('downloadsBadgeRecord')],
+    [item.match, translate('downloadsBadgeMatched')], [item.automatic, translate('downloadsBadgeAutomatic')], [file.videoOnly, translate('downloadsBadgeNoSound')], [isPlayerStream(item), translate('downloadsBadgeRecord')],
     [item.largest, translate('downloadsBadgeLargest')], [item.external, translate('downloadsBadgeOtherSite')], [item.count > 1, translate('downloadsBadgeFound', { count: item.count || 0 })],
   ];
+  const locked = isLocked(item), recordable = isRecordable(item);
+  // (a live stream and a protected one: badges of their own, the lock with its icon and the system named)
+  if (item.live) meta.append(makeElement('span', 'downloads-badge live', translate('downloadsBadgeLive'), 'downloads-row-live'));
+  if (locked) {
+    const lock = makeElement('span', 'downloads-badge warning downloads-lock', null, 'downloads-row-lock');
+    lock.title = translate('downloadsLockedName', { name: item.name, system: drmNames(lockSystems(item)) });
+    lock.append(svgOf(ICON.lock), makeElement('span', '', translate('downloadsBadgeProtected'), 'downloads-row-lock-text'));
+    meta.append(lock);
+  }
   for (const [shown, label, warning = ''] of badges) if (shown) meta.append(makeElement('span', 'downloads-badge' + warning, label, 'downloads-row-badge'));
   text.append(name, meta);
   pick.append(tick, picture, text);
-  const download = downloadsIconButton(isPlayerStream(item) ? 'record' : 'download', translate(isPlayerStream(item) ? 'downloadsRecordName' : 'downloadsDownloadName', { name: item.name }), 'downloads-row-download');
+  const downloadLabel = locked ? translate('downloadsLockedName', { name: item.name, system: drmNames(lockSystems(item)) })
+    : translate(isPlayerStream(item) || recordable ? 'downloadsRecordName' : 'downloadsDownloadName', { name: item.name });
+  const download = downloadsIconButton(locked ? 'lock' : isPlayerStream(item) || recordable ? 'record' : 'download', downloadLabel, 'downloads-row-download');
   download.classList.add('downloads-row-button');
+  // (a protected one's button stays where it is, reachable, and says why: pressed, it explains)
+  if (locked) download.setAttribute('aria-disabled', 'true');
   download.addEventListener('click', (event) => {
     event.stopPropagation();
     if (!pointerAllowed()) return;
-    if (isPlayerStream(item)) deepSearch('record'); else sendDownloads([item], DOWNLOAD_DEFAULTS, [item.name]);
+    if (locked) openDrmView(item, download);
+    else if (recordable) openRecordView(item, null, download);
+    else if (isPlayerStream(item)) deepSearch('record'); else sendDownloads([item], DOWNLOAD_DEFAULTS, [item.name]);
   });
   const more = downloadsIconButton('more', translate('downloadsMoreName', { name: item.name }), 'downloads-row-more');
   more.classList.add('downloads-row-button');
@@ -7533,7 +7570,7 @@ function downloadRow(item, index) {
     downloadRowMenu(more, item, { x: event.clientX, y: event.clientY });
   });
   // Dragged out: a file onto the desktop or a folder (Chrome), its link into anything else.
-  if (/^https?:/i.test(file.url) && !isPlayerStream(item) && !isResolved(item)) {
+  if (/^https?:/i.test(file.url) && !isPlayerStream(item) && !isResolved(item) && !locked) {
     row.draggable = true;
     row.addEventListener('dragstart', (event) => {
       const mime = { video: 'video', audio: 'audio', image: 'image' }[item.kind] ? `${item.kind}/${extensionFor(file)}` : 'application/octet-stream';
@@ -7578,15 +7615,21 @@ function downloadRowMenu(anchor, item, at = null) {
   const file = chosenFile(item);
   const web = /^https?:/i.test(file.url);
   const picture = item.kind !== 'image' && /^https?:/i.test(item.thumbnail || '');
-  const commands = isPlayerStream(item) ? [] : DOWNLOAD_COMMANDS.filter((tool) => commandFor(file, tool));
+  const commands = isPlayerStream(item) || isLocked(item) ? [] : DOWNLOAD_COMMANDS.filter((tool) => commandFor(file, tool));
   const sameFormat = isPlayerStream(item) ? [] : visibleDownloads().filter((entry) => !isPlayerStream(entry) && entry.format === item.format);
+  const locked = isLocked(item), recordable = isRecordable(item);
+  const choosable = !locked && !item.live && ((isStream(item.format) && /^https?:/i.test(item.url)) || (item.kind === 'video' && isSiteRow(item) && variants.length > 1));
   menu(anchor, menuGroups([
-    isPlayerStream(item)
-      ? { label: translate('downloadsRecord'), icon: 'record', run: () => deepSearch('record') }
-      : { label: translate('downloadsWithOptions'), icon: 'gear', run: () => openDownloadOptions([item], anchor) },
-    canPreview(file) && { label: translate('downloadsPreview'), icon: 'play', run: () => openDownloadPreview(item, anchor) },
-    canEditInStudio(item) && { label: translate('studioEditInMenu'), icon: 'studio', run: () => editInStudio(item) },
-    variants.length > 1 && {
+    locked ? { label: translate('downloadsWhyLocked'), icon: 'lock', run: () => openDrmView(item, anchor) }
+      : recordable ? { label: translate('downloadsRecordLive'), icon: 'record', run: () => openRecordView(item, null, anchor) }
+        : isPlayerStream(item)
+          ? { label: translate('downloadsRecord'), icon: 'record', run: () => deepSearch('record') }
+          : { label: translate('downloadsWithOptions'), icon: 'gear', run: () => openDownloadOptions([item], anchor) },
+    choosable && { label: translate('downloadsChooseTracks'), icon: 'tracks', run: () => openTracksView(item, anchor) },
+    item.kind === 'subtitle' && { label: translate('downloadsSaveSubtitle'), icon: 'title', run: () => openSubtitleView(item, null, anchor) },
+    canPreview(file) && !locked && { label: translate('downloadsPreview'), icon: 'play', run: () => openDownloadPreview(item, anchor) },
+    canEditInStudio(item) && !locked && !item.live && { label: translate('studioEditInMenu'), icon: 'studio', run: () => editInStudio(item) },
+    variants.length > 1 && !locked && !item.live && {
       label: translate('downloadsQuality'), icon: 'sort',
       submenu: () => variants.map((variant, index) => ({ label: variantLabel(variant), on: chosen ? chosen === variant : index === 0, run: () => { downloader.variants.set(item.key, variant); renderDownloads(); } })),
     },
@@ -7735,11 +7778,17 @@ function downloadPicture(item) {
 }
 
 // The subtitles that go with a site's video: the rows of the same video (`provider:id:subtitle:…`) in this language
-// ('en', or 'en:auto' for the ones made automatically).
+// ('en', or 'en:auto' for the ones made automatically), or in each of these (Choose tracks: several).
 function subtitlesFor(item, language) {
-  if (!language || item.kind !== 'video' || !item.provider) return [];
+  const wanted = [].concat(language || []).filter(Boolean);
+  if (!wanted.length || item.kind !== 'video' || !item.provider) return [];
+  return siteSubtitles(item).filter((row) => wanted.includes(subtitleValue(row))).slice(0, wanted.length);
+}
+// A site's video's subtitle rows.
+function siteSubtitles(item) {
+  if (item.kind !== 'video' || !item.provider) return [];
   const prefix = `${String(item.key).split(':').slice(0, 2).join(':')}:subtitle:`;
-  return downloader.items.filter((row) => row.kind === 'subtitle' && String(row.key).startsWith(prefix) && subtitleValue(row) === language).slice(0, 1);
+  return downloader.items.filter((row) => row.kind === 'subtitle' && String(row.key).startsWith(prefix));
 }
 const subtitleValue = (row) => `${row.quality || ''}${row.automatic ? ':auto' : ''}`;
 
@@ -7899,7 +7948,10 @@ async function editInPhotoEditor(item) {
 // The files to the background: straight to the browser's downloads, or to the download page (several connections, a speed
 // limit, a stream, a conversion…). `names`: each one's file name, without its extension; `quality`: Options' ('best', 'audio',
 // 'smallest' or a height). A video's subtitles in Options' language go with it, named after it ("Film.en.vtt": players find them).
-async function sendDownloads(items, options, names, quality = 'best') {
+async function sendDownloads(allItems, options, allNames, quality = 'best') {
+  // (a protected one never: its row's lock says why)
+  const items = allItems.filter((item) => !isLocked(item)), names = allNames.filter((name, index) => !isLocked(allItems[index]));
+  if (!items.length) return toast(translate('downloadsLockedNone'));
   const files = [];
   items.forEach((item, index) => {
     const file = chosenFile(item);
@@ -7908,12 +7960,14 @@ async function sendDownloads(items, options, names, quality = 'best') {
       convert: options.convert && canConvert(file.format, options.convert, item.kind) ? options.convert : '',
     };
     for (const field of ['audio', 'headers', 'tags', 'match', 'resolve']) if (file[field]) entry[field] = file[field];
+    // (the tracks chosen in Choose tracks, muxed into one file by the download page)
+    if (options.choice && isStream(file.format)) Object.assign(entry, { choice: options.choice, container: options.container || 'auto' });
     files.push(entry);
     for (const subtitle of subtitlesFor(item, options.subtitles)) {
       files.push({ key: subtitle.key, url: subtitle.url, name: `${names[index]}.${subtitle.quality}`, extension: 'vtt', format: 'vtt', kind: 'subtitle', convert: '', ...(subtitle.headers ? { headers: subtitle.headers } : {}) });
     }
   });
-  const { pattern, subtitles, ...sent } = options;
+  const { pattern, subtitles, choice, container, ...sent } = options;
   const answer = await mediaFiles({ action: 'download', items: files, options: { ...sent, quality: String(quality) } }).catch(() => null);
   const planned = (answer && answer.planned) || 0;
   if (!answer || !(answer.direct + answer.managed + planned)) return toast(translate('downloadsFailed'));
@@ -7960,7 +8014,7 @@ function downloadsListKey(event) {
 // Esc: the search emptied, else out of the preview, Options or Convert back to the list, else the card closes. In the list:
 // Ctrl+Enter downloads the ticked rows (Ctrl+Shift+Enter: in one ZIP), Ctrl+I turns the ticks round, Ctrl+F or / goes to the search.
 function downloadsKey(event) {
-  const parts = downloader.parts, search = parts.search, inList = !parts.previewView && !parts.optionsView && !parts.convertView;
+  const parts = downloader.parts, search = parts.search, inList = !parts.previewView && !parts.optionsView && !parts.convertView && !parts.streamView;
   const control = event.ctrlKey || event.metaKey, typing = event.target instanceof Element && event.target.matches('input:not([type="checkbox"]), textarea, select');
   if (inList && control && !event.altKey && event.key === 'Enter') {
     event.preventDefault();
@@ -7984,6 +8038,7 @@ function downloadsKey(event) {
   event.stopPropagation();
   if (event.target === search && search.value) { search.value = downloader.query = ''; renderDownloads(); } // first the search
   else if (parts.previewView) closeDownloadPreview();
+  else if (parts.streamView) closeStreamView();
   else if (parts.convertView) closeConvert();
   else if (parts.optionsView) closeDownloadOptions(); else parts.popover.close();
 }
@@ -8097,7 +8152,6 @@ function openDownloadOptions(items, from = document.activeElement) {
     const prefix = `${String(item.key).split(':').slice(0, 2).join(':')}:subtitle:`;
     return downloader.items.filter((row) => row.kind === 'subtitle' && String(row.key).startsWith(prefix)).map((row) => [subtitleValue(row), row]);
   })).values()];
-  const languageName = (code) => { try { return new Intl.DisplayNames([uiLang()], { type: 'language' }).of(code) || code; } catch { return code; } };
   const subtitleLabel = (row) => (row.automatic ? translate('downloadsSubtitleAutomatic', { language: languageName(row.quality) }) : languageName(row.quality));
   const subtitles = languages.length ? downloadsSelect(translate('downloadsSubtitles'), 'downloads-option-subtitles', [
     ['', translate('downloadsSubtitlesNone')], ...languages.map((row) => [subtitleValue(row), subtitleLabel(row)]).sort((first, second) => first[1].localeCompare(second[1], uiLang())),
@@ -8282,6 +8336,385 @@ function closeDownloadOptions() {
   renderDownloads();
   const back = downloader.optionsFrom;
   (back && back.isConnected && !back.disabled ? back : parts.search).focus({ preventScroll: true });
+}
+
+// ---- Streams: Choose tracks (a stream's picture, sound tracks and subtitles, muxed into one file by the download page),
+// Record (a live stream, in the background until it stops), Protected (DRM: what it is, what was found, what can still be
+// saved) and Save subtitles (as SRT or WebVTT, moved in time). One at a time over the list; Back or Esc returns to it.
+const CODEC_NAMES = [
+  [/^avc/i, 'H.264'], [/^(hvc|hev)/i, 'HEVC'], [/^dv[he]/i, 'Dolby Vision'], [/^av01/i, 'AV1'], [/^vp0?9/i, 'VP9'], [/^vp0?8/i, 'VP8'], [/^mp4a\.40\.(5|29)/i, 'HE-AAC'], [/^mp4a/i, 'AAC'],
+  [/^ac-3/i, 'AC-3'], [/^ec-3/i, 'E-AC-3'], [/^opus/i, 'Opus'], [/^flac/i, 'FLAC'], [/^mp3/i, 'MP3'], [/^vorbis/i, 'Vorbis'], [/^wvtt/i, 'WebVTT'], [/^stpp/i, 'TTML'],
+];
+const codecName = (codecs) => [...new Set(String(codecs || '').split(',').map((codec) => codec.trim()).filter(Boolean)
+  .map((codec) => (CODEC_NAMES.find(([pattern]) => pattern.test(codec)) || [null, codec.split('.')[0]])[1]))].join(' + ');
+const trackLanguage = (track) => (track.language && languageName(track.language)) || track.name || translate('downloadsTrackUnknown');
+function channelsText(channels) {
+  const count = Number(String(channels || '').split('/')[0]) || 0;
+  if (!count) return '';
+  return translate('downloadsTrackChannels', { layout: count === 1 ? 'mono' : count === 2 ? 'stereo' : 'other', channels: { 6: '5.1', 8: '7.1' }[count] || String(count) });
+}
+const languagePreference = (value) => (value === 'ui' ? uiLang() : value || '');
+// What Settings > Downloads prefers of a stream's tracks (pickTracks' `wanted`).
+function trackPreferences() {
+  const preferences = state.preferences || {};
+  return {
+    audioLanguage: languagePreference(preferences.downloadAudioLanguage), maxHeight: preferences.downloadMaxHeight || 0,
+    subtitleLanguages: (preferences.downloadSubtitleLanguages || []).map(languagePreference).filter(Boolean),
+  };
+}
+async function loadTrackModel(url) {
+  const answer = await mediaFiles({ action: 'tracks', url }).catch(() => null);
+  return answer && answer.ok ? answer.model : null;
+}
+// A site's video as the picker shows it: its versions (each a file of its own) and its subtitle rows (saved beside it).
+function siteTrackModel(item) {
+  return {
+    format: 'site', live: false, duration: item.duration || 0, drm: [], protected: false,
+    videos: (item.variants || []).map((variant, index) => ({
+      id: `v${index}`, url: variant.url || '', width: variant.width || 0, height: variant.height || 0, bandwidth: variant.bandwidth || 0, codecs: variant.codec || '', audioCodecs: '',
+      frameRate: variant.fps || 0, audioGroup: '', subtitleGroup: '', size: variant.size || 0, protected: false,
+    })),
+    audios: [],
+    subtitles: siteSubtitles(item).map((row) => ({ id: subtitleValue(row), url: row.url, language: row.quality || '', name: '', forced: false, auto: !!row.automatic, protected: false })),
+  };
+}
+
+// A view's frame: its head (Back, the heading, what it is about), its body and its foot.
+function streamViewShell(testid, heading, subject) {
+  const view = makeElement('form', 'downloads-view downloads-options-view downloads-stream-view', null, testid);
+  view.noValidate = true;
+  const head = makeElement('div', 'downloads-head', null, testid + '-head');
+  const back = downloadsIconButton('back', translate('back'), testid + '-back');
+  back.addEventListener('click', (event) => { event.stopPropagation(); closeStreamView(); });
+  const titles = makeElement('div', 'downloads-titles', null, testid + '-titles');
+  const title = makeElement('h3', '', heading, testid + '-heading');
+  title.id = 'downloads-stream-heading';
+  titles.append(title, makeElement('span', 'downloads-status', subject, testid + '-subject'));
+  head.append(back, titles);
+  const body = makeElement('div', 'downloads-options-body', null, testid + '-body');
+  const foot = makeElement('div', 'downloads-foot', null, testid + '-foot');
+  view.append(head, body, foot);
+  return { view, body, foot };
+}
+const streamSection = (legend, testid, children) => {
+  const set = makeElement('fieldset', 'downloads-section', null, testid);
+  set.append(makeElement('legend', 'downloads-legend', legend, testid + '-legend'), ...children.filter(Boolean));
+  return set;
+};
+const streamButton = (label, className, testid, run) => {
+  const button = makeElement('button', className, label, testid);
+  button.type = 'button';
+  button.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) run(); });
+  return button;
+};
+const streamInput = (label, testid, value, type = 'text') => {
+  const field = makeElement('label', 'downloads-field wide', null, testid + '-field');
+  const box = makeElement('input', '', null, testid);
+  box.type = type;
+  box.value = value;
+  box.spellcheck = false;
+  box.autocomplete = 'off';
+  field.append(makeElement('span', 'downloads-label', label, testid + '-label'), box);
+  return { field, box };
+};
+function showStreamView(view, from, focus = null) {
+  const parts = downloader.parts;
+  closeStreamView(false);
+  downloader.streamFrom = from;
+  parts.listView.hidden = true;
+  parts.popover.append(view);
+  parts.popover.setAttribute('aria-labelledby', 'downloads-stream-heading');
+  parts.streamView = view;
+  // ↑ ↓ from one row to the next (a track, a field), ← → along one.
+  arrowRows(view, { rows: ':scope > .downloads-head, .downloads-section > :not(legend), :scope > .downloads-options-body > p, :scope > .downloads-foot' });
+  fancySelects(view);
+  (focus || view.querySelector('button')).focus({ preventScroll: true });
+}
+const fancySelects = (view) => { for (const select of view.querySelectorAll('select')) if (!select._fancy) fancySelect(select, { inPop: true }); };
+function closeStreamView(refocus = true) {
+  const parts = downloader.parts;
+  if (!parts || !parts.streamView) return;
+  document.querySelectorAll('.menu').forEach((x) => x.close());
+  parts.streamView.remove();
+  parts.streamView = null;
+  parts.listView.hidden = false;
+  parts.popover.setAttribute('aria-labelledby', 'downloads-heading');
+  if (!refocus) return;
+  renderDownloads();
+  const back = downloader.streamFrom;
+  (back && back.isConnected && !back.disabled ? back : parts.search).focus({ preventScroll: true });
+}
+
+// Choose tracks: the picture (one), the sound tracks and the subtitles (any number), chosen at first by the preferences
+// (Settings > Downloads: the sound's language, the subtitles', the largest picture), muxed into MKV or MP4. A live stream's
+// choice is recorded instead; a site's video saves its subtitles beside it.
+async function openTracksView(item, from = document.activeElement) {
+  if (!downloadsOpen()) return;
+  const site = !isStream(item.format);
+  const { view, body, foot } = streamViewShell('downloads-tracks-view', translate('downloadsTracksHeading'), item.name);
+  const status = makeElement('p', 'downloads-stream-status', translate('downloadsTracksLoading'), 'downloads-tracks-status');
+  status.setAttribute('role', 'status');
+  body.append(status);
+  const cancel = streamButton(translate('cancel'), 'button small', 'downloads-tracks-cancel', () => closeStreamView());
+  foot.append(makeElement('span', 'downloads-selection', null, 'downloads-tracks-spacer'), cancel);
+  showStreamView(view, from, cancel);
+  const model = site ? siteTrackModel(item) : await loadTrackModel(item.url);
+  if (downloader.parts.streamView !== view) return;
+  if (!model) { status.textContent = translate('downloadsTracksFailed'); return; }
+  if (model.protected) { openDrmView({ ...item, protected: true, drm: model.drm }, from, model); return; }
+  status.remove();
+  const wanted = trackPreferences();
+  const shown = shownVariant(item);
+  const first = pickTracks(model, wanted);
+  if (site && shown) first.video = `v${(item.variants || []).indexOf(shown)}`;
+  const choice = { video: first.video, audios: [...first.audios], subtitles: [...first.subtitles] };
+  const rowOf = (type, track, details, protectedTrack) => {
+    const field = makeElement('label', 'check downloads-toggle downloads-track', null, `downloads-track-${type}`);
+    const box = makeElement('input', '', null, `downloads-track-${type}-input`);
+    box.type = type === 'video' ? 'radio' : 'checkbox';
+    box.name = `downloads-track-${type}`;
+    box.value = track.id;
+    box.disabled = !!protectedTrack;
+    const text = makeElement('span', 'downloads-track-text', null, `downloads-track-${type}-text`);
+    const name = type === 'video' ? (track.height ? `${track.height}p` : track.bandwidth ? translate('recordBitrate', { kilobits: Math.round(track.bandwidth / 1000) }) : translate('downloadsTrackUnknown')) : trackLanguage(track);
+    text.append(makeElement('span', 'downloads-track-name', name, `downloads-track-${type}-name`), makeElement('span', 'downloads-track-details', details.filter(Boolean).join(' · '), `downloads-track-${type}-details`));
+    if (protectedTrack) text.append(makeElement('span', 'downloads-badge warning', translate('downloadsBadgeProtected'), `downloads-track-${type}-locked`));
+    field.append(box, text);
+    return { field, box };
+  };
+  const videoRows = model.videos.map((track) => rowOf('video', track, [
+    track.width && track.height ? `${track.width} × ${track.height}` : '', track.height && track.bandwidth ? translate('recordBitrate', { kilobits: Math.round(track.bandwidth / 1000) }) : '',
+    codecName(track.codecs), track.frameRate ? translate('downloadsFrameRate', { rate: Math.round(track.frameRate * 100) / 100 }) : '', track.size ? '≈ ' + formatBytes(track.size, uiLang()) : '',
+  ], track.protected));
+  const audioRows = model.audios.map((track) => rowOf('audio', track, [
+    track.language && track.name && track.name !== trackLanguage(track) ? track.name : '', channelsText(track.channels), codecName(track.codecs), track.default ? translate('downloadsTrackDefault') : '',
+  ], track.protected));
+  const subtitleRows = model.subtitles.map((track) => rowOf('subtitle', track, [
+    track.language && track.name && track.name !== trackLanguage(track) ? track.name : '', track.forced ? translate('downloadsTrackForced') : '', track.auto ? translate('downloadsBadgeAutomatic') : '',
+  ], track.protected));
+  const container = site ? null : downloadsSelect(translate('downloadsTracksContainer'), 'downloads-tracks-container', ['auto', 'mkv', 'mp4'].map((value) => [value, translate('downloadsContainerChoice', { container: value })]), 'auto', () => paint());
+  const summary = makeElement('p', 'popover-fine-print', null, 'downloads-tracks-summary');
+  summary.setAttribute('aria-live', 'polite');
+  const sections = [streamSection(translate('downloadsTracksVideo'), 'downloads-tracks-videos', videoRows.map((row) => row.field))];
+  if (audioRows.length) sections.push(streamSection(translate('downloadsTracksAudio'), 'downloads-tracks-audios', audioRows.map((row) => row.field)));
+  else if (!site) sections.push(makeElement('p', 'popover-fine-print', translate('downloadsTracksSoundInside'), 'downloads-tracks-sound-inside'));
+  if (subtitleRows.length) sections.push(streamSection(translate('downloadsSubtitles'), 'downloads-tracks-subtitles', subtitleRows.map((row) => row.field)));
+  if (container) sections.push(streamSection(translate('downloadsTracksSave'), 'downloads-tracks-save', [container.field]));
+  body.append(...sections, summary);
+  const groupOf = () => (model.videos.find((track) => track.id === choice.video) || {}).audioGroup || '';
+  const best = streamButton(translate('downloadsQualityBest'), 'button quiet small', 'downloads-tracks-best', () => { Object.assign(choice, pickTracks(model)); paint(); });
+  const go = makeElement('button', 'button primary small', translate(model.live ? 'downloadsRecordLive' : 'downloadsDownload'), 'downloads-tracks-download');
+  go.type = 'submit';
+  foot.replaceChildren(best, makeElement('span', 'downloads-selection', null, 'downloads-tracks-spacer'), cancel, go);
+  // The rows as the choice is (a sound track of another group than the picture's can't go with it), the summary under them.
+  const paint = () => {
+    for (const row of videoRows) row.box.checked = row.box.value === choice.video;
+    const group = groupOf();
+    for (const row of audioRows) {
+      const track = model.audios.find((entry) => entry.id === row.box.value);
+      row.box.disabled = !!track.protected || (!!group && !!track.group && track.group !== group);
+      if (row.box.disabled) choice.audios = choice.audios.filter((id) => id !== track.id);
+      row.box.checked = choice.audios.includes(track.id);
+    }
+    for (const row of subtitleRows) row.box.checked = choice.subtitles.includes(row.box.value);
+    go.disabled = !choice.video && !choice.audios.length;
+    if (site) {
+      summary.textContent = choice.subtitles.length ? translate('downloadsTracksBeside') : '';
+      return;
+    }
+    const format = containerFor(model, choice, container.select.value), size = chosenSize(model, choice);
+    const parts = [translate('downloadsTracksSummary', { format: format.toUpperCase() }), size ? '≈ ' + formatBytes(size, uiLang()) : ''];
+    if (format === 'mp4' && choice.subtitles.length) parts.push(translate('downloadsTracksSidecars'));
+    summary.textContent = parts.filter(Boolean).join(' · ');
+  };
+  for (const row of videoRows) row.box.addEventListener('change', () => { if (row.box.checked) { choice.video = row.box.value; paint(); } });
+  const toggle = (rows, field) => {
+    for (const row of rows) {
+      row.box.addEventListener('change', () => {
+        choice[field] = row.box.checked ? [...choice[field], row.box.value] : choice[field].filter((id) => id !== row.box.value);
+        paint();
+      });
+    }
+  };
+  toggle(audioRows, 'audios');
+  toggle(subtitleRows, 'subtitles');
+  view.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (go.disabled) return;
+    rememberTrackLanguages(model, choice);
+    if (model.live) { openRecordView(item, { ...choice }, from); return; }
+    if (site) {
+      const variant = (item.variants || [])[Number(String(choice.video).slice(1))];
+      if (variant) downloader.variants.set(item.key, variant);
+      sendDownloads([item], { ...DOWNLOAD_DEFAULTS, subtitles: choice.subtitles }, [item.name]);
+    } else sendDownloads([item], { ...DOWNLOAD_DEFAULTS, choice: { ...choice }, container: container.select.value }, [item.name]);
+    closeStreamView();
+  });
+  paint();
+  fancySelects(view);
+  const focus = view.querySelector('input:checked:not(:disabled)') || go;
+  focus.focus({ preventScroll: true });
+}
+// The languages chosen, remembered for the next stream (Settings > Downloads), as Settings writes them (the interface's: 'ui').
+function rememberTrackLanguages(model, choice) {
+  const preferences = state.preferences || {};
+  const codeOf = (track) => {
+    if (preferences.downloadAudioLanguage === 'ui' || (preferences.downloadSubtitleLanguages || []).includes('ui')) if (sameLanguage(track.language, uiLang())) return 'ui';
+    return STREAM_LANGUAGES.find((language) => sameLanguage(language, track.language)) || '';
+  };
+  const patch = {};
+  const audio = model.audios.find((track) => track.id === choice.audios[0]);
+  if (audio && model.audios.length > 1 && codeOf(audio)) patch.downloadAudioLanguage = codeOf(audio);
+  if (model.subtitles.length) patch.downloadSubtitleLanguages = [...new Set(model.subtitles.filter((track) => choice.subtitles.includes(track.id)).map(codeOf).filter(Boolean))];
+  if (!Object.keys(patch).length) return;
+  state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...patch };
+  updatePreferences(patch).catch(storageFailed);
+}
+
+// Record: a live stream, from now or from as far back as it keeps, until stopped or a time or a size is reached. It goes on
+// in the background after the switcher closes (the download manager shows it and stops it).
+function openRecordView(item, choice = null, from = document.activeElement) {
+  if (!downloadsOpen()) return;
+  const preferences = state.preferences || {};
+  const { view, body, foot } = streamViewShell('downloads-record-view', translate('downloadsRecordHeading'), item.name);
+  const start = downloadsSelect(translate('downloadSettingRecordStart'), 'downloads-record-start', RECORD_STARTS.map((value) => [value, downloadChoiceText('downloadRecordStart', value)]), preferences.downloadRecordStart || 'now', () => {});
+  const minutes = downloadsSelect(translate('downloadSettingRecordMinutes'), 'downloads-record-minutes', RECORD_MINUTES.map((value) => [value, downloadChoiceText('downloadRecordMinutes', value)]), preferences.downloadRecordMinutes || 0, () => {});
+  const size = downloadsSelect(translate('downloadSettingRecordSize'), 'downloads-record-size', RECORD_SIZES.map((value) => [value, downloadChoiceText('downloadRecordSize', value)]), preferences.downloadRecordSize || 0, () => {});
+  const name = streamInput(translate('downloadsName'), 'downloads-record-name', item.name);
+  const grid = makeElement('div', 'downloads-grid', null, 'downloads-record-grid');
+  grid.append(start.field, minutes.field, size.field);
+  const error = makeElement('p', 'downloads-option-error', null, 'downloads-record-error');
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  body.append(
+    streamSection(translate('downloadsRecordSection'), 'downloads-record-section', [grid, name.field]), error,
+    makeElement('p', 'popover-fine-print', translate(choice ? 'downloadsRecordChosen' : 'downloadsRecordBest'), 'downloads-record-tracks'),
+    makeElement('p', 'popover-fine-print', translate('downloadsRecordNote'), 'downloads-record-note'),
+  );
+  const cancel = streamButton(translate('cancel'), 'button small', 'downloads-record-cancel', () => closeStreamView());
+  const go = makeElement('button', 'button primary small', translate('downloadsRecordStart'), 'downloads-record-go');
+  go.type = 'submit';
+  foot.append(makeElement('span', 'downloads-selection', null, 'downloads-record-spacer'), cancel, go);
+  view.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true;
+    error.hidden = true;
+    const limits = { downloadRecordStart: start.select.value, downloadRecordMinutes: Number(minutes.select.value), downloadRecordSize: Number(size.select.value) };
+    const answer = await mediaFiles({
+      action: 'record', url: item.url, ...(choice ? { choice } : { prefer: trackPreferences() }), start: limits.downloadRecordStart, minutes: limits.downloadRecordMinutes, megabytes: limits.downloadRecordSize,
+      name: safeFileName(name.box.value) || item.name,
+    }).catch(() => null);
+    if (downloader.parts.streamView !== view) return;
+    go.disabled = false;
+    if (!answer || !answer.ok) {
+      const reason = answer && answer.error === 'drm' ? 'drm' : answer && answer.error === 'not live' ? 'ended' : 'other';
+      error.textContent = translate('downloadsRecordFailed', { reason });
+      error.hidden = false;
+      return;
+    }
+    state.preferences = { ...(state.preferences || PREFERENCES_FALLBACK), ...limits };
+    updatePreferences(limits).catch(storageFailed);
+    toast(translate('downloadsRecordStarted'));
+    closeStreamView();
+  });
+  showStreamView(view, from, go);
+  start.select._fancy.button.focus({ preventScroll: true });
+}
+
+// Protected: what DRM is, the copy protection the stream (or the page's player) uses, that it is never got around, and
+// what can still be saved: its subtitles that aren't protected, its picture, its sound when that alone isn't.
+async function openDrmView(item, from = document.activeElement, known = null) {
+  if (!downloadsOpen()) return;
+  const systems = item ? lockSystems(item) : pageKeySystems();
+  const answer = downloader.answer || {};
+  const { view, body, foot } = streamViewShell('downloads-drm-view', translate('downloadsDrmHeading'), item ? item.name : answer.title || '');
+  const still = makeElement('div', 'downloads-drm-still', null, 'downloads-drm-still-list');
+  const loading = makeElement('p', 'downloads-stream-status', translate('downloadsTracksLoading'), 'downloads-drm-loading');
+  loading.setAttribute('role', 'status');
+  still.append(loading);
+  body.append(
+    makeElement('p', 'downloads-drm-text', translate('downloadsDrmWhat'), 'downloads-drm-what'),
+    makeElement('p', 'downloads-drm-text', translate('downloadsDrmFound', { systems: drmNames(systems) }), 'downloads-drm-system'),
+    makeElement('p', 'downloads-drm-text downloads-drm-never', translate('downloadsDrmNever'), 'downloads-drm-never'),
+    streamSection(translate('downloadsDrmStill'), 'downloads-drm-still', [still]),
+  );
+  const done = streamButton(translate('done'), 'button primary small', 'downloads-drm-done', () => closeStreamView());
+  foot.append(makeElement('span', 'downloads-selection', null, 'downloads-drm-spacer'), done);
+  showStreamView(view, from, done);
+  const model = known || (item && isStream(item.format) && /^https?:/i.test(item.url) ? await loadTrackModel(item.url) : null);
+  if (downloader.parts.streamView !== view) return;
+  const actions = [];
+  if (model) {
+    for (const track of model.subtitles.filter((entry) => !entry.protected)) {
+      actions.push(streamButton(translate('downloadsDrmSubtitle', { language: trackLanguage(track) }), 'button small', 'downloads-drm-subtitle', () => openSubtitleView(item, { ...track, streamFormat: model.format }, from)));
+    }
+    const sound = model.live ? null : model.audios.find((entry) => !entry.protected);
+    if (sound) {
+      actions.push(streamButton(translate('downloadsDrmSound', { language: trackLanguage(sound) }), 'button small', 'downloads-drm-sound', () => {
+        sendDownloads([{ ...item, protected: false, drm: [], kind: 'audio' }], { ...DOWNLOAD_DEFAULTS, choice: { video: null, audios: [sound.id], subtitles: [] }, container: 'auto' }, [item.name]);
+        closeStreamView();
+      }));
+    }
+  }
+  if (item && item.kind !== 'image' && /^https?:/i.test(item.thumbnail || '')) actions.push(streamButton(translate('downloadsPicture'), 'button small', 'downloads-drm-picture', () => downloadPicture(item)));
+  // (the page's player: the subtitles it showed, listed as rows)
+  const captured = item ? [] : downloader.items.filter((row) => row.kind === 'subtitle');
+  if (captured.length) actions.push(streamButton(translate('downloadsDrmShowSubtitles', { count: captured.length }), 'button small', 'downloads-drm-subtitles', () => { closeStreamView(false); chooseDownloadKind('subtitle'); }));
+  still.replaceChildren(...(actions.length ? actions : [makeElement('p', 'popover-fine-print', translate('downloadsDrmNothing'), 'downloads-drm-nothing')]));
+}
+
+// Save subtitles: a subtitle file (or the cues a page's video showed), or one of a stream's subtitle tracks (`track`), as SRT or
+// WebVTT, its styling kept or not, earlier or later by some milliseconds.
+function openSubtitleView(item, track = null, from = document.activeElement) {
+  if (!downloadsOpen()) return;
+  const subject = track ? trackLanguage(track) : `${item.name}.${item.format || 'vtt'}`;
+  const { view, body, foot } = streamViewShell('downloads-subtitle-view', translate('downloadsSubtitleHeading'), subject);
+  const format = downloadsSelect(translate('downloadsSubtitleFormat'), 'downloads-subtitle-format', [['srt', 'SRT'], ['vtt', 'WebVTT']], 'srt', () => {});
+  const shift = streamInput(translate('downloadsSubtitleShift'), 'downloads-subtitle-shift', '0', 'number');
+  shift.box.step = '100';
+  shift.field.classList.remove('wide');
+  const styling = makeElement('label', 'check downloads-toggle', null, 'downloads-subtitle-styling-field');
+  const keep = makeElement('input', '', null, 'downloads-subtitle-styling');
+  keep.type = 'checkbox';
+  keep.checked = true;
+  styling.append(keep, makeElement('span', '', translate('downloadsSubtitleStyling'), 'downloads-subtitle-styling-label'));
+  const name = streamInput(translate('downloadsName'), 'downloads-subtitle-name', track ? `${item.name}.${track.language || 'und'}` : item.name);
+  const grid = makeElement('div', 'downloads-grid', null, 'downloads-subtitle-grid');
+  grid.append(format.field, shift.field);
+  const error = makeElement('p', 'downloads-option-error', null, 'downloads-subtitle-error');
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  body.append(
+    streamSection(translate('downloadsSubtitleSection'), 'downloads-subtitle-section', [grid, styling, name.field]), error,
+    makeElement('p', 'popover-fine-print', translate('downloadsSubtitleShiftNote'), 'downloads-subtitle-shift-note'),
+  );
+  const cancel = streamButton(translate('cancel'), 'button small', 'downloads-subtitle-cancel', () => closeStreamView());
+  const go = makeElement('button', 'button primary small', translate('downloadsDownload'), 'downloads-subtitle-save');
+  go.type = 'submit';
+  foot.append(makeElement('span', 'downloads-selection', null, 'downloads-subtitle-spacer'), cancel, go);
+  view.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (go.disabled) return;
+    go.disabled = true;
+    error.hidden = true;
+    const source = track
+      ? { track: { url: track.url, id: track.id, segmented: !!track.segmented }, streamUrl: item.url, format: track.streamFormat === 'dash' ? 'dash' : 'hls' }
+      : { url: item.url };
+    const answer = await mediaFiles({
+      action: 'subtitle', ...source, to: format.select.value, shift: Math.round(Number(shift.box.value) || 0), keepStyling: keep.checked, name: safeFileName(name.box.value) || item.name,
+    }).catch(() => null);
+    if (downloader.parts.streamView !== view) return;
+    go.disabled = false;
+    if (!answer || !answer.ok) {
+      error.textContent = translate('downloadsFailed');
+      error.hidden = false;
+      return;
+    }
+    toast(translate('downloadsStarted', { count: 1 }));
+    closeStreamView();
+  });
+  showStreamView(view, from, go);
 }
 
 // ---- Convert: pictures, icons and SVGs written as PNG, JPEG, WebP, AVIF (where the browser writes it), ICO (the sizes
@@ -18441,7 +18874,7 @@ const SETTINGS_KEYWORD_LABELS = {
   'settings-all-windows-label': 'settingsKeywordsWindows', 'settings-browser-menus-label': 'settingsKeywordsMenus', 'settings-cards-size': 'settingsKeywordsSize',
   'settings-startup-label': 'settingsKeywordsStartup', 'settings-private-windows': 'settingsKeywordsPrivate', 'settings-panel-keys': 'settingsKeywordsShortcuts',
   'settings-download-turbo-label': 'settingsKeywordsTurbo', 'settings-downloads-folders': 'settingsKeywordsDownloadFolders', 'settings-downloads-resume': 'settingsKeywordsResume',
-  'settings-downloads-queue': 'settingsKeywordsSchedule', 'settings-downloads-notes': 'settingsKeywordsDownloadNotes',
+  'settings-downloads-queue': 'settingsKeywordsSchedule', 'settings-downloads-notes': 'settingsKeywordsDownloadNotes', 'settings-downloads-streams': 'settingsKeywordsStreams',
   'settings-panel-storage': 'settingsKeywordsStorage', 'settings-storage-usage': 'settingsKeywordsStorage', 'settings-picture-side-label': 'settingsKeywordsPictures',
 };
 const settingsFold = (text) => fold(String(text || '')).replace(/ς/g, 'σ'); // (Greek's last sigma is a sigma)

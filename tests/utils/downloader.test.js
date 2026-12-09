@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { Transfer, createLimiter, planStream, pickVariant, CANCELLED } from '../../utils/downloader.js';
+import { Transfer, createLimiter, planStream, planChosen, pickVariant, CANCELLED } from '../../utils/downloader.js';
 
 // A server holding these files; it answers ranges unless `noRanges`, and fails the first `failures` requests of a URL.
 function server(files, { noRanges = false, failures = {}, chunk = 64 } = {}) {
@@ -143,5 +143,38 @@ describe('planStream', () => {
     const variants = [{ height: 1080, bandwidth: 5 }, { height: 720, bandwidth: 3 }, { height: 720, bandwidth: 2 }];
     expect(pickVariant(variants, null)).toBe(variants[0]);
     expect(pickVariant(variants, { height: 720, bandwidth: 2 })).toBe(variants[2]);
+  });
+});
+
+describe('planChosen', () => {
+  const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",DEFAULT=YES,URI="en.m3u8"\n'
+    + '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="de",NAME="Deutsch",URI="de.m3u8"\n'
+    + '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",LANGUAGE="fr",NAME="Fran",URI="fr.m3u8"\n'
+    + '#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",AUDIO="a",SUBTITLES="s"\nlow.m3u8\n'
+    + '#EXT-X-STREAM-INF:BANDWIDTH=9,RESOLUTION=1280x720,CODECS="avc1.640028,mp4a.40.2",AUDIO="a",SUBTITLES="s"\nhigh.m3u8\n';
+  const PLAYLIST = (name) => `#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n${name}\n#EXT-X-ENDLIST\n`;
+  const files = {
+    'https://a.com/m.m3u8': MASTER, 'https://a.com/low.m3u8': PLAYLIST('l.ts'), 'https://a.com/high.m3u8': PLAYLIST('h.ts'),
+    'https://a.com/en.m3u8': PLAYLIST('en.aac'), 'https://a.com/de.m3u8': PLAYLIST('de.aac'), 'https://a.com/fr.m3u8': PLAYLIST('fr.vtt'),
+  };
+
+  it('fetches the chosen picture, every chosen sound track and the subtitles, tagged, the first sound the default', async () => {
+    const { fetch } = server(files);
+    const plan = await planChosen('https://a.com/m.m3u8', { video: 'v0', audios: ['a1', 'a0'], subtitles: ['s0'] }, { fetch });
+    expect(plan.tracks.map((track) => [track.role, track.type, track.url, track.language, track.default])).toEqual([
+      ['video', 'segments', 'https://a.com/high.m3u8', '', true],
+      ['audio', 'segments', 'https://a.com/en.m3u8', 'en', true],
+      ['audio', 'segments', 'https://a.com/de.m3u8', 'de', false],
+      ['subtitle', 'text', 'https://a.com/fr.m3u8', 'fr', false],
+    ]);
+    expect(plan.container).toBe('mkv');
+    expect((await planChosen('https://a.com/m.m3u8', { video: 'v1', audios: ['a0'], subtitles: [] }, { fetch })).container).toBe('mp4');
+  });
+
+  it('refuses a live stream and chosen tracks that are protected', async () => {
+    const live = server({ 'https://a.com/l.m3u8': '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\na.ts\n' });
+    await expect(planChosen('https://a.com/l.m3u8', { video: 'v0', audios: [], subtitles: [] }, { fetch: live.fetch })).rejects.toThrow('live');
+    const locked = server({ 'https://a.com/p.m3u8': '#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://x",KEYFORMAT="com.apple.streamingkeydelivery"\n#EXTINF:2,\na.ts\n#EXT-X-ENDLIST\n' });
+    await expect(planChosen('https://a.com/p.m3u8', { video: 'v0', audios: [], subtitles: [] }, { fetch: locked.fetch })).rejects.toThrow('protected');
   });
 });

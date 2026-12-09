@@ -29,7 +29,7 @@ One per permission in `manifest.json`. The store shows a box for each one it fin
 | `downloads` | Saves the media the user picks in the media downloader, and lets the download manager list, pause, resume, retry, cancel and sort the user’s downloads. |
 | `downloads.open` | Opens a finished download from the download manager. |
 | `downloads.ui` | Hides the browser’s own download bubble when the user turns on that setting, as the download manager replaces it. |
-| `offscreen` | A hidden document for what the service worker can’t do: read the text of a watched page, play the download-finished sound, and run multi-connection (turbo) downloads. |
+| `offscreen` | A hidden document for what the service worker can’t do: read the text of a watched page, play the download-finished sound, and run multi-connection (turbo) downloads and live stream recordings. |
 | `webRequest` | Observes (never changes) which media files a tab loads, so the media downloader can list them, and lists a tab’s requests in the network inspector while it is open. |
 | `declarativeNetRequestWithHostAccess` | Applies the user’s own Request rules (block, redirect, mock, change headers); sends the page as referrer when the media downloader fetches a file that needs it; and lets a page load inside the extension’s own link preview and responsive views frames (frame-blocking headers removed only for those frames, only while they are open). |
 | `cookies` | Shows, edits and deletes the current site’s cookies in the page tools’ Site data panel, only when the user opens it. |

@@ -409,6 +409,7 @@ describe('prefs', () => {
     downloadToastEvents: ['finished', 'failed', 'interrupted'], downloadToastScope: 'all', downloadAutoResume: true, downloadRetryLimit: 5, downloadQueueLimit: 3,
     downloadWindow: false, downloadWindowFrom: '22:00', downloadWindowTo: '07:00', downloadTurbo: false, downloadTurboConnections: 8, downloadTurboMinSize: 5,
     downloadSpeedLimit: 0, downloadFolders: 'off', downloadAfter: [], downloadQueueDone: 'nothing',
+    downloadAudioLanguage: '', downloadSubtitleLanguages: [], downloadMaxHeight: 0, downloadRecordStart: 'now', downloadRecordMinutes: 0, downloadRecordSize: 0,
     linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center',
     linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
     pictureSide: 2048,

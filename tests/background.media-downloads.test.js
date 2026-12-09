@@ -394,3 +394,82 @@ describe('deep search', () => {
     expect(chrome.storage.session._data.get(KEY.MEDIA_SEARCH)).toEqual({});
   });
 });
+
+describe('copy protection, stream tracks, live recordings and subtitles', () => {
+  const LIVE = '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:4,\n7.ts\n#EXTINF:4,\n8.ts\n';
+  const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="en.m3u8"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Deutsch",LANGUAGE="de",URI="de.m3u8"\n'
+    + '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",AUDIO="a",SUBTITLES="s"\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=4000000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="a",SUBTITLES="s"\nhigh.m3u8\n';
+  const serve = (files) => vi.stubGlobal('fetch', vi.fn(async (url) => {
+    if (String(url).startsWith('data:')) return new Response(decodeURIComponent(String(url).split(',').slice(1).join(',')));
+    const name = String(url).split('/').pop();
+    return files[name] === undefined ? new Response('', { status: 404 }) : new Response(files[name]);
+  }));
+
+  it('what the page’s own player says: the copy protection it was given and the subtitles it showed, checked', async () => {
+    const { tab } = seed('https://site.test/watch');
+    const page = (report) => send({ type: MESSAGE.MEDIA_PAGE, report: typeof report === 'string' ? report : JSON.stringify(report) }, fromPage(tab));
+    page({ v: 6, drm: ['com.widevine.alpha', 'com.example.unknown', 42] });
+    page({ v: 6, cues: [{ id: 't1', language: 'en', label: 'English', kind: 'subtitles', text: 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n' }, { id: 'bad', text: 'not subtitles' }] });
+    page('{not json');
+    await flush();
+    const answer = await ask({ action: 'find', tabId: tab.id, scan: false });
+    expect(answer.keySystems).toEqual(['widevine']);
+    const subtitles = answer.items.filter((item) => item.kind === 'subtitle');
+    expect(subtitles).toHaveLength(1);
+    expect(subtitles[0]).toMatchObject({ language: 'en', label: 'English', format: 'vtt', cues: true });
+    expect(subtitles[0].url).toMatch(/^data:text\/vtt;charset=utf-8,WEBVTT/);
+  });
+
+  it('a stream’s probe names the copy protection its playlist asks for', async () => {
+    const { tab } = seed('https://site.test/');
+    serve({ 'drm.m3u8': '#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key",KEYFORMAT="com.apple.streamingkeydelivery"\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n' });
+    const { results } = await ask({ action: 'probe', tabId: tab.id, items: [{ key: 'd', url: 'https://cdn.test/drm.m3u8', format: 'hls' }] }, tab);
+    expect(results[0]).toMatchObject({ protected: true, drm: ['fairplay'] });
+  });
+
+  it('a stream’s tracks for the picker', async () => {
+    const { tab } = seed('https://site.test/');
+    serve({ 'master.m3u8': MASTER, 'high.m3u8': LIVE });
+    const answer = await ask({ action: 'tracks', tabId: tab.id, url: 'https://cdn.test/master.m3u8' }, tab);
+    expect(answer.ok).toBe(true);
+    expect(answer.model).toMatchObject({ format: 'hls', live: true, drm: [] });
+    expect(answer.model.videos.map((video) => video.height)).toEqual([1080, 360]);
+    expect(answer.model.audios.map((audio) => audio.language)).toEqual(['en']);
+    expect(answer.model.subtitles.map((track) => track.language)).toEqual(['de']);
+  });
+
+  it('records a live stream (its picture and its sound), not a finished or protected one', async () => {
+    const { tab } = seed('https://site.test/live');
+    serve({ 'master.m3u8': MASTER, 'high.m3u8': LIVE, 'vod.m3u8': `${LIVE}#EXT-X-ENDLIST\n`, 'locked.m3u8': `#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,KEYFORMAT="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"\n${LIVE.slice(8)}` });
+    chrome.runtime.sendMessage = vi.fn(async () => ({ ok: true }));
+    const answer = await ask({ action: 'record', tabId: tab.id, url: 'https://cdn.test/master.m3u8', start: 'rewind', minutes: 30, megabytes: 2000 }, tab);
+    expect(answer.ok).toBe(true);
+    const [job] = chrome.storage.local._data.get(KEY.RECORDINGS);
+    expect(job).toMatchObject({ id: answer.id, format: 'hls', state: 'recording', start: 'rewind', limits: { seconds: 1800, bytes: 2_000_000_000 }, tabId: tab.id });
+    expect(job.tracks).toEqual([
+      { url: 'https://cdn.test/high.m3u8', kind: 'video', language: '', name: '' },
+      { url: 'https://cdn.test/en.m3u8', kind: 'audio', language: 'en', name: 'English' },
+    ]);
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: MESSAGE.RECORD_HOST, command: 'start' }));
+    expect(await ask({ action: 'record', tabId: tab.id, url: 'https://cdn.test/vod.m3u8' }, tab)).toEqual({ ok: false, error: 'not live' });
+    expect(await ask({ action: 'record', tabId: tab.id, url: 'https://cdn.test/locked.m3u8' }, tab)).toEqual({ ok: false, error: 'drm', drm: ['widevine'] });
+  });
+
+  it('saves subtitles as SRT, moved by the shift asked for; a stream’s parts joined', async () => {
+    const { tab } = seed('https://site.test/');
+    serve({
+      'en.vtt': 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<b>Hello</b>\n',
+      'de.m3u8': '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n0.vtt\n#EXTINF:4,\n1.vtt\n#EXT-X-ENDLIST\n',
+      '0.vtt': 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nEins\n', '1.vtt': 'WEBVTT\n\n00:00:05.000 --> 00:00:06.000\nZwei\n',
+    });
+    const answer = await ask({ action: 'subtitle', tabId: tab.id, url: 'https://cdn.test/en.vtt', to: 'srt', shift: 500, keepStyling: false, name: 'Clip.en' }, tab);
+    expect(answer.ok).toBe(true);
+    const [first] = chrome.downloads.download.mock.calls.at(-1);
+    expect(first.filename).toBe('Clip.en.srt');
+    expect(decodeURIComponent(first.url.split(',').slice(1).join(','))).toBe('1\n00:00:01,500 --> 00:00:02,500\nHello\n');
+    await ask({ action: 'subtitle', tabId: tab.id, track: { url: 'https://cdn.test/de.m3u8', id: 's0', segmented: true }, streamUrl: 'https://cdn.test/master.m3u8', format: 'hls', to: 'vtt', name: 'Clip.de' }, tab);
+    const [second] = chrome.downloads.download.mock.calls.at(-1);
+    expect(second.filename).toBe('Clip.de.vtt');
+    expect(decodeURIComponent(second.url.split(',').slice(1).join(','))).toBe('WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nEins\n\n00:00:05.000 --> 00:00:06.000\nZwei\n');
+  });
+});

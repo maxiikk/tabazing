@@ -257,6 +257,7 @@ describe('settings', () => {
       downloadToastEvents: ['finished', 'failed', 'interrupted'], downloadToastScope: 'all', downloadAutoResume: true, downloadRetryLimit: 5,
       downloadQueueLimit: 3, downloadWindow: false, downloadWindowFrom: '22:00', downloadWindowTo: '07:00', downloadTurbo: false,
       downloadTurboConnections: 8, downloadTurboMinSize: 5, downloadSpeedLimit: 0, downloadFolders: 'off', downloadAfter: [], downloadQueueDone: 'nothing',
+      downloadAudioLanguage: '', downloadSubtitleLanguages: [], downloadMaxHeight: 0, downloadRecordStart: 'now', downloadRecordMinutes: 0, downloadRecordSize: 0,
     });
     expect(downloadPreferences({ downloadView: 'grid', downloadColumns: ['type', 'nope', 'site'], downloadForgetDays: 7, downloadAutoOpen: ['image', 'program'], downloadGroup: 'none' }))
       .toMatchObject({ downloadView: 'grid', downloadColumns: ['site', 'type'], downloadForgetDays: 7, downloadAutoOpen: ['image'], downloadGroup: 'none' });

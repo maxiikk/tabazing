@@ -57,7 +57,7 @@ th { background: var(--code); }
 <li><strong>Time on sites</strong>: time and visits per site name (never a page’s address), per day, kept 90 days by default (30 to 365 in Settings).</li>
 <li><strong>Settings</strong>, and small helpers: recent command-palette actions and searches, recent colours, what the search learned from your choices, and the media downloader’s list of files you downloaded (the last 3,000).</li>
 <li><strong>Caches</strong>: the last exchange rates (6 hours) and the header weather’s last forecast.</li>
-<li><strong>The photo editor’s current picture</strong> and its layers, until you <strong>Discard</strong> it, and <strong>turbo downloads</strong> in progress, until they are saved or cancelled.</li>
+<li><strong>The photo editor’s current picture</strong> and its layers, until you <strong>Discard</strong> it, and <strong>turbo downloads</strong> and <strong>live stream recordings</strong> in progress, until they are saved or cancelled.</li>
 <li><strong>Archived tabs</strong> are ordinary browser bookmarks (a “Tabs Archive” folder), so they sync with your browser account if you turned bookmark sync on.</li>
 </ul>
 <p>Some things are kept only in memory and are gone when the browser closes: the order you used tabs in, what each tab is playing, the pages’ text, the media a tab loaded, link previews, throttled tabs, and the errors of your scripts and rules.</p>
@@ -96,7 +96,7 @@ th { background: var(--code); }
 <li><code>tabGroups</code>: show tab groups, and group tabs when you ask.</li>
 <li><code>contextMenus</code> (Firefox: <code>menus</code>): the extension’s items in right-click menus.</li>
 <li><code>downloads</code>, <code>downloads.open</code> and <code>downloads.ui</code>: save the media you choose, manage your downloads in the download manager, open finished ones, and hide the browser’s download bubble if you ask (Chrome).</li>
-<li><code>offscreen</code>: a hidden page for what the background can’t do itself: read a watched page’s text, play the download-finished sound, and run turbo downloads (Chrome).</li>
+<li><code>offscreen</code>: a hidden page for what the background can’t do itself: read a watched page’s text, play the download-finished sound, and run turbo downloads and live stream recordings (Chrome).</li>
 <li><code>webRequest</code>: see which media a tab loads (media downloader), and list a tab’s requests in the network inspector. It only watches.</li>
 <li><code>webRequestBlocking</code> (Firefox only): answer a request with one of your own Request rules’ mock responses, only while such a rule is on.</li>
 <li><code>declarativeNetRequestWithHostAccess</code>: apply your own Request rules; send the page’s address as the referrer when the media downloader needs it; and, only inside the extension’s own link preview and responsive views frames, let a page show there although its site forbids framing.</li>

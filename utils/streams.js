@@ -34,6 +34,35 @@ function byteRange(text, next) {
   return { offset: offset !== undefined ? Number(offset) : next, length: Number(length) };
 }
 
+// Copy protection (DRM) by the key system a playlist's key format, a manifest's ContentProtection scheme or a page's
+// requestMediaKeySystemAccess names. 'cenc' is the common encryption a DASH manifest marks without naming its system.
+const KEY_SYSTEMS = [
+  ['widevine', /edef8ba9-79d6-4ace-a3c8-27dcd51d21ed|com\.widevine/i],
+  ['playready', /9a04f079-9840-4286-ab92-e65be0885f95|playready/i],
+  ['fairplay', /94ce86fb-07ff-4f43-adb8-93d2fa968ca2|com\.apple\.(?:streamingkeydelivery|fps)|^skd:/i],
+  ['clearkey', /e2719d58-a985-b3c9-781a-b030af78d30e|1077efec-c0b2-4d02-ace3-3c1e52e2fb4b|clearkey/i],
+  ['cenc', /urn:mpeg:dash:mp4protection:2011/i],
+];
+/** The DRM system a key format, scheme id or key system names: 'widevine', 'playready', 'fairplay', 'clearkey', 'cenc' or ''. */
+export function keySystemOf(text) {
+  const found = KEY_SYSTEMS.find(([, pattern]) => pattern.test(String(text || '')));
+  return found ? found[0] : '';
+}
+/** The systems named, each once; the unnamed 'cenc' only when no other is. */
+export function drmSystems(names) {
+  const unique = [...new Set(names.filter(Boolean))];
+  return unique.length > 1 ? unique.filter((name) => name !== 'cenc') : unique;
+}
+// An #EXT-X-KEY or #EXT-X-SESSION-KEY: AES-128 with the plain key format is not DRM (its key is a file anyone can fetch);
+// SAMPLE-AES, SAMPLE-AES-CTR, ISO-23001-7 (common encryption) or a DRM key format is.
+function hlsKey(attributes, baseUrl) {
+  const method = attributes.METHOD || 'NONE';
+  const format = attributes.KEYFORMAT || 'identity';
+  if (method === 'NONE') return null;
+  if (method === 'AES-128' && format === 'identity' && attributes.URI) return { method, url: resolve(attributes.URI, baseUrl), iv: attributes.IV || '' };
+  return { method, drm: keySystemOf(format) || keySystemOf(attributes.URI) || (method === 'AES-128' ? 'unknown' : 'sample-aes') };
+}
+
 /** Whether a text is an HLS playlist. */
 export const isM3u8 = (text) => /^\s*#EXTM3U/.test(String(text || ''));
 /** Whether a text is a DASH manifest. */
@@ -42,14 +71,17 @@ export const isMpd = (text) => /<MPD[\s>]/.test(String(text || '').slice(0, 4000
 /**
  * An HLS playlist:
  *   master: { type: 'master', variants: [{ url, bandwidth, width, height, frameRate, codecs, audio, subtitles }],
- *             audios: [{ url, group, name, language, default }], subtitles: [{ url, group, name, language }] }
- *   media:  { type: 'media', segments: [{ url, duration, sequence, range?, key?, map? }], duration, live, protected, fmp4, targetDuration }
+ *             audios: [{ url, group, name, language, default, autoselect, channels, characteristics }],
+ *             subtitles: [{ url, group, name, language, default, forced, characteristics }], drm: [systems] }
+ *   media:  { type: 'media', segments: [{ url, duration, sequence, discontinuity (its count so far), range?, key?, map? }],
+ *             duration, live, protected, drm: [systems], fmp4, targetDuration, mediaSequence }
+ * A part after #EXT-X-DISCONTINUITY counts one more (from #EXT-X-DISCONTINUITY-SEQUENCE): its timestamps start afresh.
  */
 export function parseM3u8(text, baseUrl) {
   const lines = String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length || !lines[0].startsWith('#EXTM3U')) throw new Error('not an HLS playlist');
   if (lines.some((line) => line.startsWith('#EXT-X-STREAM-INF'))) {
-    const variants = [], audios = [], subtitles = [];
+    const variants = [], audios = [], subtitles = [], drm = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (line.startsWith('#EXT-X-STREAM-INF:')) {
@@ -67,36 +99,41 @@ export function parseM3u8(text, baseUrl) {
       } else if (line.startsWith('#EXT-X-MEDIA:')) {
         const attributes = attributeList(line.slice(13));
         if (!attributes.URI) continue;
-        const track = { url: resolve(attributes.URI, baseUrl), group: attributes['GROUP-ID'] || '', name: attributes.NAME || '', language: attributes.LANGUAGE || '', default: attributes.DEFAULT === 'YES' };
-        if (attributes.TYPE === 'AUDIO') audios.push(track);
-        else if (attributes.TYPE === 'SUBTITLES') subtitles.push(track);
+        const track = {
+          url: resolve(attributes.URI, baseUrl), group: attributes['GROUP-ID'] || '', name: attributes.NAME || '', language: attributes.LANGUAGE || '',
+          default: attributes.DEFAULT === 'YES', characteristics: attributes.CHARACTERISTICS || '',
+        };
+        if (attributes.TYPE === 'AUDIO') audios.push({ ...track, autoselect: attributes.AUTOSELECT === 'YES', channels: parseInt(attributes.CHANNELS, 10) || 0 });
+        else if (attributes.TYPE === 'SUBTITLES') subtitles.push({ ...track, forced: attributes.FORCED === 'YES' });
+      } else if (line.startsWith('#EXT-X-SESSION-KEY:')) {
+        const key = hlsKey(attributeList(line.slice(19)), baseUrl);
+        if (key && key.drm) drm.push(key.drm);
       }
     }
     variants.sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth);
-    return { type: 'master', variants, audios, subtitles };
+    return { type: 'master', variants, audios, subtitles, drm: drmSystems(drm) };
   }
-  const segments = [];
+  const segments = [], drm = [];
   let duration = 0, sequence = 0, key = null, map = null, next = 0, range = null, length = 0, live = true, isProtected = false, targetDuration = 0, fmp4 = false;
+  let discontinuity = 0, mediaSequence = 0;
   for (const line of lines) {
-    if (line.startsWith('#EXT-X-MEDIA-SEQUENCE:')) sequence = Number(line.slice(22)) || 0;
+    if (line.startsWith('#EXT-X-MEDIA-SEQUENCE:')) mediaSequence = sequence = Number(line.slice(22)) || 0;
+    else if (line.startsWith('#EXT-X-DISCONTINUITY-SEQUENCE:')) discontinuity = Number(line.slice(30)) || 0;
+    else if (line === '#EXT-X-DISCONTINUITY') discontinuity++;
     else if (line.startsWith('#EXT-X-TARGETDURATION:')) targetDuration = Number(line.slice(22)) || 0;
     else if (line.startsWith('#EXTINF:')) length = parseFloat(line.slice(8)) || 0;
     else if (line.startsWith('#EXT-X-BYTERANGE:')) range = byteRange(line.slice(17), next);
     else if (line === '#EXT-X-ENDLIST') live = false;
     else if (line.startsWith('#EXT-X-PLAYLIST-TYPE:VOD')) live = false;
     else if (line.startsWith('#EXT-X-KEY:')) {
-      const attributes = attributeList(line.slice(11));
-      const method = attributes.METHOD || 'NONE';
-      const format = attributes.KEYFORMAT || 'identity';
-      if (method === 'NONE') key = null;
-      else if (method === 'AES-128' && format === 'identity' && attributes.URI) key = { method, url: resolve(attributes.URI, baseUrl), iv: attributes.IV || '' };
-      else { key = { method }; isProtected = true; }
+      key = hlsKey(attributeList(line.slice(11)), baseUrl);
+      if (key && key.drm) { isProtected = true; drm.push(key.drm); }
     } else if (line.startsWith('#EXT-X-MAP:')) {
       const attributes = attributeList(line.slice(11));
       map = { url: resolve(attributes.URI, baseUrl), ...(attributes.BYTERANGE ? { range: byteRange(attributes.BYTERANGE, 0) } : {}) };
       fmp4 = true;
     } else if (!line.startsWith('#')) {
-      const segment = { url: resolve(line, baseUrl), duration: length, sequence: sequence++ };
+      const segment = { url: resolve(line, baseUrl), duration: length, sequence: sequence++, discontinuity };
       if (range) { segment.range = range; next = range.offset + range.length; range = null; }
       if (key) segment.key = key;
       if (map) segment.map = map;
@@ -106,7 +143,7 @@ export function parseM3u8(text, baseUrl) {
     }
   }
   if (!fmp4 && segments.some((segment) => /\.(m4s|mp4|cmfv|cmfa|m4f)(\?|$)/i.test(segment.url))) fmp4 = true;
-  return { type: 'media', segments, duration, live, protected: isProtected, fmp4, targetDuration };
+  return { type: 'media', segments, duration, live, protected: isProtected, drm: drmSystems(drm), fmp4, targetDuration, mediaSequence };
 }
 
 /** The 16-byte IV of an AES-128 HLS part: its key's IV, else its sequence number (big-endian). */
@@ -174,46 +211,62 @@ const baseOf = (element, parentBase) => {
 };
 
 /**
- * A DASH manifest: { duration, live, protected, representations: [{ id, kind, mime, codecs, bandwidth, width, height, language,
- * protected, url? (one file), segments? [{ url, range? }] (the init section first) }] }, video ones highest first.
+ * A DASH manifest: { duration, live, protected, drm: [systems], minimumUpdatePeriod, timeShiftBufferDepth (seconds),
+ * representations: [{ id, kind, mime, codecs, bandwidth, width, height, frameRate, language, label, role, channels, protected,
+ * drm, url? (one file), segments? [{ url, range?, number?, time?, init? }] (the init section first) }] }, video ones highest
+ * first. A live (dynamic) one's parts are those its timeline lists, or for a template by number those that are out `now`
+ * (from availabilityStartTime, as far back as its time shift buffer reaches).
  */
-export function parseMpd(text, baseUrl) {
+export function parseMpd(text, baseUrl, { now = Date.now() } = {}) {
   const mpd = childNamed(parseXml(text), 'MPD');
   if (!mpd) throw new Error('not a DASH manifest');
   const live = mpd.attributes.type === 'dynamic';
   const duration = isoDuration(mpd.attributes.mediaPresentationDuration);
+  const timing = {
+    live, now, availabilityStart: Date.parse(mpd.attributes.availabilityStartTime || '') || 0,
+    timeShiftBufferDepth: isoDuration(mpd.attributes.timeShiftBufferDepth), minimumUpdatePeriod: isoDuration(mpd.attributes.minimumUpdatePeriod),
+  };
   const mpdBase = baseOf(mpd, baseUrl);
   const period = childrenNamed(mpd, 'Period')[0];
-  if (!period) return { duration, live, protected: false, representations: [] };
+  const head = { duration, live, minimumUpdatePeriod: timing.minimumUpdatePeriod, timeShiftBufferDepth: timing.timeShiftBufferDepth };
+  if (!period) return { ...head, protected: false, drm: [], representations: [] };
   const periodDuration = isoDuration(period.attributes.duration) || duration;
+  timing.periodStart = isoDuration(period.attributes.start);
   const periodBase = baseOf(period, mpdBase);
   const representations = [];
-  let anyProtected = false;
+  const systems = [];
+  const protectionOf = (element) => childrenNamed(element, 'ContentProtection').map((protection) => keySystemOf(protection.attributes.schemeIdUri) || 'unknown');
   for (const set of childrenNamed(period, 'AdaptationSet')) {
     const setBase = baseOf(set, periodBase);
-    const setProtected = childrenNamed(set, 'ContentProtection').length > 0;
+    const setDrm = protectionOf(set);
+    const label = (childNamed(set, 'Label') || {}).text || set.attributes.label || '';
+    const role = (childNamed(set, 'Role') || { attributes: {} }).attributes.value || '';
     for (const representation of childrenNamed(set, 'Representation')) {
       const attributes = { ...set.attributes, ...representation.attributes };
       const mime = attributes.mimeType || '';
       const contentType = set.attributes.contentType || mime.split('/')[0];
       const kind = contentType === 'audio' ? 'audio' : contentType === 'video' ? 'video' : contentType === 'text' || /vtt|ttml|stpp|wvtt/.test(attributes.codecs || mime) ? 'subtitle' : contentType === 'image' ? 'image' : 'video';
-      const isProtected = setProtected || childrenNamed(representation, 'ContentProtection').length > 0;
-      anyProtected = anyProtected || isProtected;
+      const drm = drmSystems([...setDrm, ...protectionOf(representation)]);
+      systems.push(...drm);
       const base = baseOf(representation, setBase);
+      const channels = childNamed(representation, 'AudioChannelConfiguration') || childNamed(set, 'AudioChannelConfiguration');
+      const [numerator, denominator] = String(attributes.frameRate || '').split('/').map(Number);
       const entry = {
         id: attributes.id || '', kind, mime, codecs: attributes.codecs || '', bandwidth: Number(attributes.bandwidth) || 0,
-        width: Number(attributes.width) || 0, height: Number(attributes.height) || 0, language: attributes.lang || '', protected: isProtected,
+        width: Number(attributes.width) || 0, height: Number(attributes.height) || 0, frameRate: numerator ? Math.round((numerator / (denominator || 1)) * 100) / 100 : 0,
+        language: attributes.lang || '', label: label.trim(), role, channels: channels ? parseInt(channels.attributes.value, 10) || 0 : 0, protected: drm.length > 0, drm,
       };
       const template = mergedElement(childNamed(set, 'SegmentTemplate'), childNamed(representation, 'SegmentTemplate'));
       const list = childNamed(representation, 'SegmentList') || childNamed(set, 'SegmentList');
-      if (template) entry.segments = templateSegments(template, entry, base, periodDuration);
+      if (template) entry.segments = templateSegments(template, entry, base, periodDuration, timing);
       else if (list) entry.segments = listSegments(list, base);
       else entry.url = base;
       representations.push(entry);
     }
   }
   representations.sort((a, b) => b.height - a.height || b.bandwidth - a.bandwidth);
-  return { duration: periodDuration || duration, live, protected: anyProtected, representations };
+  const drm = drmSystems(systems);
+  return { ...head, duration: periodDuration || duration, protected: drm.length > 0, drm, representations };
 }
 
 /** A SegmentTemplate with what its AdaptationSet's says and its Representation's doesn't. */
@@ -222,7 +275,7 @@ function mergedElement(outer, inner) {
   return { attributes: { ...(outer ? outer.attributes : {}), ...(inner ? inner.attributes : {}) }, children: (inner && inner.children.length ? inner : outer).children };
 }
 
-function templateSegments(template, representation, base, periodDuration) {
+function templateSegments(template, representation, base, periodDuration, timing) {
   const attributes = template.attributes;
   const values = { RepresentationID: representation.id, Bandwidth: representation.bandwidth };
   const segments = [];
@@ -242,14 +295,25 @@ function templateSegments(template, representation, base, periodDuration) {
         repeat = length > 0 ? Math.max(0, Math.ceil((nextStart - time) / length) - 1) : 0;
       }
       for (let i = 0; i <= repeat && segments.length < 100000; i++) {
-        segments.push({ url: resolve(fillTemplate(attributes.media, { ...values, Number: number++, Time: time }), base), duration: length / timescale });
+        segments.push({ url: resolve(fillTemplate(attributes.media, { ...values, Number: number, Time: time }), base), duration: length / timescale, number: number++, time });
         time += length;
       }
     });
   } else if (attributes.media && Number(attributes.duration) > 0) {
     const length = Number(attributes.duration) / timescale;
-    const count = Math.min(100000, Math.ceil(periodDuration / length));
-    for (let i = 0; i < count; i++) segments.push({ url: resolve(fillTemplate(attributes.media, { ...values, Number: number++, Time: (number - 1) * Number(attributes.duration) }), base), duration: length });
+    let first = 0, count = Math.min(100000, Math.ceil(periodDuration / length));
+    if (timing && timing.live && timing.availabilityStart) {
+      // The parts out by now: the newest one ended before `now`; the oldest still within the time shift buffer.
+      const elapsed = (timing.now - timing.availabilityStart) / 1000 - (timing.periodStart || 0);
+      const out = Math.max(0, Math.floor(elapsed / length));
+      const kept = timing.timeShiftBufferDepth > 0 ? Math.max(1, Math.floor(timing.timeShiftBufferDepth / length)) : Math.max(1, Math.ceil(30 / length));
+      first = Math.max(0, out - kept);
+      count = out - first;
+    }
+    for (let i = first; i < first + count; i++) {
+      const time = (number + i) * Number(attributes.duration);
+      segments.push({ url: resolve(fillTemplate(attributes.media, { ...values, Number: number + i, Time: time }), base), duration: length, number: number + i, time });
+    }
   }
   return segments;
 }

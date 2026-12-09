@@ -19,6 +19,7 @@ import { mergePlan, mixGains, mapChannels, Resampler, fitRect } from './studio-m
 import { planCompression, correctedBitrate } from './studio-size.js';
 import { LoudnessMeter, SilenceFinder, gainFor, silenceCuts } from './loudness.js';
 import { soundEffects } from './audio-effects.js';
+import { blobWriter } from './mux-tracks.js';
 
 export { CONVERT_FORMATS, canConvert } from './media-files.js';
 
@@ -68,41 +69,6 @@ export async function keptFormat(blob) {
   } finally {
     input.dispose();
   }
-}
-
-/**
- * A WritableStream for Mediabunny's StreamTarget that gathers the file into Blob parts as it is written (the browser
- * keeps large blobs on disk), so the converted file is never whole in memory. Writes at a position already written
- * (headers patched once their sizes are known) replace that range of the parts.
- */
-function blobWriter() {
-  let parts = []; // { start, blob }: in order, together the file so far
-  let size = 0;
-  const append = (data) => {
-    parts.push({ start: size, blob: new Blob([data]) });
-    size += data.byteLength;
-  };
-  const overwrite = (data, position) => {
-    const end = position + data.byteLength;
-    parts = parts.flatMap((part) => {
-      const partEnd = part.start + part.blob.size;
-      if (partEnd <= position || part.start >= end) return [part];
-      const pieces = [];
-      if (part.start < position) pieces.push({ start: part.start, blob: part.blob.slice(0, position - part.start) });
-      if (part.start <= position) pieces.push({ start: position, blob: new Blob([data]) });
-      if (partEnd > end) pieces.push({ start: end, blob: part.blob.slice(end - part.start) });
-      return pieces;
-    });
-  };
-  const writable = new WritableStream({
-    write({ data, position }) {
-      if (position > size) append(new Uint8Array(position - size));
-      const overlap = Math.min(data.byteLength, size - position);
-      if (overlap > 0) overwrite(data.subarray(0, overlap), position);
-      if (overlap < data.byteLength) append(data.subarray(Math.max(overlap, 0)));
-    },
-  });
-  return { writable, blob: (type) => new Blob(parts.map((part) => part.blob), { type }) };
 }
 
 function trimOption(trim) {

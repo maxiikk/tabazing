@@ -2,6 +2,55 @@
 // The notes of the latest releases, newest first, for "What’s new" (switcher.js showWhatsNew reads it only then).
 export const RELEASES = [
   {
+    "version": "6.58.0",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "kind": "added",
+        "items": [
+          {
+            "text": "**Record live streams**: a live HLS or DASH stream in the media list is marked **Live**, and its **⋯** has **Record the live stream…**.",
+            "items": [
+              "Start from now, or from as far back as the stream keeps (rewind).",
+              "Stop it yourself, or after a time (15 minutes to 4 hours) or at a size (500 MB to 8 GB), whichever comes first. Your defaults are in Settings → **Downloads** → **Streams and recordings**.",
+              "It records in the background, so it goes on after Windowful tabs and the page close. The download manager shows how long it has run, its size, its segments and its bitrate, with **Stop recording**, and the page says when it starts and when it is saved.",
+              "Each new piece of the stream is fetched once and in order, and written to disk as it comes, so recording for hours uses no more memory than a minute. A piece that keeps failing is skipped and counted as a gap; a break in the stream doesn’t stop the recording.",
+              "When it stops, the recording is saved as one MP4 (MKV when MP4 can’t hold its codecs) in Downloads, following your folder rules."
+            ]
+          },
+          {
+            "text": "**Choose quality and tracks…**: for an HLS or DASH stream (and a site video with separate qualities), a row’s **⋯** lists every picture (size, bitrate, codec, frame rate and the estimated file size), sound track (language, name, channels) and subtitle track.",
+            "items": [
+              "Tick several sound tracks and subtitles: they are joined into one file. **MKV** holds them all, with their languages and names; **MP4** works when the codecs allow it, with its subtitles saved beside it as `.srt` files.",
+              "Your sound language, subtitle languages and largest picture are remembered and picked first next time (also in Settings → **Downloads**). The row’s download button still saves the best in one click."
+            ]
+          },
+          {
+            "text": "**Subtitles**: the media list now also finds the subtitles a video player shows as it plays (its text tracks and their lines), and those in HLS and DASH streams, besides subtitle files.",
+            "items": [
+              "Each shows its language, its label and whether it was made automatically.",
+              "**Save as SRT or VTT…** converts it on your computer (WebVTT, SRT, TTML and DFXP in), merging overlapping lines, keeping or removing the styling, and shifting the timing by as many milliseconds as you like."
+            ]
+          },
+          {
+            "text": "**Why a stream can’t be downloaded**: a stream protected by DRM (Widevine, PlayReady or FairPlay, found in the stream itself or in the page) now shows a lock.",
+            "items": [
+              "Its download and record buttons are off, saying why, and pressing them explains what DRM is, which system the site uses, and what can still be saved (unprotected subtitles and sound).",
+              "Windowful tabs never bypasses DRM: protected streams are never decrypted or saved."
+            ]
+          },
+          "**AES-128 encrypted streams**, a common HLS encryption that isn’t DRM, are now decrypted as they download or record, so they save as files that play."
+        ]
+      },
+      {
+        "kind": "fixed",
+        "items": [
+          "**Download manager**: HLS and DASH streams downloaded through the download page no longer fail as they are saved."
+        ]
+      }
+    ]
+  },
+  {
     "version": "6.57.3",
     "date": "2026-12-08",
     "sections": [
@@ -639,29 +688,6 @@ export const RELEASES = [
               "**Saved sets**: keep the values of a form under a name (“Valid checkout”, “Edge cases”) for that page or the whole site, and fill them again with a click, even after a reload. Give one a key: **Ctrl+Alt+F**, then **1**–**9** fills it. Rename, edit the values in a table, duplicate, or delete with **Undo**. Passwords are kept only if you ask. They are part of **Backup & Restore** (`form-sets.json`).",
               "**In the command palette**: **Fill form**, **Fill form with invalid values**, **Clear form** and **Fill form with “…”** for each saved set of the page.",
               "**All from the keyboard**, in light and dark, left to right and right to left."
-            ]
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "version": "6.41.0",
-    "date": "2026-12-04",
-    "sections": [
-      {
-        "kind": "added",
-        "items": [
-          {
-            "text": "**Accessibility check** (**Ctrl+Alt+Y**, or right-click ▸ **Page tools ▸ Accessibility check**): checks the page you are on against WCAG 2.2 (A and AA) and common best practices with axe-core, the engine behind most accessibility checkers, and lists what it finds in a panel beside the page. It checks the page as it is now (signed in, a menu open, a form half filled), on your computer.",
-            "items": [
-              "**What it finds**: images without alternative text (decorative `alt=\"\"` ones are left alone), buttons, links and fields without a name or label, text too low in contrast (with the ratio it has and the one it needs, 3:1 for large text), headings that skip a level or no `h1`, no page language or title, wrong ARIA roles and attributes, ids used twice, a positive `tabindex`, focusable elements hidden from screen readers, missing landmarks or skip link, zoom turned off, media that plays sound by itself, and many more.",
-              "**Every finding explained**: an **Error**, **Warning** or **Notice**, why it matters and how to fix it, and the WCAG success criterion with a link to the W3C’s **Understanding** page. The common rules are explained in your language.",
-              "**The panel**: a score and the count of each severity, filters by severity and rule, a search, and the findings grouped by rule. Open one to see its HTML and a CSS selector to copy; **Show on the page** scrolls to it and flashes it. **Re-run** after you change the page, **Copy report** (Markdown, for an issue or a pull request) and **Copy as JSON**.",
-              "**On the page**, each element found is outlined in its severity’s colour with a badge; pointing at a finding lights its element up.",
-              "**Tab order** numbers everything the keyboard reaches in the order **Tab** visits it, joined by a line, and flags where the order jumps around and what shows no focus indicator.",
-              "**All from the keyboard**: **↑ ↓** through the list, **→ ←** open and close, **Enter** shows on the page, **Esc** closes.",
-              "**Never slows the page**: the rules run a few at a time with their progress shown and stop when you close it; nothing is added to a page until you open it."
             ]
           }
         ]

@@ -13,6 +13,8 @@
   const FOUND = 'tabazing:found'; // the media downloader's deep search (utils/media-scan.js mediaSearchHook) says what it found
   const FOUND_MESSAGE = 'tabazing:media-found'; // keep in sync with MESSAGE.MEDIA_FOUND
   const MAX_REPORT_LENGTH = 300000; // keep in sync with LIMITS.MEDIA_REPORT_MAX
+  const PAGE = 'tabazing:media-page'; // media-hook.js says what the page's own player asked for (copy protection) or showed (subtitles)
+  const PAGE_MESSAGE = 'tabazing:media-page'; // keep in sync with MESSAGE.MEDIA_PAGE
   const MIN_VERSION = 2;          // media-hook.js's VERSION: copies older than that (left in pages open from
                                   // before an update) can't be retired, and their rules are out of date
   // Picture in picture: media-hook.js asks (once a video plays) what the user's settings want of the page, and is
@@ -28,6 +30,7 @@
     document.removeEventListener(MEDIA, existing.onMedia, true);
     if (existing.onSync) document.removeEventListener(SYNC, existing.onSync, true);
     if (existing.onFound) document.removeEventListener(FOUND, existing.onFound, true);
+    if (existing.onPage) document.removeEventListener(PAGE, existing.onPage, true);
     if (existing.onConfigRequest) document.removeEventListener(CONFIG_REQUEST, existing.onConfigRequest, true);
   }
 
@@ -55,6 +58,14 @@
     chrome.runtime.sendMessage({ type: FOUND_MESSAGE, report }).catch(() => {});
   }
 
+  // What the page's own player asked for or showed, passed on as is (the background checks it).
+  function onPage(event) {
+    if (!alive()) { unhook(); return; }
+    const report = event.detail;
+    if (typeof report !== 'string' || !report || report.length > MAX_REPORT_LENGTH) return;
+    chrome.runtime.sendMessage({ type: PAGE_MESSAGE, report }).catch(() => {});
+  }
+
   // The picture in picture settings, read when the page's hook first asks, then followed.
   let config = '';
   const configOf = (preferences) => {
@@ -79,6 +90,7 @@
     document.removeEventListener(MEDIA, onMedia, true);
     document.removeEventListener(SYNC, onSync, true);
     document.removeEventListener(FOUND, onFound, true);
+    document.removeEventListener(PAGE, onPage, true);
     document.removeEventListener(CONFIG_REQUEST, onConfigRequest, true);
     try { chrome.storage.onChanged.removeListener(onStorage); } catch {}
   }
@@ -86,8 +98,9 @@
   document.addEventListener(MEDIA, onMedia, true);
   document.addEventListener(SYNC, onSync, true);
   document.addEventListener(FOUND, onFound, true);
+  document.addEventListener(PAGE, onPage, true);
   document.addEventListener(CONFIG_REQUEST, onConfigRequest, true);
-  window.__tabazingMedia = { alive, onMedia, onSync, onFound, onConfigRequest, onStorage };
+  window.__tabazingMedia = { alive, onMedia, onSync, onFound, onPage, onConfigRequest, onStorage };
   // Started after the page did (installed, updated, reloaded: what the background knew is gone): ask the
   // page's media-hook.js for what it plays now. At the start of a page there is no hook yet, and nothing to say.
   document.dispatchEvent(new CustomEvent(SYNC));

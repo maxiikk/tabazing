@@ -409,6 +409,15 @@ export const TURBO_MIN_SIZES = Object.freeze([0, 1, 5, 20, 100]); // MB
 export const SPEED_LIMITS = Object.freeze([0, 256, 512, 1024, 2048, 5120, 10240]); // KB/s
 export const AFTER_ACTIONS = Object.freeze(['show', 'notify', 'copy', 'close']);
 export const QUEUE_DONE_ACTIONS = Object.freeze(['nothing', 'toast', 'notify', 'sound']);
+// A stream's tracks chosen by default (the media downloader's picker): the sound's language ('': the stream's own default, 'ui':
+// the interface's), the subtitles' languages, the largest picture (0: the best); a live recording's start and limits.
+export const STREAM_LANGUAGES = Object.freeze(['en', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'el', 'ar', 'he', 'ro', 'ja', 'ko', 'zh', 'hi', 'tr', 'pl', 'nl', 'uk', 'sv']);
+export const AUDIO_LANGUAGES = Object.freeze(['', 'ui', ...STREAM_LANGUAGES]);
+export const SUBTITLE_LANGUAGES = Object.freeze(['ui', ...STREAM_LANGUAGES]);
+export const MAX_HEIGHTS = Object.freeze([0, 2160, 1440, 1080, 720, 480, 360]);
+export const RECORD_STARTS = Object.freeze(['now', 'rewind']);
+export const RECORD_MINUTES = Object.freeze([0, 15, 30, 60, 120, 240]);
+export const RECORD_SIZES = Object.freeze([0, 500, 1000, 2000, 4000, 8000]); // MB
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** The manager's settings (KEY.PREFERENCES, store.js keeps them with the rest), each valid, a default for each missing. */
 export function downloadPreferences(raw = {}) {
@@ -446,6 +455,12 @@ export function downloadPreferences(raw = {}) {
     downloadFolders: one(raw.downloadFolders, FOLDER_MODES), // downloads no rule takes go into a folder by type, site or day
     downloadAfter: some(raw.downloadAfter, AFTER_ACTIONS, []), // what happens when one finishes
     downloadQueueDone: one(raw.downloadQueueDone, QUEUE_DONE_ACTIONS), // ...and when the last one running finishes
+    downloadAudioLanguage: one(raw.downloadAudioLanguage, AUDIO_LANGUAGES), // a stream's sound track in this language when it has one
+    downloadSubtitleLanguages: some(raw.downloadSubtitleLanguages, SUBTITLE_LANGUAGES, []), // ...and its subtitles in these
+    downloadMaxHeight: one(raw.downloadMaxHeight, MAX_HEIGHTS), // ...and its picture no larger than this (0: the best)
+    downloadRecordStart: one(raw.downloadRecordStart, RECORD_STARTS), // a live stream recorded from now, or from as far back as it keeps
+    downloadRecordMinutes: one(raw.downloadRecordMinutes, RECORD_MINUTES), // ...stopping after this long (0: when stopped)
+    downloadRecordSize: one(raw.downloadRecordSize, RECORD_SIZES), // ...or this many MB (0: no limit)
   };
 }
 /**
@@ -479,6 +494,11 @@ export const DOWNLOAD_SETTINGS = Object.freeze([
     { key: 'downloadTurboMinSize', kind: 'one', choices: TURBO_MIN_SIZES }, { key: 'downloadSpeedLimit', kind: 'one', choices: SPEED_LIMITS },
   ] },
   { section: 'folders', settings: [{ key: 'downloadFolders', kind: 'one', choices: FOLDER_MODES }] },
+  { section: 'streams', settings: [
+    { key: 'downloadAudioLanguage', kind: 'one', choices: AUDIO_LANGUAGES }, { key: 'downloadSubtitleLanguages', kind: 'some', choices: SUBTITLE_LANGUAGES },
+    { key: 'downloadMaxHeight', kind: 'one', choices: MAX_HEIGHTS }, { key: 'downloadRecordStart', kind: 'one', choices: RECORD_STARTS },
+    { key: 'downloadRecordMinutes', kind: 'one', choices: RECORD_MINUTES }, { key: 'downloadRecordSize', kind: 'one', choices: RECORD_SIZES },
+  ] },
   { section: 'list', settings: [
     { key: 'downloadForgetDays', kind: 'one', choices: DOWNLOAD_FORGET_DAYS }, { key: 'downloadConfirmDelete', kind: 'switch' },
     { key: 'downloadHideBrowserBar', kind: 'switch', chromeOnly: true },
