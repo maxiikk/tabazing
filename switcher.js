@@ -54,6 +54,7 @@ import { STICKY_COLORS, getStickyNotes, stickyCounts, removeStickyNotes, restore
 import { getDrawingIndex, drawingCounts, getDrawingThumbnails, getPicturePreviews, thumbnailPictures, thumbnailWithPictures, removeDrawing, mergeDrawings } from './utils/drawings.js';
 import { getSiteCode, siteCodeMatcher, hasCss, hasJs } from './utils/site-code.js';
 import { getRequestRules, pageRulesMatcher } from './utils/request-rules.js';
+import { getHiddenElements, hiddenMatcher } from './utils/hidden-elements.js';
 import { snoozeTimes, whenLabel } from './utils/snooze.js';
 import { WINDOW_NAMES, getWindowNames, cleanWindowNames, windowNamesOf, windowUrls, setWindowName } from './utils/window-names.js';
 import { siteInfo, siteScope, SITE_ADDRESSES } from './utils/sites.js';
@@ -83,6 +84,7 @@ import { WATCH_INTERVALS, DEFAULT_INTERVAL, WATCH_CONDITIONS, NUMBER_CONDITIONS,
 import { SNIPPET_LIMITS, SNIPPET_TRIGGERS, getSnippets, updateSnippets, mergeSnippets, parseSnippetFile, exportSnippets, abbreviationConflicts, snippetScore, expandSnippet, fillSnippet, cleanAbbreviation, cleanSite as cleanSnippetSite, newSnippetId, recordSnippetUse } from './utils/snippets.js';
 import { LINK_PREVIEW_TRIGGERS, LINK_PREVIEW_HOVER_DELAYS, LINK_PREVIEW_SIZES, LINK_PREVIEW_POSITIONS, LINK_PREVIEW_THEMES, LINK_PREVIEW_NEW_TAB_PLACES } from './utils/store.js';
 import './utils/arrow-keys.js'; // (a classic script, shared with the page tools: it sets globalThis.__tabazingArrowKeys)
+import './utils/draggable.js'; // (a classic script, shared with the page tools: it sets globalThis.__tabazingDraggable)
 
 const arrowKeys = globalThis.__tabazingArrowKeys;
 // ----------------------------------------------------------------- timings
@@ -1495,31 +1497,32 @@ function drawingMark(url) {
 }
 // The Site CSS & JS rules and the Request rules that apply to a tab's page (utils/site-code.js, utils/request-rules.js), and
 // their mark beside the drawings': how many, a warning tint when a rule's script failed (its error, kept while the browser
-// is open), and a click that opens Site CSS & JS on that page (Request rules, on a page only those apply to). The rules are
+// is open), and a click that opens Site CSS & JS on that page (Request rules, on a page only those apply to). The elements
+// kept hidden on the page (utils/hidden-elements.js) count too. The rules are
 // read, and their expressions compiled, once for each change (readSiteCodeMarks); what applies to a page is kept until then.
-const NO_SITE_CODE = Object.freeze({ css: 0, js: 0, rules: 0, requests: 0, failed: [] });
+const NO_SITE_CODE = Object.freeze({ css: 0, js: 0, rules: 0, requests: 0, hidden: 0, failed: [] });
 async function readSiteCodeMarks() {
-  const [siteCode, requestRules, stored] = await Promise.all([getSiteCode().catch(() => ({ rules: [] })), getRequestRules().catch(() => null),
-    chrome.storage.session.get(KEY.SITE_CODE_ERRORS).catch(() => ({}))]);
+  const [siteCode, requestRules, stored, hidden] = await Promise.all([getSiteCode().catch(() => ({ rules: [] })), getRequestRules().catch(() => null),
+    chrome.storage.session.get(KEY.SITE_CODE_ERRORS).catch(() => ({})), getHiddenElements().catch(() => ({ rules: [] }))]);
   const errors = stored && stored[KEY.SITE_CODE_ERRORS];
-  return { rulesOf: siteCodeMatcher(siteCode.rules), requestRulesOf: pageRulesMatcher(requestRules), errors: errors && typeof errors === 'object' && !Array.isArray(errors) ? errors : {}, pages: new Map() };
+  return { rulesOf: siteCodeMatcher(siteCode.rules), requestRulesOf: pageRulesMatcher(requestRules), hiddenOf: hiddenMatcher(hidden.rules), errors: errors && typeof errors === 'object' && !Array.isArray(errors) ? errors : {}, pages: new Map() };
 }
 function siteCodeOf(url, tabId) {
   const marks = state.siteCodeMarks;
   if (!marks || !url) return NO_SITE_CODE;
   const key = tabId + ' ' + url;
   if (marks.pages.has(key)) return marks.pages.get(key);
-  const rules = marks.rulesOf(url), requests = marks.requestRulesOf(url, tabId).length;
+  const rules = marks.rulesOf(url), requests = marks.requestRulesOf(url, tabId).length, hidden = marks.hiddenOf(url);
   const failed = rules.filter((rule) => hasJs(rule) && marks.errors[rule.id] && typeof marks.errors[rule.id] === 'object')
     .map((rule) => ({ name: rule.name, line: Number(marks.errors[rule.id].line) || 0, message: String(marks.errors[rule.id].message || '') }));
-  const found = rules.length || requests ? { css: rules.filter(hasCss).length, js: rules.filter(hasJs).length, rules: rules.length, requests, failed } : NO_SITE_CODE;
+  const found = rules.length || requests || hidden ? { css: rules.filter(hasCss).length, js: rules.filter(hasJs).length, rules: rules.length, requests, hidden, failed } : NO_SITE_CODE;
   marks.pages.set(key, found);
   return found;
 }
 // What the mark says, as text (cardSignature).
 function siteCodeSignature(url, tabId) {
   const found = siteCodeOf(url, tabId);
-  return found === NO_SITE_CODE ? '' : [found.css, found.js, found.rules, found.requests, ...found.failed.map(({ name, line, message }) => name + ':' + line + ':' + message)].join('\u0002');
+  return found === NO_SITE_CODE ? '' : [found.css, found.js, found.rules, found.requests, found.hidden, ...found.failed.map(({ name, line, message }) => name + ':' + line + ':' + message)].join('\u0002');
 }
 function siteCodeMark(tab, url) {
   const found = siteCodeOf(url, tab.id);
@@ -1527,16 +1530,17 @@ function siteCodeMark(tab, url) {
   const mark = makeElement('button', 'highlight-mark site-code-mark' + (found.failed.length ? ' failed' : ''), null, 'card-site-code');
   mark.type = 'button';
   mark.tabIndex = -1; // (the keyboard has Site CSS & JS's shortcut, the menu, the palette)
-  mark.append(svgOf(ICON.siteCode), makeElement('span', '', String(found.rules + found.requests), 'card-site-code-count'));
+  mark.append(svgOf(ICON.siteCode), makeElement('span', '', String(found.rules + found.requests + found.hidden), 'card-site-code-count'));
   const kinds = [found.css && translate('cardSiteCodeCss', { count: found.css }), found.js && translate('cardSiteCodeJs', { count: found.js }),
-    found.requests && translate('cardSiteCodeRequests', { count: found.requests })].filter(Boolean);
+    found.requests && translate('cardSiteCodeRequests', { count: found.requests }), found.hidden && translate('cardSiteCodeHidden', { count: found.hidden })].filter(Boolean);
   const failures = found.failed.map(({ name, line, message }) => (line > 0 ? translate('cardSiteCodeFailedLine', { name, line, message }) : translate('cardSiteCodeFailed', { name, message })));
   mark.title = [translate('cardSiteCode', { rules: listOf(kinds) }), ...failures].join('\n');
   mark.setAttribute('aria-label', mark.title);
-  mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openRulesOn(tab, found.rules > 0).catch((error) => toast(translate('actionFailed'), error)); });
+  mark.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) openRulesOn(tab, found.rules > 0 || found.hidden > 0).catch((error) => toast(translate('actionFailed'), error)); });
   return mark;
 }
-// Site CSS & JS opened on a tab's page, and the tab shown (`siteCode` false: Request rules, for its tab). A page that won't
+// Site CSS & JS opened on a tab's page (which lists the elements kept hidden too), and the tab shown (`siteCode` false: Request
+// rules, for its tab). A page that won't
 // have it (asleep, or one no extension may touch): the page of every rule.
 async function openRulesOn(tab, siteCode) {
   if (state.done) return;
@@ -11842,7 +11846,7 @@ const BACKUP_KINDS = [
   { key: 'bookmarks', label: 'backupKindBookmarks' }, { key: 'folders', label: 'backupKindFolders' }, { key: 'archive', label: 'backupKindArchive' },
   { key: 'notes', label: 'backupKindNotes' }, { key: 'titles', label: 'backupKindTitles' }, { key: 'bookmarkNotes', label: 'backupKindBookmarkNotes' }, { key: 'stars', label: 'backupKindStars' }, { key: 'snoozed', label: 'backupKindSnoozed' },
   { key: 'workspaces', label: 'backupKindWorkspaces' },   { key: 'highlights', label: 'backupKindHighlights' }, { key: 'stickyNotes', label: 'backupKindStickyNotes' }, { key: 'drawings', label: 'backupKindDrawings' }, { key: 'snippets', label: 'backupKindSnippets' }, { key: 'formSets', label: 'backupKindFormSets' },
-  { key: 'siteCode', label: 'backupKindSiteCode' }, { key: 'requestRules', label: 'backupKindRequestRules' },
+  { key: 'siteCode', label: 'backupKindSiteCode' }, { key: 'hiddenElements', label: 'backupKindHiddenElements' }, { key: 'requestRules', label: 'backupKindRequestRules' },
   { key: 'environments', label: 'backupKindEnvironments' }, { key: 'watches', label: 'backupKindWatches' }, { key: 'downloadRules', label: 'backupKindDownloadRules' }, { key: 'downloadPlan', label: 'backupKindDownloadPlan' },
 ];
 // A kind of the backup (its file's name, utils/backup.js RESTORE_KINDS) as the report's key ('sticky-notes' -> 'stickyNotes').
@@ -17973,6 +17977,19 @@ const paragraph = (...parts) => { const paragraphElement = makeElement('p', '', 
 const button = (testid, label, className, action) => { const buttonElement = makeElement('button', 'button ' + (className || ''), label, testid); buttonElement.type = 'button'; buttonElement.addEventListener('click', (event) => { event.stopPropagation(); if (pointerAllowed()) action(); }); return buttonElement; };
 
 let dialogBack = null; // what had the focus before the dialog opened: it gets it back
+// The dialog's box is moved by its title or its grip (utils/draggable.js), where each kind of dialog was put kept; not the
+// tour's card, which goes beside what it is about.
+let dialogDrag = null;
+function dragDialog(kind) {
+  dialogDrag?.destroy();
+  dialogDrag = null;
+  if (kind === 'tour') return;
+  const draggable = globalThis.__tabazingDraggable;
+  const grip = draggable.grip('dialog-grip', { label: translate('popupMove'), tip: translate('popupMoveTip') });
+  elements.dialog.append(grip); // (last: the focus goes to the dialog's own first button)
+  const handle = elements.dialog.querySelector('#dlg-title, h3');
+  dialogDrag = draggable.makeDraggable(elements.dialog, { handle, grip, kind: ('dialog-' + String(kind).toLowerCase().replace(/[^a-z0-9-]+/g, '-')).slice(0, 40) });
+}
 function showDialog(kind, nodes) {
   if (!state.modal) dialogBack = document.activeElement;
   state.modal = kind;
@@ -17984,6 +18001,8 @@ function showDialog(kind, nodes) {
   elements.dialog.classList.toggle('whats-new-dialog', kind === 'whats-new');
   elements.dialog.classList.toggle('update-dialog', kind === 'update');
   if (kind !== 'tour') { elements.modal.querySelectorAll('.tour-spotlight').forEach((spotlight) => spotlight.remove()); elements.dialog.removeAttribute('style'); elements.dialog.removeAttribute('data-side'); }
+  else if (dialogDrag) elements.dialog.removeAttribute('style'); // (where the dialog before it was moved to)
+  dragDialog(kind);
   updateInert();
   const first = elements.dialog.querySelector('textarea, .primary') || elements.dialog.querySelector('button');
   if (first) first.focus({ preventScroll: true });
@@ -17991,6 +18010,9 @@ function showDialog(kind, nodes) {
 function closeDialog() {
   state.modal = null;
   elements.modal.hidden = true;
+  dialogDrag?.destroy();
+  dialogDrag = null;
+  elements.dialog.removeAttribute('style');
   if (snippetFormCancel) { const cancel = snippetFormCancel; snippetFormCancel = null; cancel(); }
   updateInert();
   elements.modal.querySelectorAll('.tour-spotlight').forEach((spotlight) => spotlight.remove());
@@ -18550,6 +18572,7 @@ async function offerUpdate() {
   };
   tick();
 }
+let updateNoticeDrag = null; // (the notice moved by its grip: utils/draggable.js)
 function showUpdateNotice(version) {
   closeUpdateNotice();
   const notice = makeElement('div', 'update-notice', null, 'update-notice');
@@ -18570,15 +18593,21 @@ function showUpdateNotice(version) {
     button('update-notice-later', translate('updateLater'), 'quiet small', () => { closeUpdateNotice(); askUpdate('snooze'); toast(translate('updateSnoozed')); }),
     button('update-notice-skip', translate('updateSkip'), 'quiet small', () => { closeUpdateNotice(); askUpdate('skip', { version }); toast(translate('updateSkipped', { version })); }));
   notice.append(x, title, makeElement('p', 'update-notice-text', translate('updateNoticeText'), 'update-notice-text'), buttons);
+  // (moved by its grip or its title, kept where it is put)
+  const draggable = globalThis.__tabazingDraggable, grip = draggable.grip('update-notice-grip', { label: translate('popupMove'), tip: translate('popupMoveTip') });
+  notice.append(grip);
   notice.addEventListener('click', (event) => event.stopPropagation()); // (not a click on the switcher's backdrop)
   rovingFocus(buttons, { wrap: true });
   elements.app.append(notice);
+  updateNoticeDrag = draggable.makeDraggable(notice, { handle: title, grip, kind: 'update-notice' });
   updateInert();
   elements.live.textContent = translate('updateNoticeAnnounce', { version });
 }
 function closeUpdateNotice() {
   const notice = document.querySelector('#app > .update-notice');
   if (!notice) return;
+  updateNoticeDrag?.destroy();
+  updateNoticeDrag = null;
   const focused = notice.contains(document.activeElement);
   notice.remove();
   if (focused && !state.modal) elements.search.focus({ preventScroll: true });
@@ -21429,6 +21458,7 @@ function onKeyDown(event) {
   // In a group with arrow keys of its own (chips, a toolbar, swatches, a list's rows), reached from the keyboard: the key
   // moves there (utils/arrow-keys.js), not the cards or the selected row of a view behind it.
   if (event.target instanceof Element && event.target !== elements.search && event.target.matches(':focus-visible') && arrowKeys.handles(event)) return;
+  if (event.target instanceof Element && event.target.matches('.ui-grip') && event.key !== 'Escape') return; // (a dialog's or a notice's grip: its arrows and Home move it, utils/draggable.js)
   if (event.key === 'Escape' && event.target instanceof Element && event.target.closest('.update-notice')) { event.preventDefault(); event.stopPropagation(); return closeUpdateNotice(); }
   if (state.modal) return dialogKey(event);
   if (watchOpen() && !drawerOpen() && !settingsOpen() && !backupOpen()) return watchKey(event);
@@ -21960,7 +21990,7 @@ function listen() {
     if (changes[KEY.HIGHLIGHTS]) refreshHighlights().catch(() => {}); // a page highlighted, or a restore: the cards' marks, the dialog
     if (changes[KEY.STICKY_NOTES]) refreshStickyNotes().catch(() => {}); // a note stuck, changed or taken off, or a restore: the same
     if (changes[KEY.DRAWINGS]) refreshDrawings().catch(() => {}); // a page drawn on, its drawings deleted, or a restore: the same
-    if (changes[KEY.SITE_CODE] || changes[KEY.REQUEST_RULES]) refreshSiteCodeMarks().catch(() => {}); // a rule saved, turned on or off, deleted: the cards' marks
+    if (changes[KEY.SITE_CODE] || changes[KEY.REQUEST_RULES] || changes[KEY.HIDDEN_ELEMENTS]) refreshSiteCodeMarks().catch(() => {}); // a rule saved, turned on or off, deleted: the cards' marks
     const hit = [];
     if (changes[KEY.SNOOZED]) { getSnoozed().then((list) => { state.snoozed = list; drawLater(); }).catch(() => {}); }
     if (changes[KEY.FORM_SETS]) getFormSets().then(({ sets }) => { state.formSets = sets; if (state.palette) renderPalette(); }).catch(() => {});

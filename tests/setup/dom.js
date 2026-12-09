@@ -4,6 +4,9 @@ import { vi } from 'vitest';
 import '../../utils/page-tool-ui.js';
 // The arrow keys through groups (utils/arrow-keys.js): injected before the page tools too.
 import '../../utils/arrow-keys.js';
+// The selectors of hidden elements (utils/element-selector.js) and dragging floating panels (utils/draggable.js): injected before the page tools too.
+import '../../utils/element-selector.js';
+import '../../utils/draggable.js';
 
 if (!window.matchMedia) {
   window.matchMedia = vi.fn((query) => ({

@@ -209,6 +209,8 @@ export const KEY = Object.freeze({
   FORM_SETS: 'formSets',      // storage.local: { sets: [{ id, name, origin, path, digit, passwords, fields, created, updated }], options: { fillOnOpen, locale, seed } } the Form filler's saved values and settings (utils/form-sets.js)
   SITE_CODE: 'siteCode',      // storage.local: { rules: [{ id, name, enabled, scope, target, css, js, runAt, world, created, updated, url }] } Site CSS & JS's rules, in the order they are put in pages (utils/site-code.js)
   SITE_CSS: 'siteCss',        // storage.local: [{ id, match, css }] the CSS of the rules that are on, for site-css.js to read as pages load (written by the background with the rules)
+  HIDDEN_ELEMENTS: 'hiddenElements', // storage.local: { rules: [{ id, scope ('site' | 'page'), target, selector, label: { tag, text }, enabled, created }] } elements hidden with the page tools that stay hidden after a reload (utils/hidden-elements.js; put in pages with the Site CSS)
+  POPUP_POSITIONS: 'popupPositions', // storage.local: { [popup kind]: { x, y, edgeX, edgeY } } where each kind of floating panel was dragged to (utils/draggable.js; not in backups)
   SITE_CODE_ERRORS: 'siteCodeErrors', // storage.session: { [rule id]: { message, line, column, url, at } } the last error each rule's script had (written by the background; the switcher's cards show it)
   REQUEST_RULES: 'requestRules', // storage.local: { paused, rules: [{ id, name, enabled, action, match, filter, types, domains, methods, tabId, redirect, mockType, mockBody, headers, created, updated }] } Request rules, the first winning (utils/request-rules.js)
   REQUEST_RULE_ERRORS: 'requestRuleErrors', // storage.session: { [rule id]: message } what the browser said when a rule couldn’t be registered (background only)
@@ -402,6 +404,9 @@ export const LIMITS = Object.freeze({
   SITE_CODE_TEXT_MAX: 200_000,  // characters of one rule's CSS, and of its JS
   SITE_CODE_NAME_MAX: 80,       // characters of a rule's name
   SITE_CODE_TARGET_MAX: 2000,   // characters of where a rule applies (an address, a match pattern, a regular expression)
+  HIDDEN_ELEMENTS_MAX: 2000,    // elements kept hidden after a reload, on all sites together
+  HIDDEN_SELECTOR_MAX: 1000,    // characters of one hidden element's selector
+  HIDDEN_LABEL_MAX: 80,         // characters of the text kept to tell a hidden element by
   REQUEST_RULES_MAX: 500,       // Request rules, everywhere and in tabs together (well under the browsers' limits on rules and regular expressions)
   REQUEST_RULE_NAME_MAX: 80,    // characters of a rule's name
   REQUEST_RULE_FILTER_MAX: 2000, // characters of a rule's URL filter or regular expression, and of where it redirects to

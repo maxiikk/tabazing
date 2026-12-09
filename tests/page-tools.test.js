@@ -163,7 +163,7 @@ describe('on a page', () => {
     const press = (target, key) => { const event = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }); target.dispatchEvent(event); return event; };
     expect(press(modes[0], 'ArrowRight').defaultPrevented).toBe(true);
     expect(root.activeElement).toBe(modes[1]);
-    const buttons = [...modes[0].parentElement.querySelectorAll('button')], last = buttons[buttons.length - 1];
+    const buttons = [...modes[0].parentElement.querySelectorAll('button:not([data-testid="page-tools-grip"])')], last = buttons[buttons.length - 1]; // (the grip: a stop of its own)
     press(modes[1], 'End');
     expect(root.activeElement).toBe(last);
     expect(buttons.filter((button) => button.tabIndex === 0)).toEqual([last]);
@@ -171,6 +171,79 @@ describe('on a page', () => {
     expect(tools.running()).toBe(true);
     document.body.focus();
     expect(press(document.body, 'ArrowUp').defaultPrevented).toBe(true); // (hiding: a bigger box)
+  });
+});
+
+describe('hiding, kept after a reload', () => {
+  // The tools started on a page with a banner, in their (closed) shadow root; the background's answers faked.
+  async function startHiding(options, rules = []) {
+    document.body.innerHTML = '<div id="banner">Subscribe now</div><p class="gone">Old</p>';
+    const messages = [];
+    chrome.runtime.sendMessage.mockImplementation(async (message) => {
+      messages.push(message);
+      if (message.action === 'hidden-list') return { rules };
+      if (message.action === 'hidden-save') return { ok: true, id: 'new-rule' };
+      return { ok: true };
+    });
+    const attach = Element.prototype.attachShadow;
+    let root = null;
+    const spy = vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (shadowOptions) { root = attach.call(this, shadowOptions); return root; });
+    try { tools.start({ tool: 'hide', texts: { move: 'Move' }, ...options }); } finally { spy.mockRestore(); }
+    await vi.waitFor(() => expect(messages.length > 0 || !options.canKeep).toBe(true));
+    const find = (testid) => root.querySelector('[data-testid="' + testid + '"]');
+    const findAll = (testid) => [...root.querySelectorAll('[data-testid="' + testid + '"]')];
+    const banner = document.getElementById('banner');
+    const hideBanner = () => {
+      document.elementsFromPoint = () => [banner, document.body, document.documentElement];
+      const glass = find('page-tools-glass');
+      glass.dispatchEvent(new MouseEvent('pointermove', { clientX: 5, clientY: 5, bubbles: true }));
+      glass.dispatchEvent(new MouseEvent('pointerup', { clientX: 5, clientY: 5, button: 0, bubbles: true }));
+    };
+    return { messages, find, findAll, banner, hideBanner };
+  }
+  afterEach(() => { delete document.elementsFromPoint; });
+
+  it('what is hidden is kept as a rule for the site; Undo and Show all again forget the rules they bring back', async () => {
+    const { messages, find, findAll, banner, hideBanner } = await startHiding({ keepHidden: true, hideScope: 'site', canKeep: true }, [{ id: 'old-rule', selector: 'p.gone' }, { id: 'elsewhere', selector: '#not-here' }]);
+    expect(messages[0]).toMatchObject({ action: 'hidden-list' });
+    await vi.waitFor(() => expect(find('page-tools-hidden-number').textContent).toBe('1')); // (the kept rule that hides something here)
+    expect(find('page-tools-keep-hidden').checked).toBe(true);
+    expect(find('page-tools-hide-scope-group').hidden).toBe(false);
+    hideBanner();
+    expect(banner.style.getPropertyValue('display')).toBe('none');
+    expect(messages.find((message) => message.action === 'hidden-save')).toMatchObject({ selector: '#banner', scope: 'site', label: { tag: 'div', text: 'Subscribe now' } });
+    expect(find('page-tools-hidden-number').textContent).toBe('2');
+    find('page-tools-undo').click();
+    expect(banner.style.getPropertyValue('display')).toBe('');
+    await vi.waitFor(() => expect(messages.filter((message) => message.action === 'hidden-remove')).toEqual([expect.objectContaining({ ids: ['new-rule'] })]));
+    find('page-tools-show-all').click();
+    await vi.waitFor(() => expect(messages.filter((message) => message.action === 'hidden-remove').pop()).toMatchObject({ ids: ['old-rule'] }));
+    expect(find('page-tools-hidden-number').textContent).toBe('0');
+    const [site, page] = findAll('page-tools-hide-scope');
+    expect(site.getAttribute('aria-checked')).toBe('true');
+    page.click();
+    expect(messages.pop()).toMatchObject({ action: 'hidden-settings', hideScope: 'page' });
+    expect(page.getAttribute('aria-checked')).toBe('true');
+    hideBanner();
+    expect(messages.filter((message) => message.action === 'hidden-save').pop()).toMatchObject({ scope: 'page' });
+  });
+
+  it('"Keep hidden after reload" off: hidden until the page reloads, as before', async () => {
+    const { messages, find, hideBanner } = await startHiding({ keepHidden: true, canKeep: true });
+    const keep = find('page-tools-keep-hidden');
+    keep.click();
+    expect(messages.pop()).toMatchObject({ action: 'hidden-settings', keepHidden: false });
+    expect(find('page-tools-hide-scope-group').hidden).toBe(true);
+    hideBanner();
+    expect(messages.some((message) => message.action === 'hidden-save')).toBe(false);
+  });
+
+  it('where nothing can be kept (a private window): no switch, nothing asked or kept', async () => {
+    const { messages, find, hideBanner } = await startHiding({ keepHidden: true, canKeep: false });
+    expect(find('page-tools-keep-hidden-label').hidden).toBe(true);
+    expect(find('page-tools-hide-scope-group').hidden).toBe(true);
+    hideBanner();
+    expect(messages).toEqual([]);
   });
 });
 

@@ -21,6 +21,7 @@ import {
 import { requestOutcome, conditionMatches, hostOf } from './utils/request-rules-match.js';
 import { THROTTLE_PRESETS, THROTTLE_PRESET_IDS, THROTTLE_PRESET_LABELS, THROTTLE_PROBLEM_LABELS, CPU_RATES, cleanThrottle } from './utils/throttle-settings.js';
 import './utils/arrow-keys.js';
+import './utils/draggable.js'; // (a classic script: it sets globalThis.__tabazingDraggable)
 
 const arrowKeys = globalThis.__tabazingArrowKeys;
 const TOAST_MILLISECONDS = 2600;
@@ -149,6 +150,14 @@ const preferences = await getPreferences().catch(() => ({}));
 applyAccent(preferences.accent);
 applyTheme(preferences.theme);
 localizePage();
+
+// The rule dialog's box moves by its header or its grip (utils/draggable.js); where it was put is kept.
+const gripStyle = Object.assign(document.createElement('style'), { textContent: globalThis.__tabazingDraggable.STYLE });
+gripStyle.dataset.testid = 'request-rules-grip-style';
+document.head.append(gripStyle);
+const editorGrip = globalThis.__tabazingDraggable.grip('request-rules-editor-grip', { label: translate('popupMove'), tip: translate('popupMoveTip') });
+elements.editorTitle.before(editorGrip);
+const editorDrag = globalThis.__tabazingDraggable.makeDraggable(elements.editor, { handle: elements.editor.querySelector('.editor-head'), grip: editorGrip, kind: 'request-rules-editor' });
 
 // The extension's theme (Settings -> Theme) as data attributes: data-theme its name, data-mode light or dark.
 function applyTheme(theme) {
@@ -620,6 +629,7 @@ function openEditor(rule) {
   showMatch();
   showAction();
   if (typeof elements.editor.showModal === 'function') elements.editor.showModal(); else elements.editor.setAttribute('open', '');
+  editorDrag.apply();
   (draft.filter ? elements.ruleName : elements.ruleFilter).focus();
 }
 function closeEditor() {

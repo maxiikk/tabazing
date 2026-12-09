@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.60.0] - 2026-12-09
+
+### Added
+
+- **Hidden elements stay hidden after a reload.** What you hide with **Hide elements** in the page tools (**Ctrl+Alt+H**) is now remembered, and hidden again every time the page loads, before it is shown, so it never flashes back. One the page adds later (a banner that comes in after a few seconds) is hidden as it comes.
+  - Each element is remembered by a CSS selector worked out for it: its id, a test id, its label or name when they look stable, else its classes (leaving out the ones that look generated), else its place under the nearest stable part of the page. It is checked to match that element only.
+  - **Keep them hidden on**, in the Hide panel: **This site** (the default: every page of the site) or **This page only** (its address without the `#part`).
+  - **Undo** (**Ctrl+Z**) and **Show all again** forget what they bring back.
+  - **Keep hidden after reload**, in the same panel, on by default: turn it off to hide only until the page reloads, as before. Your choice is remembered.
+  - **Site CSS & JS** (**Ctrl+Alt+V**) lists them under **Hidden elements**: what each one was (its tag and a few words of its text), its selector and when you hid it. Turn one off for a while, **Edit selector**, **Remove** it, or **Remove all for this site**. One that matches nothing on the page you are on says **Not found on this page**; nothing else nags you about it.
+  - The **{ }** mark on a tab’s card counts them with the page’s other rules, and they are part of **Backup & Restore** (as **Hidden elements**) and of **Settings** → **Storage**.
+- **Every floating panel can be moved.** Drag it by its header or its grip (the six dots, named **Move**): the page tools’ toolbar and cards, the in-page **Switch environment**, **Accessibility check**, **Form filler**, **Site CSS & JS**, Draw’s style panel, the download notices, the update notice, the switcher’s dialogs (Switch environment, Bookmark, What’s new, the update’s progress…), and the dialogs of the Request rules, download manager and photo editor pages.
+  - With the grip focused, the arrow keys move it (**Shift**: further); **Home** or a double-click on the grip puts it back.
+  - It stays inside the window, also when the window gets smaller, and each kind of panel opens where you last put it (right to left too).
+  - A modal dialog still keeps the keyboard and its backdrop; only its box moves.
+
+### Changed
+
+- **Switch environment opens on the page.** Its shortcut (**Ctrl+Alt+N**), the command palette and the right-click menu no longer open Windowful tabs just to show it: while Windowful tabs is closed, a small switcher shows in a corner of the page, listing the site’s addresses with the one you are on marked, each with **Open in a new tab**. **↑ ↓** move, **Enter** opens the page there (keeping its path, query and `#part`), **Esc** closes it. **Manage environments…** opens the full dialog in Windowful tabs; a site that is in no set says so, with the same link. While Windowful tabs is open, the dialog shows over it as before.
+- The keys of **Hide elements** (**↑ ↓** to pick the element around or inside, **Enter** or **Delete** to hide, **Ctrl+Z** to undo) are now in the tooltip of the toolbar’s **Hide** button.
+
+### Removed
+
+- The hint under the page tools’ toolbar while hiding elements (its keys moved to the **Hide** button’s tooltip).
+- The page tools’ toolbar no longer jumps between the top and the bottom of the page when the pointer comes near it: drag it where you want it instead.
+
 ## [6.59.0] - 2026-12-09
 
 ### Added
@@ -1708,7 +1734,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First version in this repository.
 
-[6.59.0]: https://github.com/maxiikk/tabazing/compare/5f7169b...HEAD
+[6.60.0]: https://github.com/maxiikk/tabazing/compare/19f3895...HEAD
+[6.59.0]: https://github.com/maxiikk/tabazing/compare/5f7169b...19f3895
 [6.58.0]: https://github.com/maxiikk/tabazing/compare/ac74f0a...5f7169b
 [6.57.3]: https://github.com/maxiikk/tabazing/compare/9ea0e4f...ac74f0a
 [6.57.2]: https://github.com/maxiikk/tabazing/compare/e92adfa...9ea0e4f

@@ -412,7 +412,7 @@ describe('prefs', () => {
     downloadAudioLanguage: '', downloadSubtitleLanguages: [], downloadMaxHeight: 0, downloadRecordStart: 'now', downloadRecordMinutes: 0, downloadRecordSize: 0,
     linkPreview: true, linkPreviewTrigger: 'shift-click', linkPreviewHoverDelay: 500, linkPreviewSize: 'remember', linkPreviewPosition: 'center',
     linkPreviewBackdrop: true, linkPreviewTheme: 'page', linkPreviewOffSites: [], linkPreviewNewTab: 'next', linkPreviewPerSite: false,
-    pictureSide: 2048, updateCheck: true, updateDaily: false,
+    pictureSide: 2048, updateCheck: true, updateDaily: false, keepHidden: true, hideScope: 'site',
   };
   const SWITCHES = ['pinnedFirst', 'showClosed', 'showSnoozed', 'showAge', 'showGroups', 'searchHistory', 'searchBookmarks', 'searchPages', 'searchArchive', 'searchClosed', 'showSiteTags', 'markUpdated', 'markUnseen', 'learnSearch', 'pageKeys', 'browserMenus', 'jsonViewer', 'animations', 'showNumbers', 'showPlayer', 'showWeather', 'showWindowList', 'workspaceLazy', 'workspaceFollow', 'showWorkspaceTags',
     'showFavicons', 'showTags', 'showNotePreview', 'showGroupEdge', 'dimAsleep', 'paletteIcons', 'paletteSubtitles', 'paletteFooter', 'paletteGrouping', 'paletteNumbers', 'paletteHints', 'paletteShowRecent', 'paletteWebKeywords', 'highlightToolbar', 'selectionInsights',
@@ -437,6 +437,8 @@ describe('prefs', () => {
     for (const searchLimit of store.SEARCH_LIMITS) { localArea._data.set(KEY.PREFERENCES, { searchLimit }); expect((await store.getPreferences()).searchLimit).toBe(searchLimit); }
     for (const autoSleep of store.AUTO_SLEEP_MINUTES) { localArea._data.set(KEY.PREFERENCES, { autoSleep }); expect((await store.getPreferences()).autoSleep).toBe(autoSleep); }
     for (const autoArchive of store.AUTO_ARCHIVE_DAYS) { localArea._data.set(KEY.PREFERENCES, { autoArchive }); expect((await store.getPreferences()).autoArchive).toBe(autoArchive); }
+    localArea._data.set(KEY.PREFERENCES, { keepHidden: false, hideScope: 'page' });
+    expect(await store.getPreferences()).toMatchObject({ keepHidden: false, hideScope: 'page' });
     localArea._data.set(KEY.PREFERENCES, { noDuplicates: true });
     expect((await store.getPreferences()).noDuplicates).toBe(true);
     for (const pictureSide of [1024, 2048, 4096]) { localArea._data.set(KEY.PREFERENCES, { pictureSide }); expect((await store.getPreferences()).pictureSide).toBe(pictureSide); }
@@ -452,7 +454,7 @@ describe('prefs', () => {
   });
 
   it('replaces every invalid field with its default', async () => {
-    localArea._data.set(KEY.PREFERENCES, { lang: 'pt', startup: 'true', cardSize: 'huge', accent: 'red', allWindows: 1, theme: 'neon', lite: 'yes', junk: 1, pictureInPictureOnSwitch: 'yes', pictureInPictureEverywhere: 1, updateDaily: 'yes' });
+    localArea._data.set(KEY.PREFERENCES, { lang: 'pt', startup: 'true', cardSize: 'huge', accent: 'red', allWindows: 1, theme: 'neon', lite: 'yes', junk: 1, pictureInPictureOnSwitch: 'yes', pictureInPictureEverywhere: 1, updateDaily: 'yes', keepHidden: 'no', hideScope: 'domain' });
     expect(await store.getPreferences()).toEqual(defaults);
     localArea._data.set(KEY.PREFERENCES, { accent: '#abc' });
     expect((await store.getPreferences()).accent).toBe(DEFAULT_ACCENT);

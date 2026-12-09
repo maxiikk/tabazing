@@ -43,6 +43,7 @@
     no: '<circle cx="8" cy="8" r="6"/><path d="M5.8 5.8l4.4 4.4"/>',
     key: '<circle cx="5.5" cy="10.5" r="2.8"/><path d="M7.5 8.5l5.5-5.5M11 5l1.6 1.6M9.4 6.6l1.2 1.2"/>',
     empty: '<path d="M5.2 3.2C3.8 3.2 3.6 4 3.6 5v1.4c0 .8-.5 1.4-1.3 1.6.8.2 1.3.8 1.3 1.6V11c0 1 .2 1.8 1.6 1.8M10.8 3.2c1.4 0 1.6.8 1.6 1.8v1.4c0 .8.5 1.4 1.3 1.6-.8.2-1.3.8-1.3 1.6V11c0 1-.2 1.8-1.6 1.8"/>',
+    edit: '<path d="M10.6 2.9l2.5 2.5-7.6 7.6H3v-2.5z"/><path d="M9.2 4.3l2.5 2.5"/>',
   };
 
   const STYLE = `
@@ -83,6 +84,17 @@
     .rule:hover .icon-button, .rule.current .icon-button, .rule .icon-button:focus-visible { opacity: 1; }
     .list-foot { display: flex; gap: 8px; padding: 10px 14px 14px; border-block-start: 1px solid var(--line); }
     .list-foot .button.primary { flex: 1; }
+    /* the elements kept hidden */
+    .hidden-section { border-block-start: 1px solid var(--line); }
+    .hidden-section[hidden] { display: none; }
+    .hidden-hint { margin: 0; padding: 0 14px 6px; }
+    .hidden-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 7px 6px; }
+    .hidden-selector { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    .hidden-rule.off .hidden-selector { color: var(--muted); }
+    .not-found { color: var(--warning); font-weight: 600; }
+    .hidden-edit-line { display: flex; gap: 6px; align-items: center; }
+    .hidden-edit-line input { flex: 1; min-width: 0; height: 28px; }
+    .hidden-edit-line input.invalid { border-color: var(--danger); }
     /* the editor */
     .edit { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
     .edit-head { display: flex; align-items: center; gap: 4px; padding: 10px 10px 0; padding-inline-start: 6px; flex: none; }
@@ -195,6 +207,8 @@
   let setup = { texts: {} };
   let texts = {};
   let rules = []; // the rules that apply to this page, in their order
+  let hiddenRules = []; // the elements kept hidden on this page's site ([{ id, scope, target, selector, label, enabled, created }])
+  let editingHidden = ''; // the id of the one whose selector is being edited
   let status = { permission: false, usable: false, needsSwitch: true, canRunNow: false };
   let errors = {}; // rule id -> the error its script last threw
   let opened = false;
@@ -214,6 +228,7 @@
     if (!alive()) return Promise.resolve(null);
     return chrome.runtime.sendMessage({ type: MESSAGE_TYPE, action, ...payload }).then((answer) => {
       if (answer && Array.isArray(answer.rules)) rules = answer.rules;
+      if (answer && Array.isArray(answer.hidden)) hiddenRules = answer.hidden;
       if (answer && answer.status && typeof answer.status === 'object') status = answer.status;
       if (answer && answer.errors && typeof answer.errors === 'object') errors = answer.errors;
       return answer;
@@ -246,9 +261,13 @@
   titles.append(title, siteLine);
   panel.setAttribute('aria-labelledby', title.id);
   const managerButton = iconButton('site-code-manager', 'list', () => ask('manager'));
-  const dockButton = iconButton('site-code-dock', 'dock', () => panel.classList.toggle('start'));
+  const dockButton = iconButton('site-code-dock', 'dock', () => { panelDrag?.reset(); panel.classList.toggle('start'); });
   const closeButton = iconButton('site-code-close', 'close', () => leave(() => close()), 'icon-button ui-icon-button ui-close');
-  head.append(logo, titles, managerButton, dockButton, closeButton);
+  // (moved by its grip or its title bar, kept where it is put; docked again by the dock button)
+  const draggable = globalThis.__tabazingDraggable;
+  const panelGrip = draggable ? draggable.grip('site-code-grip') : null;
+  head.append(...(panelGrip ? [panelGrip] : []), logo, titles, managerButton, dockButton, closeButton);
+  const panelDrag = draggable ? draggable.makeDraggable(panel, { handle: head, grip: panelGrip, kind: 'site-code' }) : null;
 
   // -- the list of this page's rules
   const listView = make('div', 'body', 'site-code-list-view');
@@ -264,6 +283,19 @@
   const emptyHint = make('span', null, 'site-code-empty-hint');
   empty.append(icon('empty'), emptyTitle, emptyHint);
   listView.append(listHead, ruleList, empty);
+  // -- the elements kept hidden on this site (Page tools -> Hide elements, "Keep hidden after reload")
+  const hiddenSection = make('section', 'hidden-section', 'site-code-hidden');
+  const hiddenHead = make('div', 'list-head', 'site-code-hidden-head');
+  const hiddenTitle = make('h3', 'list-title', 'site-code-hidden-title');
+  hiddenTitle.id = 'site-code-hidden-title';
+  hiddenSection.setAttribute('aria-labelledby', hiddenTitle.id);
+  const hiddenRemoveAll = textButton('site-code-hidden-remove-all', 'remove', () => removeAllHidden(), 'button ui-button ui-small ui-danger');
+  hiddenHead.append(hiddenTitle, hiddenRemoveAll);
+  const hiddenHint = make('p', 'hint hidden-hint', 'site-code-hidden-hint');
+  const hiddenList = make('ul', 'rules', 'site-code-hidden-rules');
+  hiddenList.setAttribute('aria-labelledby', hiddenTitle.id);
+  hiddenSection.append(hiddenHead, hiddenHint, hiddenList);
+  listView.append(hiddenSection);
   const listFoot = make('div', 'list-foot', 'site-code-list-foot');
   const newButton = textButton('site-code-new', 'plus', () => edit(null), 'button primary ui-button ui-primary');
   const allButton = textButton('site-code-all', 'list', () => ask('manager'));
@@ -449,6 +481,7 @@
     siteLine.textContent = match.originOf(location.href).replace(/^https?:\/\//, '') || location.href;
     setIconLabel(managerButton, texts.allRules || '');
     setIconLabel(dockButton, texts.dock || '');
+    if (panelGrip) { panelGrip.setAttribute('aria-label', texts.move || ''); panelGrip.setAttribute('aria-description', texts.moveTip || ''); panelGrip.title = texts.moveTip || ''; }
     setIconLabel(closeButton, texts.close || '');
     listTitle.textContent = texts.onThisPage || '';
     emptyTitle.textContent = texts.empty || '';
@@ -494,6 +527,9 @@
     setLabel(confirmDiscard, texts.discard || '');
     setLabel(confirmKeep, texts.keepEditing || '');
     toastUndo.textContent = texts.undo || '';
+    hiddenTitle.textContent = texts.hiddenTitle || '';
+    hiddenHint.textContent = texts.hiddenHint || '';
+    setLabel(hiddenRemoveAll, texts.hiddenRemoveAll || '');
   }
 
   // ---------------------------------------------------------------- the list
@@ -533,6 +569,98 @@
     currentRule = Math.min(currentRule, Math.max(0, rules.length - 1));
     markCurrent();
     if (focused) focusRule(focused);
+    renderHidden();
+  }
+
+  // ---------------------------------------------------------------- the elements kept hidden
+  const finds = (selector) => { try { return !!document.querySelector(selector); } catch { return false; } };
+  const validSelector = (selector) => { try { document.createDocumentFragment().querySelector(selector); return selector.trim() !== ''; } catch { return false; } };
+  const appliesHere = (rule) => rule.scope !== 'page' || rule.target === pageUrl();
+  const labelText = (rule) => {
+    const label = rule.label || {};
+    return [label.tag ? '<' + label.tag + '>' : '', label.text ? '“' + label.text + '”' : ''].filter(Boolean).join(' ') || rule.selector;
+  };
+  const timeText = (time) => { try { return new Intl.DateTimeFormat(lang(), { dateStyle: 'medium', timeStyle: 'short' }).format(time); } catch { return new Date(time).toLocaleString(); } };
+  const focusHiddenEdit = (id) => [...hiddenList.children].find((row) => row.dataset.ruleId === id)?.querySelector('[data-testid="site-code-hidden-edit"]')?.focus();
+  function renderHidden() {
+    const focusedId = shadow.activeElement && hiddenList.contains(shadow.activeElement) ? shadow.activeElement.closest('.rule')?.dataset.ruleId : '';
+    const focusedTestid = focusedId ? shadow.activeElement.dataset.testid : '';
+    hiddenList.replaceChildren(...hiddenRules.map(hiddenRow));
+    hiddenSection.hidden = !hiddenRules.length;
+    if (focusedId) {
+      const row = [...hiddenList.children].find((item) => item.dataset.ruleId === focusedId);
+      const again = row && (row.querySelector(`[data-testid="${focusedTestid}"]`) || row.querySelector('input, button'));
+      if (again) again.focus();
+      else (hiddenList.querySelector('input, button') || newButton).focus();
+    }
+  }
+  function hiddenRow(rule) {
+    const row = make('li', `rule hidden-rule${rule.enabled ? '' : ' off'}`, 'site-code-hidden-rule');
+    row.dataset.ruleId = rule.id;
+    const toggle = make('input', 'toggle ui-switch', 'site-code-hidden-toggle');
+    toggle.type = 'checkbox';
+    toggle.setAttribute('role', 'switch');
+    toggle.checked = rule.enabled;
+    toggle.setAttribute('aria-label', fill(texts.hiddenToggle, { name: labelText(rule) }));
+    toggle.addEventListener('change', () => hiddenAction('hidden-toggle', { id: rule.id, enabled: toggle.checked }));
+    const main = make('div', 'hidden-main', 'site-code-hidden-main');
+    const meta = make('span', 'rule-where', 'site-code-hidden-meta');
+    meta.append(make('span', null, 'site-code-hidden-label', labelText(rule)), document.createTextNode(' · '),
+      make('span', null, 'site-code-hidden-scope', (texts.hiddenScopes || {})[rule.scope] || rule.scope), document.createTextNode(' · '),
+      make('span', null, 'site-code-hidden-at', fill(texts.hiddenAt, { time: timeText(rule.created) })));
+    if (rule.enabled && appliesHere(rule) && !finds(rule.selector)) meta.append(document.createTextNode(' · '), make('span', 'not-found', 'site-code-hidden-not-found', texts.hiddenNotFound || ''));
+    if (editingHidden === rule.id) {
+      const input = make('input', 'code-text ui-input', 'site-code-hidden-selector-input');
+      input.type = 'text';
+      input.value = rule.selector;
+      input.spellcheck = false;
+      input.autocomplete = 'off';
+      input.dir = 'ltr';
+      input.setAttribute('aria-label', texts.hiddenEdit || '');
+      const saveSelector = async () => {
+        const selector = input.value.trim();
+        const bad = () => { input.classList.add('invalid'); input.setAttribute('aria-invalid', 'true'); say(texts.hiddenBadSelector || ''); input.focus(); };
+        if (!validSelector(selector)) return bad();
+        const answer = await ask('hidden-edit', { id: rule.id, selector });
+        if (!answer || answer.ok === false) return bad();
+        editingHidden = '';
+        renderHidden();
+        focusHiddenEdit(rule.id);
+      };
+      const cancel = () => { editingHidden = ''; renderHidden(); focusHiddenEdit(rule.id); };
+      input.addEventListener('input', () => { input.classList.remove('invalid'); input.removeAttribute('aria-invalid'); });
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); saveSelector(); }
+        else if (event.key === 'Escape') { event.preventDefault(); cancel(); }
+      });
+      const line = make('div', 'hidden-edit-line', 'site-code-hidden-edit-line');
+      const saveButton = textButton('site-code-hidden-save', 'save', saveSelector, 'button ui-button ui-small ui-primary');
+      setLabel(saveButton, texts.hiddenSave || '');
+      const cancelButton = textButton('site-code-hidden-cancel', null, cancel, 'button ui-button ui-small');
+      setLabel(cancelButton, texts.hiddenCancel || '');
+      line.append(input, saveButton, cancelButton);
+      main.append(line, meta);
+      setTimeout(() => { if (input.isConnected) { input.focus(); input.select(); } }, 0);
+    } else {
+      const selector = make('bdi', 'code-text hidden-selector', 'site-code-hidden-selector', rule.selector);
+      selector.dir = 'ltr';
+      main.append(selector, meta);
+    }
+    const editButton = iconButton('site-code-hidden-edit', 'edit', () => { editingHidden = rule.id; renderHidden(); });
+    setIconLabel(editButton, texts.hiddenEdit || '');
+    const remove = iconButton('site-code-hidden-remove', 'remove', () => hiddenAction('hidden-remove', { id: rule.id }), 'icon-button ui-icon-button ui-danger danger');
+    setIconLabel(remove, texts.hiddenRemove || '');
+    row.append(toggle, main, ...(editingHidden === rule.id ? [] : [editButton]), remove);
+    return row;
+  }
+  async function hiddenAction(action, payload) {
+    await ask(action, payload);
+    renderHidden();
+  }
+  async function removeAllHidden() {
+    await ask('hidden-remove-site');
+    renderHidden();
+    if (!hiddenRules.length && opened) (rules.length ? ruleList.querySelector('.row-main') : newButton)?.focus();
   }
   function markCurrent() {
     [...ruleList.children].forEach((row, index) => row.classList.toggle('current', index === currentRule));
@@ -863,6 +991,7 @@
     setup = given && typeof given === 'object' ? given : { texts: {} };
     texts = setup.texts || {};
     if (Array.isArray(setup.rules)) rules = setup.rules;
+    if (Array.isArray(setup.hidden)) hiddenRules = setup.hidden;
     if (setup.status && typeof setup.status === 'object') status = setup.status;
     if (setup.errors && typeof setup.errors === 'object') errors = setup.errors;
     if (!cssEditor || !opened) {

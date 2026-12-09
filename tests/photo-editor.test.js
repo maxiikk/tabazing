@@ -278,6 +278,11 @@ describe('tools', () => {
     const names = allByTestId('photo-shortcut-name').map((name) => name.textContent);
     expect(names).toContain('Crop');
     expect(names).toContain('Undo');
+    const dialog = byTestId('photo-shortcuts'), grip = byTestId('photo-shortcuts-grip');
+    expect(byTestId('photo-shortcuts-head').contains(grip)).toBe(true);
+    dialog.getBoundingClientRect = () => ({ left: 200, top: 100, width: 500, height: 400, right: 700, bottom: 500, x: 200, y: 100 });
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect([dialog.style.left, dialog.style.top]).toEqual(['200px', '110px']); // (moved by its grip: utils/draggable.js)
   });
 });
 

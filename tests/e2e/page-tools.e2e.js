@@ -1,8 +1,10 @@
 // The page tools in real Chrome: started from the switcher's Page tools card over a page, they run in the page itself
 // (page-tools.js, put there by the background) in a closed shadow root over everything. The colour picker reads the real
 // screenshot (tabs.captureVisibleTab) pixel for pixel: the colour clicked is the page's, and the switcher opens on it; the
-// inspector covers the page and Esc takes it all away, leaving the page as it was. Switch environment's list stays inside its
-// dialog, however long an address.
+// inspector covers the page and Esc takes it all away, leaving the page as it was. Hidden elements stay hidden after a reload
+// (one the page adds later too) until shown again; the toolbar is moved by its grip and stays where it was put. Switch
+// environment shows in the page when the switcher isn't open, in the switcher's dialog when it is; that dialog's list stays
+// inside it, however long an address.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { startServers, launch, sleep } from './helpers/harness.js';
 import { Scenario, waitFor, switcherFrame, shownSwitcher, clickFor, settled } from './helpers/scenario.js';
@@ -15,6 +17,11 @@ beforeAll(async () => {
 <body style="margin:0;font:16px system-ui;background:#fff">
 <h1 style="margin:20px;font:700 32px/40px Georgia, serif">Heading</h1>
 <div data-testid="swatch" style="position:absolute;left:100px;top:120px;width:400px;height:300px;background:${SWATCH}"></div>
+</body>`), 'text/html; charset=utf-8');
+  server.serve('/late', Buffer.from(`<!doctype html><meta charset="utf-8"><title>Late page</title>
+<body style="margin:0;font:16px system-ui;background:#fff">
+<div data-testid="banner" style="position:absolute;left:100px;top:120px;width:400px;height:200px;background:#c33">Subscribe now</div>
+<script>setTimeout(() => { const late = document.createElement('aside'); late.dataset.testid = 'late'; late.textContent = 'Added later'; late.style.cssText = 'position:absolute;left:100px;top:400px;width:300px;height:100px;background:#36c'; document.body.append(late); }, 600);</script>
 </body>`), 'text/html; charset=utf-8');
   ({ browser, extension } = await launch());
   scenario = new Scenario({ browser, extension, server });
@@ -29,6 +36,36 @@ async function openToolsPage() {
   return scenario.ready(page);
 }
 const toolsHost = (page) => page.evaluate(() => !!document.querySelector('[data-testid="page-tools-host"]'));
+// The extension's shadow roots in `page` made open from now on (until it reloads): the content scripts' world is patched, so
+// the test can look into (and click in) what they show, as a person sees it. (Every tab at its address: one a failed test
+// left open has it too.)
+async function openShadows(page) {
+  await extension.run((url) => chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((tab) => tab.url === url).map((tab) => chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => {
+    if (Element.prototype.attachShadow.opened) return;
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (options) { return attach.call(this, { ...options, mode: 'open' }); };
+    Element.prototype.attachShadow.opened = true;
+  } })))), page.url());
+}
+// In `hostTestid`'s (open) shadow root: the element `testid` ({ box, text }), else null.
+const inShadow = (page, hostTestid, testid) => page.evaluate((hostTestid, testid) => {
+  const root = document.querySelector(`[data-testid="${hostTestid}"]`)?.shadowRoot;
+  const element = root && root.querySelector(`[data-testid="${testid}"]`);
+  if (!element) return null;
+  const box = element.getBoundingClientRect();
+  return { box: { x: box.x, y: box.y, width: box.width, height: box.height }, text: element.textContent };
+}, hostTestid, testid);
+const clickInShadow = (page, hostTestid, testid) => page.evaluate((hostTestid, testid) => document.querySelector(`[data-testid="${hostTestid}"]`).shadowRoot.querySelector(`[data-testid="${testid}"]`).click(), hostTestid, testid);
+const shownIn = (page, testid) => page.evaluate((testid) => { const element = document.querySelector(`[data-testid="${testid}"]`); return !!element && getComputedStyle(element).display !== 'none'; }, testid);
+const hiddenRules = () => extension.run(() => chrome.storage.local.get('hiddenElements').then((stored) => (stored.hiddenElements && stored.hiddenElements.rules) || []));
+// Click the middle of the page's element `testid` (the hide tool's pointer over it first).
+async function clickOn(page, testid) {
+  const box = await page.evaluate((testid) => { const rect = document.querySelector(`[data-testid="${testid}"]`).getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; }, testid);
+  await page.mouse.move(box.x, box.y);
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await sleep(100);
+  await page.mouse.click(box.x + 1, box.y + 1);
+}
 // Over `page`: the switcher, its Page tools card, the tool `id`; resolves once the tool is in the page.
 async function startTool(page, id) {
   const frame = await scenario.openSwitcher(page);
@@ -85,21 +122,97 @@ describe('the page tools', () => {
     await page.close();
   });
 
-  it('Hide elements: a click hides what is under it until the page reloads; Ctrl+Z brings it back', async () => {
+  it('Hide elements: a click hides what is under it, kept for the site; Ctrl+Z brings it back and forgets it', async () => {
     const page = await openToolsPage();
     await startTool(page, 'hide');
-    const swatchShown = () => page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="swatch"]')).display !== 'none');
-    await page.mouse.move(300, 270);
-    await page.mouse.move(301, 271);
-    await sleep(100);
-    await page.mouse.click(301, 271);
+    const swatchShown = () => shownIn(page, 'swatch');
+    await clickOn(page, 'swatch');
     expect(await waitFor(async () => !(await swatchShown()))).toBe(true);
+    expect(await waitFor(async () => (await hiddenRules()).length === 1)).toBe(true);
     await page.keyboard.down('Control');
     await page.keyboard.press('z');
     await page.keyboard.up('Control');
     expect(await waitFor(swatchShown)).toBe(true);
+    expect(await waitFor(async () => (await hiddenRules()).length === 0)).toBe(true);
     await page.keyboard.press('Escape');
     expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    await page.close();
+  });
+
+  it('Hide elements: what was hidden stays hidden after a reload, one the page adds later too; Show all again brings them back for good', async () => {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1000, height: 700 });
+    await page.goto(server.main + '/late');
+    await scenario.ready(page);
+    expect(await waitFor(() => shownIn(page, 'late'))).toBe(true);
+    await openShadows(page);
+    await startTool(page, 'hide');
+    const hint = await inShadow(page, 'page-tools-host', 'page-tools-hint');
+    expect(!hint || hint.text === '' || hint.box.height === 0).toBe(true); // (no hint under the toolbar: the keys are in the mode's tooltip)
+    await clickOn(page, 'banner');
+    expect(await waitFor(async () => !(await shownIn(page, 'banner')))).toBe(true);
+    await clickOn(page, 'late');
+    expect(await waitFor(async () => !(await shownIn(page, 'late')))).toBe(true);
+    expect(await waitFor(async () => (await hiddenRules()).length === 2)).toBe(true);
+    const rules = await hiddenRules();
+    expect(rules.map((rule) => rule.selector).sort()).toEqual(['aside[data-testid="late"]', 'div[data-testid="banner"]']); // (by their test ids, steadier than where they are)
+    expect(rules.every((rule) => rule.scope === 'site' && rule.target === server.main && rule.enabled)).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+
+    await page.reload();
+    await scenario.ready(page);
+    expect(await page.evaluate(() => !!document.querySelector('[data-testid="banner"]'))).toBe(true);
+    expect(await shownIn(page, 'banner')).toBe(false);
+    expect(await waitFor(() => page.evaluate(() => !!document.querySelector('[data-testid="late"]')))).toBe(true);
+    expect(await shownIn(page, 'late')).toBe(false); // (hidden as it came: no flash)
+
+    await openShadows(page);
+    await startTool(page, 'hide');
+    expect(await waitFor(() => inShadow(page, 'page-tools-host', 'page-tools-show-all'))).toBeTruthy();
+    await clickInShadow(page, 'page-tools-host', 'page-tools-show-all');
+    expect(await waitFor(() => shownIn(page, 'banner'))).toBe(true);
+    expect(await waitFor(() => shownIn(page, 'late'))).toBe(true);
+    expect(await waitFor(async () => (await hiddenRules()).length === 0)).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    await page.reload();
+    await scenario.ready(page);
+    expect(await waitFor(() => shownIn(page, 'late'))).toBe(true);
+    expect(await shownIn(page, 'banner')).toBe(true);
+    await page.close();
+  });
+
+  it('the page tools’ toolbar is moved by its grip, and comes back where it was put', async () => {
+    const page = await openToolsPage();
+    await openShadows(page);
+    await startTool(page, 'hide');
+    const grip = await waitFor(() => inShadow(page, 'page-tools-host', 'page-tools-grip'));
+    const before = (await inShadow(page, 'page-tools-host', 'page-tools-toolbar')).box;
+    const from = { x: grip.box.x + grip.box.width / 2, y: grip.box.y + grip.box.height / 2 };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    const step = -Math.floor(Math.min(150, before.x) / 10); // (left, as far as there is room)
+    for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + step * i, from.y + 30 * i);
+    await page.mouse.up();
+    const moved = (await inShadow(page, 'page-tools-host', 'page-tools-toolbar')).box;
+    expect(Math.round(moved.x - before.x)).toBe(step * 10);
+    expect(Math.round(moved.y - before.y)).toBe(300);
+    expect(await waitFor(() => extension.run(() => chrome.storage.local.get('popupPositions').then((stored) => (stored.popupPositions || {})['page-tools-toolbar'])))).toBeTruthy();
+    // (still where it was put while the pointer goes near it: it no longer jumps out of the way)
+    await page.mouse.move(moved.x + 5, moved.y + 5);
+    await sleep(300);
+    expect((await inShadow(page, 'page-tools-host', 'page-tools-toolbar')).box.y).toBeCloseTo(moved.y, 0);
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    await startTool(page, 'hide');
+    await waitFor(() => inShadow(page, 'page-tools-host', 'page-tools-toolbar'));
+    await sleep(300);
+    const again = (await inShadow(page, 'page-tools-host', 'page-tools-toolbar')).box;
+    expect(Math.abs(again.x - moved.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(again.y - moved.y)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await extension.run(() => chrome.storage.local.remove('popupPositions'));
     await page.close();
   });
 
@@ -166,19 +279,42 @@ describe('the page tools', () => {
     await page.close();
   });
 
-  it('the shortcuts on the page: Ctrl+Alt+N opens Switch environment over it, Ctrl+Alt+O starts the outlines in it', async () => {
+  it('the shortcuts on the page: Ctrl+Alt+N shows Switch environment in the page (no switcher opened), Ctrl+Alt+O starts the outlines in it', async () => {
+    await extension.run((key, sets) => chrome.storage.local.set({ [key]: sets }), 'environments', [{ id: 'shop', name: 'Shop', bases: [{ id: 'here', url: server.main, label: 'Here' }, { id: 'other', url: 'https://shop.example', label: 'Live' }] }]);
     const page = await openToolsPage();
+    await openShadows(page);
     await page.mouse.click(700, 600); // (the page has the keyboard)
     const press = async (code) => { await page.keyboard.down('Control'); await page.keyboard.down('Alt'); await page.keyboard.press(code); await page.keyboard.up('Alt'); await page.keyboard.up('Control'); };
+    const inPage = () => page.evaluate(() => !!document.querySelector('[data-testid="environment-switcher-host"]'));
     await press('KeyN');
-    expect(await shownSwitcher(page, () => !!document.querySelector('[data-testid="environments-form"]'), { timeout: 8000 })).toBeTruthy();
-    for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await sleep(250); } // (the dialog, then the switcher)
+    expect(await waitFor(inPage)).toBe(true);
+    expect(await waitFor(() => inShadow(page, 'environment-switcher-host', 'environment-switcher-list'))).toBeTruthy();
+    const addresses = await page.evaluate(() => [...document.querySelector('[data-testid="environment-switcher-host"]').shadowRoot.querySelectorAll('[data-testid="environment-switcher-address"]')].map((element) => element.textContent));
+    expect(addresses).toEqual([server.main + '/tools', 'https://shop.example/tools']);
+    expect(await page.evaluate(() => document.querySelector('[data-testid="environment-switcher-host"]').shadowRoot.activeElement?.dataset.testid)).toBe('environment-switcher-go');
     expect(await scenario.switcherClosed(page)).toBe(true);
+    expect(await shownSwitcher(page, () => !!document.querySelector('[data-testid="environments-form"]'), { timeout: 1000 })).toBeFalsy();
+    await page.keyboard.press('Escape');
+    expect(await waitFor(async () => !(await inPage()))).toBe(true);
     await page.mouse.click(700, 600);
     await press('KeyO');
     expect(await waitFor(() => toolsHost(page))).toBe(true);
     await page.keyboard.press('Escape');
     expect(await waitFor(async () => !(await toolsHost(page)))).toBe(true);
+    await page.close();
+  });
+
+  it('Switch environment while the switcher is open over the page: its dialog there, nothing in the page', async () => {
+    const page = await openToolsPage();
+    await scenario.openSwitcher(page);
+    const tabId = await extension.tabId(page);
+    // (what the page's shortcut sends, hotkey.js)
+    await extension.run((id) => chrome.scripting.executeScript({ target: { tabId: id, frameIds: [0] }, func: () => chrome.runtime.sendMessage({ type: 'tabazing:page-key', action: 'tool', tool: 'environments' }) }), tabId);
+    expect(await shownSwitcher(page, () => !!document.querySelector('[data-testid="environments-form"]'), { timeout: 8000 })).toBeTruthy();
+    expect(await page.evaluate(() => !!document.querySelector('[data-testid="environment-switcher-host"]'))).toBe(false);
+    for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await sleep(250); }
+    expect(await scenario.switcherClosed(page)).toBe(true);
+    await extension.run(() => chrome.storage.local.remove('environments'));
     await page.close();
   });
 

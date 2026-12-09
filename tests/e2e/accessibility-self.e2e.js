@@ -1,6 +1,7 @@
 // axe-core (the copy the Accessibility check uses, utils/vendor/) over the switcher itself in real Chrome: the cards, a
 // search, the command palette, Settings, the history view, a dialog and the updater (its notice, Settings -> Version, its
-// progress dialog: a newer version served from this computer), in the dark theme, the light one and right to left
+// progress dialog: a newer version served from this computer), and what shows in a page (Switch environment there, the Hide
+// elements toolbar and panel, Site CSS & JS with its hidden elements), in the dark theme, the light one and right to left
 // (Hebrew). Anything moderate, serious or critical fails, listed as "<rule> (<impact>): <where>". What is left out, on purpose:
 // - nested-interactive on a card or a row whose own buttons are the mouse's only (switcher.js mouseOnly: tabindex -1 and
 //   aria-hidden, so the keyboard and screen readers meet only the card, with its menu and shortcuts for the same actions);
@@ -145,6 +146,46 @@ const LOOKS = [
   ['light', { theme: 'light', lang: 'en' }],
   ['right to left', { theme: 'dark', lang: 'he' }],
 ];
+
+// What shows in a page (closed shadow roots, opened here by patching the content scripts' world, so axe can read them),
+// started as the page's shortcut starts it. Left out there: region (they float over someone else's page, whose landmarks
+// are its own).
+async function openShadows(page) {
+  await extension.run((url) => chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((tab) => tab.url === url).map((tab) => chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => {
+    if (Element.prototype.attachShadow.opened) return;
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (options) { return attach.call(this, { ...options, mode: 'open' }); };
+    Element.prototype.attachShadow.opened = true;
+  } })))), page.url());
+}
+const startInPage = (page, tool) => extension.run((url, tool) => chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((tab) => tab.url === url).map((tab) => chrome.scripting.executeScript({
+  target: { tabId: tab.id, frameIds: [0] }, args: [tool], func: (tool) => chrome.runtime.sendMessage({ type: 'tabazing:page-key', action: 'tool', tool }),
+})))), page.url(), tool);
+const shownInHost = (page, host, testid) => page.evaluate((host, testid) => {
+  const element = document.querySelector(`[data-testid="${host}"]`)?.shadowRoot?.querySelector(`[data-testid="${testid}"]`);
+  return !!element && !element.closest('[hidden]') && element.getBoundingClientRect().height > 0;
+}, host, testid);
+async function inPageViolations(page, host) {
+  await sleep(400); // (it grows in)
+  if (!(await page.evaluate(() => !!window.axe))) await page.evaluate(AXE);
+  return page.evaluate(async (host, tags, impacts) => {
+    const result = await window.axe.run({ include: [[`[data-testid="${host}"]`]] }, { runOnly: { type: 'tag', values: tags }, rules: { region: { enabled: false } }, resultTypes: ['violations'] });
+    return result.violations.flatMap((violation) => violation.nodes.filter((node) => impacts.includes(node.impact || violation.impact)).map((node) => `${violation.id} (${node.impact || violation.impact}): ${JSON.stringify(node.target)}`));
+  }, host, TAGS, IMPACTS);
+}
+const IN_PAGE = {
+  'Switch environment in the page': {
+    host: 'environment-switcher-host', tool: 'environments', shown: 'environment-switcher-list',
+    before: () => extension.run((url) => chrome.storage.local.set({ environments: [{ id: 'shop', name: 'Shop', bases: [{ id: 'here', url, label: 'Here' }, { id: 'live', url: 'https://shop.example', label: 'Live' }] }] }), servers.main),
+    after: () => extension.run(() => chrome.storage.local.remove('environments')),
+  },
+  'Hide elements (its toolbar and panel)': { host: 'page-tools-host', tool: 'hide', shown: 'page-tools-hidden-panel' },
+  'Site CSS & JS, with hidden elements': {
+    host: 'site-code-host', tool: 'site-code', shown: 'site-code-hidden-rules',
+    before: () => extension.run((url) => chrome.storage.local.set({ hiddenElements: { rules: [{ id: 'axe1', scope: 'site', target: url, selector: 'div.promo', label: { tag: 'div', text: 'Subscribe now' }, enabled: true, created: Date.now() }] } }), servers.main),
+    after: () => extension.run(() => chrome.storage.local.remove('hiddenElements')),
+  },
+};
 for (const [look, preferences] of LOOKS) {
   describe(look, () => {
     let page;
@@ -164,6 +205,22 @@ for (const [look, preferences] of LOOKS) {
         } finally {
           if (undo) await undo().catch(() => {});
           await closeShown(frame);
+        }
+      }, 60_000);
+    }
+    for (const [surface, { host, tool, shown, before, after }] of Object.entries(IN_PAGE)) {
+      it(`${surface}: nothing axe finds`, async () => {
+        if (before) await before();
+        const inPage = await scenario.open(`InPage${tool.replace('-', '')}`);
+        try {
+          await openShadows(inPage);
+          await startInPage(inPage, tool);
+          expect(await waitFor(() => shownInHost(inPage, host, shown))).toBe(true);
+          expect(await inPageViolations(inPage, host)).toEqual([]);
+        } finally {
+          await inPage.keyboard.press('Escape').catch(() => {});
+          await inPage.close();
+          if (after) await after();
         }
       }, 60_000);
     }

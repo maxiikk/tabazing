@@ -54,15 +54,68 @@ describe('the right-click menu’s tools for developers', () => {
     expect(toasts()).toEqual(['This tool works on web pages (http or https) only']);
   });
 
-  it('Live reload and Switch environment: the switcher’s dialogs; the layout debugger: in the page', async () => {
+  it('Live reload: the switcher’s dialog; the layout debugger: in the page', async () => {
     const { tab } = seed('https://site.test/');
     await click('page-tools:live-reload', tab);
     expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'live-reload' });
     await vi.advanceTimersByTimeAsync(2000);
-    await click('page-tools:environments', tab);
-    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'environments' });
     await click('page-tools:layout', tab);
     expect(started().at(-1)).toMatchObject({ tool: 'layout', texts: expect.objectContaining({ layoutGrid: 'Grid' }) });
+  });
+});
+
+describe('Switch environment', () => {
+  const environmentRuns = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.func && options.func.name === 'runEnvironmentSwitcher').map(([options]) => options.args[0]);
+  const injected = () => chrome.scripting.executeScript.mock.calls.filter(([options]) => options.files).map(([options]) => options.files);
+  const cycles = () => chrome.runtime.sendMessage.mock.calls.map(([message]) => message).filter((message) => message.type === MESSAGE.CYCLE);
+  const SETS = [{ id: 'set1', name: 'Shop', bases: [{ id: 'local', url: 'http://localhost:3000', label: '' }, { id: 'live', url: 'https://shop.test', label: 'Live' }] }];
+
+  it('the switcher open: its dialog shows there; no overlay opened, nothing put in the page', async () => {
+    const { tab } = seed('https://shop.test/cart?id=7#top');
+    chrome.runtime.sendMessage.mockImplementation(async (message) => (message.type === MESSAGE.CYCLE && message.show === 'environments' ? { ok: true } : undefined));
+    await click('page-tools:environments', tab);
+    expect(cycles()).toEqual([expect.objectContaining({ show: 'environments', direction: 0 })]);
+    expect(launch()).toBeUndefined();
+    expect(environmentRuns()).toEqual([]);
+  });
+
+  it('the switcher not open: in the page (environment-switcher.js), with the set’s addresses at the same path, query and hash; no overlay', async () => {
+    const { tab } = seed('https://shop.test/cart?id=7#top');
+    await chrome.storage.local.set({ [KEY.ENVIRONMENTS]: SETS });
+    chrome.scripting.executeScript.mockImplementation(async (options) => [{ result: options.func ? injected().length > 0 : undefined }]);
+    await click('page-tools:environments', tab);
+    expect(injected()).toEqual([['utils/arrow-keys.js', 'utils/draggable.js', 'utils/page-tool-ui.js', 'environment-switcher.js']]);
+    expect(environmentRuns().at(-1)).toMatchObject({
+      items: [
+        { label: 'Local', url: 'http://localhost:3000/cart?id=7#top', here: false },
+        { label: 'Live', url: 'https://shop.test/cart?id=7#top', here: true },
+      ],
+      texts: expect.objectContaining({ manage: 'Manage environments…' }),
+    });
+    expect(launch()).toBeUndefined();
+  });
+
+  it('a page no script may run in: the switcher opens on its dialog', async () => {
+    const { tab } = seed('https://shop.test/');
+    chrome.scripting.executeScript.mockRejectedValue(new Error('Cannot access contents of the page'));
+    await click('page-tools:environments', tab);
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'environments' });
+  });
+
+  it('the page’s environment-open is checked against the set; Manage opens the switcher’s dialog', async () => {
+    const { tab } = seed('https://shop.test/cart?id=7#top');
+    await chrome.storage.local.set({ [KEY.ENVIRONMENTS]: SETS });
+    const ask = async (message) => {
+      const { respond } = send({ type: MESSAGE.PAGE_TOOLS, ...message }, fromPage(tab));
+      for (let i = 0; i < 30 && !respond.mock.calls.length; i++) await flush();
+      return respond.mock.calls[0][0];
+    };
+    expect(await ask({ action: 'environment-open', url: 'https://evil.test/cart?id=7#top', newTab: false })).toEqual({ ok: false });
+    expect(await ask({ action: 'environment-open', url: 'http://localhost:3000/cart?id=7#top', newTab: false })).toEqual({ ok: true });
+    expect(chrome.tabs.update).toHaveBeenCalledWith(tab.id, { url: 'http://localhost:3000/cart?id=7#top' });
+    expect(await ask({ action: 'environments-manage' })).toEqual({ ok: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(launch().context).toMatchObject({ sourceTab: tab.id, show: 'environments' });
   });
 });
 

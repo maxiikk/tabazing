@@ -28,6 +28,28 @@ describe('showDialog / closeDialog', () => {
     expect(switcher.state.modal).toBe(null);
     expect(document.activeElement).toBe(byTestId('search'));
   });
+
+  it('the box moves by its grip (the arrow keys) and its place is kept for that kind of dialog; Home puts it back', async () => {
+    const switcher = await boot({ tabs: defaultTabs });
+    const title = document.createElement('h3');
+    title.dataset.testid = 'dialog-title';
+    title.textContent = 'Ask';
+    switcher.showDialog('ask', [title, switcher.button('m', 'Go', 'primary', () => {})]);
+    const dialog = byTestId('dialog');
+    dialog.getBoundingClientRect = () => ({ left: parseFloat(dialog.style.left) || 100, top: parseFloat(dialog.style.top) || 80, width: 400, height: 200 });
+    const grip = byTestId('dialog-grip', dialog);
+    expect(grip.getAttribute('aria-label')).toBe(translate('popupMove'));
+    grip.focus();
+    key('ArrowRight', { target: grip });
+    key('ArrowDown', { target: grip, shiftKey: true });
+    expect([dialog.style.left, dialog.style.top]).toEqual(['110px', '130px']);
+    await waitFor(async () => (await local('popupPositions'))?.['dialog-ask']);
+    expect((await local('popupPositions'))['dialog-ask']).toMatchObject({ x: 110, y: 130 });
+    expect(modalOpen()).toBe(true);
+    key('Home', { target: grip });
+    expect(dialog.style.left).toBe('');
+    switcher.closeDialog();
+  });
 });
 
 describe('whenTapMode', () => {

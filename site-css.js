@@ -19,7 +19,8 @@
   const sheets = new Map(); // rule id -> { css, sheet } (a CSSStyleSheet, or a <style> where one can't be adopted)
   let stopped = false;
   const address = () => location.href.replace(/#.*$/s, '');
-  const applies = (entry) => { try { return new RegExp(entry.match).test(address()); } catch { return false; } };
+  // (`top`: the elements kept hidden with the page tools, which were hidden in the page itself, not in its frames)
+  const applies = (entry) => { if (entry.top && window !== window.top) return false; try { return new RegExp(entry.match).test(address()); } catch { return false; } };
 
   // The style sheets wanted, in order: each rule's that applies here (its preview while edited), then previews of rules not saved yet.
   function wanted() {

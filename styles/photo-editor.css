@@ -163,7 +163,9 @@
 }
 .shortcuts::backdrop { background: rgba(0, 0, 0, .5); }
 .shortcuts-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-block-end: 1px solid var(--line); }
-.shortcuts-head h2 { margin: 0; font-size: 15px; }
+.shortcuts-head h2 { flex: 1; margin: 0; font-size: 15px; }
+.shortcuts-head { cursor: grab; }
+.shortcuts-head button { cursor: auto; }
 .shortcuts-list { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; padding: 14px 16px; overflow-y: auto; max-block-size: calc(86vh - 60px); }
 .shortcuts-title { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--on-surface-variant); }
 .shortcuts-rows { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; }

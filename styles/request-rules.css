@@ -336,6 +336,9 @@ input:disabled { opacity: .45; }
 .editor::backdrop { background: rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 .editor form { display: flex; flex-direction: column; inline-size: 100%; min-block-size: 0; }
 .editor-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-block-end: 1px solid var(--line); }
+.editor-head .ui-grip { margin-inline-start: -8px; }
+.editor-head { cursor: grab; }
+.editor-head button { cursor: auto; }
 .editor-title { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
 .editor-body { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; overflow: auto; min-block-size: 0; }
 .editor-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-block-start: 1px solid var(--line); background: var(--container); border-end-start-radius: 16px; border-end-end-radius: 16px; }

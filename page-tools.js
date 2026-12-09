@@ -14,6 +14,8 @@
   const PAGE_TOOLS = 'tabazing:page-tools'; // keep in sync with MESSAGE.PAGE_TOOLS in utils/constants.js
   const ui = globalThis.__tabazingPageToolUi; // the page tools' look (utils/page-tool-ui.js)
   const arrowKeys = globalThis.__tabazingArrowKeys; // the arrows through the toolbar and the panels (utils/arrow-keys.js)
+  const draggable = globalThis.__tabazingDraggable; // the toolbar and the cards moved by their grips (utils/draggable.js)
+  const elementSelector = globalThis.__tabazingElementSelector; // a hidden element's selector, to keep it hidden (utils/element-selector.js)
   const GENERIC_FAMILIES = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'math', 'emoji', 'fangsong', '-apple-system', 'blinkmacsystemfont']);
   const LOUPE_CELLS = 15, LOUPE_CELL = 10; // the magnifier: 15 × 15 pixels of the screen, 10 CSS pixels each
   const RECAPTURE_MILLISECONDS = 350; // after a scroll or a resize, the screenshot is taken again once it settles
@@ -229,9 +231,9 @@
     .glass { position: fixed; inset: 0; pointer-events: auto; cursor: crosshair; }
     .glass.picking { cursor: none; }
     .layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-    .toolbar { position: fixed; inset-block-start: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; transition: inset-block-start .18s ease, opacity .18s ease; }
-    .toolbar.away { inset-block-start: auto; inset-block-end: 14px; flex-direction: column-reverse; }
+    .toolbar { position: fixed; inset-block-start: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; transition: opacity .18s ease; }
     .tools { display: flex; align-items: center; gap: 2px; padding: 4px; }
+    .tools .ui-grip { cursor: grab; }
     .tool { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--radius-control); color: var(--text); cursor: pointer; font-weight: 500; white-space: nowrap; transition: background-color var(--duration-short) var(--ease); }
     .tool:hover { background: var(--hover); }
     .tool:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
@@ -325,6 +327,11 @@
     .card-footer { display: flex; justify-content: flex-end; gap: 6px; margin-block-start: 10px; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
     @media (prefers-reduced-motion: reduce) { .outline.flash { animation: none; } }
     @media (prefers-reduced-motion: reduce) { .toolbar { transition: none; } }
+    .keep { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .scope.ui-segmented { padding: 2px; }
+    .scope .ui-segment { height: 24px; font-size: 12px; white-space: nowrap; }
+    .card-heading .ui-grip { margin-inline-start: -6px; }
+    .card-heading .grow { flex: 1; min-width: 0; }
     .panel.wide { flex-wrap: wrap; justify-content: center; border-radius: 14px; max-width: min(760px, 94vw); padding: 4px 6px; }
     .field { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
     .field input { all: unset; box-sizing: border-box; width: 58px; height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-small); color: var(--text); background: var(--raised); font-variant-numeric: tabular-nums; text-align: end; cursor: text; }
@@ -423,18 +430,20 @@
     const toolbar = makeElement('div', 'toolbar', null, 'page-tools-toolbar');
     const tools = makeElement('div', 'tools ui-bar', null, 'page-tools-modes');
     tools.setAttribute('role', 'toolbar');
-    const modeButton = (mode, label) => {
+    const modeButton = (mode, label, keys = '') => {
       const button = makeElement('button', 'tool', null, 'page-tools-mode');
       button.type = 'button';
       button.dataset.mode = mode;
-      button.title = label;
+      button.title = keys ? label + '\n' + keys : label;
       button.setAttribute('aria-label', label); // (its words are left out in a narrow window)
+      if (keys) button.setAttribute('aria-description', keys);
       button.append(icon(mode), makeElement('span', '', label));
       button.addEventListener('click', (event) => { event.stopPropagation(); setMode(mode); });
       return button;
     };
-    tools.append(modeButton('inspect', texts.inspect), modeButton('measure', texts.measure), modeButton('color', texts.color),
-      modeButton('screenshot', texts.screenshot), modeButton('hide', texts.hide), modeButton('edit', texts.edit), modeButton('layout', texts.layout));
+    const grip = draggable.grip('page-tools-grip', { label: texts.move, tip: texts.moveTip });
+    tools.append(grip, modeButton('inspect', texts.inspect), modeButton('measure', texts.measure), modeButton('color', texts.color),
+      modeButton('screenshot', texts.screenshot), modeButton('hide', texts.hide, texts.hideKeys), modeButton('edit', texts.edit), modeButton('layout', texts.layout));
     if (typeof window.EyeDropper === 'function') {
       const native = makeElement('button', 'tool', null, 'page-tools-eyedropper');
       native.type = 'button';
@@ -455,12 +464,15 @@
     const hint = makeElement('div', 'hint', '', 'page-tools-hint');
     hint.setAttribute('aria-live', 'polite');
     toolbar.append(tools, hint, buildHiddenPanel(), buildShotPanel(), buildLayoutPanel());
-    arrowKeys.rovingFocus(tools, { keyOf: (button) => button.dataset.mode || button.dataset.testid, current: (buttons) => buttons.find((button) => button.getAttribute('aria-pressed') === 'true') });
-    for (const panel of [state.hiddenPanel.panel, state.shotPanel]) arrowKeys.rovingFocus(panel, { items: 'button' });
+    arrowKeys.rovingFocus(tools, { items: ':scope > :not(.ui-grip)', keyOf: (button) => button.dataset.mode || button.dataset.testid, current: (buttons) => buttons.find((button) => button.getAttribute('aria-pressed') === 'true') });
+    arrowKeys.rovingFocus(state.hiddenPanel.panel, { items: ':scope > button' });
+    arrowKeys.rovingFocus(state.hiddenPanel.scope, { items: 'button' });
+    arrowKeys.rovingFocus(state.shotPanel, { items: 'button' });
     arrowKeys.rovingFocus(state.layoutPanel.panel, { items: '[aria-pressed]' });
     state.toolbar = toolbar;
     state.hint = hint;
     state.root.append(toolbar);
+    state.toolbarDrag = draggable.makeDraggable(toolbar, { handle: tools, grip, kind: 'page-tools-toolbar' });
   }
   // Screenshots: what is on screen, or the whole page (under the hint, while taking one).
   function buildShotPanel() {
@@ -517,7 +529,7 @@
   // Hiding: how many are hidden, Undo, Show all again (under the hint, while hiding).
   function buildHiddenPanel() {
     const { texts } = state;
-    const panel = makeElement('div', 'panel', null, 'page-tools-hidden-panel');
+    const panel = makeElement('div', 'panel wide', null, 'page-tools-hidden-panel');
     panel.setAttribute('role', 'group');
     panel.setAttribute('aria-label', texts.hide);
     panel.hidden = true;
@@ -535,15 +547,40 @@
     };
     const undo = panelButton('undo', texts.undo, undoHide, 'page-tools-undo', 'Control+Z');
     const restore = panelButton('restore', texts.showAll, restoreHidden, 'page-tools-show-all');
-    panel.append(count, undo, restore);
-    state.hiddenPanel = { panel, badge, undo, restore };
+    // Kept hidden after a reload (a setting), for the site or this page only.
+    const keep = makeElement('label', 'keep', null, 'page-tools-keep-hidden-label');
+    keep.title = texts.keepHiddenTip || '';
+    const keepSwitch = makeElement('input', 'ui-switch', null, 'page-tools-keep-hidden');
+    keepSwitch.type = 'checkbox';
+    keepSwitch.setAttribute('role', 'switch');
+    keepSwitch.checked = state.keepHidden;
+    keepSwitch.addEventListener('change', () => {
+      state.keepHidden = keepSwitch.checked;
+      send({ action: 'hidden-settings', keepHidden: state.keepHidden }).catch(() => {});
+      showHiddenCount();
+    });
+    keep.append(keepSwitch, makeElement('span', '', texts.keepHidden, 'page-tools-keep-hidden-text'));
+    const scope = makeElement('div', 'scope ui-segmented', null, 'page-tools-hide-scope-group');
+    scope.setAttribute('role', 'radiogroup');
+    scope.setAttribute('aria-label', texts.hideScope);
+    const scopeButtons = ['site', 'page'].map((value) => {
+      const button = makeElement('button', 'ui-segment', value === 'site' ? texts.hideSite : texts.hidePage, 'page-tools-hide-scope');
+      button.type = 'button';
+      button.dataset.scope = value;
+      button.setAttribute('role', 'radio');
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        state.hideScope = value;
+        send({ action: 'hidden-settings', hideScope: value }).catch(() => {});
+        showHiddenCount();
+      });
+      return button;
+    });
+    scope.append(...scopeButtons);
+    keep.hidden = !state.canKeep;
+    panel.append(count, undo, restore, keep, scope);
+    state.hiddenPanel = { panel, badge, undo, restore, keep, keepSwitch, scope, scopeButtons };
     return panel;
-  }
-  // Out of the way: at the bottom while the pointer is near it at the top (and back).
-  function dodgeToolbar(x, y) {
-    if (!state.toolbar) return;
-    const box = state.toolbar.getBoundingClientRect();
-    if (x >= box.left - 24 && x <= box.right + 24 && y >= box.top - 24 && y <= box.bottom + 24) state.toolbar.classList.toggle('away');
   }
 
   // ---------------------------------------------------------------- the modes
@@ -562,7 +599,8 @@
     for (const button of state.toolbar.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     arrowKeys.refresh(state.toolbar.querySelector('[data-mode]').parentElement);
     const { texts } = state;
-    state.hint.textContent = { inspect: texts.inspectHint, measure: texts.measureHint, color: texts.colorHint, screenshot: texts.screenshotHint, hide: texts.hideHint, edit: texts.editHint, layout: texts.layoutHint }[mode] || '';
+    state.hint.textContent = { inspect: texts.inspectHint, measure: texts.measureHint, color: texts.colorHint, screenshot: texts.screenshotHint, edit: texts.editHint, layout: texts.layoutHint }[mode] || '';
+    state.hint.hidden = !state.hint.textContent;
     state.glass.classList.toggle('picking', mode === 'color');
     state.glass.classList.toggle('zapping', mode === 'hide');
     state.glass.classList.toggle('off', mode === 'edit' || mode === 'layout');
@@ -826,12 +864,17 @@
   function closeButton() {
     return ui.closeButton('page-tools-card-close', state.texts.close, (event) => { event.stopPropagation(); stop(); }, 'close');
   }
-  // A card's title row (`extra`: shown between the title and ×); the card is named by its title.
+  // A card's title row (`extra`: shown between the title and ×); the card is named by its title, and moved by its grip.
   function cardHeading(card, title, extra) {
     const heading = makeElement('div', 'card-heading', null, 'page-tools-card-heading'), text = makeElement('span', 'ui-title', title, 'page-tools-card-title');
     text.id = 'page-tools-card-title';
-    heading.append(text, ...(extra ? [extra] : []), closeButton());
+    const grip = draggable.grip('page-tools-card-grip', { label: state.texts.move, tip: state.texts.moveTip });
+    text.classList.add('grow');
+    heading.append(grip, text, ...(extra ? [extra] : []), closeButton());
     card.setAttribute('aria-labelledby', text.id);
+    state.cardDrags = state.cardDrags.filter((drag) => (drag.box.isConnected ? true : (drag.destroy(), false)));
+    const drag = draggable.makeDraggable(card, { handle: heading, grip, kind: card.classList.contains('center') ? 'page-tools-shot' : 'page-tools-card' });
+    state.cardDrags.push({ box: card, destroy: drag.destroy });
     return heading;
   }
   function actionButton(name, label, run, testid, { primary = false, keys = '' } = {}) {
@@ -1003,7 +1046,8 @@
   }
 
   // ---------------------------------------------------------------- hiding elements
-  // Hidden until the page reloads (kept here, not in the tools' state: closed and opened again, they can still come back).
+  // Hidden here (kept here, not in the tools' state: closed and opened again, they can still come back); with "Keep hidden
+  // after reload" on, each also kept as a rule (utils/hidden-elements.js: the background puts it in the page as CSS from then on).
   const hiddenElements = [];
   // What a click hides: the element pointed at, or (↑ / ↓) one around it; never the page's <html> or <body>.
   function hideTarget() {
@@ -1028,48 +1072,81 @@
   }
   function hideElement(element) {
     if (!state || !element) return;
-    hiddenElements.push({ element, value: element.style.getPropertyValue('display'), priority: element.style.getPropertyPriority('display') });
+    const entry = { element, value: element.style.getPropertyValue('display'), priority: element.style.getPropertyPriority('display'), saving: null };
+    // Kept hidden after a reload: its selector (worked out while it shows) kept for the site or the page.
+    if (state.keepHidden && state.canKeep && elementSelector) {
+      const selector = elementSelector.selectorFor(element);
+      if (selector) {
+        entry.saving = send({ action: 'hidden-save', selector, scope: state.hideScope, label: elementSelector.labelFor(element) })
+          .then((answer) => (answer && answer.ok && typeof answer.id === 'string' ? answer.id : ''), () => '');
+      }
+    }
+    hiddenElements.push(entry);
     element.style.setProperty('display', 'none', 'important');
     state.widen = 0;
     showHiddenCount();
     if (state.last) hover(state.last.x, state.last.y, false);
   }
   const bringBack = ({ element, value, priority }) => { if (value) element.style.setProperty('display', value, priority); else element.style.removeProperty('display'); };
+  // (the rules of what is brought back are forgotten too, once they are known)
+  const forgetRules = (entries, ids = []) => {
+    const savings = entries.map((entry) => entry.saving).filter(Boolean);
+    if (!savings.length && !ids.length) return;
+    Promise.all(savings).then((saved) => {
+      const all = [...saved, ...ids].filter(Boolean);
+      if (all.length) send({ action: 'hidden-remove', ids: all }).catch(() => {});
+    });
+  };
   function undoHide() {
     const last = hiddenElements.pop();
-    if (last) bringBack(last);
+    if (last) { bringBack(last); forgetRules([last]); }
     showHiddenCount();
     if (state && state.last) hover(state.last.x, state.last.y, false);
   }
+  // Every element hidden here, and those kept hidden from before on this page.
   function restoreHidden() {
-    while (hiddenElements.length) bringBack(hiddenElements.pop());
+    const entries = hiddenElements.splice(0);
+    entries.reverse().forEach(bringBack);
+    const kept = savedRules.splice(0).map((rule) => rule.id);
+    forgetRules(entries, kept);
     showHiddenCount();
     if (state && state.last) hover(state.last.x, state.last.y, false);
   }
+  // The rules kept from before that hide something on this page ([{ id, selector }]), read when the tools start.
+  const savedRules = [];
+  async function readSavedRules() {
+    const answer = await send({ action: 'hidden-list' }).catch(() => null);
+    const rules = answer && Array.isArray(answer.rules) ? answer.rules : [];
+    const mine = new Set(await Promise.all(hiddenElements.map((entry) => entry.saving).filter(Boolean)));
+    savedRules.splice(0, savedRules.length, ...rules.filter((rule) => rule && typeof rule.id === 'string' && !mine.has(rule.id) && matchesHere(rule.selector)));
+    showHiddenCount();
+  }
+  const matchesHere = (selector) => { try { return !!document.querySelector(selector); } catch { return false; } };
   function showHiddenCount() {
     if (!state || !state.hiddenPanel) return;
-    const { badge, undo, restore } = state.hiddenPanel;
-    badge.textContent = numberText(hiddenElements.length);
-    badge.classList.toggle('none', !hiddenElements.length);
-    undo.disabled = restore.disabled = !hiddenElements.length;
+    const { badge, undo, restore, keepSwitch, scope, scopeButtons } = state.hiddenPanel;
+    const total = hiddenElements.length + savedRules.length;
+    badge.textContent = numberText(total);
+    badge.classList.toggle('none', !total);
+    undo.disabled = !hiddenElements.length;
+    restore.disabled = !total;
+    keepSwitch.checked = state.keepHidden;
+    scope.hidden = !state.canKeep || !state.keepHidden;
+    for (const button of scopeButtons) button.setAttribute('aria-checked', String(button.dataset.scope === state.hideScope));
+    arrowKeys.refresh(scope);
   }
 
   // ---------------------------------------------------------------- editing the page's text
-  // The whole page editable (the browser's designMode) while the mode is on; the toolbar at the bottom, out of the way.
+  // The whole page editable (the browser's designMode) while the mode is on.
   function startEditing() {
     if (state.editing) return;
     state.editing = { designMode: document.designMode };
     document.designMode = 'on';
-    state.toolbar.classList.add('away');
   }
   function stopEditing() {
     if (!state || !state.editing) return;
     document.designMode = state.editing.designMode === 'on' ? 'on' : 'off';
     state.editing = null;
-  }
-  // (the glass lets the page have the pointer while editing: the toolbar keeps out of its way by the page's own moves)
-  function dodgeWhileEditing(event) {
-    if (state && state.mode === 'edit') dodgeToolbar(event.clientX, event.clientY);
   }
 
   // ---------------------------------------------------------------- the layout debugger
@@ -1379,7 +1456,6 @@
   const handlers = {
     pointermove(event) {
       if (!state) return;
-      dodgeToolbar(event.clientX, event.clientY);
       if (state.mode === 'color') {
         if (!state.shot) { state.last = { x: event.clientX, y: event.clientY }; return; }
         state.pixel = { x: Math.floor(event.clientX * state.shot.scale), y: Math.floor(event.clientY * state.shot.scale) };
@@ -1435,6 +1511,7 @@
       if (event.key === 'Escape') { done(); stop(); return; }
       // (An arrow on the toolbar or a panel, focused from the keyboard: theirs, not the ruler's, the loupe's or the hiding's.)
       const inner = event.target === state.host ? state.shadow.activeElement : null;
+      if (inner && inner.classList.contains('ui-grip')) return; // (the grip's arrows move the toolbar or the card: utils/draggable.js)
       if (inner && inner.matches(':focus-visible') && arrowKeys.handles(event, inner)) return;
       if (state.mode === 'layout') {
         // (O, G, N: unless typing, in the page or in the grid's fields)
@@ -1518,9 +1595,10 @@
    * Show a tool: 'inspect', 'measure', 'color', 'screenshot', 'hide', 'edit', 'layout' (with the toolbar to change between
    * them), 'outline' (the page's headings and counts) or 'scan' (the QR codes found: `results` [{ text, corners: [{ x, y }] × 4
    * in the screenshot's pixels, or none }], `width` the screenshot's). `texts`: what it says, from the background; `dir`,
-   * `lang`: of its language.
+   * `lang`: of its language; `keepHidden`, `hideScope`: whether what is hidden is kept hidden after a reload, and where (the
+   * settings), `canKeep`: whether it can be on this page (not in a private window).
    */
-  function start({ tool = 'inspect', texts = {}, dir = 'ltr', lang = '', results = [], width = 0 } = {}) {
+  function start({ tool = 'inspect', texts = {}, dir = 'ltr', lang = '', results = [], width = 0, keepHidden = true, hideScope = 'site', canKeep = false } = {}) {
     stop();
     const host = document.createElement('div');
     host.dataset.testid = 'page-tools-host';
@@ -1541,6 +1619,7 @@
     state = {
       host, shadow, root, layer, texts, lang, mode: tool, glass: null, toolbar: null, hint: null, hiddenPanel: null, shotPanel: null, layoutPanel: null, layout: null, last: null, hovered: null, pinned: null, anchor: null,
       drag: null, ruler: null, selection: null, widen: 0, busy: false, shot: null, shotCard: null, editing: null, pixel: null, loupe: null, toast: null, recaptureTimer: 0, flashTimer: 0,
+      keepHidden: keepHidden !== false, hideScope: hideScope === 'page' ? 'page' : 'site', canKeep: canKeep === true, toolbarDrag: null, cardDrags: [],
     };
     if (tool === 'scan' || tool === 'outline') {
       root.append(layer);
@@ -1557,16 +1636,17 @@
       buildToolbar();
       (document.body || document.documentElement).append(host);
       setMode(tool);
+      if (state.canKeep) readSavedRules();
     }
     for (const name of PAGE_EVENTS) window.addEventListener(name, handlers[name], true);
-    window.addEventListener('pointermove', dodgeWhileEditing, true);
   }
   function stop() {
     if (!state) return;
     stopEditing();
     stopLayout();
     for (const name of PAGE_EVENTS) window.removeEventListener(name, handlers[name], true);
-    window.removeEventListener('pointermove', dodgeWhileEditing, true);
+    state.toolbarDrag?.destroy();
+    state.cardDrags.forEach((drag) => drag.destroy());
     clearTimeout(state.recaptureTimer);
     clearTimeout(state.flashTimer);
     state.shot?.bitmap.close?.();

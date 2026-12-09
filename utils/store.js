@@ -1124,6 +1124,8 @@ function cleanPreferences(raw) {
     translateTo: TRANSLATE_LANGUAGES.includes(raw.translateTo) ? raw.translateTo : 'auto', // its Translate's language (auto: the browser's)
     convertCurrency: CONVERT_CURRENCIES.includes(raw.convertCurrency) ? raw.convertCurrency : 'auto', // money selected, in this currency (auto: the browser's region's)
     pictureSide: PICTURE_SIDES.includes(raw.pictureSide) ? raw.pictureSide : PICTURE_SIDE, // the longest side a picture put on a page with Draw is kept at (utils/image-convert.js)
+    keepHidden: on(raw.keepHidden), // what the page tools hide stays hidden after a reload (utils/hidden-elements.js)
+    hideScope: raw.hideScope === 'page' ? 'page' : 'site', // ...on every page of its site, or on that page only
     ...downloadPreferences(raw), // the download manager's (utils/download-manager.js)
     ...linkRules.cleanSettings(raw), // the link preview: linkPreview, linkPreviewTrigger, … (utils/link-preview.js)
   };

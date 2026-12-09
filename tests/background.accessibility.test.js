@@ -11,7 +11,7 @@ import { environment, flush, freshWorker, seed, send, fromSwitcherPage } from '.
 
 freshWorker();
 const CHECKS = ['common', 'keyboard', 'focus', 'dialogs', 'bypass', 'motion', 'colors', 'target-size', 'text-spacing', 'forms'];
-const FILES = ['utils/vendor/axe.min.js', 'utils/wcag.js', 'utils/accessibility.js', ...CHECKS.map((name) => `utils/accessibility-checks/${name}.js`), 'utils/arrow-keys.js', 'utils/page-tool-ui.js', 'accessibility.js'];
+const FILES = ['utils/vendor/axe.min.js', 'utils/wcag.js', 'utils/accessibility.js', ...CHECKS.map((name) => `utils/accessibility-checks/${name}.js`), 'utils/arrow-keys.js', 'utils/draggable.js', 'utils/page-tool-ui.js', 'accessibility.js'];
 const calls = () => chrome.scripting.executeScript.mock.calls.map(([details]) => details);
 const toggles = () => calls().filter((details) => details.func === environment.background.toggleAccessibility);
 const injections = () => calls().filter((details) => details.files);

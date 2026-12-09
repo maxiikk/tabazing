@@ -784,9 +784,21 @@ html.asleep-undimmed #scroller .card.asleep .no-preview .tile img { filter: none
 .row .grow { flex: 1; }
 .modal-back { position: fixed; inset: 0; z-index: 7; /* over the full-screen views (6): an edit dialog opens over the bookmarks */ background: var(--md-scrim); display: flex; align-items: center; justify-content: center; padding: 20px; animation: fadein .1s ease both; }
 .dialog {
-  width: min(460px, 100%); padding: 24px; border-radius: var(--radius-extra-large); color: var(--md-on-surface);
+  position: relative; width: min(460px, 100%); padding: 24px; border-radius: var(--radius-extra-large); color: var(--md-on-surface);
   background: var(--md-surface-container-high); border: 1px solid var(--line); box-shadow: var(--elevation-5); animation: pop .14s var(--ease-out) both;
 }
+/* ---------- the grips that move a dialog or a notice (utils/draggable.js); the dialog's by its top start corner ---------- */
+.ui-grip {
+  all: unset; box-sizing: border-box; width: 22px; height: 28px; display: grid; place-items: center; flex: none; color: var(--md-on-surface-variant);
+  cursor: grab; touch-action: none; border-radius: var(--radius-small);
+}
+.ui-grip:hover { color: var(--md-on-surface); background: var(--fill); }
+.ui-grip:focus-visible { outline: 3px solid var(--ring); outline-offset: 1px; }
+.ui-grip svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.ui-dragging, .ui-dragging * { user-select: none !important; cursor: grabbing !important; }
+.ui-dragging { transition: none !important; animation: none !important; }
+.dialog > .ui-grip { position: absolute; inset-block-start: 3px; inset-inline-start: 3px; width: 20px; height: 20px; }
+.dialog #dlg-title { cursor: grab; }
 .dialog h3 { margin: 0 0 12px; font-size: 20px; line-height: 28px; font-weight: 600; color: var(--md-on-surface); }
 .dialog p { margin: 0 0 12px; color: var(--md-on-surface-variant); font-size: 14px; line-height: 1.5; }
 .dialog ul { margin: 0 0 12px; padding-inline-start: 20px; color: var(--md-on-surface-variant); font-size: 14px; line-height: 1.7; }
@@ -2206,7 +2218,8 @@ html.lines2 .grid:not(.small):not(.list) .group-tile .head .group-dot { margin-t
   border-radius: var(--radius-large); background: var(--md-surface-container-high); color: var(--md-on-surface); border: 1px solid var(--line);
   box-shadow: var(--elevation-4); animation: pop .14s var(--ease-out) both;
 }
-.update-notice-title { margin: 0 0 4px; padding-inline-end: 28px; font-size: 15px; line-height: 22px; font-weight: 600; }
+.update-notice-title { margin: 0 0 4px; padding-inline-end: 56px; font-size: 15px; line-height: 22px; font-weight: 600; }
+.update-notice > .ui-grip { position: absolute; top: 8px; inset-inline-end: 38px; }
 .update-notice-text { margin: 0 0 10px; font-size: 13px; line-height: 1.45; color: var(--md-on-surface-variant); }
 .update-notice-close {
   position: absolute; top: 8px; inset-inline-end: 8px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0;

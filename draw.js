@@ -170,6 +170,7 @@
     .divider { width: 1px; height: 22px; margin-inline: 5px; background: var(--line); flex: none; }
     .panel { position: absolute; top: 74px; inset-inline-start: 14px; animation: slide var(--duration) var(--ease-out); width: 252px; max-height: calc(100vh - 90px); overflow: auto; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
     .panel[hidden], .row[hidden] { display: none; }
+    .panel > .ui-grip { width: 34px; height: 16px; margin: -6px auto 2px; }
     @media (max-width: 720px) { .panel { top: auto; bottom: 14px; max-height: 42vh; } }
     .row { display: flex; flex-direction: column; gap: 6px; }
     .label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
@@ -1484,7 +1485,7 @@
   }
 
   // ---------------------------------------------------------------- the toolbar and its style panel
-  let toolbar = null, panel = null, grip = null;
+  let toolbar = null, panel = null, grip = null, panelDrag = null;
   const toolButtons = new Map();
   let undoButton = null, redoButton = null;
   const rows = {};
@@ -1523,6 +1524,13 @@
     panel.setAttribute('role', 'group');
     panel.setAttribute('aria-label', texts.properties);
     buildPanel();
+    // (the style panel moved by a grip of its own, kept where it is put)
+    const draggable = globalThis.__tabazingDraggable;
+    if (draggable) {
+      const panelGrip = draggable.grip('draw-panel-grip', { label: texts.move, tip: texts.moveTip });
+      panel.prepend(panelGrip);
+      panelDrag = draggable.makeDraggable(panel, { grip: panelGrip, kind: 'draw-panel' });
+    }
     dock.replaceChildren(toolbar, panel);
     grip.addEventListener('pointerdown', onGripDown);
     grip.addEventListener('keydown', onGripKey);
@@ -2270,6 +2278,7 @@
     hideToast();
     window.removeEventListener('pagehide', onPageHide);
     try { chrome.storage.onChanged.removeListener(onStorage); chrome.runtime.onMessage.removeListener(onMessage); } catch {}
+    panelDrag?.destroy();
     host.remove();
     if (window.__tabazingDraw === api) delete window.__tabazingDraw;
   }

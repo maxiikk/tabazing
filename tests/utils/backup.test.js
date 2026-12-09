@@ -56,7 +56,7 @@ describe('making a backup', () => {
     const { files } = await backupOfProfile();
     expect(files.map((file) => file.name)).toEqual(['backup/info.json', 'backup/settings.json', 'backup/notes.json', 'backup/titles.json', 'backup/bookmark-notes.json',
       'backup/stars.json', 'backup/bookmarks.json', 'backup/archive.json', 'backup/snoozed.json', 'backup/workspaces.json', 'backup/highlights.json', 'backup/sticky-notes.json',
-      'backup/drawings.json', 'backup/snippets.json', 'backup/form-sets.json', 'backup/site-code.json', 'backup/request-rules.json',
+      'backup/drawings.json', 'backup/snippets.json', 'backup/form-sets.json', 'backup/site-code.json', 'backup/hidden-elements.json', 'backup/request-rules.json',
       'backup/environments.json', 'backup/watches.json', 'backup/download-rules.json', 'backup/download-plan.json', 'backup/download-settings.json', 'backup/responsive-devices.json']);
     const info = JSON.parse(files[0].data);
     expect(info).toMatchObject({ app: 'Windowful tabs', version: '9.9.9', schema: backup.BACKUP_SCHEMA });
@@ -567,6 +567,30 @@ describe('schema 2: the kinds added, the preview, choosing kinds, replacing', ()
     expect((await getWatches()).map((watch) => [watch.url, watch.selector, watch.name])).toEqual([['https://price.example/item', '#price', 'Price']]);
     const again = await backup.restoreBackup(data);
     expect(again).toMatchObject({ environments: { added: 0, skipped: 1 }, watches: { added: 0, skipped: 1 }, downloadRules: { added: 0, skipped: 1 }, downloadPlan: { added: 0, skipped: 1 } });
+  });
+
+  it('elements kept hidden go round (without their ids), once; replaced, those here go; a backup made before them restores the rest', async () => {
+    const { updateHiddenElements, getHiddenElements } = await import('../../utils/hidden-elements.js');
+    const rule = { scope: 'site', target: 'https://news.example', selector: '#cookie-banner', label: { tag: 'div', text: 'We use cookies' }, enabled: true, created: NOW };
+    await updateHiddenElements((data) => { data.rules = [{ id: 'kept1', ...rule }, { id: 'kept2', ...rule, scope: 'page', target: 'https://news.example/story', selector: '.ad', enabled: false }]; });
+    const { files, counts } = await backup.makeBackup({ version: '9.9.9' });
+    expect(counts.hiddenElements).toBe(2);
+    const data = backup.readBackup(asFiles(files));
+    expect(data['hidden-elements'][0]).toEqual(rule);
+    expect(backup.backupPreview(data).counts['hidden-elements']).toBe(2);
+    freshProfile();
+    expect((await backup.restoreBackup(data)).hiddenElements).toEqual({ added: 2, updated: 0, skipped: 0 });
+    expect((await getHiddenElements()).rules.map(({ id, ...kept }) => kept)).toEqual(data['hidden-elements']);
+    expect((await backup.restoreBackup(data)).hiddenElements).toEqual({ added: 0, updated: 0, skipped: 2 });
+    await updateHiddenElements((stored) => { stored.rules.push({ id: 'mine1', ...rule, selector: '.mine' }); });
+    const replaced = await backup.restoreBackup({ 'hidden-elements': data['hidden-elements'].slice(0, 1) }, { kinds: { 'hidden-elements': 'replace' } });
+    expect(replaced.replaced).toEqual(['hidden-elements']);
+    expect((await getHiddenElements()).rules.map((kept) => kept.selector)).toEqual(['#cookie-banner']);
+    // (an older backup has no hidden-elements.json: nothing to add, what is here stays)
+    const old = await backup.restoreBackup(backup.readBackup(asFiles(OLD_BACKUP)), { kinds: { 'hidden-elements': 'replace' } });
+    expect(old).toMatchObject({ hiddenElements: { added: 0, updated: 0, skipped: 0 }, notes: { added: 1 }, replaced: [] });
+    expect(backup.backupPreview(backup.readBackup(asFiles(OLD_BACKUP))).counts['hidden-elements']).toBe(0);
+    expect((await getHiddenElements()).rules).toHaveLength(1);
   });
 
   it('a kind left out is not touched; a kind replaced: what is here goes, the backup’s takes its place; the rest is merged', async () => {

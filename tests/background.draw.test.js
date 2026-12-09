@@ -109,7 +109,7 @@ describe('what a page asks', () => {
     const { tab: twin } = seed('https://page.example/a#elsewhere');
     const key = drawingPageKey(tab.url);
     expect(await ask({ action: 'save', key, put: [box('abcdef01')] }, fromPage(tab))).toMatchObject({ count: 1 });
-    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: twin.id, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'draw.js'] }));
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: twin.id, frameIds: [0] }, files: ['utils/draggable.js', 'utils/page-tool-ui.js', 'draw.js'] }));
     const many = Array.from({ length: 499 }, (_, i) => box('item' + String(i).padStart(4, '0'), { z: i + 1 }));
     expect(await ask({ action: 'save', key, put: many }, fromPage(tab))).toMatchObject({ count: 500 });
     const over = await ask({ action: 'save', key, put: [box('toomany01', { z: 600 })] }, fromPage(tab));

@@ -1,6 +1,7 @@
 // The download manager's notes on the page you are on (background.js: Settings -> Downloads -> Notes on the page): a download
 // started, finished, failed, was interrupted (and resumes by itself), resumed or was planned, a burst of them in one note
-// ("5 downloads finished"). They stack at the bottom, on the end side, in the page tools' look (utils/page-tool-ui.js, injected
+// ("5 downloads finished"). They stack at the bottom, on the end side (or where their grip moved them: utils/draggable.js), in
+// the page tools' look (utils/page-tool-ui.js, injected
 // before this), each with its buttons (Open, Show in folder, Try again, Cancel...) and a close button; they never take the
 // focus, are read out (an error at once), and go after a moment unless the pointer or the focus is on them.
 // A classic script, injected again for each note: the background then calls globalThis.__tabazingDownloadToast.show(...).
@@ -21,14 +22,15 @@
     .close { all: unset; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-control); color: inherit; opacity: .7; cursor: pointer; font-size: 16px; line-height: 1; }
     .close:hover { opacity: 1; background: color-mix(in srgb, var(--inverse-text) 10%, transparent); }
     .close:focus-visible { outline: 2px solid var(--inverse-accent); outline-offset: 1px; opacity: 1; }
+    .stack > .ui-grip { pointer-events: auto; height: 22px; background: var(--surface, Canvas); box-shadow: var(--shadow-small, 0 1px 3px rgba(0, 0, 0, .2)); }
   `;
 
-  let host = null, stack = null;
+  let host = null, stack = null, drag = null;
   const notes = new Map(); // key -> { element, timer, left, since, held }
 
-  function ensureHost(dir, lang) {
+  function ensureHost(dir, lang, labels) {
     if (!host || !host.isConnected) {
-      const ui = globalThis.__tabazingPageToolUi;
+      const ui = globalThis.__tabazingPageToolUi, draggable = globalThis.__tabazingDraggable;
       host = document.createElement('windowful-download-notes');
       host.style.cssText = 'all: initial';
       const shadow = host.attachShadow({ mode: 'closed' });
@@ -37,6 +39,12 @@
       stack.className = 'stack';
       stack.dataset.testid = 'download-toast-stack';
       stack.setAttribute('role', 'region');
+      // (moved by its grip, over the notes: where it is put is kept for the next ones)
+      if (draggable) {
+        const grip = draggable.grip('download-toast-grip', { label: labels.move, tip: labels.moveTip });
+        stack.append(grip);
+        drag = draggable.makeDraggable(stack, { grip, kind: 'download-notes' });
+      }
       shadow.append(stack);
       (document.body || document.documentElement).append(host);
     }
@@ -50,7 +58,7 @@
     clearTimeout(note.timer);
     notes.delete(key);
     note.element.remove();
-    if (!notes.size && host) { host.remove(); host = null; }
+    if (!notes.size && host) { host.remove(); host = null; drag?.destroy(); drag = null; }
   }
   // The time it shows runs only while neither the pointer nor the focus is on it.
   function countDown(key) {
@@ -123,8 +131,8 @@
   /** The background's notes: { notes: [...], dir, lang, labels: { dismiss, region } }. */
   function show(message) {
     if (window.top !== window || !message || !Array.isArray(message.notes)) return false;
-    ensureHost(message.dir === 'rtl' ? 'rtl' : 'ltr', typeof message.lang === 'string' ? message.lang.slice(0, 10) : '');
     const labels = message.labels || {};
+    ensureHost(message.dir === 'rtl' ? 'rtl' : 'ltr', typeof message.lang === 'string' ? message.lang.slice(0, 10) : '', labels);
     if (labels.region) stack.setAttribute('aria-label', labels.region);
     for (const note of message.notes.slice(0, NOTES_MAX)) showNote(note, labels);
     return true;

@@ -225,9 +225,13 @@
   const title = make('h2', 'title ui-title', 'form-filler-title');
   title.id = 'form-filler-title';
   panel.setAttribute('aria-labelledby', title.id);
-  const dockButton = iconButton('form-filler-dock', 'dock', () => panel.classList.toggle('start'));
+  const dockButton = iconButton('form-filler-dock', 'dock', () => { panelDrag?.reset(); panel.classList.toggle('start'); });
   const closeButton = iconButton('form-filler-close', 'close', () => close(), 'icon-button ui-icon-button ui-close');
-  head.append(logo, title, dockButton, closeButton);
+  // (moved by its grip or its title bar, kept where it is put; docked again by the dock button)
+  const draggable = globalThis.__tabazingDraggable;
+  const panelGrip = draggable ? draggable.grip('form-filler-grip') : null;
+  head.append(...(panelGrip ? [panelGrip] : []), logo, title, dockButton, closeButton);
+  const panelDrag = draggable ? draggable.makeDraggable(panel, { handle: head, grip: panelGrip, kind: 'form-filler' }) : null;
 
   // -- the main view: fill, clear, the options and the saved sets
   const mainView = make('div', 'body', 'form-filler-main');
@@ -436,6 +440,7 @@
     root.lang = lang();
     title.textContent = texts.title || '';
     setIconLabel(dockButton, texts.dock || '');
+    if (panelGrip) { panelGrip.setAttribute('aria-label', texts.move || ''); panelGrip.setAttribute('aria-description', texts.moveTip || ''); panelGrip.title = texts.moveTip || ''; }
     setIconLabel(closeButton, texts.close || '');
     setLabel(fillButton, texts.fill || '');
     setLabel(clearButton, texts.clear || '');

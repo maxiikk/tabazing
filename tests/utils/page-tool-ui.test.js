@@ -73,7 +73,8 @@ describe('adopt', () => {
     freshUi().adopt(shadow, '.own { color: red; }');
     expect(shadow.adoptedStyleSheets).toHaveLength(2);
     expect(shadow.adoptedStyleSheets[0].text).toContain('.ui-panel');
-    expect(shadow.adoptedStyleSheets[1].text).toBe('.own { color: red; }');
+    expect(shadow.adoptedStyleSheets[1].text).toContain('.ui-grip'); // (the grips' styles, utils/draggable.js)
+    expect(shadow.adoptedStyleSheets[1].text.endsWith('.own { color: red; }')).toBe(true);
   });
 
   it('shares one sheet between tools', () => {
@@ -93,7 +94,7 @@ describe('adopt', () => {
     const [shared, own, rest] = shadow.children;
     expect(shared.tagName).toBe('STYLE');
     expect(shared.textContent).toContain('.ui-panel');
-    expect(own.textContent).toBe('.own { color: red; }');
+    expect(own.textContent.endsWith('.own { color: red; }')).toBe(true);
     expect(rest).toBe(panel);
   });
 });

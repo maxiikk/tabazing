@@ -85,7 +85,7 @@ describe('a download that finishes', () => {
     await vi.advanceTimersByTimeAsync(1500);
     await flush(10);
     expect(noteTexts(tab.id)).toEqual(['Downloaded report.pdf']);
-    expect(chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/page-tool-ui.js', 'download-toast.js'] });
+    expect(chrome.scripting.executeScript).toHaveBeenCalledWith({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/draggable.js', 'utils/page-tool-ui.js', 'download-toast.js'] });
     expect(chrome.offscreen.createDocument).toHaveBeenCalledWith(expect.objectContaining({ url: 'markup/offscreen.html' }));
     await vi.advanceTimersByTimeAsync(3000);
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: MESSAGE.OFFSCREEN_CHIME });

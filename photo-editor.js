@@ -38,6 +38,7 @@ import { pictureName } from './utils/photo-editor/handoff.js';
 import { dataUrlBlob } from './utils/favicons.js';
 import { createGlAdjuster } from './utils/photo-editor/gl-adjust.js';
 import './utils/arrow-keys.js';
+import './utils/draggable.js'; // (a classic script: it sets globalThis.__tabazingDraggable)
 
 const arrowKeys = globalThis.__tabazingArrowKeys;
 await loadLang();
@@ -2598,13 +2599,22 @@ const SHORTCUTS = [
   { label: 'photoLayerDuplicate', keys: 'Ctrl+J' }, { label: 'photoLayerMerge', keys: 'Ctrl+E' }, { label: 'photoLayerUp', keys: 'Ctrl+]' }, { label: 'photoLayerDown', keys: 'Ctrl+[' },
   { label: 'studioRotateLeft', keys: 'Ctrl+Shift+[' }, { label: 'studioRotateRight', keys: 'Ctrl+Shift+]' }, { label: 'photoShortcuts', keys: '?' },
 ];
-let shortcutsBuilt = false;
+let shortcutsBuilt = false, shortcutsDrag = null;
 function openShortcuts() {
   const dialog = elements.shortcuts;
   if (!shortcutsBuilt) {
     shortcutsBuilt = true;
     elements.shortcutsClose.prepend(icon('close'));
     elements.shortcutsClose.addEventListener('click', () => dialog.close());
+    // Its box moves by its header or its grip (utils/draggable.js), where it was put kept.
+    const draggable = globalThis.__tabazingDraggable;
+    const gripStyle = Object.assign(document.createElement('style'), { textContent: draggable.STYLE });
+    gripStyle.dataset.testid = 'photo-grip-style';
+    document.head.append(gripStyle);
+    const grip = draggable.grip('photo-shortcuts-grip', { label: translate('popupMove'), tip: translate('popupMoveTip') });
+    const head = dialog.querySelector('[data-testid="photo-shortcuts-head"]');
+    head.prepend(grip);
+    shortcutsDrag = draggable.makeDraggable(dialog, { handle: head, grip, kind: 'photo-shortcuts' });
     const column = (title, rows) => {
       const group = makeElement('section', 'shortcuts-group', '', 'photo-shortcuts-group');
       const list = makeElement('dl', 'shortcuts-rows', '', 'photo-shortcuts-rows');
@@ -2630,6 +2640,7 @@ function openShortcuts() {
   }
   if (dialog.open) return;
   if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+  shortcutsDrag.apply();
 }
 
 // ------------------------------------------------------------------------------------------------------- the status

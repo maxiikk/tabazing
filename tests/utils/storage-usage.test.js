@@ -38,8 +38,8 @@ describe('the features', () => {
     expect(STORAGE_FEATURES.map((feature) => feature.id)).toEqual(['notes', 'stickyNotes', 'drawings', 'siteCode', 'requestRules', 'closedTabs', 'downloads', 'photoEditor', 'caches', 'usage', 'other']);
     expect(['notes', 'stars', 'highlights'].map(featureOf)).toEqual(['notes', 'notes', 'notes']);
     expect(['drawings', 'dw:a.example/', 'dwi:abcdef12', 'dwt:a.example/'].map(featureOf)).toEqual(['drawings', 'drawings', 'drawings', 'drawings']);
-    expect(['closedlog', 'snoozed', 'turboJobs', 'pv:https://a/', 'pvhd:https://a/', 'pvidx', 'dwp:abcdef12', 'ud:2026-01-02', 'prefs', 'stickyNotes', 'siteCode', 'requestRules'].map(featureOf))
-      .toEqual(['closedTabs', 'closedTabs', 'downloads', 'caches', 'caches', 'caches', 'caches', 'usage', 'other', 'stickyNotes', 'siteCode', 'requestRules']);
+    expect(['closedlog', 'snoozed', 'turboJobs', 'pv:https://a/', 'pvhd:https://a/', 'pvidx', 'dwp:abcdef12', 'ud:2026-01-02', 'prefs', 'popupPositions', 'stickyNotes', 'siteCode', 'hiddenElements', 'requestRules'].map(featureOf))
+      .toEqual(['closedTabs', 'closedTabs', 'downloads', 'caches', 'caches', 'caches', 'caches', 'usage', 'other', 'other', 'stickyNotes', 'siteCode', 'siteCode', 'requestRules']);
   });
 
   it('measures each one as the browser counts (its key and its JSON, in UTF-8), with the browser’s count or without it', async () => {

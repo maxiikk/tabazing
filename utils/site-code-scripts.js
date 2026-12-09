@@ -1,7 +1,7 @@
 // Site CSS & JS in pages (the background's side, utils/site-code.js has the rules): keeps what the browser puts in pages the
 // same as the rules, whenever they change, the permission does, or the extension starts or is updated. Doing it again changes
 // nothing (it compares first), and it mends what is missing.
-// - CSS: the rules' CSS goes to KEY.SITE_CSS, and site-css.js is registered (from document_start, in every frame) for the
+// - CSS: the rules' CSS goes to KEY.SITE_CSS (with the elements kept hidden, utils/hidden-elements.js), and site-css.js is registered (from document_start, in every frame) for the
 //   sites some rule's CSS is for; none: it isn't registered, and no page gets it.
 // - JS: a user script per rule that is on (userScripts.register), only while the optional "userScripts" permission is granted
 //   and the browser lets it be used (Chrome: "Allow User Scripts"); otherwise the scripts are left alone, inert.
@@ -9,6 +9,7 @@
 import { KEY, MESSAGE } from './constants.js';
 import { USER_SCRIPTS_NEED_SWITCH } from './browser.js';
 import { canHaveRules, cssEntries, cssPatterns, getSiteCode, hasCss, isRuleId, RELAY_SCRIPT, ruleMatches, SCRIPT_ID_PREFIX, userScriptsFor, wrapScript } from './site-code.js';
+import { getHiddenElements, hiddenCssEntries, hiddenPatterns } from './hidden-elements.js';
 
 export const CSS_SCRIPT_ID = 'site-code-css';
 const CSS_FILE = 'site-css.js';
@@ -68,9 +69,9 @@ async function registerScripts(rules) {
     return wanted.length;
   } catch { return null; }
 }
-/** Put site-css.js in the open pages some rule's CSS applies to (those it isn't in yet: it is there from their next load). */
-async function injectCss(rules) {
-  const withCss = rules.filter((rule) => rule.enabled && hasCss(rule));
+/** Put site-css.js in the open pages some rule's CSS (or an element kept hidden) applies to (those it isn't in yet: it is there from their next load). */
+async function injectCss(rules, hidden = []) {
+  const withCss = [...rules.filter((rule) => rule.enabled && hasCss(rule)), ...hidden.filter((rule) => rule.enabled)];
   if (!withCss.length) return;
   const open = await chrome.tabs.query({}).catch(() => []);
   await Promise.all(open.filter((tab) => !tab.discarded && canHaveRules(tab.url || '') && withCss.some((rule) => ruleMatches(rule, tab.url)))
@@ -86,11 +87,12 @@ let chain = Promise.resolve();
 export function syncSiteCode({ inject = false } = {}) {
   const run = chain.then(async () => {
     const { rules } = await getSiteCode();
+    const { rules: hidden } = await getHiddenElements();
     const entries = cssEntries(rules);
-    await writeCss(entries);
-    await registerCss(cssPatterns(rules));
+    await writeCss([...entries, ...hiddenCssEntries(hidden)]);
+    await registerCss([...new Set([...cssPatterns(rules), ...hiddenPatterns(hidden)])]);
     const scripts = await registerScripts(rules);
-    if (inject) await injectCss(rules);
+    if (inject) await injectCss(rules, hidden);
     return { css: entries.length, scripts };
   });
   chain = run.catch(() => {});

@@ -202,6 +202,13 @@ describe('download manager: what can be done', () => {
     byTestId('manager-menu-delete').click();
     await waitFor(() => byTestId('manager-confirm'));
     expect(byTestId('manager-confirm-text').textContent).toBe('Delete “a.pdf” from the disk?');
+    const panel = byTestId('manager-confirm'), grip = byTestId('manager-confirm-grip');
+    expect(byTestId('manager-confirm-head').contains(grip)).toBe(true);
+    panel.getBoundingClientRect = () => ({ left: 300, top: 200, width: 400, height: 200, right: 700, bottom: 400, x: 300, y: 200 });
+    grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    expect([panel.style.left, panel.style.top]).toEqual(['290px', '200px']); // (moved by its grip: utils/draggable.js)
+    await pause(10);
+    expect((await chrome.storage.local.get('popupPositions')).popupPositions['manager-confirm']).toMatchObject({ y: 200, edgeY: 'top' });
     byTestId('manager-confirm-cancel').click();
     await pause(10);
     expect(chrome.downloads.removeFile).not.toHaveBeenCalled();

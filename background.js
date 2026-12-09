@@ -102,6 +102,8 @@ import { pageErrorsAction, notePageErrors, notePageResponse, notePageRequestErro
 import { linkCheckAction } from './utils/link-check.js';
 import { getSiteCode, rulesForUrl, saveRule, setRuleEnabled, removeRule, restoreRule, duplicateRule, cleanRule, isRuleId, canHaveRules, ruleMatches as siteCodeRuleMatches, openableUrl, withoutHash } from './utils/site-code.js';
 import { syncSiteCode, siteCodeStatus, siteCodeErrors, clearSiteCodeError, noteSiteCodeError, runSiteCodeNow, DRAFT_RULE_ID } from './utils/site-code-scripts.js';
+import { getHiddenElements, hiddenRulesForUrl, hiddenRulesForSite, saveHidden, removeHidden, removeHiddenForSite, setHiddenEnabled, editHiddenSelector } from './utils/hidden-elements.js';
+import { getEnvironments, matchEnvironment, addressAt, environmentKind } from './utils/environments.js';
 import { forgetTabRules, cleanRule as cleanRequestRule } from './utils/request-rules.js';
 import { syncRequestRules, requestRuleErrors, checkRequestRule, requestRuleHits, clearRequestRuleHits, countRequest, listenForMocksAtStart } from './utils/request-rules-sync.js';
 import { throttleTab, unthrottleTab, forgetThrottled, throttledTabs, canThrottle } from './utils/throttling.js';
@@ -571,9 +573,9 @@ async function showDownloadNotes(tab, notes) {
   if (!notes.length) return;
   const target = { tabId: tab.id, frameIds: [0] };
   try {
-    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'download-toast.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/draggable.js', 'utils/page-tool-ui.js', 'download-toast.js'] });
     await chrome.scripting.executeScript({
-      target, args: [{ notes, ...pageDirection(), labels: { dismiss: translate('dismiss'), region: translate('downloadToastRegion') } }],
+      target, args: [{ notes, ...pageDirection(), labels: { dismiss: translate('dismiss'), region: translate('downloadToastRegion'), move: translate('popupMove'), moveTip: translate('popupMoveTip') } }],
       func: (message) => (globalThis.__tabazingDownloadToast ? globalThis.__tabazingDownloadToast.show(message) : false),
     });
   } catch {} // (a page the browser lets no extension into)
@@ -2137,10 +2139,13 @@ async function pageToolTexts(count = 0) {
     stylesCopied: translate('pageToolsStylesCopied'), copied: translate('pageToolsCopied'), copiedColor: translate('pageToolsCopiedValue', { value: '$VALUE$' }), copyFailed: translate('pageToolsCopyFailed'), captureFailed: translate('pageToolsCaptureFailed'),
     codesFound: translate('pageToolsCodesFound', { count }), openLink: translate('pageToolsOpenLink'), copy: translate('pageToolsCopy'),
     screenshot: translate('pageToolbarScreenshot'), hide: translate('pageToolbarHide'), edit: translate('pageToolbarEdit'),
-    screenshotHint: translate('pageToolsScreenshotHint'), hideHint: translate('pageToolsHideHint'), editHint: translate('pageToolsEditHint'),
+    screenshotHint: translate('pageToolsScreenshotHint'), hideKeys: translate('pageToolsHideKeys'), editHint: translate('pageToolsEditHint'),
     retake: translate('pageToolsRetake'), copyImage: translate('pageToolsCopyImage'), download: translate('pageToolsDownloadImage'),
     imageCopied: translate('pageToolsImageCopied'), screenshotSaved: translate('pageToolsScreenshotSaved'), saveFailed: translate('pageToolsSaveFailed'),
     hiddenLabel: translate('pageToolsHiddenLabel'), undo: translate('pageToolsUndo'), showAll: translate('pageToolsShowAll'),
+    keepHidden: translate('pageToolsKeepHidden'), keepHiddenTip: translate('pageToolsKeepHiddenTip'), hideScope: translate('pageToolsHideScope'),
+    hideSite: translate('pageToolsHideScopeOption', { scope: 'site' }), hidePage: translate('pageToolsHideScopeOption', { scope: 'page' }),
+    move: translate('popupMove'), moveTip: translate('popupMoveTip'),
     outline: translate('pageToolOutline'), words: translate('pageToolsWords'), readingTime: translate('pageToolsReadingTime'), headings: translate('pageToolsHeadings'),
     links: translate('pageToolsLinks'), images: translate('pageToolsImages'), missingAlt: translate('pageToolsMissingAlt'), noHeadings: translate('pageToolsNoHeadings'),
     skippedLevel: translate('pageToolsSkippedLevel'), copyMarkdown: translate('pageToolsCopyMarkdown'), outlineCopied: translate('pageToolsOutlineCopied'),
@@ -2159,15 +2164,20 @@ async function pageToolTexts(count = 0) {
 function startPageTools(options) {
   if (window.__tabazingPageTools) window.__tabazingPageTools.start(options);
 }
-async function runPageTools(tabId, options) {
-  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['utils/arrow-keys.js', 'utils/page-tool-ui.js', 'page-tools.js'] });
-  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: startPageTools, args: [{ ...options, ...pageDirection() }] });
+// The page tools' scripts, in the order they are put in the page (utils/draggable.js before the look, which takes its styles).
+const PAGE_TOOLS_FILES = Object.freeze(['utils/arrow-keys.js', 'utils/draggable.js', 'utils/element-selector.js', 'utils/page-tool-ui.js', 'page-tools.js']);
+async function runPageTools(tab, options) {
+  const preferences = await readPreferences();
+  const hiding = { keepHidden: preferences.keepHidden !== false, hideScope: preferences.hideScope === 'page' ? 'page' : 'site', canKeep: !tab.incognito && canHaveRules(tab.url || '') };
+  await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: PAGE_TOOLS_FILES });
+  await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: startPageTools, args: [{ ...hiding, ...options, ...pageDirection() }] });
 }
 // What the page shows on screen, as a PNG data: URL (the tab must be the one its window shows).
 const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
 /**
- * A page tool on `tab` (the one on screen): 'qr', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links' and
- * 'url-parameters' open the switcher's dialog; 'scan' looks
+ * A page tool on `tab` (the one on screen): 'qr', 'live-reload', 'site-data', 'page-errors', 'broken-links' and
+ * 'url-parameters' open the switcher's dialog; 'environments' too while the switcher is open, else it shows in the page
+ * (environmentsInPage); 'scan' looks
  * for QR codes; 'responsive' opens Responsive views of the page; 'color', 'inspect', 'measure', 'screenshot', 'hide', 'edit',
  * 'outline' and 'layout' start in the page; 'sticky-notes' adds a note to it, 'sticky-notes-hide' puts its notes away or
  * shows them again; 'draw' starts drawing on it (or stops); 'accessibility' checks it (or stops); 'form-filler' opens the Form filler
@@ -2175,6 +2185,7 @@ const captureTab = (tab) => chrome.tabs.captureVisibleTab(tab.windowId, { format
  * Request rules for the page's tab. `say`: a note on the page when it can't be done.
  */
 async function pageTool(tab, tool, say, formCommand = {}) {
+  if (tool === 'environments') return environmentsInPage(tab, say);
   if (SWITCHER_PAGE_TOOLS.includes(tool)) { trigger(0, tab, 'icon', false, false, '', tool); return null; }
   if (tool === 'scan') return scanForCodes(tab, say);
   if (tool === 'sticky-notes') return stickyNotesInPage(tab, say, { action: 'add' });
@@ -2193,12 +2204,80 @@ async function pageTool(tab, tool, say, formCommand = {}) {
     else await openResponsiveViews(tab).catch(() => say(translate('pageToolsCantRun')));
     return null;
   }
-  await runPageTools(tab.id, { tool, texts: await pageToolTexts() }).catch(() => say(translate('pageToolsCantRun')));
+  await runPageTools(tab, { tool, texts: await pageToolTexts() }).catch(() => say(translate('pageToolsCantRun')));
   return null;
 }
 // The page tools that are the switcher's own dialogs (launch shows), and the ones that run in a page (page-tools.js).
 const SWITCHER_PAGE_TOOLS = Object.freeze(['qr', 'live-reload', 'environments', 'site-data', 'page-errors', 'broken-links', 'url-parameters']);
 const IN_PAGE_TOOLS = Object.freeze(['color', 'inspect', 'measure', 'screenshot', 'hide', 'edit', 'outline', 'layout']);
+
+// ---------------------------------------------------------------- Switch environment in the page
+// The switcher open (over this page, or in its window): its dialog shows there. Else environment-switcher.js shows the page's
+// other addresses in the page itself; where it can't run (a page no extension may touch), the switcher opens on its dialog.
+const ENVIRONMENT_FILES = Object.freeze(['utils/arrow-keys.js', 'utils/draggable.js', 'utils/page-tool-ui.js', 'environment-switcher.js']);
+const ENVIRONMENT_KIND_TEXTS = () => ({
+  local: translate('environmentLocal'), dev: translate('environmentDev'), test: translate('environmentTest'),
+  staging: translate('environmentStaging'), preview: translate('environmentPreview'), production: translate('environmentProduction'),
+});
+/** Whether the switcher open somewhere showed its Switch environment dialog. */
+async function environmentsInSwitcher() {
+  if (!switcherMayBeOpen) return false;
+  const ask = { type: MESSAGE.CYCLE, direction: 0, hold: false, show: 'environments' };
+  const answers = await Promise.all([chrome.runtime.sendMessage(ask).catch(() => null), askBridged(ask).catch(() => null)]);
+  return answers.some((response) => response && response.ok);
+}
+/** What environment-switcher.js shows for the page at `url`: its set's addresses ({ label, url, here, newTabLabel }) and its texts. */
+async function environmentsSetup(url) {
+  await loadLang();
+  const match = matchEnvironment(url, await getEnvironments());
+  const kinds = ENVIRONMENT_KIND_TEXTS();
+  const items = match ? match.set.bases.map((base) => {
+    const label = base.label || kinds[environmentKind(base.url)];
+    return { label, url: addressAt(base, match.rest), here: base.id === match.base.id, newTabLabel: translate('environmentsNewTabAt', { name: label }) };
+  }) : [];
+  let name = '';
+  if (match) { try { name = match.set.name || new URL(match.base.url).host; } catch {} }
+  return {
+    items,
+    texts: {
+      title: translate('pageToolEnvironments'), close: translate('actionClose'), move: translate('popupMove'), moveTip: translate('popupMoveTip'),
+      intro: match ? translate('environmentsIntro', { name }) : '', here: translate('environmentsHere'), newTab: translate('environmentsNewTab'),
+      keys: translate('environmentsKeys'), manage: translate('environmentsManage'), none: translate('environmentsInPageNone'),
+    },
+    ...pageDirection(),
+  };
+}
+// (runs in the page) environment-switcher.js opens (or closes) with its setup.
+function runEnvironmentSwitcher(setup) {
+  const api = window.__tabazingEnvironmentSwitcher;
+  if (!api || !api.alive()) return false;
+  api.run(setup);
+  return true;
+}
+/** The Switch environment page tool on `tab`: over the switcher when it is open, else in the page. */
+async function environmentsInPage(tab) {
+  if (await environmentsInSwitcher()) return null;
+  const openInSwitcher = () => { trigger(0, tab, 'icon', false, false, '', 'environments'); return null; };
+  if (!/^https?:/i.test(tab.url || '') || !INJECTABLE.test(tab.url || '')) return openInSwitcher(); // (it says why it can't)
+  const target = { tabId: tab.id, frameIds: [0] };
+  try {
+    const setup = await environmentsSetup(tab.url);
+    const ran = async () => ((await chrome.scripting.executeScript({ target, func: runEnvironmentSwitcher, args: [setup] })) || [])[0]?.result === true;
+    if (await ran()) return null;
+    await chrome.scripting.executeScript({ target, files: ENVIRONMENT_FILES });
+    if (await ran()) return null;
+  } catch { /* (a page that takes no scripts) */ }
+  return openInSwitcher();
+}
+/** environment-switcher.js's page at another of its addresses (one of its set's, checked again here), in its tab or a new one next to it. */
+async function openEnvironment(tab, url, newTab) {
+  const match = matchEnvironment(tab.url || '', await getEnvironments());
+  const base = match && match.set.bases.find((item) => addressAt(item, match.rest) === url);
+  if (!base) return { ok: false };
+  if (newTab) await chrome.tabs.create({ url, windowId: tab.windowId, index: tab.index + 1, active: true, openerTabId: tab.id });
+  else if (base.id !== match.base.id) await chrome.tabs.update(tab.id, { url });
+  return { ok: true };
+}
 /**
  * The QR codes in a picture of the page (`imageUrl`: its address, fetched and read whole) or else on screen (outlined where
  * they are), listed in the page to open or copy; a note when there is none.
@@ -2221,7 +2300,7 @@ async function scanForCodes(tab, say, imageUrl = '') {
   }
   await loadLang();
   if (!found.length) { say(translate('pageToolsNoCodes', { where: imageUrl ? 'image' : 'page' })); return null; }
-  await runPageTools(tab.id, { tool: 'scan', results: found.slice(0, 20), width, texts: await pageToolTexts(found.length) }).catch(() => say(translate('pageToolsCantRun')));
+  await runPageTools(tab, { tool: 'scan', results: found.slice(0, 20), width, texts: await pageToolTexts(found.length) }).catch(() => say(translate('pageToolsCantRun')));
   return null;
 }
 // "Edit image" (a picture's right-click menu, the media downloader's Edit): the photo editor opens next to the tab at once,
@@ -2266,7 +2345,7 @@ async function pageToolsMessage(message, sender) {
     }
     if (message.action !== 'start' || !['qr', ...MENU_PAGE_TOOLS].includes(message.tool)) return { ok: false };
     // (a page no extension may touch, like the browser's web store: said by the switcher, which is still there)
-    if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['utils/arrow-keys.js', 'utils/page-tool-ui.js', 'page-tools.js'] }).then(() => true, () => false))) return { ok: false };
+    if ((message.tool === 'scan' || IN_PAGE_TOOLS.includes(message.tool)) && !(await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: PAGE_TOOLS_FILES }).then(() => true, () => false))) return { ok: false };
     if ((message.tool === 'sticky-notes' || message.tool === 'sticky-notes-hide') && !tab.incognito && !(canStick(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'draw' && !(canDraw(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
     if (message.tool === 'accessibility' && !(canCheckAccessibility(tab) && await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true }).then(() => true, () => false))) return { ok: false };
@@ -2299,6 +2378,39 @@ async function pageToolsMessage(message, sender) {
       await chrome.tabs.create({ url: message.url, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id, active: true });
       return { ok: true };
     case 'save': return { ok: await saveScreenshot(tab, message.image) };
+    case 'hidden-list': {
+      // (the rules that apply to the page: Show all again brings their elements back too)
+      if (tab.incognito) return { rules: [] };
+      const rules = hiddenRulesForUrl((await getHiddenElements()).rules, tab.url || '').filter((rule) => rule.enabled);
+      return { rules: rules.map(({ id, selector }) => ({ id, selector })) };
+    }
+    case 'hidden-save': {
+      if (tab.incognito || typeof message.selector !== 'string') return { ok: false };
+      const rule = await saveHidden({ scope: message.scope === 'page' ? 'page' : 'site', url: tab.url || '', selector: message.selector, label: message.label });
+      if (rule) await syncSiteCode().catch(() => {});
+      return rule ? { ok: true, id: rule.id } : { ok: false };
+    }
+    case 'hidden-remove': {
+      const ids = Array.isArray(message.ids) ? message.ids.filter((id) => typeof id === 'string').slice(0, LIMITS.HIDDEN_ELEMENTS_MAX) : [];
+      // (only rules for this page: a page can't take away another site's)
+      const own = new Set(hiddenRulesForUrl((await getHiddenElements()).rules, tab.url || '').map((rule) => rule.id));
+      const removed = await removeHidden(ids.filter((id) => own.has(id)));
+      if (removed) await syncSiteCode().catch(() => {});
+      return { ok: true, removed };
+    }
+    case 'hidden-settings': {
+      const change = {};
+      if (typeof message.keepHidden === 'boolean') change.keepHidden = message.keepHidden;
+      if (message.hideScope === 'site' || message.hideScope === 'page') change.hideScope = message.hideScope;
+      if (Object.keys(change).length) await updatePreferences(change).catch(() => {});
+      return { ok: true };
+    }
+    case 'environment-open':
+      if (typeof message.url !== 'string') return { ok: false };
+      return openEnvironment(tab, message.url, message.newTab === true).catch(() => ({ ok: false }));
+    case 'environments-manage':
+      trigger(0, tab, 'icon', false, false, '', 'environments');
+      return { ok: true };
     default: return null;
   }
 }
@@ -3237,7 +3349,7 @@ async function injectDraw(tab) {
   try {
     await chrome.scripting.executeScript({ target, func: pageAnchors, args: [true] });
     await chrome.scripting.executeScript({ target, func: drawingGeometry, args: [true] });
-    await chrome.scripting.executeScript({ target, files: ['utils/page-tool-ui.js', 'draw.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/draggable.js', 'utils/page-tool-ui.js', 'draw.js'] });
   } catch { return false; }
   drawTabs.add(tab.id);
   return true;
@@ -3279,7 +3391,7 @@ async function openDrawing(url) {
 async function drawTexts() {
   await loadLang();
   return {
-    toolbar: translate('drawToolbar'), grip: translate('drawGrip'), properties: translate('drawProperties'),
+    toolbar: translate('drawToolbar'), grip: translate('drawGrip'), move: translate('popupMove'), moveTip: translate('popupMoveTip'), properties: translate('drawProperties'),
     tools: {
       select: translate('drawToolSelect'), pen: translate('drawToolPen'), marker: translate('drawToolMarker'), line: translate('drawToolLine'), arrow: translate('drawToolArrow'),
       rect: translate('drawToolRect'), ellipse: translate('drawToolEllipse'), text: translate('drawToolText'), image: translate('drawToolImage'), eraser: translate('drawToolEraser'),
@@ -3350,7 +3462,7 @@ const canCheckAccessibility = (tab) => !!tab && Number.isInteger(tab.id) && INJE
 const ACCESSIBILITY_FILES = Object.freeze([
   'utils/vendor/axe.min.js', 'utils/wcag.js', 'utils/accessibility.js',
   ...['common', 'keyboard', 'focus', 'dialogs', 'bypass', 'motion', 'colors', 'target-size', 'text-spacing', 'forms'].map((name) => `utils/accessibility-checks/${name}.js`),
-  'utils/arrow-keys.js', 'utils/page-tool-ui.js', 'accessibility.js',
+  'utils/arrow-keys.js', 'utils/draggable.js', 'utils/page-tool-ui.js', 'accessibility.js',
 ]);
 // (runs in the page) The check there opens or closes: false when the page has none yet.
 function toggleAccessibility(setup) {
@@ -3384,7 +3496,7 @@ async function accessibilityTexts() {
     target,
     texts: {
       title: translate('pageToolAccessibility'), tabOrder: translate('accessibilityTabOrder'), tabOrderHint: translate('accessibilityTabOrderHint'),
-      rerun: translate('accessibilityRerun'), stop: translate('accessibilityStop'), dock: translate('accessibilityDock'), close: translate('actionClose'),
+      rerun: translate('accessibilityRerun'), stop: translate('accessibilityStop'), dock: translate('accessibilityDock'), close: translate('actionClose'), move: translate('popupMove'), moveTip: translate('popupMoveTip'),
       severityFilter: translate('accessibilitySeverityFilter'), error: translate('accessibilityError'), warning: translate('accessibilityWarning'), notice: translate('accessibilityNotice'),
       review: translate('accessibilityReview'),
       ruleFilter: translate('accessibilityRuleFilter'), allRules: translate('accessibilityAllRules'), search: translate('accessibilitySearch'), findings: translate('accessibilityFindings'),
@@ -3536,7 +3648,7 @@ async function formFillerInPage(tab, say, { command = 'toggle', invalid = false,
     const setup = { ...(await formFillerSetup(tab)), command, invalid, setId };
     const ran = async () => ((await chrome.scripting.executeScript({ target, func: runFormFiller, args: [setup] })) || [])[0]?.result === true;
     if (await ran()) return null;
-    await chrome.scripting.executeScript({ target, files: ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js', 'utils/page-tool-ui.js', 'form-filler.js'] });
+    await chrome.scripting.executeScript({ target, files: ['utils/vendor/faker.js', 'utils/form-data.js', 'utils/form-fields.js', 'utils/draggable.js', 'utils/page-tool-ui.js', 'form-filler.js'] });
     if (await ran()) return null;
   } catch { /* (a page that takes no scripts) */ }
   say(translate('pageToolsCantRun'));
@@ -3551,7 +3663,7 @@ async function formFillerSetup(tab) {
   const data = await getFormSets();
   return {
     texts: {
-      title: translate('pageToolFormFiller'), close: translate('actionClose'), dock: translate('accessibilityDock'), fill: translate('formFillerFill'), clear: translate('formFillerClear'),
+      title: translate('pageToolFormFiller'), close: translate('actionClose'), dock: translate('accessibilityDock'), move: translate('popupMove'), moveTip: translate('popupMoveTip'), fill: translate('formFillerFill'), clear: translate('formFillerClear'),
       invalid: translate('formFillerInvalid'), invalidHint: translate('formFillerInvalidHint'), options: translate('formFillerOptions'), fillOnOpen: translate('formFillerFillOnOpen'),
       scope: translate('formFillerScope'), wholePage: translate('formFillerWholePage'), formNumber: translate('formFillerFormNumber', { number: '{number}' }),
       locale: translate('formFillerLocale'), localeAuto: translate('formFillerLocaleAuto'), seed: translate('formFillerSeed'), seedPlaceholder: translate('formFillerSeedPlaceholder'),
@@ -3628,9 +3740,9 @@ async function formFillerFromPage(tab, message) {
 // scripts are allowed or not, or the extension starts. The editor (utils/code-editor.js, acorn for JS's syntax errors) and its
 // panel are put in a page's top frame only when the tool runs.
 const canHaveSiteCode = (tab) => !!tab && Number.isInteger(tab.id) && canHaveRules(tab.url || '') && !ownPage(tab.url);
-const SITE_CODE_FILES = Object.freeze(['utils/site-code-match.js', 'utils/vendor/acorn.js', 'utils/code-editor.js', 'utils/page-tool-ui.js', 'site-css.js', 'site-code.js']);
+const SITE_CODE_FILES = Object.freeze(['utils/site-code-match.js', 'utils/vendor/acorn.js', 'utils/code-editor.js', 'utils/draggable.js', 'utils/page-tool-ui.js', 'site-css.js', 'site-code.js']);
 const syncSiteCodeSoon = (options) => syncSiteCode(options).catch(() => {});
-chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY.SITE_CODE]) syncSiteCodeSoon({ inject: true }); });
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && (changes[KEY.SITE_CODE] || changes[KEY.HIDDEN_ELEMENTS])) syncSiteCodeSoon({ inject: true }); });
 chrome.runtime.onStartup.addListener(() => syncSiteCodeSoon());
 chrome.runtime.onInstalled.addListener(() => syncSiteCodeSoon({ inject: true })); // (an update: the open pages get the CSS of the new version's script)
 // What a rule's script reports (an error it threw): the event is there once scripts are allowed (or the browser has it anyway).
@@ -3672,10 +3784,11 @@ async function siteCodeInPage(tab, say, { editId = '', command = '' } = {}) {
 }
 /** What the panel shows of a tab's page: the rules that apply to it (and `editId`'s, to edit), whether scripts can run, their errors. */
 async function siteCodeState(tab, editId = '') {
-  const [{ rules }, status, errors] = await Promise.all([getSiteCode(), siteCodeStatus(), siteCodeErrors()]);
+  const [{ rules }, status, errors, hidden] = await Promise.all([getSiteCode(), siteCodeStatus(), siteCodeErrors(), getHiddenElements()]);
   const shown = rulesForUrl(rules, tab.url || '');
   const edited = editId && !shown.some((rule) => rule.id === editId) ? rules.find((rule) => rule.id === editId) : null;
-  return { rules: edited ? [...shown, edited] : shown, status, errors };
+  // (and the elements kept hidden on the page's site: its own and its pages')
+  return { rules: edited ? [...shown, edited] : shown, status, errors, hidden: tab.incognito ? [] : hiddenRulesForSite(hidden.rules, tab.url || '') };
 }
 // `text(value)` for each of `values`, as { value: text }.
 const textsFor = (values, text) => Object.fromEntries(values.map((value) => [value, text(value)]));
@@ -3711,6 +3824,11 @@ async function siteCodeSetup(tab, editId = '') {
       runtimeError: translate('siteCodeRuntimeError', { message: '{message}' }), runtimeErrorLine: translate('siteCodeRuntimeErrorLine', { line: '{line}', message: '{message}' }),
       find: translate('siteCodeFind'), findPrevious: translate('jsonViewerPrevious'), findNext: translate('jsonViewerNext'), findClose: translate('actionClose'),
       findNone: translate('jsonViewerNoMatches'), findCount: translate('jsonViewerMatchCount', { current: '{current}', total: '{total}' }),
+      move: translate('popupMove'), moveTip: translate('popupMoveTip'),
+      hiddenTitle: translate('siteCodeHiddenTitle'), hiddenHint: translate('siteCodeHiddenHint'), hiddenScopes: textsFor(['site', 'page'], (scope) => translate('pageToolsHideScopeOption', { scope })),
+      hiddenAt: translate('siteCodeHiddenAt', { time: '{time}' }), hiddenNotFound: translate('siteCodeHiddenNotFound'), hiddenToggle: translate('siteCodeHiddenToggle', { name: '{name}' }),
+      hiddenEdit: translate('siteCodeHiddenEdit'), hiddenRemove: translate('siteCodeHiddenRemove'), hiddenRemoveAll: translate('siteCodeHiddenRemoveAll'),
+      hiddenBadSelector: translate('siteCodeHiddenBadSelector'), hiddenSave: translate('siteCodeSave'), hiddenCancel: translate('cancel'),
     },
     ...(await siteCodeState(tab, editId)),
     ...pageDirection(),
@@ -3719,7 +3837,9 @@ async function siteCodeSetup(tab, editId = '') {
 /**
  * What a page's site-code.js asks, about the page its tab shows: its 'state'; 'save' a rule (new, or changed), 'toggle' one
  * ({ id, enabled }), 'remove' one (answered with it too, for its Undo) or 'restore' it ({ rule, index }: Undo), 'duplicate'
- * one; 'run' a rule's script ({ rule, js }) on the page now; open the manager ('manager'), on allowing scripts ('setup').
+ * one; 'run' a rule's script ({ rule, js }) on the page now; open the manager ('manager'), on allowing scripts ('setup');
+ * the elements kept hidden on the site: 'hidden-toggle' ({ id, enabled }), 'hidden-edit' ({ id, selector }), 'hidden-remove'
+ * ({ id }), 'hidden-remove-site'.
  * Each is answered with the page's state (siteCodeState) and what was done; what pages get is brought up to date first.
  */
 async function siteCodeFromPage(tab, message) {
@@ -3754,9 +3874,20 @@ async function siteCodeFromPage(tab, message) {
     }
     case 'setup': return { ok: !!(await openSiteCodeManager(tab, '#setup').catch(() => null)) };
     case 'manager': return { ok: !!(await openSiteCodeManager(tab).catch(() => null)) };
+    // The elements kept hidden on the page's site ({ id }; the rules of another site aren't the page's to change).
+    case 'hidden-toggle': return (await ownHidden(tab, message.id)) ? changed({ hiddenRule: await setHiddenEnabled(message.id, message.enabled === true) }) : answer();
+    case 'hidden-remove': return (await ownHidden(tab, message.id)) ? changed({ removed: await removeHidden([message.id]) }) : answer();
+    case 'hidden-edit': {
+      if (!(await ownHidden(tab, message.id))) return answer();
+      const rule = await editHiddenSelector(message.id, message.selector);
+      return rule ? changed({ hiddenRule: rule }) : answer({ ok: false });
+    }
+    case 'hidden-remove-site': return tab.incognito ? answer() : changed({ removed: await removeHiddenForSite(tab.url || '') });
     default: return answer();
   }
 }
+/** Whether hidden-elements rule `id` is kept for `tab`'s site. */
+const ownHidden = async (tab, id) => !tab.incognito && typeof id === 'string' && hiddenRulesForSite((await getHiddenElements()).rules, tab.url || '').some((rule) => rule.id === id);
 /** The manager page: the one open already (shown at `hash`), else a new one next to `tab`; brought to the front. Resolves to its tab. */
 async function openSiteCodeManager(tab, hash = '') {
   const page = chrome.runtime.getURL(SITE_CODE_PAGE), url = page + hash;

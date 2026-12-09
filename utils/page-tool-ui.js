@@ -206,8 +206,10 @@
 
   // ---------------------------------------------------------------- the sheets
   let sharedSheet = null;
-  /** Puts this sheet and then the tool's own (ownStyle) in its shadow root. */
+  /** Puts this sheet and then the tool's own (ownStyle) in its shadow root, with the grips' (utils/draggable.js) when it is there. */
   const adopt = (shadow, ownStyle = '') => {
+    const draggable = globalThis.__tabazingDraggable;
+    ownStyle = (draggable ? draggable.STYLE : '') + ownStyle;
     try {
       // (not an inline style: a page whose CSP allows none still takes it)
       if (!sharedSheet) {

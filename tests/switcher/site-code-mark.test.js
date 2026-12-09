@@ -39,6 +39,22 @@ it('counts the Request rules limited to the page’s site in the same mark (not 
   expect(mark('Other')).toBe(null);
 });
 
+it('counts the elements kept hidden on the page (its site’s and its own, those turned on), opening Site CSS & JS where they’re listed', async () => {
+  const hidden = (id, fields) => ({ id, scope: 'site', target: 'https://other.example', selector: '#' + id, label: null, enabled: true, created: 1, ...fields });
+  const rules = [hidden('banner'), hidden('popup', { scope: 'page', target: 'https://other.example/' }), hidden('off', { enabled: false }),
+    hidden('elsewhere', { scope: 'page', target: 'https://other.example/elsewhere' })];
+  chrome.runtime.sendMessage.mockImplementation(async (message) => (message && message.type === MESSAGE.PAGE_TOOLS ? { ok: true } : undefined));
+  const switcher = await seeded({ local: { [KEY.HIDDEN_ELEMENTS]: { rules } } });
+  expect(count('Other')).toBe('2');
+  expect(mark('Other').title).toBe(translate('cardSiteCode', { rules: switcher.listOf([translate('cardSiteCodeHidden', { count: 2 })]) }));
+  expect(count('Shop')).toBe('2');
+  await chrome.storage.local.set({ [KEY.HIDDEN_ELEMENTS]: { rules: rules.slice(0, 1) } });
+  await waitFor(() => count('Other') === '1');
+  mark('Other').click();
+  await waitFor(() => closedMessage());
+  expect(pageToolStarts()).toEqual([{ type: MESSAGE.PAGE_TOOLS, action: 'start', tool: 'site-code', tabId: tabByTitle(switcher, 'Other').id }]);
+});
+
 it('a rule whose script failed tints it and says so, with the line', async () => {
   await seeded({ session: { [KEY.SITE_CODE_ERRORS]: { script: { message: 'cart is not defined', line: 3, column: 1, url: SHOP, at: 1 } } } });
   expect(mark('Shop').classList.contains('failed')).toBe(true);

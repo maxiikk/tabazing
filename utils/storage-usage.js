@@ -31,7 +31,7 @@ export const STORAGE_FEATURES = Object.freeze([
   { id: 'notes', keys: named(KEY.NOTES, KEY.TITLES, KEY.BOOKMARK_NOTES, KEY.STARS, KEY.HIGHLIGHTS) },
   { id: 'stickyNotes', keys: named(KEY.STICKY_NOTES) },
   { id: 'drawings', keys: (key) => key === KEY.DRAWINGS || /^dw[it]?:/.test(key) },
-  { id: 'siteCode', keys: named(KEY.SITE_CODE, KEY.SITE_CSS) },
+  { id: 'siteCode', keys: named(KEY.SITE_CODE, KEY.SITE_CSS, KEY.HIDDEN_ELEMENTS) },
   { id: 'requestRules', keys: named(KEY.REQUEST_RULES) },
   { id: 'closedTabs', keys: named(KEY.CLOSED_LOG, KEY.CLOSED_HIDDEN, KEY.SNOOZED) },
   { id: 'downloads', keys: named(KEY.DOWNLOADED, KEY.DOWNLOAD_SOURCES, KEY.TURBO_JOBS, KEY.DOWNLOAD_PLAN, KEY.DOWNLOAD_RETRIES, KEY.DOWNLOAD_RULES, KEY.DOWNLOAD_SETTINGS, KEY.DOWNLOADS_AT_ONCE) },

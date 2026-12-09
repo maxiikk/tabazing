@@ -320,14 +320,15 @@ describe('the dialog', () => {
     expect(closedMessage().reason).toBe('switch');
   });
 
-  it('Tab goes round the notes and the two buttons, and stays in the dialog', async () => {
+  it('Tab goes round the notes, the two buttons and the grip that moves it, and stays in the dialog', async () => {
     const switcher = await open();
-    expect(switcher.tabbables(switcher.focusLayer())).toEqual([byTestId('whats-new-body'), byTestId('whats-new-all'), byTestId('whats-new-close')]);
+    expect(switcher.tabbables(switcher.focusLayer())).toEqual([byTestId('whats-new-body'), byTestId('whats-new-all'), byTestId('whats-new-close'), byTestId('dialog-grip')]);
     expect(document.activeElement).toBe(byTestId('whats-new-close'));
+    byTestId('dialog-grip').focus();
     key('Tab'); // (from the last: round to the first; between them the browser's own Tab moves on)
     expect(document.activeElement).toBe(byTestId('whats-new-body'));
     key('Tab', { shiftKey: true });
-    expect(document.activeElement).toBe(byTestId('whats-new-close'));
+    expect(document.activeElement).toBe(byTestId('dialog-grip'));
   });
 
   it('the arrows, PgUp / PgDn, Home and End scroll the notes from the buttons too', async () => {

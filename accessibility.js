@@ -331,10 +331,14 @@
   orderToggle.append(icon('order'), orderLabel);
   orderToggle.addEventListener('click', () => setOrder(!orderOn));
   const rerunButton = iconButton('accessibility-rerun', 'rerun', '', () => check());
-  const dockButton = iconButton('accessibility-dock', 'dock', '', () => panel.classList.toggle('start'));
+  const dockButton = iconButton('accessibility-dock', 'dock', '', () => { panelDrag?.reset(); panel.classList.toggle('start'); });
   const closeButton = iconButton('accessibility-close', 'close', '', () => close());
   closeButton.classList.add('ui-close');
-  head.append(logo, title, orderToggle, rerunButton, dockButton, closeButton);
+  // (moved by its grip or its title bar, kept where it is put; docked again by the dock button)
+  const draggable = globalThis.__tabazingDraggable;
+  const panelGrip = draggable ? draggable.grip('accessibility-grip') : null;
+  head.append(...(panelGrip ? [panelGrip] : []), logo, title, orderToggle, rerunButton, dockButton, closeButton);
+  const panelDrag = draggable ? draggable.makeDraggable(panel, { handle: head, grip: panelGrip, kind: 'accessibility' }) : null;
 
   const progressBox = make('div', 'progress', 'accessibility-progress');
   const progressLine = make('div', 'progress-line', 'accessibility-progress-line');
@@ -489,6 +493,7 @@
     orderLabel.textContent = texts.tabOrder;
     orderToggle.title = texts.tabOrderHint;
     for (const [button, label] of [[rerunButton, texts.rerun], [dockButton, texts.dock], [closeButton, texts.close]]) { button.setAttribute('aria-label', label); button.title = label; }
+    if (panelGrip) { panelGrip.setAttribute('aria-label', texts.move || ''); panelGrip.setAttribute('aria-description', texts.moveTip || ''); panelGrip.title = texts.moveTip || ''; }
     stopButton.lastChild.textContent = texts.stop;
     chips.setAttribute('aria-label', texts.severityFilter);
     for (const severity of rules.SEVERITIES) chipButtons[severity].label.textContent = texts[severity];

@@ -281,7 +281,10 @@ input[aria-invalid='true'] { border-color: var(--error); }
 }
 .dialog.wide { width: min(760px, 100%); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 10px 20px; border-bottom: 1px solid var(--line); }
-.dialog-title { font-size: 18px; }
+.dialog-title { flex: 1; font-size: 18px; }
+.dialog-head { cursor: grab; }
+.dialog-head button { cursor: auto; }
+.dialog-head .ui-grip { margin-inline-start: -10px; }
 .dialog-body { overflow-y: auto; padding: 16px 20px 20px; }
 .dialog-text { margin: 0 0 14px; color: var(--on-surface-variant); }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }

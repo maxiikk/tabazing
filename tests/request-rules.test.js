@@ -112,6 +112,22 @@ describe('the list', () => {
 });
 
 describe('the dialog', () => {
+  it('moves by its grip: the arrows move it (kept for next time), Home puts it back', async () => {
+    await open();
+    byTestId('request-rules-new').click();
+    const editor = byTestId('request-rules-editor'), grip = byTestId('request-rules-editor-grip');
+    expect(byTestId('request-rules-editor-head').contains(grip)).toBe(true);
+    expect(grip.getAttribute('aria-label')).toBe('Move');
+    editor.getBoundingClientRect = () => ({ left: 100, top: 50, width: 400, height: 300, right: 500, bottom: 350, x: 100, y: 50 });
+    key(grip, 'ArrowRight', { shiftKey: true });
+    expect([editor.style.left, editor.style.top]).toEqual(['150px', '50px']);
+    await flush();
+    expect((await chrome.storage.local.get('popupPositions')).popupPositions['request-rules-editor']).toMatchObject({ y: 50, edgeY: 'top' });
+    key(grip, 'Home');
+    expect(editor.style.left).toBe('');
+    await flush();
+    expect((await chrome.storage.local.get('popupPositions')).popupPositions['request-rules-editor']).toBeUndefined();
+  });
   it('a new redirect, checked by the browser, saved on top; Esc closes it', async () => {
     await seedRules();
     await open();

@@ -23,6 +23,7 @@ import { formatSize, statusLine, SETTING_LABELS, SETTING_NOTE_LABELS, SECTION_LA
 import { cleanPlan, timeOfDay, localMinute } from './utils/download-schedule.js';
 import { formatDuration } from './utils/media-files.js';
 import './utils/arrow-keys.js';
+import './utils/draggable.js'; // (a classic script: it sets globalThis.__tabazingDraggable)
 
 const arrowKeys = globalThis.__tabazingArrowKeys;
 
@@ -1086,9 +1087,16 @@ function toast(text, { action = '', run = null } = {}) {
   elements.toasts.append(note);
   wait();
 }
-// A dialog over the page: Tab stays in it, Esc or × closes it, the focus goes back to what opened it.
+// A dialog over the page: Tab stays in it, Esc or × closes it, the focus goes back to what opened it. Its box moves by its
+// header or its grip (utils/draggable.js), each kind of dialog where it was put.
 function openDialog({ title, testid, build, wide = false, onClose = null }) {
   closeMenu(false);
+  const draggable = globalThis.__tabazingDraggable;
+  if (!document.querySelector('[data-testid="manager-grip-style"]')) {
+    const gripStyle = Object.assign(document.createElement('style'), { textContent: draggable.STYLE });
+    gripStyle.dataset.testid = 'manager-grip-style';
+    document.head.append(gripStyle);
+  }
   const back = makeElement('div', 'dialog-back', '', `${testid}-backdrop`);
   const panel = makeElement('div', 'dialog' + (wide ? ' wide' : ''), '', testid);
   panel.setAttribute('role', 'dialog');
@@ -1097,15 +1105,18 @@ function openDialog({ title, testid, build, wide = false, onClose = null }) {
   heading.id = `${testid}-heading`;
   panel.setAttribute('aria-labelledby', heading.id);
   const opener = document.activeElement;
+  let drag = null;
   const close = () => {
     if (!back.isConnected) return;
     back.remove();
+    if (drag) drag.destroy();
     elements.manager.inert = false;
     if (onClose) onClose();
     if (opener && opener.isConnected) opener.focus({ preventScroll: true });
   };
   const head = makeElement('div', 'dialog-head', '', `${testid}-head`);
-  head.append(heading, makeButton(`${testid}-close`, translate('managerClose'), { icon: 'close', className: 'button ghost', iconOnly: true, hint: 'Esc', run: close }));
+  const grip = draggable.grip(`${testid}-grip`, { label: translate('popupMove'), tip: translate('popupMoveTip') });
+  head.append(grip, heading, makeButton(`${testid}-close`, translate('managerClose'), { icon: 'close', className: 'button ghost', iconOnly: true, hint: 'Esc', run: close }));
   const body = makeElement('div', 'dialog-body', '', `${testid}-body`);
   panel.append(head, body);
   build(body, close, panel);
@@ -1121,6 +1132,7 @@ function openDialog({ title, testid, build, wide = false, onClose = null }) {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   document.body.append(back);
+  drag = draggable.makeDraggable(panel, { handle: head, grip, kind: testid.slice(0, 40) });
   elements.manager.inert = true;
   (panel.querySelector('[autofocus]') || panel.querySelector('.dialog-body button, .dialog-body input, .dialog-body select') || panel.querySelector('button')).focus();
   return close;

@@ -13,7 +13,7 @@ const TEMPLATES = {
   title: 'Site CSS & JS', saved: 'Saved “{name}”', deleted: 'Deleted “{name}”', toggleRule: 'Turn “{name}” on or off', undo: 'Undo', matchesHere: 'Applies to this page',
   notHere: 'Doesn’t apply to this page', tryYes: 'Applies', tryNo: 'Doesn’t apply', regexProblem: 'Not a regular expression: {message}', problemLine: 'Line {line}: {message}',
   runtimeErrorLine: 'Line {line}: {message}', runtimeError: '{message}', setupTitle: 'Allow scripts', switchTitle: 'Turn on “Allow User Scripts”', ran: 'Ran on this page',
-  runReload: 'Reload the page to run it', findCount: '{current} of {total}', findNone: 'No matches', saveFailed: 'Couldn’t save',
+  runReload: 'Reload the page to run it', findCount: '{current} of {total}', findNone: 'No matches', saveFailed: 'Couldn’t save', hiddenAt: 'Hidden {time}',
 };
 const TEXTS = {
   ...Object.fromEntries([...new Set([...SOURCE.matchAll(/\btexts\.(\w+)/g)].map(([, name]) => name))].map((name) => [name, TEMPLATES[name] || name])),
@@ -27,6 +27,7 @@ const RULE = (id, name, fields = {}) => ({ id, name, enabled: true, scope: 'site
 let root; // the panel's closed shadow root
 let stored; // the stand-in background's rules
 let status;
+let hiddenStored; // the stand-in background's elements kept hidden on the site
 const find = (testid, within = root) => within.querySelector(`[data-testid="${testid}"]`);
 const findAll = (testid, within = root) => [...within.querySelectorAll(`[data-testid="${testid}"]`)];
 const settle = async (milliseconds = 50) => { await vi.advanceTimersByTimeAsync(milliseconds); };
@@ -55,12 +56,12 @@ function load() {
 }
 async function run(setup = {}) {
   if (!api()) load();
-  api().run({ texts: TEXTS, rules: [...stored], status, errors: {}, dir: 'ltr', lang: 'en', editId: '', command: '', ...setup });
+  api().run({ texts: TEXTS, rules: [...stored], hidden: [...hiddenStored], status, errors: {}, dir: 'ltr', lang: 'en', editId: '', command: '', ...setup });
   await settle(100);
 }
 // The background's part: it keeps the rules and answers with them.
 async function background(message) {
-  const answer = (extra = {}) => ({ rules: [...stored], status, errors: {}, ...extra });
+  const answer = (extra = {}) => ({ rules: [...stored], hidden: [...hiddenStored], status, errors: {}, ...extra });
   const index = stored.findIndex((rule) => rule.id === (message.id || (message.rule && message.rule.id)));
   switch (message.action) {
     case 'save': {
@@ -71,6 +72,14 @@ async function background(message) {
     case 'toggle': stored[index] = { ...stored[index], enabled: message.enabled }; return answer({ rule: stored[index] });
     case 'remove': return answer({ removed: { rule: stored.splice(index, 1)[0], index } });
     case 'restore': stored.splice(message.index, 0, message.rule); return answer({ rule: message.rule });
+    case 'hidden-toggle': hiddenStored = hiddenStored.map((rule) => (rule.id === message.id ? { ...rule, enabled: message.enabled } : rule)); return answer();
+    case 'hidden-remove': hiddenStored = hiddenStored.filter((rule) => rule.id !== message.id); return answer();
+    case 'hidden-edit': {
+      if (message.selector.includes('main')) return answer({ ok: false });
+      hiddenStored = hiddenStored.map((rule) => (rule.id === message.id ? { ...rule, selector: message.selector } : rule));
+      return answer({ hiddenRule: hiddenStored.find((rule) => rule.id === message.id) });
+    }
+    case 'hidden-remove-site': hiddenStored = []; return answer();
     case 'run': return { ok: status.canRunNow, reason: status.canRunNow ? undefined : 'reload', ...answer() };
     default: return answer();
   }
@@ -82,6 +91,7 @@ beforeEach(() => {
   chrome.runtime.sendMessage.mockImplementation(background);
   stored = [RULE('first1', 'Bigger text', { css: 'body { font-size: 20px }' }), RULE('second2', 'Hide ads', { css: '.ad { display: none }', js: 'console.log(1)' })];
   status = { permission: true, usable: true, needsSwitch: true, canRunNow: true };
+  hiddenStored = [];
   document.body.innerHTML = '<p data-testid="text">Hello</p><input data-testid="page-input">';
 });
 afterEach(() => {
@@ -128,6 +138,73 @@ describe('the list of the page’s rules', () => {
     expect(api().opened).toBe(false);
     expect(document.activeElement).toBe(pageInput);
     document.removeEventListener('keydown', heard);
+  });
+});
+
+describe('the elements kept hidden on the site', () => {
+  const HIDDEN = (id, selector, fields = {}) => ({ id, scope: 'site', target: PAGE, selector, label: { tag: 'div', text: 'Cookie banner' }, enabled: true, created: Date.UTC(2025, 0, 2, 10, 30), ...fields });
+  const rows = () => findAll('site-code-hidden-rule');
+
+  it('aren’t shown when there are none', async () => {
+    await run();
+    expect(find('site-code-hidden').hidden).toBe(true);
+  });
+
+  it('show each one’s selector, what it was, its scope, when it was hidden, and whether it is on this page', async () => {
+    document.body.innerHTML += '<div id="banner">Cookie banner</div>';
+    hiddenStored = [HIDDEN('one1', '#banner'), HIDDEN('two2', '.gone', { scope: 'page', target: `${PAGE}/` }), HIDDEN('three3', '.elsewhere', { scope: 'page', target: `${PAGE}/other` })];
+    await run();
+    expect(find('site-code-hidden').hidden).toBe(false);
+    expect(find('site-code-hidden-title').textContent).toBe('hiddenTitle');
+    expect(findAll('site-code-hidden-selector').map((element) => element.textContent)).toEqual(['#banner', '.gone', '.elsewhere']);
+    expect(find('site-code-hidden-label', rows()[0]).textContent).toBe('<div> “Cookie banner”');
+    expect(find('site-code-hidden-at', rows()[0]).textContent).toMatch(/2025/);
+    // (found here: no mark; a rule for this page that finds nothing: marked; a rule for another page: not looked for)
+    expect(rows().map((row) => !!find('site-code-hidden-not-found', row))).toEqual([false, true, false]);
+  });
+
+  it('turn off, are removed one by one or all at once, the background told', async () => {
+    hiddenStored = [HIDDEN('one1', '#banner'), HIDDEN('two2', '.ad')];
+    await run();
+    const toggle = find('site-code-hidden-toggle', rows()[0]);
+    expect(toggle.getAttribute('aria-label')).toBe('hiddenToggle');
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(asked('hidden-toggle')).toEqual([expect.objectContaining({ id: 'one1', enabled: false })]);
+    expect(rows()[0].classList.contains('off')).toBe(true);
+    await click(find('site-code-hidden-remove', rows()[1]));
+    expect(asked('hidden-remove')).toEqual([expect.objectContaining({ id: 'two2' })]);
+    expect(rows()).toHaveLength(1);
+    await click(find('site-code-hidden-remove-all'));
+    expect(asked('hidden-remove-site')).toHaveLength(1);
+    expect(find('site-code-hidden').hidden).toBe(true);
+  });
+
+  it('have their selector edited in place: Enter saves, Esc cancels, one that isn’t valid is refused', async () => {
+    hiddenStored = [HIDDEN('one1', '#banner')];
+    await run();
+    await click(find('site-code-hidden-edit'));
+    const input = find('site-code-hidden-selector-input');
+    expect(focused()).toBe(input);
+    await type(input, 'div[');
+    await keyDown('Enter', input);
+    expect(asked('hidden-edit')).toHaveLength(0);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(toast()).toBe('hiddenBadSelector');
+    await type(input, 'main .banner');
+    await keyDown('Enter', input);
+    expect(asked('hidden-edit')).toHaveLength(1);
+    expect(find('site-code-hidden-selector-input')).toBe(input);
+    await type(input, '.banner');
+    await keyDown('Enter', input);
+    expect(asked('hidden-edit').at(-1)).toEqual(expect.objectContaining({ id: 'one1', selector: '.banner' }));
+    expect(find('site-code-hidden-selector').textContent).toBe('.banner');
+    expect(focused()).toBe(find('site-code-hidden-edit'));
+    await click(find('site-code-hidden-edit'));
+    await keyDown('Escape', find('site-code-hidden-selector-input'));
+    expect(find('site-code-hidden-selector-input')).toBeNull();
+    expect(api().opened).toBe(true);
   });
 });
 
